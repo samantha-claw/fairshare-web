@@ -48,3 +48,6 @@ tsconfig.tsbuildinfo
 /.specify/
 /AGENTS.md
 /CLAUDE.md
+
+# supabase CLI local state
+supabase/.temp/

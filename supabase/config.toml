@@ -1,0 +1,25 @@
+# Local Supabase configuration for FairShare.
+#
+# CI uses this file in .github/workflows/ci.yml to apply supabase/migrations to a
+# throwaway database, so a migration that does not apply cleanly fails the build.
+# `supabase start` and `supabase db start` read the same file locally.
+#
+# Pinned to the Supabase CLI version used in CI (3.6.0). Newer CLIs also accept
+# config.jsonc; this repo keeps TOML because the CLI still reads it and it is what
+# the team's tooling expects.
+project_id = "fairshare-web"
+
+[db]
+# Port for the local Postgres. CI never exposes it.
+port = 54322
+# Shadow database used when diffing migrations.
+shadow_port = 54320
+# Matches the Dev project, which runs Postgres 17.
+major_version = 17
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public", "graphql_public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
