@@ -38,7 +38,7 @@ function TestimonialsColumn({
                 key={i}
               >
                 <p className="text-sm text-text-secondary leading-relaxed">
-                  "{text}"
+                  &quot;{text}&quot;
                 </p>
                 <div className="flex items-center gap-3 mt-4">
                   <div className="h-10 w-10 rounded-full bg-surface-2 flex items-center justify-center text-text-primary font-medium">
