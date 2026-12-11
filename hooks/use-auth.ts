@@ -333,28 +333,13 @@ export function useAuth() {
           return;
         }
 
-        const profilePayload = {
-          username: username.trim().toLowerCase(),
-          full_name: fullName.trim(),
-          display_name: fullName.trim(),
-          is_public: true,
-        };
-
-        const { error: profileError } = await supabase
-          .from("profiles")
-          .update(profilePayload)
-          .eq("id", authData.user.id);
-
-        if (profileError) {
-          console.error("Profile update error:", profileError);
-          setError({
-            message: `Account created but profile setup failed: ${profileError.message}`,
-            field: "general",
-          });
-          setLoading(false);
-          return;
-        }
-
+        // ── No profile write here (#42) ──
+        // on_auth_user_created (supabase/migrations/20261211220000_codify_handle_new_user_trigger.sql)
+        // inserts the profiles row inside the same transaction as the auth.users insert, from the
+        // username and full_name in the metadata above, with is_public false. Writing the row from
+        // the client as well was the duplicate #42 removed: with email confirmation on there is no
+        // session yet, so the update ran unauthenticated, RLS denied it, and a successful signup
+        // reported "Account created but profile setup failed".
         if (authData.session) {
           // ── Same ?next= redirect logic for sign-up ──
           const params = new URLSearchParams(window.location.search);
