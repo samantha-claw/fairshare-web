@@ -90,14 +90,20 @@ export function useGroupSettings(
 
     setLeavingGroup(true);
     try {
-      const { error: leaveError } = await supabase
-        .from("group_members")
-        .delete()
-        .eq("group_id", groupId)
-        .eq("user_id", currentUser);
+      // #28: the server re-checks membership and the per-currency balance, and is the only path out of
+      // the group now that the client DELETE policy on group_members is gone.
+      const { error: leaveError } = await supabase.rpc("leave_group", {
+        _group_id: groupId,
+      });
 
       if (leaveError) {
-        toast.error(leaveError.message);
+        toast.error(
+          leaveError.code === "23514"
+            ? t("groupSettings.settleFirst")
+            : leaveError.code === "42501"
+              ? t("groupSettings.ownerCannotLeave")
+              : t("expenses.unexpectedError")
+        );
         return;
       }
 
