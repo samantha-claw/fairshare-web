@@ -94,8 +94,10 @@ DECLARE
   v_auth      boolean;
 BEGIN
   -- Default privileges: a function created by this role must not be born executable by PUBLIC,
-  -- anon or authenticated. Only entries whose owner is the role running migrations are checked:
-  -- those are the ones that apply to the functions later migrations create. Supabase's own
+  -- anon or authenticated. Only entries whose owner is the role running migrations are checked,
+  -- and only for schema public: those are the ones that apply to the functions later migrations
+  -- create. Other schemas carry their own defaults (storage grants anon EXECUTE on functions there)
+  -- and are out of scope for this issue. Supabase's own
   -- supabase_admin entries govern objects that role creates and cannot be changed from here
   -- (postgres is neither its member nor a superuser on Dev).
   --
@@ -122,6 +124,7 @@ BEGIN
     CROSS JOIN LATERAL aclexplode(d.defaclacl) a
     JOIN pg_roles r ON r.oid = a.grantee
     WHERE d.defaclobjtype = 'f'
+      AND d.defaclnamespace = 'public'::regnamespace
       AND d.defaclrole = (SELECT oid FROM pg_roles WHERE rolname = current_user)
       AND a.privilege_type = 'EXECUTE'
       AND r.rolname IN ('anon', 'authenticated')
