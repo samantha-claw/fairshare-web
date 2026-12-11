@@ -260,13 +260,13 @@ BEGIN
     'an amount above the debt is refused (' || v_r || ')');
 
   v_r := pg_temp.call_as('authenticated', v_u1, format('SELECT public.create_settlement(%L, %L, 10)', v_g1, v_u2));
-  PERFORM pg_temp.check(v_r LIKE '23514|%not owed%',
+  PERFORM pg_temp.check(v_r LIKE '22023|%do not owe%',
     'a creditor cannot create a settlement (' || v_r || ')');
 
   -- u4 owes 20 USD but nothing in EGP, and the bound is computed in the group's currency, so this is
   -- both "no debt in this currency" and the currency-scoping check.
   v_r := pg_temp.call_as('authenticated', v_u4, format('SELECT public.create_settlement(%L, %L, 10)', v_g1, v_u1));
-  PERFORM pg_temp.check(v_r LIKE '23514|%not owed%',
+  PERFORM pg_temp.check(v_r LIKE '22023|%do not owe%',
     'a member with no debt in the group currency cannot create a settlement (' || v_r || ')');
 
   v_r := pg_temp.call_as('authenticated', v_u2, format('SELECT public.create_settlement(%L, %L, 0)', v_g1, v_u1));

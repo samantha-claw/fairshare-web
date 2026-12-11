@@ -70,7 +70,9 @@ export function useGroupSettlements(
           toast.error(
             createError.code === "23514"
               ? t("settleModal.balanceChanged")
-              : t("settlements.createFailed")
+              : createError.code === "22023"
+                ? t("settleModal.nothingToSettle")
+                : t("settlements.createFailed")
           );
           return;
         }
@@ -178,7 +180,7 @@ export function useGroupSettlements(
         });
 
         if (cancelError) {
-          toast.error(t("settlements.createFailed"));
+          toast.error(t("settleModal.cancelFailed"));
           return;
         }
 

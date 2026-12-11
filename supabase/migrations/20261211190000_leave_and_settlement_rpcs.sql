@@ -22,7 +22,8 @@
 -- Error codes, because the app maps them to localized messages rather than showing SQL text:
 --   42501  not authenticated, not yours to do, or the owner trying to leave
 --   22004  a required argument is NULL
---   22023  malformed input: zero, negative, more than two decimals, self, or a non-member target
+--   22023  input the caller cannot make valid: zero, negative, more than two decimals, self, a
+--          non-member target, or a caller who owes nothing in this group
 --   23514  a money rule refused: balance not settled, amount above the debt, nothing to cancel
 --
 -- THE MONEY RULE, and why it is computed here rather than read from public.balances:
@@ -228,9 +229,11 @@ BEGIN
          + (SELECT total FROM sent) - (SELECT total FROM received)
     INTO v_net;
 
+  -- A caller who owes nothing has nothing to settle. This is a precondition they cannot satisfy by
+  -- retrying, so it is 22023 rather than the 23514 the app maps to "your balance changed, refresh".
   IF v_net >= 0 THEN
-    RAISE EXCEPTION 'You are not owed money in this group, so there is nothing to settle'
-      USING ERRCODE = '23514';
+    RAISE EXCEPTION 'You do not owe money in this group, so there is nothing to settle'
+      USING ERRCODE = '22023';
   END IF;
 
   IF _amount > -v_net THEN
