@@ -55,6 +55,26 @@ jobs:
       - run: npm ci
       - run: npm test
 
+  audit:
+    name: Audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+      # npm audit reads package-lock.json, so no install is needed here. A non-zero
+      # exit from audit is expected while the allowlisted advisories are open, so the
+      # gate below decides the job's result, not audit's exit code.
+      - name: Audit production dependencies
+        run: |
+          set +e
+          npm audit --omit=dev --json > audit-report.json
+          echo "npm audit exit code: $?"
+      - name: Fail on advisories outside the allowlist
+        run: node scripts/audit-gate.mjs audit-report.json
+
   build:
     name: Build
     runs-on: ubuntu-latest
