@@ -54,7 +54,11 @@ INSERT INTO public.profiles (id, username, display_name, is_public)
 VALUES ((SELECT v FROM t_ids WHERE k='u1'), 'user_one', 'User One', false),
        ((SELECT v FROM t_ids WHERE k='u2'), 'user_two', 'User Two', false),
        ((SELECT v FROM t_ids WHERE k='u3'), 'user_three', 'User Three', false)
-ON CONFLICT (id) DO UPDATE SET is_public = EXCLUDED.is_public;
+-- on_auth_user_created (#96) has already created these rows from the auth.users insert above, so the
+-- conflict branch has to set the columns this file asserts on, not just is_public.
+ON CONFLICT (id) DO UPDATE SET is_public = EXCLUDED.is_public,
+                               username = EXCLUDED.username,
+                               display_name = EXCLUDED.display_name;
 
 INSERT INTO public.groups (id, name, owner_id, currency, invite_token)
 VALUES ((SELECT v FROM t_ids WHERE k='g'), 'Test group', (SELECT v FROM t_ids WHERE k='u1'), 'EGP',
