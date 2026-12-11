@@ -157,12 +157,13 @@ BEGIN
   PERFORM pg_temp.check(v_r LIKE '42501|%',
     'a client INSERT into activity_log is refused (' || v_r || ')');
 
+  -- RLS DELETE with no applicable policy does not raise: it filters every row, so the statement
+  -- reports success and removes nothing. The rule being asserted is that the row survives, not that
+  -- the client sees an error.
   v_r := pg_temp.call_as('authenticated', v_u2, format($q$
     DELETE FROM public.group_members WHERE group_id = %L AND user_id = %L$q$, v_g1, v_u2));
-  PERFORM pg_temp.check(v_r LIKE '42501|%',
-    'a member owing 50 EGP cannot delete their own membership row (' || v_r || ')');
   PERFORM pg_temp.check(pg_temp.is_member(v_g1, v_u2),
-    'the membership row survives that attempt');
+    'a member owing 50 EGP cannot delete their own membership row (' || v_r || ')');
 END $$;
 
 -- 2. Grants and the NULL caller ---------------------------------------------------------------------
