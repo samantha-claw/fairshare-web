@@ -12,9 +12,16 @@
 --    in the app, so they are removed instead of rewritten.
 --
 -- 2. The two balance RPCs the app actually calls already derive the subject from auth.uid(), but
---    neither refused a caller without one and neither pinned its search_path, which a SECURITY
---    DEFINER function must do or a caller-supplied object earlier in the path can shadow the tables
---    it reads. Both are recreated with an explicit NULL-caller guard and SET search_path TO 'public'.
+--    neither refused a caller without one and neither pinned its search_path. Both are recreated
+--    with an explicit NULL-caller guard and SET search_path TO 'public', pg_temp.
+--
+--    pg_temp has to be named and has to come last. Without the SET clause the temporary schema is
+--    searched FIRST for relations, and a SET clause naming only public does not change that: a
+--    caller-created temporary table named expenses, groups or settlements is still found before
+--    public.expenses inside the function, which runs as its owner. Naming pg_temp last is the form
+--    PostgreSQL's own guidance for SECURITY DEFINER functions prescribes, and it is the form the
+--    schema-wide follow-up on #18 should standardise on.
+--
 --    Nothing else in either body changed: they were extracted from the baseline and only the SET
 --    clause and the guard were added.
 --
@@ -30,7 +37,7 @@ CREATE OR REPLACE FUNCTION public.get_dashboard_data()
  RETURNS json
  LANGUAGE plpgsql
  STABLE SECURITY DEFINER
- SET search_path TO 'public'
+ SET search_path TO 'public', pg_temp
 AS $function$
 DECLARE
   v_uid UUID := auth.uid();
@@ -134,7 +141,7 @@ CREATE OR REPLACE FUNCTION public.get_group_details(p_group_id uuid)
  RETURNS json
  LANGUAGE plpgsql
  SECURITY DEFINER
- SET search_path TO 'public'
+ SET search_path TO 'public', pg_temp
 AS $function$
 DECLARE
   v_uid UUID := auth.uid();
@@ -288,12 +295,14 @@ BEGIN
     RAISE EXCEPTION 'get_group_details has no NULL-caller guard';
   END IF;
 
-  IF NOT EXISTS (SELECT 1 FROM pg_proc WHERE oid = v_dash AND 'search_path=public' = ANY(proconfig)) THEN
-    RAISE EXCEPTION 'get_dashboard_data lost its pinned search_path';
+  -- The exact string, so a later migration that rewrites the pin as 'public' alone - the form that
+  -- still lets pg_temp shadow public - fails here instead of shipping.
+  IF NOT EXISTS (SELECT 1 FROM pg_proc WHERE oid = v_dash AND 'search_path=public, pg_temp' = ANY(proconfig)) THEN
+    RAISE EXCEPTION 'get_dashboard_data lost its pinned search_path (expected: public, pg_temp)';
   END IF;
 
-  IF NOT EXISTS (SELECT 1 FROM pg_proc WHERE oid = v_grp AND 'search_path=public' = ANY(proconfig)) THEN
-    RAISE EXCEPTION 'get_group_details lost its pinned search_path';
+  IF NOT EXISTS (SELECT 1 FROM pg_proc WHERE oid = v_grp AND 'search_path=public, pg_temp' = ANY(proconfig)) THEN
+    RAISE EXCEPTION 'get_group_details lost its pinned search_path (expected: public, pg_temp)';
   END IF;
 
   IF NOT has_function_privilege('authenticated', v_dash, 'EXECUTE')

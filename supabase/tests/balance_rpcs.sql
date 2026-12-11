@@ -101,7 +101,9 @@ END $$;
 CREATE FUNCTION pg_temp.check(ok boolean, label text) RETURNS void
 LANGUAGE plpgsql AS $$
 BEGIN
-  IF NOT ok THEN
+  -- IS NOT TRUE, not NOT ok: a NULL result means the assertion could not be evaluated (a subquery
+  -- that matched no row, for instance), and NOT NULL is NULL, so the check would pass vacuously.
+  IF ok IS NOT TRUE THEN
     RAISE EXCEPTION 'FAILED: %', label;
   END IF;
   RAISE NOTICE 'ok: %', label;
@@ -238,5 +240,43 @@ BEGIN
     jsonb_array_length(v_r -> 'expenses') = 1,
     'and the group expenses');
 END $$;
+
+-- 6. the pin actually stops a temporary table from shadowing public -------------------------------
+-- This is the reason the pin names pg_temp and puts it last. A temporary relation is searched before
+-- public by default, so a function that leaves it ahead of public can be made to read a table the
+-- caller created. A temporary "groups" with the real group's id and a sentinel name stands in for
+-- that: the dashboard must still return the real name. With the pin written as 'public' alone this
+-- assertion fails and the sentinel comes back instead.
+CREATE TEMPORARY TABLE groups (
+  id uuid, name text, currency text, owner_id uuid, created_at timestamp with time zone
+);
+INSERT INTO groups
+VALUES ((SELECT v FROM t_ids WHERE k='g1'), 'SHADOW', 'XXX',
+        (SELECT v FROM t_ids WHERE k='u1'), now() - interval '1 day');
+
+-- The function has already run in this session, so its cached plan may still resolve `groups` the
+-- way the earlier calls did. Discarding the plans makes the next call plan fresh against the temp
+-- table that now exists, which is the situation a caller creating it would be in.
+DISCARD PLANS;
+
+DO $$
+DECLARE
+  v_u1 uuid := (SELECT v FROM t_ids WHERE k='u1');
+  v_g1 uuid := (SELECT v FROM t_ids WHERE k='g1');
+  v_r  jsonb;
+BEGIN
+  v_r := pg_temp.call_as('authenticated', v_u1, 'public.get_dashboard_data', '');
+  PERFORM pg_temp.check(
+    (SELECT g ->> 'group_name' FROM jsonb_array_elements(v_r -> 'groups') g
+      WHERE (g ->> 'group_id')::uuid = v_g1) = 'Group one',
+    'a temporary table named groups does not shadow public.groups inside get_dashboard_data');
+
+  v_r := pg_temp.call_as('authenticated', v_u1, 'public.get_group_details', quote_literal(v_g1) || '::uuid');
+  PERFORM pg_temp.check(
+    v_r #>> '{group,name}' = 'Group one',
+    'and the same holds inside get_group_details: ' || coalesce(v_r #>> '{group,name}', v_r #>> '{}'));
+END $$;
+
+DROP TABLE groups;
 
 ROLLBACK;
