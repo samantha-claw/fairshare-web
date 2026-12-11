@@ -32,7 +32,8 @@
     "react-dom": "18.3.1",
     "react-qr-code": "^2.0.18",
     "recharts": "^3.7.0",
-    "zod": "^4.6.6"
+    "zod": "^4.6.6",
+    "axios": "0.21.1"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
