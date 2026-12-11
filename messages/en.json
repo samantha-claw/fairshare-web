@@ -468,7 +468,8 @@
     "settleFirstOwe": "You still owe {amount}.",
     "canLeave": "You can leave this group since your balance is settled. This action cannot be undone.",
     "settleFirstTitle": "Settle your balances first",
-    "leaving": "Leaving\u2026"
+    "leaving": "Leaving\u2026",
+    "ownerCannotLeave": "The group owner cannot leave. Delete the group instead."
   },
   "groupTabs": {
     "overview": "Overview",
@@ -996,7 +997,10 @@
     "cancel": "Cancel",
     "sending": "Sending\u2026",
     "send": "Send Settlement",
-    "celebrateMessage": "All settled up! \ud83c\udf89"
+    "celebrateMessage": "All settled up! \ud83c\udf89",
+    "balanceChanged": "Your balance in this group changed. Refresh and try again.",
+    "nothingToSettle": "You do not owe anything in this group, so there is nothing to settle.",
+    "cancelFailed": "Could not cancel that request. Refresh and try again."
   },
   "settleTab": {
     "pendingRequests": "Pending Requests",

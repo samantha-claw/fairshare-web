@@ -130,7 +130,11 @@ BEGIN
   PERFORM pg_temp.check(n = 1, 'own profile is readable');
 END $$;
 
--- 2. activity_log: the client may write its two actions and nothing else --------------------------
+-- 2. activity_log: no client INSERT survives -----------------------------------------------------
+-- #17 whitelisted the two actions the client used to write. #28 moved both of those writes into
+-- create_settlement and cancel_settlement and dropped the policy altogether, so the whitelist is gone
+-- rather than narrowed. What is asserted here is the end state: the client cannot write this table at
+-- all. The RPC side is covered in leave_and_settlement.sql.
 DO $$
 DECLARE
   u1 uuid := (SELECT v FROM t_ids WHERE k='u1');
@@ -139,8 +143,8 @@ DECLARE
 BEGIN
   PERFORM pg_temp.check(
     pg_temp.as_user(u1, format($q$INSERT INTO public.activity_log (group_id, user_id, action, metadata)
-                                   VALUES (%L, %L, 'settlement_initiated', '{"type":"settlement"}'::jsonb)$q$, g, u1)) = 1,
-    'a member can log settlement_initiated');
+                                   VALUES (%L, %L, 'settlement_initiated', '{"type":"settlement"}'::jsonb)$q$, g, u1)) = -1,
+    'a member cannot log settlement_initiated from the client any more (#28)');
 
   PERFORM pg_temp.check(
     pg_temp.as_user(u1, format($q$INSERT INTO public.activity_log (group_id, user_id, action, metadata)
@@ -148,17 +152,14 @@ BEGIN
     'a member cannot log an action the triggers own');
 
   PERFORM pg_temp.check(
-    pg_temp.as_user(u1, format($q$INSERT INTO public.activity_log (group_id, user_id, action, metadata)
-                                   VALUES (%L, %L, 'settlement_initiated', '{}'::jsonb)$q$, g, u3)) = -1,
-    'a member cannot log an entry attributed to someone else');
-
-  PERFORM pg_temp.check(
     pg_temp.as_user(u3, format($q$INSERT INTO public.activity_log (group_id, user_id, action, metadata)
                                    VALUES (%L, %L, 'settlement_initiated', '{}'::jsonb)$q$, g, u3)) = -1,
     'a non-member cannot log into the group');
 END $$;
 
--- 3. settlements: the sender inserts its own pending row, nobody updates the table ----------------
+-- 3. settlements: no client INSERT, nobody updates the table ---------------------------------------
+-- #17 narrowed the INSERT policy; #28 removed it, because create_settlement now decides the sender,
+-- the status and the amount server-side. Asserted here as the end state.
 DO $$
 DECLARE
   u1 uuid := (SELECT v FROM t_ids WHERE k='u1');
@@ -169,23 +170,8 @@ DECLARE
 BEGIN
   PERFORM pg_temp.check(
     pg_temp.as_user(u1, format($q$INSERT INTO public.settlements (group_id, from_user, to_user, amount, status, created_by, settled_at)
-                                   VALUES (%L, %L, %L, 5.00, 'pending', %L, now())$q$, g, u1, u2, u1)) = 1,
-    'a member can create their own pending settlement');
-
-  PERFORM pg_temp.check(
-    pg_temp.as_user(u1, format($q$INSERT INTO public.settlements (group_id, from_user, to_user, amount, status, created_by, settled_at)
-                                   VALUES (%L, %L, %L, 5.00, 'pending', %L, now())$q$, g, u2, u1, u1)) = -1,
-    'a member cannot create a settlement in someone else''s name');
-
-  PERFORM pg_temp.check(
-    pg_temp.as_user(u1, format($q$INSERT INTO public.settlements (group_id, from_user, to_user, amount, status, created_by, settled_at)
-                                   VALUES (%L, %L, %L, 5.00, 'completed', %L, now())$q$, g, u1, u2, u1)) = -1,
-    'a settlement cannot be created already completed');
-
-  PERFORM pg_temp.check(
-    pg_temp.as_user(u1, format($q$INSERT INTO public.settlements (group_id, from_user, to_user, amount, status, created_by, settled_at)
-                                   VALUES (%L, %L, %L, 5.00, 'pending', %L, now())$q$, g, u1, u3, u1)) = -1,
-    'a settlement cannot be addressed to a non-member');
+                                   VALUES (%L, %L, %L, 5.00, 'pending', %L, now())$q$, g, u1, u2, u1)) = -1,
+    'a member cannot create a settlement from the client any more (#28)');
 
   PERFORM pg_temp.check(
     pg_temp.as_user(u2, format($q$UPDATE public.settlements SET amount = 1.00 WHERE id = %L$q$, s)) <= 0,
@@ -195,9 +181,11 @@ BEGIN
     pg_temp.as_user(u2, format($q$UPDATE public.settlements SET status = 'completed' WHERE id = %L$q$, s)) <= 0,
     'the recipient cannot complete a settlement directly');
 
+  -- #28 dropped settlement_sender_cancel too, so cancelling goes through cancel_settlement and the
+  -- audit row cannot be skipped. A client DELETE now removes nothing, which is what is asserted here.
   PERFORM pg_temp.check(
-    pg_temp.as_user(u1, format($q$DELETE FROM public.settlements WHERE id = %L AND from_user = %L AND status = 'pending'$q$, s, u1)) = 1,
-    'the sender can still cancel their own pending settlement');
+    pg_temp.as_user(u1, format($q$DELETE FROM public.settlements WHERE id = %L AND from_user = %L AND status = 'pending'$q$, s, u1)) <= 0,
+    'the sender cannot cancel from the client any more, only through cancel_settlement (#28)');
 END $$;
 
 -- 4. expense_splits: no client INSERT -------------------------------------------------------------

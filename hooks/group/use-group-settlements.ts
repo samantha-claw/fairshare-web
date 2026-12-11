@@ -58,33 +58,24 @@ export function useGroupSettlements(
       setSubmittingSettle(true);
 
       try {
-        const { error: insertError } = await supabase
-          .from("settlements")
-          .insert({
-            group_id: groupId,
-            from_user: currentUser,
-            to_user: to_user,
-            amount: validatedAmount,
-            status: "pending",
-            notes: "Settle up",
-            created_by: currentUser,
-          });
+        // #28: the server decides the sender, the status and whether the amount is owed, and writes
+        // the activity_log row itself. The client no longer writes settlements or activity_log at all.
+        const { error: createError } = await supabase.rpc("create_settlement", {
+          _group_id: groupId,
+          _to_user: to_user,
+          _amount: validatedAmount,
+        });
 
-        if (insertError) {
-        toast.error(t("settlements.createFailed"));
+        if (createError) {
+          toast.error(
+            createError.code === "23514"
+              ? t("settleModal.balanceChanged")
+              : createError.code === "22023"
+                ? t("settleModal.nothingToSettle")
+                : t("settlements.createFailed")
+          );
           return;
         }
-
-        await supabase.from("activity_log").insert({
-          group_id: groupId,
-          user_id: currentUser,
-          action: "settlement_initiated",
-          metadata: {
-            amount: validatedAmount,
-            to_user: to_user,
-            type: "settlement",
-          },
-        });
 
         setIsSettleModalOpen(false);
         setSettleReceiver("");
@@ -182,24 +173,16 @@ export function useGroupSettlements(
       setProcessingSettlementId(settlementId);
 
       try {
-        const { error: deleteError } = await supabase
-          .from("settlements")
-          .delete()
-          .eq("id", settlementId)
-          .eq("from_user", currentUser)
-          .eq("status", "pending");
+        // #28: the RPC deletes the row and writes the settlement_deleted log entry in one statement
+        // pair, so the audit trail cannot be skipped by cancelling from the client.
+        const { error: cancelError } = await supabase.rpc("cancel_settlement", {
+          _settlement_id: settlementId,
+        });
 
-        if (deleteError) {
-          toast.error(deleteError.message);
+        if (cancelError) {
+          toast.error(t("settleModal.cancelFailed"));
           return;
         }
-
-        await supabase.from("activity_log").insert({
-          group_id: groupId,
-          user_id: currentUser,
-          action: "settlement_deleted",
-          metadata: { settlement_id: settlementId },
-        });
 
         refetch();
       } catch (err) {
