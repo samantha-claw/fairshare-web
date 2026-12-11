@@ -181,9 +181,11 @@ BEGIN
     pg_temp.as_user(u2, format($q$UPDATE public.settlements SET status = 'completed' WHERE id = %L$q$, s)) <= 0,
     'the recipient cannot complete a settlement directly');
 
+  -- #28 dropped settlement_sender_cancel too, so cancelling goes through cancel_settlement and the
+  -- audit row cannot be skipped. A client DELETE now removes nothing, which is what is asserted here.
   PERFORM pg_temp.check(
-    pg_temp.as_user(u1, format($q$DELETE FROM public.settlements WHERE id = %L AND from_user = %L AND status = 'pending'$q$, s, u1)) = 1,
-    'the sender can still cancel their own pending settlement');
+    pg_temp.as_user(u1, format($q$DELETE FROM public.settlements WHERE id = %L AND from_user = %L AND status = 'pending'$q$, s, u1)) <= 0,
+    'the sender cannot cancel from the client any more, only through cancel_settlement (#28)');
 END $$;
 
 -- 4. expense_splits: no client INSERT -------------------------------------------------------------
