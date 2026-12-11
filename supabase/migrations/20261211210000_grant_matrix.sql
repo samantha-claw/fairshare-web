@@ -144,12 +144,30 @@ BEGIN
     END IF;
   END LOOP;
 
-  -- No default ACL may hand anon anything, or hand authenticated a write on future tables.
-  SELECT string_agg(format('%s %s %s', r.rolname, d.defaclobjtype, d.defaclacl), '; ')
+  -- No default ACL that applies to `public` may hand anon anything, or hand authenticated a write
+  -- on future tables. Scoped deliberately:
+  --   * only the defaults of roles that own a public object, because a default attached to a role
+  --     that owns nothing here cannot affect these tables, and `supabase_admin`'s entries cannot be
+  --     changed from this role at all (postgres is neither its member nor a superuser on Dev). The
+  --     ownership assertion in supabase/tests/grant_matrix.sql is what stops that becoming a hole;
+  --   * only entries for schema public and global entries, because other schemas (auth, storage,
+  --     extensions) carry defaults of their own that are not ours to change and do not apply here.
+  SELECT string_agg(format('%s on %s (%s): %s',
+                    r.rolname,
+                    coalesce(n.nspname, 'all schemas'),
+                    d.defaclobjtype,
+                    d.defaclacl), '; ')
     INTO v_bad
   FROM pg_default_acl d
   JOIN pg_roles r ON r.oid = d.defaclrole
+  LEFT JOIN pg_namespace n ON n.oid = d.defaclnamespace
   WHERE d.defaclobjtype IN ('r', 'f')
+    AND (d.defaclnamespace = 0 OR n.nspname = 'public')
+    AND r.rolname IN (
+      SELECT DISTINCT pg_get_userbyid(c.relowner)
+      FROM pg_class c JOIN pg_namespace pn ON pn.oid = c.relnamespace
+      WHERE pn.nspname = 'public' AND c.relkind = 'r'
+    )
     AND EXISTS (
       SELECT 1 FROM aclexplode(d.defaclacl) a
       JOIN pg_roles g ON g.oid = a.grantee
@@ -159,7 +177,7 @@ BEGIN
     );
 
   IF v_bad IS NOT NULL THEN
-    RAISE EXCEPTION 'a default ACL would re-grant privileges this migration removes: %', v_bad;
+    RAISE EXCEPTION 'a default ACL that applies to public would re-grant privileges this migration removes: %', v_bad;
   END IF;
 END
 $$;

@@ -108,11 +108,22 @@ DO $$
 DECLARE
   v_bad text;
 BEGIN
-  SELECT string_agg(format('%s %s %s', r.rolname, d.defaclobjtype, d.defaclacl), '; ')
+  SELECT string_agg(format('%s on %s (%s): %s',
+                    r.rolname,
+                    coalesce(n.nspname, 'all schemas'),
+                    d.defaclobjtype,
+                    d.defaclacl), '; ')
     INTO v_bad
   FROM pg_default_acl d
   JOIN pg_roles r ON r.oid = d.defaclrole
+  LEFT JOIN pg_namespace n ON n.oid = d.defaclnamespace
   WHERE d.defaclobjtype IN ('r', 'f')
+    AND (d.defaclnamespace = 0 OR n.nspname = 'public')
+    AND r.rolname IN (
+      SELECT DISTINCT pg_get_userbyid(c.relowner)
+      FROM pg_class c JOIN pg_namespace pn ON pn.oid = c.relnamespace
+      WHERE pn.nspname = 'public' AND c.relkind = 'r'
+    )
     AND EXISTS (
       SELECT 1 FROM aclexplode(d.defaclacl) a
       JOIN pg_roles g ON g.oid = a.grantee
@@ -122,7 +133,7 @@ BEGIN
     );
 
   PERFORM pg_temp.check(v_bad IS NULL,
-    'no default ACL re-grants to anon, or a write to authenticated, or EXECUTE to PUBLIC' ||
+    'no default ACL that applies to public re-grants to anon, a write to authenticated, or EXECUTE to PUBLIC' ||
     coalesce(': ' || v_bad, ''));
 END $$;
 
