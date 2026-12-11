@@ -10,11 +10,21 @@
 --   2. authenticated gets EXECUTE on the functions the app actually calls, plus the two helpers
 --      that RLS policies call. Nothing else.
 
-REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA public FROM PUBLIC, anon;
+-- Supabase's own setup adds explicit grants to anon, authenticated and service_role through
+-- ALTER DEFAULT PRIVILEGES, so on a fresh stack these functions carry an ACL of their own and
+-- revoking PUBLIC alone would leave authenticated able to execute all 46. Revoke from every role
+-- that has no business calling them, then grant back below.
+REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA public FROM PUBLIC, anon, authenticated, service_role;
 
--- Functions created by later migrations must not inherit the default either. A new RPC now needs an
--- explicit grant in the migration that adds it, which is the point: the grant becomes a decision.
-ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC, anon;
+-- Future functions must not inherit EXECUTE either, or a later migration silently reopens this hole.
+-- Two statements, because the two defaults have different sources:
+--   * the per-schema grants Supabase installs for anon/authenticated are ordinary default ACL
+--     entries and are revoked per schema;
+--   * EXECUTE to PUBLIC on a new function is PostgreSQL's built-in default and can only be removed
+--     globally, since per-schema defaults are added to the global ones rather than replacing them.
+-- service_role keeps its default on purpose: it is the server-side key.
+ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE EXECUTE ON FUNCTIONS FROM anon, authenticated;
+ALTER DEFAULT PRIVILEGES REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
 
 -- The app's RPC call sites (app/, components/, hooks/, lib/), verified against the source rather
 -- than the function list:
@@ -83,6 +93,33 @@ DECLARE
   v_anon      boolean;
   v_auth      boolean;
 BEGIN
+  -- Default privileges: a new function must not be born executable by PUBLIC, anon or authenticated.
+  --
+  -- The global entry needs an existence test as well as an absence test. PostgreSQL's built-in
+  -- default for functions is EXECUTE to PUBLIC, and a later "ALTER DEFAULT PRIVILEGES ... GRANT
+  -- EXECUTE ON FUNCTIONS TO PUBLIC" does not record a grantee: it deletes the global entry, which
+  -- returns the database to the built-in default. So "no global entry" is the dangerous state, not
+  -- the safe one.
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_default_acl d
+    WHERE d.defaclobjtype = 'f' AND d.defaclnamespace = 0
+      AND NOT EXISTS (
+        SELECT 1 FROM aclexplode(d.defaclacl) a
+        WHERE a.grantee = 0 AND a.privilege_type = 'EXECUTE'
+      )
+  ) THEN
+    RAISE EXCEPTION 'new functions would be born executable by PUBLIC: the global default for functions is missing or grants EXECUTE to PUBLIC';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM pg_default_acl d, aclexplode(d.defaclacl) a
+    JOIN pg_roles r ON r.oid = a.grantee
+    WHERE d.defaclobjtype = 'f' AND a.privilege_type = 'EXECUTE'
+      AND r.rolname IN ('anon', 'authenticated')
+  ) THEN
+    RAISE EXCEPTION 'default privileges still grant EXECUTE on new functions to anon or authenticated';
+  END IF;
+
   FOR v_fn IN
     SELECT p.oid, p.proname, pg_get_function_identity_arguments(p.oid) AS args
     FROM pg_proc p
