@@ -37,15 +37,16 @@ DELETE FROM public.expenses WHERE id IN (SELECT v FROM t_ids WHERE k IN ('e1','e
 DELETE FROM public.balances WHERE group_id = (SELECT v FROM t_ids WHERE k='g1');
 DELETE FROM public.group_members WHERE group_id = (SELECT v FROM t_ids WHERE k='g1');
 DELETE FROM public.groups WHERE id = (SELECT v FROM t_ids WHERE k='g1');
-DELETE FROM public.profiles WHERE id IN (SELECT v FROM t_ids WHERE k IN ('u1','u2','u3','u4','u5'));
-DELETE FROM auth.users WHERE id IN (SELECT v FROM t_ids WHERE k IN ('u1','u2','u3','u4','u5'));
+DELETE FROM public.profiles WHERE id IN (SELECT v FROM t_ids WHERE k IN ('u1','u2','u3','u4','u5','u6'));
+DELETE FROM auth.users WHERE id IN (SELECT v FROM t_ids WHERE k IN ('u1','u2','u3','u4','u5','u6'));
 
 INSERT INTO auth.users (id, email, raw_user_meta_data)
 VALUES ((SELECT v FROM t_ids WHERE k='u1'), 'u1@example.test', '{"username":"leave_u1"}'),
        ((SELECT v FROM t_ids WHERE k='u2'), 'u2@example.test', '{"username":"leave_u2"}'),
        ((SELECT v FROM t_ids WHERE k='u3'), 'u3@example.test', '{"username":"leave_u3"}'),
        ((SELECT v FROM t_ids WHERE k='u4'), 'u4@example.test', '{"username":"leave_u4"}'),
-       ((SELECT v FROM t_ids WHERE k='u5'), 'u5@example.test', '{"username":"leave_u5"}')
+       ((SELECT v FROM t_ids WHERE k='u5'), 'u5@example.test', '{"username":"leave_u5"}'),
+       ((SELECT v FROM t_ids WHERE k='u6'), 'u6@example.test', '{"username":"leave_u6"}')
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO public.profiles (id, username, display_name)
@@ -53,7 +54,8 @@ VALUES ((SELECT v FROM t_ids WHERE k='u1'), 'leave_u1', 'Leave U1'),
        ((SELECT v FROM t_ids WHERE k='u2'), 'leave_u2', 'Leave U2'),
        ((SELECT v FROM t_ids WHERE k='u3'), 'leave_u3', 'Leave U3'),
        ((SELECT v FROM t_ids WHERE k='u4'), 'leave_u4', 'Leave U4'),
-       ((SELECT v FROM t_ids WHERE k='u5'), 'leave_u5', 'Leave U5')
+       ((SELECT v FROM t_ids WHERE k='u5'), 'leave_u5', 'Leave U5'),
+       ((SELECT v FROM t_ids WHERE k='u6'), 'leave_u6', 'Leave U6')
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO public.groups (id, name, owner_id, currency, invite_token)
