@@ -110,7 +110,9 @@ END $$;
 CREATE FUNCTION pg_temp.check(ok boolean, label text) RETURNS void
 LANGUAGE plpgsql AS $$
 BEGIN
-  IF NOT ok THEN
+  -- IS NOT TRUE, not NOT ok: a NULL result means the assertion could not be evaluated, and NOT NULL
+  -- is NULL, so the check would report a pass.
+  IF ok IS NOT TRUE THEN
     RAISE EXCEPTION 'FAILED: %', label;
   END IF;
   RAISE NOTICE 'ok: %', label;
