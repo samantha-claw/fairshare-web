@@ -104,6 +104,7 @@ BEGIN
   SELECT * INTO v_row FROM public.profiles WHERE id = v_plain;
   PERFORM pg_temp.check(v_row.username = 'plain.user',
     format('username falls back to the email prefix, found %s', v_row.username));
+  PERFORM pg_temp.check(v_row.is_public = false, 'the email-prefix profile is not public');
 
   -- 2c. A taken username must not fail the signup.
   INSERT INTO auth.users (id, email, raw_user_meta_data)
@@ -114,6 +115,7 @@ BEGIN
     'a signup with a taken username still gets a profile');
   PERFORM pg_temp.check(v_row.username <> 'taken_name',
     format('the taken username is not reused, found %s', v_row.username));
+  PERFORM pg_temp.check(v_row.is_public = false, 'the collision-resolved profile is not public');
 
   -- 2d. No metadata and no email: the NOT NULL on username is still satisfied.
   INSERT INTO auth.users (id, email, raw_user_meta_data)
@@ -122,6 +124,7 @@ BEGIN
   SELECT * INTO v_row FROM public.profiles WHERE id = v_bare;
   PERFORM pg_temp.check(v_row.username IS NOT NULL AND v_row.username <> '',
     format('a user with no metadata and no email still gets a username, found %s', v_row.username));
+  PERFORM pg_temp.check(v_row.is_public = false, 'the no-metadata profile is not public');
 
   -- 2e. Idempotent: the same auth user twice, and the app's own insert afterwards.
   INSERT INTO auth.users (id, email, raw_user_meta_data)
@@ -134,6 +137,14 @@ BEGIN
 
   SELECT count(*) INTO v_n FROM public.profiles WHERE id = v_meta;
   PERFORM pg_temp.check(v_n = 1, 'a repeated insert does not create a second profile');
+
+  -- is_public false is one of the four conditions the owner set, so it is asserted on every profile
+  -- this suite created, not just the first: no path through the trigger may publish a profile.
+  SELECT count(*) INTO v_n
+  FROM public.profiles
+  WHERE id IN (v_meta, v_plain, v_taken, v_bare) AND is_public;
+  PERFORM pg_temp.check(v_n = 0,
+    format('no profile created by the trigger is public, found %s that are', v_n));
 
   -- Clean up the taken username fixture, inside the transaction.
   DELETE FROM public.profiles WHERE id = '9a000000-0000-4000-8000-0000000000ff';
