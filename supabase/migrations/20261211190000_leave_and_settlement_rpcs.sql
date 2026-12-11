@@ -441,10 +441,12 @@ DROP POLICY IF EXISTS activity_log_insert_own ON public.activity_log;
 -- remove_member_from_group, which is SECURITY DEFINER and does not need a policy.
 DROP POLICY IF EXISTS group_members_leave_non_owner ON public.group_members;
 
--- settlements_sender_cancel is deliberately kept. The app cancels through cancel_settlement now, which
--- writes the audit row; the policy remains as the only client DELETE path and it can only remove the
--- caller's own pending row. Whether it should also go is a product call, not a correctness one, so it
--- is left as it is and noted rather than changed here.
+-- settlements_sender_cancel goes too. It was the last client write path into settlements: #17 removed
+-- the UPDATE policy, this migration removes the INSERT policy, and the DELETE policy is what survived.
+-- While it exists a client can delete its own pending row and skip the settlement_deleted audit entry
+-- that cancel_settlement now writes, which is the hole #28 is about, and it would have survived #14.
+-- The app cancels through the RPC, so nothing legitimate needs it.
+DROP POLICY IF EXISTS settlement_sender_cancel ON public.settlements;
 
 -- 6. Guard ----------------------------------------------------------------------------------------
 -- Runs on every apply, so CI and the Dev apply fail loudly instead of leaving a half-enforced surface.
@@ -523,6 +525,15 @@ BEGIN
       AND pol.polcmd = 'd' AND pol.polname = 'group_members_leave_non_owner'
   ) THEN
     RAISE EXCEPTION 'a member can still delete their own group_members row from the client';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM pg_policy pol
+    JOIN pg_class c ON c.oid = pol.polrelid
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'public' AND c.relname = 'settlements' AND pol.polcmd = 'd'
+  ) THEN
+    RAISE EXCEPTION 'a client can still DELETE a settlement';
   END IF;
 END
 $$;

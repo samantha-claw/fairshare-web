@@ -23,6 +23,7 @@ INSERT INTO t_ids VALUES
   ('u3', '33333333-3333-3333-3333-333333333333'),  -- member, zero everywhere, leaves in block 3
   ('u4', '44444444-4444-4444-4444-444444444444'),  -- member, zero EGP but owes 20 USD
   ('u5', '55555555-5555-5555-5555-555555555555'),  -- not a member of g1
+  ('u6', '66666666-6666-6666-6666-666666666661'),  -- member, is owed 10 EGP
   ('g1', '66666666-6666-6666-6666-666666666666'),
   ('e1', '77777777-7777-7777-7777-777777777777'),  -- 100 EGP, paid by u1, split u1/u2
   ('e2', '88888888-8888-8888-8888-888888888888'),  -- 40 USD, paid by u1, split u1/u4
@@ -31,6 +32,7 @@ INSERT INTO t_ids VALUES
 DELETE FROM public.activity_log WHERE group_id = (SELECT v FROM t_ids WHERE k='g1');
 DELETE FROM public.settlements WHERE group_id = (SELECT v FROM t_ids WHERE k='g1');
 DELETE FROM public.expense_splits WHERE expense_id IN (SELECT v FROM t_ids WHERE k IN ('e1','e2'));
+DELETE FROM public.expenses WHERE id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
 DELETE FROM public.expenses WHERE id IN (SELECT v FROM t_ids WHERE k IN ('e1','e2'));
 DELETE FROM public.balances WHERE group_id = (SELECT v FROM t_ids WHERE k='g1');
 DELETE FROM public.group_members WHERE group_id = (SELECT v FROM t_ids WHERE k='g1');
@@ -62,7 +64,8 @@ INSERT INTO public.group_members (group_id, user_id, role)
 VALUES ((SELECT v FROM t_ids WHERE k='g1'), (SELECT v FROM t_ids WHERE k='u1'), 'owner'),
        ((SELECT v FROM t_ids WHERE k='g1'), (SELECT v FROM t_ids WHERE k='u2'), 'member'),
        ((SELECT v FROM t_ids WHERE k='g1'), (SELECT v FROM t_ids WHERE k='u3'), 'member'),
-       ((SELECT v FROM t_ids WHERE k='g1'), (SELECT v FROM t_ids WHERE k='u4'), 'member')
+       ((SELECT v FROM t_ids WHERE k='g1'), (SELECT v FROM t_ids WHERE k='u4'), 'member'),
+       ((SELECT v FROM t_ids WHERE k='g1'), (SELECT v FROM t_ids WHERE k='u6'), 'member')
 ON CONFLICT DO NOTHING;
 
 -- e1: 100 EGP paid by u1, split 50/50, so u1 is +50 and u2 is -50.
@@ -85,6 +88,15 @@ INSERT INTO public.expense_splits (expense_id, user_id, amount)
 VALUES ((SELECT v FROM t_ids WHERE k='e2'), (SELECT v FROM t_ids WHERE k='u1'), 20.00),
        ((SELECT v FROM t_ids WHERE k='e2'), (SELECT v FROM t_ids WHERE k='u4'), 20.00);
 UPDATE public.expenses SET currency = 'USD' WHERE id = (SELECT v FROM t_ids WHERE k='e2');
+
+-- e3: 20 EGP paid by u6, split 10/10, so u6 is a creditor (+10) without being the owner.
+INSERT INTO public.expenses (id, group_id, name, amount, currency, paid_by, split_type, created_by, expense_date)
+VALUES ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', (SELECT v FROM t_ids WHERE k='g1'), 'Taxi', 20.00, 'EGP',
+        (SELECT v FROM t_ids WHERE k='u6'), 'equal', (SELECT v FROM t_ids WHERE k='u6'), current_date)
+ON CONFLICT (id) DO NOTHING;
+INSERT INTO public.expense_splits (expense_id, user_id, amount)
+VALUES ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', (SELECT v FROM t_ids WHERE k='u6'), 10.00),
+       ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', (SELECT v FROM t_ids WHERE k='u1'), 10.00);
 
 -- Helpers ------------------------------------------------------------------------------------------
 -- Runs one statement as a role with a JWT claim (or with no claim when p_uid is NULL) and returns
@@ -116,7 +128,9 @@ END $$;
 CREATE FUNCTION pg_temp.check(ok boolean, label text) RETURNS void
 LANGUAGE plpgsql AS $$
 BEGIN
-  IF NOT ok THEN
+  -- ok IS NOT TRUE, not NOT ok: a NULL result means the assertion could not be evaluated, and
+  -- NOT NULL is NULL, which skips the raise and reports a pass (#88 hit exactly that).
+  IF ok IS NOT TRUE THEN
     RAISE EXCEPTION 'FAILED: %', label;
   END IF;
   RAISE NOTICE 'ok: %', label;
@@ -201,6 +215,7 @@ DECLARE
   v_u3 uuid := (SELECT v FROM t_ids WHERE k='u3');
   v_u4 uuid := (SELECT v FROM t_ids WHERE k='u4');
   v_u5 uuid := (SELECT v FROM t_ids WHERE k='u5');
+  v_u6 uuid := (SELECT v FROM t_ids WHERE k='u6');
   v_g1 uuid := (SELECT v FROM t_ids WHERE k='g1');
   v_r  text;
 BEGIN
@@ -213,6 +228,11 @@ BEGIN
   PERFORM pg_temp.check(v_r LIKE '23514|%USD%',
     'a member who is settled in EGP but owes 20 USD is refused, naming USD (' || v_r || ')');
   PERFORM pg_temp.check(pg_temp.is_member(v_g1, v_u4), 'and is still a member');
+
+  v_r := pg_temp.call_as('authenticated', v_u6, format('SELECT public.leave_group(%L)', v_g1));
+  PERFORM pg_temp.check(v_r LIKE '23514|%10.00 EGP%',
+    'a member who is owed 10 EGP is refused as well, naming the amount (' || v_r || ')');
+  PERFORM pg_temp.check(pg_temp.is_member(v_g1, v_u6), 'and is still a member');
 
   v_r := pg_temp.call_as('authenticated', v_u1, format('SELECT public.leave_group(%L)', v_g1));
   PERFORM pg_temp.check(v_r LIKE '42501|%owner%',
@@ -317,6 +337,18 @@ BEGIN
 
   v_r := pg_temp.call_as('authenticated', v_u2, 'SELECT public.cancel_settlement(NULL)');
   PERFORM pg_temp.check(v_r LIKE '22004|%', 'a NULL settlement id is refused (' || v_r || ')');
+
+  -- The client DELETE policy is gone too, so a direct delete cannot remove the row and skip the
+  -- settlement_deleted audit entry. As with group_members, RLS filters rather than raising.
+  PERFORM pg_temp.check(
+    pg_temp.call_as('authenticated', v_u2, format('SELECT public.create_settlement(%L, %L, 5.00)', v_g1, v_u1)) = 'ok',
+    'a fresh pending settlement exists for the DELETE attempt');
+  SELECT id INTO v_s FROM public.settlements
+  WHERE group_id = v_g1 AND from_user = v_u2 AND status = 'pending' ORDER BY created_at DESC LIMIT 1;
+
+  v_r := pg_temp.call_as('authenticated', v_u2, format('DELETE FROM public.settlements WHERE id = %L', v_s));
+  PERFORM pg_temp.check(EXISTS (SELECT 1 FROM public.settlements WHERE id = v_s),
+    'a client DELETE cannot remove a pending settlement (' || v_r || ')');
 END $$;
 
 -- 6. respond_to_settlement: the debt is re-checked at approval --------------------------------------
@@ -423,6 +455,15 @@ BEGIN
       WHERE c.relname = 'group_members' AND pol.polcmd = 'd' AND pol.polname = 'group_members_leave_non_owner'
     ),
     'no client DELETE policy remains for a member leaving');
+
+  PERFORM pg_temp.check(
+    NOT EXISTS (
+      SELECT 1 FROM pg_policy pol
+      JOIN pg_class c ON c.oid = pol.polrelid
+      JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = 'public' AND c.relname = 'settlements' AND pol.polcmd = 'd'
+    ),
+    'no client DELETE policy remains on settlements');
 END $$;
 
 ROLLBACK;

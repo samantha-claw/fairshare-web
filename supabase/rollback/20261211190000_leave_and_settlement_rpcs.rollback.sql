@@ -74,6 +74,11 @@ $function$;
 
 GRANT EXECUTE ON FUNCTION public.respond_to_settlement(uuid, text) TO authenticated;
 
+-- The client DELETE policy for a member cancelling their own pending settlement, as the baseline had it.
+CREATE POLICY settlement_sender_cancel ON public.settlements
+  FOR DELETE TO authenticated
+  USING (auth.uid() = from_user AND status = 'pending'::settlement_status);
+
 -- The client DELETE policy for a member leaving, as the baseline had it.
 CREATE POLICY group_members_leave_non_owner ON public.group_members
   FOR DELETE TO authenticated
