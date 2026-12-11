@@ -79,7 +79,11 @@ jobs:
         run: supabase db start
       - name: Apply every migration to it
         run: supabase db reset --no-seed
-      - name: Run the RLS behaviour tests
-        run: psql "postgresql://postgres:postgres@localhost:54322/postgres" -v ON_ERROR_STOP=1 -f supabase/tests/rls_write_policies.sql
+      - name: Run the SQL behaviour suites
+        run: |
+          for f in supabase/tests/*.sql; do
+            echo "== $f"
+            psql "postgresql://postgres:postgres@localhost:54322/postgres" -v ON_ERROR_STOP=1 -f "$f"
+          done
       - name: List the applied migrations
         run: supabase migration list --local
