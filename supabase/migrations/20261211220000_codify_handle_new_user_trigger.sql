@@ -23,6 +23,10 @@
 --      share a metadata username or an email prefix - the signup errors out rather than the profile.
 --      ON CONFLICT (id) DO NOTHING covers a retried insert; a taken username gets a suffix derived
 --      from the id; a unique violation that still gets through falls back to the id alone.
+--      Every value it writes also stays inside username_length's 3..30, by construction rather than
+--      by catching check_violation: the base is clamped to 30, a base under 3 is padded, the
+--      suffixed form is 23+1+6=30, and the fallback is cut to 30. That matters because a
+--      check_violation here aborts the auth insert itself, which is the failure this removes.
 --   4. is_public is written explicitly as false rather than relying on the column default, so a future
 --      change to that default cannot quietly make new profiles globally visible.
 --
@@ -52,6 +56,15 @@ BEGIN
     'user'
   );
 
+  -- profiles.username carries CHECK (char_length(username) BETWEEN 3 AND 30), and the handler below
+  -- only catches unique_violation. So every value this function can write is kept inside that range
+  -- here: a check_violation would abort the INSERT INTO auth.users that fired this trigger, turning
+  -- a long or short name into a failed signup.
+  v_username := left(v_username, 30);
+  IF char_length(v_username) < 3 THEN
+    v_username := rpad(v_username, 3, '_');
+  END IF;
+
   v_full_name := COALESCE(new.raw_user_meta_data->>'full_name', '');
   v_display := COALESCE(
     new.raw_user_meta_data->>'full_name',
@@ -60,9 +73,10 @@ BEGIN
   );
 
   -- profiles.username is unique, case-insensitively as well. A taken name gets a suffix from the id,
-  -- which is stable for this user and cannot collide with another user's.
+  -- which is stable for this user and cannot collide with another user's. 23 + 1 + 6 = 30, so the
+  -- suffixed value is inside the CHECK as well.
   IF EXISTS (SELECT 1 FROM public.profiles p WHERE lower(p.username) = lower(v_username)) THEN
-    v_username := v_username || '_' || substr(replace(new.id::text, '-', ''), 1, 6);
+    v_username := left(v_username, 23) || '_' || substr(replace(new.id::text, '-', ''), 1, 6);
   END IF;
 
   INSERT INTO public.profiles (id, username, full_name, display_name, is_public)
@@ -72,11 +86,12 @@ BEGIN
   RETURN new;
 EXCEPTION
   WHEN unique_violation THEN
-    -- A signup must never fail because of a profile row. The id is unique by construction.
+    -- A signup must never fail because of a profile row. The id is unique by construction; the name
+    -- is cut to the CHECK's upper bound, so this safety net cannot itself raise check_violation.
     INSERT INTO public.profiles (id, username, full_name, display_name, is_public)
     VALUES (
       new.id,
-      'user_' || replace(new.id::text, '-', ''),
+      left('user_' || replace(new.id::text, '-', ''), 30),
       v_full_name,
       v_display,
       false

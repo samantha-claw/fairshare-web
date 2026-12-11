@@ -5,7 +5,7 @@
 --
 --   * the profile exists, exactly once, with is_public false;
 --   * the username comes from the metadata, then from the email, and never fails the auth insert when
---     it is already taken;
+--     it is already taken, too long, or too short for the username_length CHECK;
 --   * a repeated insert does not create a second profile, and the app inserting its own row afterwards
 --     does not either;
 --   * the function is pinned, and no client role can execute it.
@@ -71,12 +71,15 @@ DECLARE
   v_plain uuid := '9a000000-0000-4000-8000-000000000002';
   v_taken uuid := '9a000000-0000-4000-8000-000000000003';
   v_bare uuid := '9a000000-0000-4000-8000-000000000004';
+  v_long30 uuid := '9a000000-0000-4000-8000-000000000005';
+  v_longmail uuid := '9a000000-0000-4000-8000-000000000006';
+  v_shortmail uuid := '9a000000-0000-4000-8000-000000000007';
   v_row  record;
   v_n    integer;
 BEGIN
   -- Start from a clean slate; the ids are fixed, so a re-run must not inherit anything.
-  DELETE FROM public.profiles WHERE id IN (v_meta, v_plain, v_taken, v_bare);
-  DELETE FROM auth.users WHERE id IN (v_meta, v_plain, v_taken, v_bare);
+  DELETE FROM public.profiles WHERE id IN (v_meta, v_plain, v_taken, v_bare, v_long30, v_longmail, v_shortmail);
+  DELETE FROM auth.users WHERE id IN (v_meta, v_plain, v_taken, v_bare, v_long30, v_longmail, v_shortmail);
 
   -- A username that is already taken, by a user who is not this one. It has to be a real auth user,
   -- because profiles.id references auth.users; the trigger is what creates its profile row.
@@ -117,7 +120,43 @@ BEGIN
     format('the taken username is not reused, found %s', v_row.username));
   PERFORM pg_temp.check(v_row.is_public = false, 'the collision-resolved profile is not public');
 
-  -- 2d. No metadata and no email: the NOT NULL on username is still satisfied.
+  -- 2d. A taken username sitting exactly on the CHECK's upper bound: the suffix must not push the
+  -- result past 30, or the signup dies on check_violation instead of getting a profile.
+  INSERT INTO auth.users (id, email, raw_user_meta_data)
+  VALUES ('9a000000-0000-4000-8000-0000000000fd', 'long.owner@example.test',
+          jsonb_build_object('username', repeat('n', 30)));
+
+  INSERT INTO auth.users (id, email, raw_user_meta_data)
+  VALUES (v_long30, 'long.taken@example.test', jsonb_build_object('username', repeat('n', 30)));
+
+  SELECT * INTO v_row FROM public.profiles WHERE id = v_long30;
+  PERFORM pg_temp.check(v_row.id = v_long30,
+    'a signup with a taken 30-character username still gets a profile');
+  PERFORM pg_temp.check(v_row.username <> repeat('n', 30),
+    'the 30-character taken username is not reused');
+  PERFORM pg_temp.check(char_length(v_row.username) BETWEEN 3 AND 30,
+    format('the suffixed username fits username_length, found %s characters', char_length(v_row.username)));
+  PERFORM pg_temp.check(v_row.is_public = false, 'the long-name collision profile is not public');
+
+  -- 2e. An email local part longer than 30 characters, with no collision at all.
+  INSERT INTO auth.users (id, email, raw_user_meta_data)
+  VALUES (v_longmail, repeat('m', 31) || '@corp.example', '{}');
+
+  SELECT * INTO v_row FROM public.profiles WHERE id = v_longmail;
+  PERFORM pg_temp.check(v_row.username = repeat('m', 30),
+    format('a 31-character email prefix is clamped to 30, found %s characters', char_length(v_row.username)));
+  PERFORM pg_temp.check(v_row.is_public = false, 'the clamped email-prefix profile is not public');
+
+  -- 2f. An email local part under the CHECK's lower bound.
+  INSERT INTO auth.users (id, email, raw_user_meta_data)
+  VALUES (v_shortmail, 'ab@example.test', '{}');
+
+  SELECT * INTO v_row FROM public.profiles WHERE id = v_shortmail;
+  PERFORM pg_temp.check(char_length(v_row.username) BETWEEN 3 AND 30,
+    format('a two-character email prefix is padded into range, found %s', v_row.username));
+  PERFORM pg_temp.check(v_row.is_public = false, 'the padded profile is not public');
+
+  -- 2g. No metadata and no email: the NOT NULL on username is still satisfied.
   INSERT INTO auth.users (id, email, raw_user_meta_data)
   VALUES (v_bare, NULL, NULL);
 
@@ -126,7 +165,7 @@ BEGIN
     format('a user with no metadata and no email still gets a username, found %s', v_row.username));
   PERFORM pg_temp.check(v_row.is_public = false, 'the no-metadata profile is not public');
 
-  -- 2e. Idempotent: the same auth user twice, and the app's own insert afterwards.
+  -- 2h. Idempotent: the same auth user twice, and the app's own insert afterwards.
   INSERT INTO auth.users (id, email, raw_user_meta_data)
   VALUES (v_meta, 'meta@example.test', '{"username":"from_meta","full_name":"Meta Person"}')
   ON CONFLICT (id) DO NOTHING;
@@ -142,13 +181,24 @@ BEGIN
   -- this suite created, not just the first: no path through the trigger may publish a profile.
   SELECT count(*) INTO v_n
   FROM public.profiles
-  WHERE id IN (v_meta, v_plain, v_taken, v_bare) AND is_public;
+  WHERE id IN (v_meta, v_plain, v_taken, v_bare, v_long30, v_longmail, v_shortmail) AND is_public;
   PERFORM pg_temp.check(v_n = 0,
     format('no profile created by the trigger is public, found %s that are', v_n));
 
-  -- Clean up the taken username fixture, inside the transaction.
+  -- Every username this suite created is inside username_length; a value outside it would have
+  -- aborted the auth insert that produced it, so this is a guard on the guard.
+  SELECT count(*) INTO v_n
+  FROM public.profiles
+  WHERE id IN (v_meta, v_plain, v_taken, v_bare, v_long30, v_longmail, v_shortmail)
+    AND char_length(username) NOT BETWEEN 3 AND 30;
+  PERFORM pg_temp.check(v_n = 0,
+    format('every username the trigger created is 3 to 30 characters, found %s outside', v_n));
+
+  -- Clean up the taken username fixtures, inside the transaction.
   DELETE FROM public.profiles WHERE id = '9a000000-0000-4000-8000-0000000000ff';
   DELETE FROM auth.users WHERE id = '9a000000-0000-4000-8000-0000000000ff';
+  DELETE FROM public.profiles WHERE id = '9a000000-0000-4000-8000-0000000000fd';
+  DELETE FROM auth.users WHERE id = '9a000000-0000-4000-8000-0000000000fd';
 END $$;
 
 ROLLBACK;
