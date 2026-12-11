@@ -2,13 +2,20 @@
 --
 -- Every assertion runs as a real role with a real JWT claim, in both directions: the action the app
 -- performs must succeed, and the action the policy is there to stop must be refused. The whole file
--- runs inside one transaction and rolls back, so it can be run against any database that has the
--- migrations applied, including Dev, without leaving anything behind.
+-- runs inside one transaction and rolls back, so it leaves nothing behind.
 --
---   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/rls_write_policies.sql
+--   psql "postgresql://postgres:postgres@localhost:54322/postgres" -v ON_ERROR_STOP=1 \
+--     -f supabase/tests/rls_write_policies.sql
 --
--- It needs the Supabase auth helpers (auth.uid() reading request.jwt.claims) and the roles anon,
--- authenticated and service_role, which both the local stack and Dev have.
+-- CI runs this on every PR, in the Migrations job, against the throwaway database it has just
+-- migrated.
+--
+-- It needs the Supabase auth helpers (auth.uid() reading request.jwt.claims), the roles anon,
+-- authenticated and service_role, and SELECT/INSERT/UPDATE/DELETE for `authenticated` on the tables
+-- it writes. That last part is what #14 establishes. It is NOT runnable against Dev today: Dev gives
+-- `authenticated` only TRUNCATE, REFERENCES, TRIGGER and MAINTAIN on these tables (see #14), so the
+-- "allowed" assertions would fail with "permission denied for table" instead of testing a policy.
+-- Run it against the local stack until #14 lands.
 
 \set ON_ERROR_STOP on
 BEGIN;
