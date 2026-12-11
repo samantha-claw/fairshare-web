@@ -236,7 +236,7 @@ DO $$
 DECLARE
   v_u1 uuid := (SELECT v FROM t_ids WHERE k='u1');
   v_u2 uuid := (SELECT v FROM t_ids WHERE k='u2');
-  v_u3 uuid := (SELECT v FROM t_ids WHERE k='u3');
+  v_u4 uuid := (SELECT v FROM t_ids WHERE k='u4');
   v_u5 uuid := (SELECT v FROM t_ids WHERE k='u5');
   v_g1 uuid := (SELECT v FROM t_ids WHERE k='g1');
   v_r  text;
@@ -263,9 +263,11 @@ BEGIN
   PERFORM pg_temp.check(v_r LIKE '23514|%not owed%',
     'a creditor cannot create a settlement (' || v_r || ')');
 
-  v_r := pg_temp.call_as('authenticated', v_u3, format('SELECT public.create_settlement(%L, %L, 10)', v_g1, v_u1));
+  -- u4 owes 20 USD but nothing in EGP, and the bound is computed in the group's currency, so this is
+  -- both "no debt in this currency" and the currency-scoping check.
+  v_r := pg_temp.call_as('authenticated', v_u4, format('SELECT public.create_settlement(%L, %L, 10)', v_g1, v_u1));
   PERFORM pg_temp.check(v_r LIKE '23514|%not owed%',
-    'someone with no debt cannot create a settlement (' || v_r || ')');
+    'a member with no debt in the group currency cannot create a settlement (' || v_r || ')');
 
   v_r := pg_temp.call_as('authenticated', v_u2, format('SELECT public.create_settlement(%L, %L, 0)', v_g1, v_u1));
   PERFORM pg_temp.check(v_r LIKE '22023|%greater than zero%', 'zero is refused (' || v_r || ')');
