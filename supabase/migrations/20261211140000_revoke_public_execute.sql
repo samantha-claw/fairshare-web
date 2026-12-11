@@ -93,16 +93,21 @@ DECLARE
   v_anon      boolean;
   v_auth      boolean;
 BEGIN
-  -- Default privileges: a new function must not be born executable by PUBLIC, anon or authenticated.
+  -- Default privileges: a function created by this role must not be born executable by PUBLIC,
+  -- anon or authenticated. Only entries whose owner is the role running migrations are checked:
+  -- those are the ones that apply to the functions later migrations create. Supabase's own
+  -- supabase_admin entries govern objects that role creates and cannot be changed from here
+  -- (postgres is neither its member nor a superuser on Dev).
   --
   -- The global entry needs an existence test as well as an absence test. PostgreSQL's built-in
-  -- default for functions is EXECUTE to PUBLIC, and a later "ALTER DEFAULT PRIVILEGES ... GRANT
-  -- EXECUTE ON FUNCTIONS TO PUBLIC" does not record a grantee: it deletes the global entry, which
-  -- returns the database to the built-in default. So "no global entry" is the dangerous state, not
-  -- the safe one.
+  -- default for functions is EXECUTE to PUBLIC, and "ALTER DEFAULT PRIVILEGES ... GRANT EXECUTE ON
+  -- FUNCTIONS TO PUBLIC" does not record a grantee: it deletes the entry, which returns the
+  -- database to the built-in default. So "no entry" is the dangerous state, not the safe one.
   IF NOT EXISTS (
     SELECT 1 FROM pg_default_acl d
-    WHERE d.defaclobjtype = 'f' AND d.defaclnamespace = 0
+    WHERE d.defaclobjtype = 'f'
+      AND d.defaclnamespace = 0
+      AND d.defaclrole = (SELECT oid FROM pg_roles WHERE rolname = current_user)
       AND NOT EXISTS (
         SELECT 1 FROM aclexplode(d.defaclacl) a
         WHERE a.grantee = 0 AND a.privilege_type = 'EXECUTE'
@@ -112,9 +117,13 @@ BEGIN
   END IF;
 
   IF EXISTS (
-    SELECT 1 FROM pg_default_acl d, aclexplode(d.defaclacl) a
+    SELECT 1
+    FROM pg_default_acl d
+    CROSS JOIN LATERAL aclexplode(d.defaclacl) a
     JOIN pg_roles r ON r.oid = a.grantee
-    WHERE d.defaclobjtype = 'f' AND a.privilege_type = 'EXECUTE'
+    WHERE d.defaclobjtype = 'f'
+      AND d.defaclrole = (SELECT oid FROM pg_roles WHERE rolname = current_user)
+      AND a.privilege_type = 'EXECUTE'
       AND r.rolname IN ('anon', 'authenticated')
   ) THEN
     RAISE EXCEPTION 'default privileges still grant EXECUTE on new functions to anon or authenticated';
