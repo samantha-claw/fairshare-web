@@ -137,14 +137,28 @@ BEGIN
     coalesce(': ' || v_bad, ''));
 END $$;
 
--- 4. Ownership: nothing in public may be owned by a role whose defaults we have not checked ---------
--- A REVOKE on an object the executing role does not own is a warning, not an error, so an object
--- owned by some other role could keep a privilege through every revoke in the chain. All 45 functions
--- and 10 tables are owned by the migration role today; this keeps it that way.
+-- 4. RLS and ownership: the two things a grant cannot make safe on its own -------------------------
+-- RLS first, because the default privileges this migration adds are only safe with it. A table created
+-- by a later migration is born readable by every signed-in user; that is the row-level boundary only if
+-- RLS is on, and without it the grant alone is the whole boundary. Nothing else in this file would
+-- notice: every privilege assertion above passes on a table with RLS off.
+--
+-- Then ownership: a REVOKE on an object the executing role does not own is a warning, not an error, so
+-- an object owned by some other role could keep a privilege through every revoke in the chain. All 45
+-- functions and 10 tables are owned by the migration role today; this keeps it that way.
 DO $$
 DECLARE
   v_bad text;
 BEGIN
+  SELECT string_agg(format('%s.%s', n.nspname, c.relname), '; ')
+    INTO v_bad
+  FROM pg_class c
+  JOIN pg_namespace n ON n.oid = c.relnamespace
+  WHERE n.nspname = 'public' AND c.relkind = 'r' AND NOT c.relrowsecurity;
+
+  PERFORM pg_temp.check(v_bad IS NULL,
+    'every public table has row level security enabled' || coalesce(': ' || v_bad, ''));
+
   SELECT string_agg(format('%s.%s owned by %s', n.nspname, c.relname, pg_get_userbyid(c.relowner)), '; ')
     INTO v_bad
   FROM pg_class c

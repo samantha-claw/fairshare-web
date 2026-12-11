@@ -1,9 +1,10 @@
 # Table privileges
 
 Route A, decided on #14: `authenticated` gets the table privileges the app uses directly, and RLS is
-the row-level boundary. `anon` gets nothing on any table in `public`. Anything that moves money stays
-inside the `SECURITY DEFINER` RPCs, which derive the actor from `auth.uid()` and need no table
-privilege of their own.
+the row-level boundary. It is on for every table in `public`, and `supabase/tests/grant_matrix.sql`
+fails CI if a new one arrives without it. `anon` gets nothing on any table in `public`. Anything that
+moves money stays inside the `SECURITY DEFINER` RPCs, which derive the actor from `auth.uid()` and need
+no table privilege of their own.
 
 The source of truth is `supabase/migrations/20261211210000_grant_matrix.sql`. It is asserted twice on
 every pull request: by the guard inside that migration, and by
@@ -32,14 +33,17 @@ No client role holds TRUNCATE, REFERENCES, TRIGGER or MAINTAIN on any table (#54
 
 ## Adding a table
 
-1. Create it in a migration. Default privileges give `authenticated` SELECT and `service_role` full
-   DML, and give `anon` nothing.
+1. Create it in a migration with `ENABLE ROW LEVEL SECURITY`. Default privileges give `authenticated`
+   SELECT and `service_role` full DML, and give `anon` nothing, so a new table is readable by every
+   signed-in user until a policy narrows it. The enable is what makes that policy the boundary.
 2. If the browser needs to write it, add an explicit `GRANT` in a migration **and** an RLS policy that
-   constrains the write. Both, or neither: a grant without a policy is refused at runtime, and a
-   policy without a grant is inert.
+   constrains the write. Both, or neither: with RLS on, a grant with no policy is refused at runtime,
+   and a policy without a grant is inert. With RLS off the grant alone is the whole boundary, which is
+   why the suite asserts the enable separately from the matrix.
 3. Add the row to the matrix in the grant-matrix migration's guard and to `grant_matrix.sql`, or CI
    fails on the new table. That is deliberate: a new table should not appear without someone deciding
-   what it is for.
+   what it is for. CI also fails if it has no `ENABLE ROW LEVEL SECURITY`, so the order to write a
+   table in is: create, enable RLS, grant, policy.
 
 ## Why the defaults matter
 
