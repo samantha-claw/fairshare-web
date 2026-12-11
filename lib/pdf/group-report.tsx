@@ -9,6 +9,10 @@ import {
 import type { Group, Member, Expense, Balance, Settlement } from "@/types/group";
 import { getCategoryInfo } from "@/types/group";
 
+// `Expense.expense_splits` in types/group.ts declares only user_id, but the query also
+// selects the split amount. Widen it locally instead of casting at each use.
+type ExpenseSplitRow = { user_id: string; amount: number };
+
 const BRAND = {
   indigo: "#4F46E5",
   indigoDark: "#3730A3",
@@ -268,9 +272,11 @@ export function GroupReportDocument({
                 const category = getCategoryInfo(expense.category);
                 const paidByMember = members.find((m) => m.id === expense.paid_by);
                 const paidByName = paidByMember?.display_name || paidByMember?.full_name || t(locale, "unknown");
-                const splitEntry = (expense as any).expense_splits?.find((s: any) => s.user_id === currentUserId);
+                const splitEntry = (expense.expense_splits as ExpenseSplitRow[] | undefined)?.find(
+                  (s) => s.user_id === currentUserId
+                );
                 const myShare = splitEntry
-                  ? (splitEntry as any).amount
+                  ? splitEntry.amount
                   : currentUserId === expense.paid_by ? expense.amount : 0;
 
                 return (
