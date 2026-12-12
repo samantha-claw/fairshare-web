@@ -5,8 +5,10 @@
 --
 --  1. A deferred constraint trigger on expense_splits (INSERT, UPDATE, DELETE) that asserts, at
 --     commit, that SUM(expense_splits.amount) equals the parent expense's amount. No tolerance.
---  2. A deferred constraint trigger on expenses (INSERT, UPDATE) that asserts the same thing from
---     the other side, so an UPDATE of expenses.amount cannot leave the splits behind.
+--  2. A deferred constraint trigger on expenses (INSERT, UPDATE OF amount) that asserts the same
+--     thing from the other side, so an UPDATE of expenses.amount cannot leave the splits behind.
+--     The column list is deliberate and matches docs/DECISIONS.md: an update that does not touch
+--     the amount cannot change the invariant, so it does not queue a check.
 --  3. A BEFORE UPDATE guard on expenses that refuses to change an expense's currency. The amounts
 --     are stored in that currency; changing it reinterprets every split without touching one of
 --     them, which is a silent rewrite of what everybody owes.
@@ -25,6 +27,15 @@
 -- first delete and see a half-written expense. DEFERRABLE INITIALLY DEFERRED moves the check to
 -- commit, when the transaction's intent is complete. A caller can still force the check early with
 -- SET CONSTRAINTS, which is how the tests exercise both directions.
+--
+-- THE PREFLIGHT
+--
+-- CREATE CONSTRAINT TRIGGER does not scan the rows that already exist, so applying this before the
+-- remediation would install a trap silently: the 16 mismatched rows would keep their bad data and
+-- every edit to them would fail at commit. The migration therefore counts the mismatched expenses
+-- first and refuses to apply if there are any, naming the migration that fixes them. A migration
+-- that installs an invariant over data that violates it is not a migration, it is a trap with a
+-- version number.
 --
 -- ORDERING, AND WHY THIS SHIPS AFTER THE REMEDIATION
 --
@@ -94,6 +105,27 @@ REVOKE ALL ON FUNCTION public.assert_expense_splits_match_amount() FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.assert_expense_splits_match_amount() FROM anon;
 REVOKE ALL ON FUNCTION public.assert_expense_splits_match_amount() FROM authenticated;
 
+-- Refuse to install the invariant over data that already breaks it. Without this, applying this
+-- migration to a database that still holds the 16 rows leaves them uneditable and says nothing.
+DO $$
+DECLARE
+  v_mismatched bigint;
+BEGIN
+  SELECT count(*) INTO v_mismatched
+  FROM (
+    SELECT e.id
+    FROM public.expenses e
+    LEFT JOIN public.expense_splits s ON s.expense_id = e.id
+    GROUP BY e.id, e.amount
+    HAVING COALESCE(SUM(s.amount), 0) <> e.amount
+  ) mismatched;
+
+  IF v_mismatched > 0 THEN
+    RAISE EXCEPTION 'refusing to install the split-sum invariant: % expense(s) already have splits that do not sum to their amount', v_mismatched
+      USING HINT = 'Apply 20261212120000_remediate_split_sums first (PR #113). Installing the trigger over these rows would make every edit of them fail at commit.';
+  END IF;
+END $$;
+
 DROP TRIGGER IF EXISTS trg_expense_splits_sum_matches_amount ON public.expense_splits;
 CREATE CONSTRAINT TRIGGER trg_expense_splits_sum_matches_amount
   AFTER INSERT OR UPDATE OR DELETE ON public.expense_splits
@@ -103,7 +135,7 @@ CREATE CONSTRAINT TRIGGER trg_expense_splits_sum_matches_amount
 
 DROP TRIGGER IF EXISTS trg_expense_amount_matches_splits ON public.expenses;
 CREATE CONSTRAINT TRIGGER trg_expense_amount_matches_splits
-  AFTER INSERT OR UPDATE ON public.expenses
+  AFTER INSERT OR UPDATE OF amount ON public.expenses
   DEFERRABLE INITIALLY DEFERRED
   FOR EACH ROW
   EXECUTE FUNCTION public.assert_expense_splits_match_amount();
