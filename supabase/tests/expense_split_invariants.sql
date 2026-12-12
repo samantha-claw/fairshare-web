@@ -11,8 +11,9 @@
 --
 -- What it pins down:
 --
---   * a split one cent short is rejected at commit, with no tolerance - while the write path's own
---     check (0.02) still lets it through, so the trigger is demonstrably the thing doing the work;
+--   * a split one cent short is rejected at commit, with no tolerance. Since #35 the write path
+--     refuses it first, which is why the fixture below is written with the triggers switched off:
+--     the commit-time trigger is still what this file is testing;
 --   * an update of expenses.amount that leaves the splits behind is rejected, from the other side;
 --   * deleting a single split is rejected;
 --   * the edit path - delete every split and re-insert exact ones in one transaction - still commits,
@@ -196,10 +197,14 @@ END $$;
 
 -- ─── the ordering case, through the real write path ─────────────────────────────────────────────
 --
--- The header says the write path's own 0.02 tolerance still admits a split that the invariant then
--- rejects. That is the reason this migration cannot go to Dev before #35, so it is asserted here on
--- every run rather than checked once by hand: the RPC is called as an authenticated member exactly
--- as the app calls it, the RPC accepts, and the commit is what refuses.
+-- This block used to assert the opposite of what it asserts now, and the change is the point of #35.
+-- Before the exact-sum migration, the write path accepted a split total within 0.02 of the amount,
+-- so 3.33 + 3.33 + 3.33 against 10.00 was stored and the deferred trigger was the only thing that
+-- refused it - which is why this migration could not reach Dev before #35. The write path now
+-- compares exactly, so the RPC itself refuses the payload and nothing reaches the trigger.
+--
+-- Asserted through the real RPC as an authenticated member, not by calling a helper, so this fails
+-- if either the RPC's check or its guards change shape.
 
 DO $$
 DECLARE
@@ -207,8 +212,9 @@ DECLARE
   v_u2 uuid := 'b2000000-0000-4000-8000-000000000002';
   v_u3 uuid := 'b2000000-0000-4000-8000-000000000003';
   v_group uuid := 'b2000000-0000-4000-8000-0000000000a1';
-  v_rpc_accepted boolean := false;
-  v_caught boolean := false;
+  v_rejected boolean := false;
+  v_expenses_before bigint;
+  v_expenses_after bigint;
   v_payload jsonb;
 BEGIN
   v_payload := jsonb_build_array(
@@ -217,36 +223,30 @@ BEGIN
     jsonb_build_object('user_id', v_u3, 'amount', 3.33)
   );
 
+  SELECT count(*) INTO v_expenses_before FROM public.expenses WHERE group_id = v_group;
+
   PERFORM set_config('request.jwt.claims',
                      json_build_object('sub', v_u1, 'role', 'authenticated')::text, true);
   EXECUTE 'SET LOCAL ROLE authenticated';
 
-  -- The percentage branch as it exists today: 3.33 three times against 10.00.
   BEGIN
     PERFORM public.add_expense_custom_split(v_group, '[TEST] percentage path', 10.00,
                                             v_payload, 'percentage', v_u1, 'other');
-    v_rpc_accepted := true;
   EXCEPTION WHEN others THEN
-    v_rpc_accepted := false;
+    v_rejected := true;
   END;
 
   EXECUTE 'RESET ROLE';
   PERFORM set_config('request.jwt.claims', '', true);
 
-  IF NOT v_rpc_accepted THEN
-    RAISE EXCEPTION 'FAILED: the write path itself rejected the split, so this file is no longer testing the ordering case it claims to';
+  IF NOT v_rejected THEN
+    RAISE EXCEPTION 'FAILED: the write path accepted 3.33+3.33+3.33 against 10.00, so the exact-sum rule is not in place';
   END IF;
 
-  BEGIN
-    SET CONSTRAINTS ALL IMMEDIATE;
-    SET CONSTRAINTS ALL DEFERRED;
-  EXCEPTION WHEN check_violation THEN
-    v_caught := true;
-    SET CONSTRAINTS ALL DEFERRED;
-  END;
-
-  IF NOT v_caught THEN
-    RAISE EXCEPTION 'FAILED: the RPC inserted 3.33+3.33+3.33 against 10.00 and the commit accepted it';
+  SELECT count(*) INTO v_expenses_after FROM public.expenses WHERE group_id = v_group;
+  IF v_expenses_after <> v_expenses_before THEN
+    RAISE EXCEPTION 'FAILED: the refused payload still created an expense (% before, % after)',
+      v_expenses_before, v_expenses_after;
   END IF;
 END $$;
 
