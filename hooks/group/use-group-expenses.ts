@@ -6,6 +6,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useTranslations } from "next-intl";
 import { validate } from "@/lib/validate";
 import { expenseSchema } from "@/lib/validations";
+import { saveExpense } from "@/app/[locale]/dashboard/groups/[id]/expense-actions";
 import type { Member, Expense, ExpenseCategory } from "@/types/group";
 
 export type SplitType = "equal" | "exact" | "custom" | "percentage" | "shares";
@@ -114,26 +115,17 @@ export function useGroupExpenses(
       const trimmedName = expenseName.trim();
       const amount = parseFloat(expenseAmount);
 
-      // For RPC — lean payload, no percentage
-      const splitsPayload = computedSplits.map((split) => ({
-        user_id: split.userId,
-        amount: split.amount,
-      }));
-
-      // For Zod — include percentage when relevant
-      const splitsForValidation = computedSplits.map((split) => ({
-        user_id: split.userId,
-        amount: split.amount,
-        ...(splitType === "percentage" ? { percentage: split.percentage } : {}),
-      }));
-
       const validation = validate(expenseSchema, {
         name: trimmedName,
         amount,
         paid_by: paidBy,
         split_type: splitType,
         category,
-        splits: splitsForValidation,
+        splits: computedSplits.map((split) => ({
+          user_id: split.userId,
+          amount: split.amount,
+          ...(splitType === "percentage" ? { percentage: split.percentage } : {}),
+        })),
       });
 
       if (!validation.success) {
@@ -144,40 +136,29 @@ export function useGroupExpenses(
       const validatedExpense = validation.data;
       setSubmittingExpense(true);
 
-      const rpcName = editingExpenseId
-        ? "edit_expense_custom_split"
-        : "add_expense_custom_split";
-
-      const rpcParams = editingExpenseId
-        ? {
-            _expense_id: editingExpenseId,
-            _name: validatedExpense.name,
-            _amount: validatedExpense.amount,
-            _paid_by: validatedExpense.paid_by,
-            _splits: splitsPayload,
-            _split_type: validatedExpense.split_type,
-            _category: category,
-          }
-        : {
-            _group_id: groupId,
-            _name: validatedExpense.name,
-            _amount: validatedExpense.amount,
-            _paid_by: validatedExpense.paid_by,
-            _splits: splitsPayload,
-            _split_type: validatedExpense.split_type,
-            _category: category,
-          };
+      // The server recomputes the split from the weight each participant carries; the amount here is
+      // only the form's preview, used to recognise a save that changed nothing.
+      const participants = computedSplits.map((split) => ({
+        userId: split.userId,
+        weight: split.shares,
+        amount: split.amount,
+      }));
 
       try {
-        const { error: rpcError } = await supabase.rpc(rpcName, rpcParams);
+        const result = await saveExpense({
+          groupId,
+          expenseId: editingExpenseId,
+          name: validatedExpense.name,
+          amount: String(validatedExpense.amount),
+          paidBy: validatedExpense.paid_by,
+          category,
+          splitType,
+          participants,
+        });
 
-        if (rpcError) {
-          console.error("Failed to save expense:", rpcError);
-          toast.error(
-            editingExpenseId
-              ? t("expenses.createFailed")
-              : t("expenses.createFailed")
-          );
+        if (!result.ok) {
+          console.error("Failed to save expense:", result.code, result.message);
+          toast.error(result.message);
         } else {
           setIsExpenseModalOpen(false);
           setEditingExpenseId(null);

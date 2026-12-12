@@ -22,7 +22,18 @@ import {
   toMinorUnits,
 } from "@/lib/money";
 
-export type SplitKind = "equal" | "exact" | "percentage" | "shares";
+/**
+ * "custom" is the older name for an exact split and is still what the form and the RPC call it, so it
+ * is accepted here and planned as exact rather than making every caller translate.
+ */
+export type SplitKind = "equal" | "exact" | "custom" | "percentage" | "shares";
+
+/** The row being edited, as stored, for the untouched-save comparison. */
+export interface StoredExpense {
+  amountMinor: number;
+  splitType: SplitKind;
+  splits: { userId: string; amountMinor: number }[];
+}
 
 export type SplitPlanErrorCode =
   | "invalid_amount"
@@ -90,7 +101,7 @@ export function planSplit(input: SplitPlanInput): SplitPlanResult {
   }
 
   try {
-    switch (input.splitType) {
+    switch (input.splitType === "custom" ? "exact" : input.splitType) {
       case "equal": {
         const shares = allocateEqually(totalMinor, userIds);
         return {
@@ -206,7 +217,7 @@ export function planSplit(input: SplitPlanInput): SplitPlanResult {
  * refuse the save with a clear message rather than silently rewrite someone's balances.
  */
 export function isUnchangedSave(
-  stored: { amountMinor: number; splitType: SplitKind; splits: { userId: string; amountMinor: number }[] },
+  stored: StoredExpense,
   submitted: { totalMinor: number; splitType: SplitKind; splits: { userId: string; amountMinor: number }[] }
 ): boolean {
   if (stored.amountMinor !== submitted.totalMinor) return false;
