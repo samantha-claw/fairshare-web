@@ -26,6 +26,12 @@ INSERT INTO auth.users (id, email, raw_user_meta_data)
 SELECT v, 'sw_' || k || '@example.test', jsonb_build_object('username', 'sw_' || k)
 FROM t_ids WHERE k IN ('u1', 'u2');
 
+-- The local throwaway database has no on_auth_user_created trigger (the baseline defines the
+-- function but only Dev carries the trigger), so every suite seeds profiles itself. get_group_details
+-- joins profiles, so without these rows the group comes back with no expenses at all.
+INSERT INTO public.profiles (id, username, display_name)
+SELECT v, 'sw_' || k, 'Split weight ' || k FROM t_ids WHERE k IN ('u1', 'u2');
+
 INSERT INTO public.groups (id, name, owner_id, currency, invite_token)
 VALUES ((SELECT v FROM t_ids WHERE k='g'), 'Split weights', (SELECT v FROM t_ids WHERE k='u1'),
         'USD', gen_random_uuid());
