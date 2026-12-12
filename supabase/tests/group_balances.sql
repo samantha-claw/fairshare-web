@@ -7,7 +7,10 @@
 -- What it pins down:
 --
 --   * every (group, currency) bucket sums to zero across its participants - the property the whole
---     model rests on;
+--     model rests on. That property is **conditional on the splits summing to their expense amounts**,
+--     which the #114 deferred triggers enforce on main and which the dev copy does not have yet. The
+--     last block here inserts a deliberately drifted row and shows the sum going non-zero, so the
+--     condition is pinned rather than assumed;
 --   * a payer who is not a member of the group still appears and still carries their net, which is
 --     the departed-member case #90 describes;
 --   * a `completed` settlement moves money and a `rejected` one does not;
@@ -242,6 +245,206 @@ BEGIN
   WHERE ABS(n) > 0.005;
   IF v_nonzero <> 0 THEN
     RAISE EXCEPTION 'FAILED: % bucket(s) from my_group_balances do not sum to zero', v_nonzero;
+  END IF;
+END $$;
+
+-- ─── per-currency buckets ───────────────────────────────────────────────────────────────────────
+--
+-- One group, two currencies, and members who are on both sides of the two buckets. Every assertion
+-- below is a number that changes if a row lands in the wrong bucket, which a per-user total would not
+-- catch.
+
+DO $$
+DECLARE
+  v_g uuid := 'b3000000-0000-4000-8000-0000000000a2';
+  v_u1 uuid := 'b3000000-0000-4000-8000-000000000001';
+  v_u2 uuid := 'b3000000-0000-4000-8000-000000000002';
+  v_e3 uuid := 'b3000000-0000-4000-8000-0000000000e3';
+  v_e4 uuid := 'b3000000-0000-4000-8000-0000000000e4';
+  v_net numeric;
+BEGIN
+  INSERT INTO public.groups (id, name, owner_id, currency, invite_token)
+  VALUES (v_g, 'Two currency group', v_u1, 'USD', 'b3000000-0000-4000-8000-0000000000f2')
+  ON CONFLICT (id) DO NOTHING;
+  INSERT INTO public.group_members (group_id, user_id, role)
+  VALUES (v_g, v_u1, 'owner'), (v_g, v_u2, 'member')
+  ON CONFLICT DO NOTHING;
+
+  -- 100 USD paid by u1, all of it owed by u2.
+  INSERT INTO public.expenses (id, group_id, name, amount, currency, paid_by, created_by)
+  VALUES (v_e3, v_g, 'USD dinner', 100.00, 'USD', v_u1, v_u1) ON CONFLICT (id) DO NOTHING;
+  INSERT INTO public.expense_splits (expense_id, user_id, amount)
+  VALUES (v_e3, v_u2, 100.00) ON CONFLICT DO NOTHING;
+
+  -- 50 EUR paid by u2, all of it owed by u1. Written with the currency-forcing trigger off, which is
+  -- how a legacy mixed-currency group looks.
+  SET LOCAL session_replication_role = replica;
+  INSERT INTO public.expenses (id, group_id, name, amount, currency, paid_by, created_by)
+  VALUES (v_e4, v_g, 'EUR taxi', 50.00, 'EUR', v_u2, v_u2) ON CONFLICT (id) DO NOTHING;
+  INSERT INTO public.expense_splits (expense_id, user_id, amount)
+  VALUES (v_e4, v_u1, 50.00) ON CONFLICT DO NOTHING;
+  SET LOCAL session_replication_role = origin;
+
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', v_u1, 'role','authenticated')::text, true);
+
+  -- Both buckets exist and both are zero-sum.
+  IF NOT EXISTS (SELECT 1 FROM public.group_balances(v_g) WHERE currency = 'USD') THEN
+    RAISE EXCEPTION 'FAILED: the USD bucket is missing';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.group_balances(v_g) WHERE currency = 'EUR') THEN
+    RAISE EXCEPTION 'FAILED: the EUR bucket is missing';
+  END IF;
+  SELECT COALESCE(SUM(net_balance), 0) INTO v_net FROM public.group_balances(v_g) WHERE currency = 'USD';
+  IF v_net <> 0 THEN
+    RAISE EXCEPTION 'FAILED: the USD bucket sums to %', v_net;
+  END IF;
+  SELECT COALESCE(SUM(net_balance), 0) INTO v_net FROM public.group_balances(v_g) WHERE currency = 'EUR';
+  IF v_net <> 0 THEN
+    RAISE EXCEPTION 'FAILED: the EUR bucket sums to %', v_net;
+  END IF;
+
+  -- u1: +100 in USD, -50 in EUR. A row in the wrong bucket breaks these two numbers even though the
+  -- per-user total across currencies would still be right.
+  SELECT net_balance INTO v_net FROM public.group_balances(v_g) WHERE user_id = v_u1 AND currency = 'USD';
+  IF v_net <> 100.00 THEN
+    RAISE EXCEPTION 'FAILED: u1 USD net is %, expected 100.00', v_net;
+  END IF;
+  SELECT net_balance INTO v_net FROM public.group_balances(v_g) WHERE user_id = v_u1 AND currency = 'EUR';
+  IF v_net <> -50.00 THEN
+    RAISE EXCEPTION 'FAILED: u1 EUR net is %, expected -50.00', v_net;
+  END IF;
+
+  -- u2: the mirror image.
+  SELECT net_balance INTO v_net FROM public.group_balances(v_g) WHERE user_id = v_u2 AND currency = 'USD';
+  IF v_net <> -100.00 THEN
+    RAISE EXCEPTION 'FAILED: u2 USD net is %, expected -100.00', v_net;
+  END IF;
+  SELECT net_balance INTO v_net FROM public.group_balances(v_g) WHERE user_id = v_u2 AND currency = 'EUR';
+  IF v_net <> 50.00 THEN
+    RAISE EXCEPTION 'FAILED: u2 EUR net is %, expected 50.00', v_net;
+  END IF;
+
+  -- And total_paid/total_owed follow the bucket, not the member.
+  SELECT total_paid INTO v_net FROM public.group_balances(v_g) WHERE user_id = v_u1 AND currency = 'USD';
+  IF v_net <> 100.00 THEN
+    RAISE EXCEPTION 'FAILED: u1 USD total_paid is %, expected 100.00', v_net;
+  END IF;
+  SELECT total_owed INTO v_net FROM public.group_balances(v_g) WHERE user_id = v_u1 AND currency = 'USD';
+  IF v_net <> 0.00 THEN
+    RAISE EXCEPTION 'FAILED: u1 USD total_owed is %, expected 0.00 - an EUR split was counted in USD', v_net;
+  END IF;
+  SELECT total_owed INTO v_net FROM public.group_balances(v_g) WHERE user_id = v_u1 AND currency = 'EUR';
+  IF v_net <> 50.00 THEN
+    RAISE EXCEPTION 'FAILED: u1 EUR total_owed is %, expected 50.00', v_net;
+  END IF;
+END $$;
+
+-- ─── the RPCs and the bucket ───────────────────────────────────────────────────────────────────
+--
+-- A settlement stamped in USD, in a group that has since moved to EUR. The settlement belongs to the
+-- USD bucket, so it must not reduce what the member owes in EUR.
+
+DO $$
+DECLARE
+  v_g uuid := 'b3000000-0000-4000-8000-0000000000a3';
+  v_u1 uuid := 'b3000000-0000-4000-8000-000000000001';
+  v_u2 uuid := 'b3000000-0000-4000-8000-000000000002';
+  v_e5 uuid := 'b3000000-0000-4000-8000-0000000000e5';
+  v_s3 uuid := 'b3000000-0000-4000-8000-0000000000c3';
+  v_net numeric;
+  v_refused boolean;
+BEGIN
+  INSERT INTO public.groups (id, name, owner_id, currency, invite_token)
+  VALUES (v_g, 'Currency moved group', v_u1, 'USD', 'b3000000-0000-4000-8000-0000000000f3')
+  ON CONFLICT (id) DO NOTHING;
+  INSERT INTO public.group_members (group_id, user_id, role)
+  VALUES (v_g, v_u1, 'owner'), (v_g, v_u2, 'member')
+  ON CONFLICT DO NOTHING;
+
+  -- u2 owes u1 100 USD.
+  INSERT INTO public.expenses (id, group_id, name, amount, currency, paid_by, created_by)
+  VALUES (v_e5, v_g, 'USD dinner', 100.00, 'USD', v_u1, v_u1) ON CONFLICT (id) DO NOTHING;
+  INSERT INTO public.expense_splits (expense_id, user_id, amount)
+  VALUES (v_e5, v_u2, 100.00) ON CONFLICT DO NOTHING;
+
+  -- A completed settlement of 40 USD, stamped while the group was still USD.
+  INSERT INTO public.settlements (id, group_id, from_user, to_user, amount, currency, status, created_by)
+  VALUES (v_s3, v_g, v_u2, v_u1, 40.00, 'USD', 'completed', v_u2) ON CONFLICT (id) DO NOTHING;
+
+  -- The group then moves to EUR.
+  SET LOCAL fairshare.allow_expense_currency_rewrite = 'on';
+  UPDATE public.groups SET currency = 'EUR' WHERE id = v_g;
+
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', v_u1, 'role','authenticated')::text, true);
+
+  -- u2's USD bucket is 60 (100 owed - 40 settled) and there is no EUR bucket with money in it.
+  SELECT net_balance INTO v_net FROM public.group_balances(v_g) WHERE user_id = v_u2 AND currency = 'USD';
+  IF v_net <> -60.00 THEN
+    RAISE EXCEPTION 'FAILED: u2 USD net is %, expected -60.00', v_net;
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM public.group_balances(v_g)
+    WHERE user_id = v_u2 AND currency = 'EUR' AND net_balance <> 0
+  ) THEN
+    RAISE EXCEPTION 'FAILED: the USD settlement was counted in the EUR bucket';
+  END IF;
+
+  -- leave_group must see the same thing: u2 owes 60 USD, so leaving is refused and the message names
+  -- USD, not EUR.
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', v_u2, 'role','authenticated')::text, true);
+  v_refused := false;
+  BEGIN
+    PERFORM public.leave_group(v_g);
+  EXCEPTION WHEN check_violation THEN
+    v_refused := true;
+    IF SQLERRM NOT LIKE '%USD%' THEN
+      RAISE EXCEPTION 'FAILED: leave_group named the wrong currency: %', SQLERRM;
+    END IF;
+    -- The amount is the discriminator: 60 is what is owed once the USD settlement is placed in the USD
+    -- bucket. Crediting it to the group's current currency would report 100 instead.
+    IF SQLERRM NOT LIKE '%60%' THEN
+      RAISE EXCEPTION 'FAILED: leave_group reported the wrong amount, so the settlement went in the wrong bucket: %', SQLERRM;
+    END IF;
+  END;
+
+  IF NOT v_refused THEN
+    RAISE EXCEPTION 'FAILED: leave_group let a member leave owing 60 USD';
+  END IF;
+END $$;
+
+-- ─── the zero-sum property is conditional, and pinned ──────────────────────────────────────────
+
+DO $$
+DECLARE
+  v_g uuid := 'b3000000-0000-4000-8000-0000000000a4';
+  v_u1 uuid := 'b3000000-0000-4000-8000-000000000001';
+  v_u2 uuid := 'b3000000-0000-4000-8000-000000000002';
+  v_e6 uuid := 'b3000000-0000-4000-8000-0000000000e6';
+  v_net numeric;
+BEGIN
+  INSERT INTO public.groups (id, name, owner_id, currency, invite_token)
+  VALUES (v_g, 'Drifted group', v_u1, 'USD', 'b3000000-0000-4000-8000-0000000000f4')
+  ON CONFLICT (id) DO NOTHING;
+  INSERT INTO public.group_members (group_id, user_id, role)
+  VALUES (v_g, v_u1, 'owner'), (v_g, v_u2, 'member')
+  ON CONFLICT DO NOTHING;
+
+  -- 10.00 paid by u1 with a split of 9.99: the drifted state #56 repaired in the dev copy.
+  SET LOCAL session_replication_role = replica;
+  INSERT INTO public.expenses (id, group_id, name, amount, currency, paid_by, created_by)
+  VALUES (v_e6, v_g, 'Drifted dinner', 10.00, 'USD', v_u1, v_u1) ON CONFLICT (id) DO NOTHING;
+  INSERT INTO public.expense_splits (expense_id, user_id, amount)
+  VALUES (v_e6, v_u2, 9.99) ON CONFLICT DO NOTHING;
+  SET LOCAL session_replication_role = origin;
+
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', v_u1, 'role','authenticated')::text, true);
+
+  SELECT COALESCE(SUM(net_balance), 0) INTO v_net FROM public.group_balances(v_g) WHERE currency = 'USD';
+  IF v_net = 0 THEN
+    RAISE EXCEPTION 'FAILED: a group whose splits do not sum to the amount still summed to zero, so this test is not pinning what it claims';
+  END IF;
+  IF v_net <> 0.01 THEN
+    RAISE EXCEPTION 'FAILED: the drift showed up as % rather than the one cent the fixture creates', v_net;
   END IF;
 END $$;
 
