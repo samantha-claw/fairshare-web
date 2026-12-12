@@ -8,6 +8,7 @@ import {
 } from "@react-pdf/renderer";
 import type { Group, Member, Expense, CurrencyBalance, Settlement } from "@/types/group";
 import { bucketByCurrency, formatBalanceAmount } from "@/lib/currency-balances";
+import { formatPdfLegacyAmount } from "@/lib/pdf/money-token";
 import { getCategoryInfo } from "@/types/group";
 
 // `Expense.expense_splits` in types/group.ts declares only user_id, but the query also
@@ -81,13 +82,6 @@ const styles = StyleSheet.create({
   pageBreak: { marginTop: 16 },
   categoryBadge: { backgroundColor: "#EEF2FF", paddingVertical: 2, paddingHorizontal: 6, borderRadius: 4, fontSize: 8, color: BRAND.indigo },
 });
-
-function formatCurrency(amount: number, currency: string, locale?: string): string {
-  return new Intl.NumberFormat(locale || "en-US", {
-    style: "currency", currency: currency || "USD",
-    minimumFractionDigits: 2, maximumFractionDigits: 2,
-  }).format(amount);
-}
 
 function formatDate(dateStr: string, locale: string): string {
   return new Date(dateStr).toLocaleDateString(locale === "ar" ? "ar-SA" : "en-US", {
@@ -220,7 +214,7 @@ export function GroupReportDocument({
     <Document>
       <Page size="A4" style={[styles.page, pageDirection]}>
         <View style={styles.coverHeader}>
-          <Text style={styles.brandIcon}>⚡</Text>
+          {!rtl && <Text style={styles.brandIcon}>⚡</Text>}
           <Text style={styles.brandName}>FairShare</Text>
           <Text style={styles.groupName}>{group.name}</Text>
           <Text style={styles.coverMeta}>
@@ -234,8 +228,8 @@ export function GroupReportDocument({
           <View style={[styles.statsRow, rowDirection]}>
             <View style={styles.statCard}>
               <Text style={styles.statLabel}>{t(locale, "totalExpenses")}</Text>
-              <Text style={styles.statValue}>
-                {formatCurrency(totalGroupExpenses, group.currency || "USD", locale)}
+              <Text style={[styles.statValue, { direction: "ltr" }]}>
+                {formatPdfLegacyAmount(totalGroupExpenses, group.currency || "USD", locale)}
               </Text>
             </View>
             <View style={styles.statCard}>
@@ -294,12 +288,12 @@ export function GroupReportDocument({
                     <Text style={[styles.tableCellMuted, styles.colDate]}>{formatDate(expense.created_at, locale)}</Text>
                     <Text style={[styles.tableCellBold, styles.colDesc]}>{expense.name || t(locale, "unknown")}</Text>
                     <View style={styles.colCategory}>
-                      <Text style={styles.categoryBadge}>{category.emoji} {category.label}</Text>
+                      <Text style={styles.categoryBadge}>{rtl ? "" : `${category.emoji} `}{category.label}</Text>
                     </View>
                     <Text style={[styles.tableCell, styles.colPaidBy]}>{paidByName}</Text>
-                    <Text style={[styles.tableCellBold, styles.colAmount]}>{formatCurrency(expense.amount, group.currency || "USD", locale)}</Text>
-                    <Text style={[styles.tableCell, styles.colBalance]}>
-                      {currentUserId ? formatCurrency(myShare, group.currency || "USD", locale) : "—"}
+                    <Text style={[styles.tableCellBold, styles.colAmount, { direction: "ltr" }]}>{formatPdfLegacyAmount(expense.amount, group.currency || "USD", locale)}</Text>
+                    <Text style={[styles.tableCell, styles.colBalance, { direction: "ltr" }]}>
+                      {currentUserId ? formatPdfLegacyAmount(myShare, group.currency || "USD", locale) : "—"}
                     </Text>
                   </View>
                 );
@@ -315,7 +309,7 @@ export function GroupReportDocument({
                 </Text>
                 <Text style={[styles.tableCell, styles.colCategory]}></Text>
                 <Text style={[styles.tableCell, styles.colPaidBy]}></Text>
-                <Text style={[styles.tableCellBold, styles.colAmount]}>{formatCurrency(totalGroupExpenses, group.currency || "USD", locale)}</Text>
+                <Text style={[styles.tableCellBold, styles.colAmount, { direction: "ltr" }]}>{formatPdfLegacyAmount(totalGroupExpenses, group.currency || "USD", locale)}</Text>
                 <Text style={[styles.tableCell, styles.colBalance]}></Text>
               </View>
             </View>
@@ -394,7 +388,7 @@ export function GroupReportDocument({
 
                 {allSettlements.map((settlement) => (
                   <View style={[styles.settlementCard, rowDirection]} key={settlement.id}>
-                    <Text style={styles.settlementArrow}>{rtl ? "←" : "→"}</Text>
+                    <Text style={styles.settlementArrow}>{rtl ? "←" : ">"}</Text>
                     <View style={styles.settlementNames}>
                       <Text style={{ fontSize: 9, color: BRAND.dark }}>
                         {settlement.from_profile?.display_name || t(locale, "unknown")}
@@ -403,8 +397,8 @@ export function GroupReportDocument({
                         {t(locale, "paidVerb")} {settlement.to_profile?.display_name || t(locale, "unknown")}
                       </Text>
                     </View>
-                    <Text style={styles.settlementAmount}>
-                      {formatCurrency(settlement.amount, group.currency || "USD", locale)}
+                    <Text style={[styles.settlementAmount, { direction: "ltr" }]}>
+                      {formatPdfLegacyAmount(settlement.amount, group.currency || "USD", locale)}
                     </Text>
                     <View style={styles.settlementStatus}>
                       <Text style={[styles.statusBadge, {
