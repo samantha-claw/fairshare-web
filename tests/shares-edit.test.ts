@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildSharesDraft, savedShareWeight } from "@/lib/shares-edit";
+import { buildSharesDraft, savedShareWeight, summarizeShares } from "@/lib/shares-edit";
 import { decideSave } from "@/lib/split-plan";
 
 const base = { currency: "USD", amount: "10.00", memberIds: ["a", "b"], weights: new Map([["a", 1], ["b", 2]]) };
@@ -39,4 +39,17 @@ describe("shares edit preview", () => {
     for (const weight of [1.5, 2147483648]) expect(buildSharesDraft({ ...base, weights: new Map([["a", weight]]) }).valid).toBe(false);
     expect(buildSharesDraft({ ...base, amount: "10oops" }).valid).toBe(false);
   });
+  it("counts the inferred equal seed and refuses a zero denominator in the summary", () => {
+    const rows = [{ userId: "a", amount: 3.34 }, { userId: "b", amount: 3.33 }, { userId: "c", amount: 3.33 }];
+    const draft = buildSharesDraft({ ...base, memberIds: ["a", "b", "c"], weights: new Map(), stored: { amount: "10", rows } });
+    expect(summarizeShares(draft, 10)).toEqual({ totalShares: 3, perShare: 10 / 3 });
+    expect(summarizeShares({ ...draft, rows: [] }, 10)).toBeNull();
+    expect(summarizeShares(draft, Infinity)).toBeNull();
+  });
+  it("leaves a blank member outside a new shares expense", () => {
+    const draft = buildSharesDraft({ ...base, weights: new Map([["a", 2]]) });
+    expect(draft.rows).toEqual([{ userId: "a", amount: 10, shares: 2 }]);
+    expect(summarizeShares(draft, 10)).toEqual({ totalShares: 2, perShare: 5 });
+  });
+
 });

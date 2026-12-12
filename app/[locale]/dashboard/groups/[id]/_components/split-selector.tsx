@@ -2,7 +2,7 @@
 
 import { useMemo, useCallback, useEffect } from "react";
 import { useTranslations } from "next-intl";
-import type { buildSharesDraft } from "@/lib/shares-edit";
+import { summarizeShares, type buildSharesDraft } from "@/lib/shares-edit";
 import { Avatar } from "@/components/ui/avatar";
 
 // ─── Types ───
@@ -165,10 +165,10 @@ export function SplitTypeSelector({
         }
         break;
       case "shares": {
-        const totalShares = inputTotal;
-        isValid = sharesDraft?.valid ?? false;
-        message = isValid
-          ? `${totalShares} ${t("shares")} · ${currency}${(totalAmount / totalShares).toFixed(2)}/${t("share")}`
+        const summary = summarizeShares(sharesDraft, totalAmount);
+        isValid = summary !== null;
+        message = summary
+          ? `${summary.totalShares} ${t("shares")} · ${currency}${summary.perShare.toFixed(2)}/${t("share")}`
           : sharesDraft?.legacyEqualRefused ? t("legacyEqualRefused")
           : sharesDraft?.saved ? t("savedSharesMissing") : t("validSharesRequired");
         status = isValid ? "ok" : "warn";
@@ -408,7 +408,9 @@ export function SplitTypeSelector({
                       splitType === "percentage"
                         ? "%"
                         : splitType === "shares"
-                        ? "1"
+                        ? (sharesDraft?.saved && sharesDraft.valid
+                            ? sharesDraft.rows.find((row) => row.userId === m.id)?.shares?.toString()
+                            : undefined)
                         : "0.00"
                     }
                     className={`w-20 sm:w-24 rounded-lg border px-2 sm:px-3 py-2 text-right text-sm font-mono outline-none transition-colors focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 ${

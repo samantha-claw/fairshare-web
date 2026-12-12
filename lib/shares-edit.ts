@@ -77,3 +77,10 @@ export function buildSharesDraft({ currency, amount, memberIds, weights, stored 
     ? { rows, valid: false, saved: false, legacyEqualRefused: true }
     : { rows, valid: true, saved: false };
 }
+
+/** Keep the displayed share count tied to the same draft the form will submit. */
+export function summarizeShares(draft: ReturnType<typeof buildSharesDraft> | undefined, totalAmount: number) {
+  if (!draft?.valid || !Number.isFinite(totalAmount) || totalAmount <= 0) return null;
+  const totalShares = draft.rows.reduce((sum, row) => sum + (row.shares ?? 0), 0);
+  return totalShares > 0 ? { totalShares, perShare: totalAmount / totalShares } : null;
+}
