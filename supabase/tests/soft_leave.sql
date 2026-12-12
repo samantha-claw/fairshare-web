@@ -193,6 +193,21 @@ BEGIN
 END $$;
 GRANT EXECUTE ON FUNCTION pg_temp.net_sum(uuid, text) TO authenticated, anon;
 
+-- Runs a scalar SELECT as a given caller, by claims only, and returns the text result.
+CREATE FUNCTION pg_temp.ask(p_uid uuid, p_sql text) RETURNS text
+LANGUAGE plpgsql AS $$
+DECLARE
+  v_prev text := current_setting('request.jwt.claims', true);
+  v_out  text;
+BEGIN
+  PERFORM set_config('request.jwt.claims',
+    json_build_object('sub', p_uid, 'role', 'authenticated')::text, true);
+  EXECUTE p_sql INTO v_out;
+  PERFORM set_config('request.jwt.claims', COALESCE(v_prev, '{}'), true);
+  RETURN v_out;
+END $$;
+GRANT EXECUTE ON FUNCTION pg_temp.ask(uuid, text) TO authenticated, anon;
+
 -- get_group_details as a given member, by claims only: the caller's role stays the migration role so the
 -- assertions can still read the fixture ids.
 CREATE FUNCTION pg_temp.details_as(p_user uuid, p_group uuid) RETURNS json
@@ -288,6 +303,28 @@ BEGIN
 
   v_r := pg_temp.call_as('authenticated', v_u3, format('SELECT public.create_settlement(%L, %L, 40.00)', v_g1, v_u1));
   PERFORM pg_temp.check(v_r = 'ok', 'a departed member can still settle what they owe (' || v_r || ')');
+END $$;
+
+-- 4b. the predicates are not a membership oracle ---------------------------------------------------
+DO $$
+DECLARE
+  v_g1 uuid := (SELECT v FROM t_ids WHERE k='g1');
+  v_u1 uuid := (SELECT v FROM t_ids WHERE k='u1');
+  v_u4 uuid := (SELECT v FROM t_ids WHERE k='u4');
+  v_u5 uuid := (SELECT v FROM t_ids WHERE k='u5');
+BEGIN
+  PERFORM pg_temp.check(
+    pg_temp.ask(v_u5, format('SELECT public.is_active_member_of(%L, %L)::text', v_g1, v_u4)) = 'false',
+    '4b a signed-in stranger gets no answer about someone else''s active membership');
+  PERFORM pg_temp.check(
+    pg_temp.ask(v_u5, format('SELECT public.was_member_of(%L, %L)::text', v_g1, v_u4)) = 'false',
+    '4b nor about whether they were ever a member');
+  PERFORM pg_temp.check(
+    pg_temp.ask(v_u4, format('SELECT public.is_active_member_of(%L, %L)::text', v_g1, v_u4)) = 'true',
+    '4b while a member still gets the answer about themselves');
+  PERFORM pg_temp.check(
+    pg_temp.ask(v_u1, format('SELECT public.is_active_member_of(%L, %L)::text', v_g1, v_u4)) = 'true',
+    '4b and the owner gets it about a member of their group');
 END $$;
 
 -- 5. every money write path refuses a departed member --------------------------------------------

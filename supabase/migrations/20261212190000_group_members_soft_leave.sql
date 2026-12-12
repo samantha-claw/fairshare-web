@@ -49,7 +49,9 @@
 -- group row, whatever their balance. Narrowing that to "only while they have a balance" would mean
 -- computing a balance per row inside RLS, which is not a cost worth paying on a read path. What
 -- removal ends is the ability to write and the membership itself, not the ability to read a ledger
--- their own money is in. Two side effects of that choice, recorded so nobody "fixes" them by accident:
+-- their own money is in. The two predicates are not an oracle either: each answers only about the
+-- caller, or about another user when the caller owns the group. Two side effects of that choice,
+-- recorded so nobody "fixes" them by accident:
 --   - create_settlement and respond_to_settlement test membership by asking whether a row exists. That
 --     was an active-member test when rows were deleted; it is a was-member test now. That is the answer
 --     the money path wants, and it changed by side effect rather than by anyone writing was_member_of.
@@ -87,12 +89,21 @@ CREATE OR REPLACE FUNCTION public.is_active_member_of(_group_id uuid, _user_id u
  STABLE SECURITY DEFINER
  SET search_path TO 'public', 'pg_temp'
 AS $function$
+  -- The subject must be the caller, unless the caller owns the group. Every policy passes auth.uid(),
+  -- so this costs nothing there; without it the two helpers are a membership oracle any signed-in user
+  -- could point at anyone (#123 review).
   SELECT EXISTS (
     SELECT 1
     FROM public.group_members gm
     WHERE gm.group_id = _group_id
       AND gm.user_id = _user_id
       AND gm.left_at IS NULL
+  ) AND (
+    _user_id = auth.uid()
+    OR EXISTS (
+      SELECT 1 FROM public.groups g
+      WHERE g.id = _group_id AND g.owner_id = auth.uid()
+    )
   );
 $function$;
 
@@ -102,11 +113,18 @@ CREATE OR REPLACE FUNCTION public.was_member_of(_group_id uuid, _user_id uuid)
  STABLE SECURITY DEFINER
  SET search_path TO 'public', 'pg_temp'
 AS $function$
+  -- Same subject rule as is_active_member_of: yourself, or the group's owner asking about a member.
   SELECT EXISTS (
     SELECT 1
     FROM public.group_members gm
     WHERE gm.group_id = _group_id
       AND gm.user_id = _user_id
+  ) AND (
+    _user_id = auth.uid()
+    OR EXISTS (
+      SELECT 1 FROM public.groups g
+      WHERE g.id = _group_id AND g.owner_id = auth.uid()
+    )
   );
 $function$;
 
