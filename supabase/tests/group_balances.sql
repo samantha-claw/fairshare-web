@@ -41,7 +41,7 @@ INSERT INTO t_ids VALUES
 
 DELETE FROM public.activity_log WHERE group_id = (SELECT v FROM t_ids WHERE k='g');
 DELETE FROM public.notifications WHERE user_id IN (SELECT v FROM t_ids);
-DELETE FROM public.balances WHERE group_id = (SELECT v FROM t_ids WHERE k='g');
+-- public.balances is retired (#58): it is archived as balances_archive and nothing writes it.
 DELETE FROM public.settlements WHERE id IN (SELECT v FROM t_ids WHERE k IN ('s1','s2'));
 DELETE FROM public.expense_splits WHERE expense_id IN (SELECT v FROM t_ids WHERE k IN ('e1','e2'));
 DELETE FROM public.expenses WHERE id IN (SELECT v FROM t_ids WHERE k IN ('e1','e2'));
