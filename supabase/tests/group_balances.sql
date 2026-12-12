@@ -512,4 +512,99 @@ BEGIN
   END IF;
 END $$;
 
+-- ─── the additive fields, and the participants that used to vanish ─────────────────────────────
+--
+-- `get_dashboard_data` gains `other_currency_balances` and `get_group_details` gains
+-- `balances_by_currency`. Both are additive: the fields the app already reads are unchanged.
+--
+-- This block also pins the participants the old computation dropped. A member who has been removed
+-- from `group_members` but still owns a split is the #90 case: their debt used to disappear from the
+-- group's balances. A member with no profile cannot exist while `group_members.user_id` references
+-- `profiles` with ON DELETE CASCADE, so the third case here is the real one - a profile with no
+-- display name, which must fall back to the username rather than render as NULL.
+
+DO $$
+DECLARE
+  v_g uuid := 'b3000000-0000-4000-8000-0000000000a2';
+  v_g1 uuid := 'b3000000-0000-4000-8000-0000000000a1';
+  v_u1 uuid := 'b3000000-0000-4000-8000-000000000001';
+  v_u5 uuid := 'b3000000-0000-4000-8000-000000000005';
+  v_u6 uuid := 'b3000000-0000-4000-8000-000000000006';
+  v_e7 uuid := 'b3000000-0000-4000-8000-0000000000e7';
+  v_json json;
+  v_net numeric;
+  v_name text;
+BEGIN
+  -- A member who leaves with a split behind: u5 joins the USD-only group, takes a split, then their
+  -- membership row is removed.
+  INSERT INTO auth.users (id, email, raw_user_meta_data)
+  VALUES (v_u5, 'gb_u5@example.test', '{"username":"gb_user_five"}') ON CONFLICT (id) DO NOTHING;
+  INSERT INTO public.group_members (group_id, user_id, role)
+  VALUES (v_g1, v_u5, 'member') ON CONFLICT DO NOTHING;
+
+  INSERT INTO public.expenses (id, group_id, name, amount, currency, paid_by, created_by)
+  VALUES (v_e7, v_g1, 'Departed dinner', 40.00, 'USD', v_u1, v_u1) ON CONFLICT (id) DO NOTHING;
+  INSERT INTO public.expense_splits (expense_id, user_id, amount)
+  VALUES (v_e7, v_u5, 40.00) ON CONFLICT DO NOTHING;
+
+  DELETE FROM public.group_members WHERE group_id = v_g1 AND user_id = v_u5;
+
+  -- A member whose profile has no display name: the definition must fall back to the username.
+  INSERT INTO auth.users (id, email, raw_user_meta_data)
+  VALUES (v_u6, 'gb_u6@example.test', '{"username":"gb_user_six"}') ON CONFLICT (id) DO NOTHING;
+  UPDATE public.profiles SET display_name = NULL WHERE id = v_u6;
+  INSERT INTO public.group_members (group_id, user_id, role)
+  VALUES (v_g1, v_u6, 'member') ON CONFLICT DO NOTHING;
+
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', v_u1, 'role','authenticated')::text, true);
+
+  -- The departed member still carries their debt.
+  SELECT net_balance INTO v_net FROM public.group_balances(v_g1) WHERE user_id = v_u5;
+  IF v_net IS NULL THEN
+    RAISE EXCEPTION 'FAILED: a member removed from the group vanished from its balances (#90)';
+  END IF;
+  IF v_net <> -40.00 THEN
+    RAISE EXCEPTION 'FAILED: the departed member net is %, expected -40.00', v_net;
+  END IF;
+
+  -- And the group still sums to zero with them in it.
+  SELECT COALESCE(SUM(net_balance), 0) INTO v_net FROM public.group_balances(v_g1);
+  IF v_net <> 0 THEN
+    RAISE EXCEPTION 'FAILED: the group no longer sums to zero once a departed member is counted, it sums to %', v_net;
+  END IF;
+
+  -- The no-display-name member renders as their username, not NULL.
+  SELECT display_name INTO v_name FROM public.group_balances(v_g1) WHERE user_id = v_u6;
+  IF v_name IS NULL OR v_name = '' THEN
+    RAISE EXCEPTION 'FAILED: a member with no display name rendered as %', COALESCE(v_name, 'NULL');
+  END IF;
+
+  -- get_group_details now carries every currency for the group, and the old field is untouched.
+  v_json := public.get_group_details(v_g);
+  IF (SELECT count(*) FROM json_array_elements(v_json->'balances_by_currency') e
+      WHERE (e->>'user_id')::uuid = v_u1) <> 2 THEN
+    RAISE EXCEPTION 'FAILED: balances_by_currency does not carry both of the caller''s buckets';
+  END IF;
+  IF (SELECT (e->>'net_balance')::numeric FROM json_array_elements(v_json->'balances_by_currency') e
+      WHERE (e->>'user_id')::uuid = v_u1 AND e->>'currency' = 'EUR') <> -50.00 THEN
+    RAISE EXCEPTION 'FAILED: the EUR row in balances_by_currency is not -50.00';
+  END IF;
+
+  -- The dashboard reports the other buckets beside the net, and none for a single-currency group.
+  v_json := public.get_dashboard_data();
+  IF json_array_length((SELECT e->'other_currency_balances' FROM json_array_elements(v_json->'groups') e
+                        WHERE (e->>'group_id')::uuid = v_g)) <> 1 THEN
+    RAISE EXCEPTION 'FAILED: other_currency_balances does not carry the one non-current bucket';
+  END IF;
+  IF (SELECT (b->>'net_balance')::numeric FROM json_array_elements(v_json->'groups') e,
+             json_array_elements(e->'other_currency_balances') b
+      WHERE (e->>'group_id')::uuid = v_g AND b->>'currency' = 'EUR') <> -50.00 THEN
+    RAISE EXCEPTION 'FAILED: the EUR entry in other_currency_balances is not -50.00';
+  END IF;
+  IF json_array_length((SELECT e->'other_currency_balances' FROM json_array_elements(v_json->'groups') e
+                        WHERE (e->>'group_id')::uuid = v_g1)) <> 0 THEN
+    RAISE EXCEPTION 'FAILED: a single-currency group reported other-currency balances';
+  END IF;
+END $$;
+
 ROLLBACK;
