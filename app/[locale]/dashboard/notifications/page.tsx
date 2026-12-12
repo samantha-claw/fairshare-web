@@ -2,14 +2,16 @@
 
 import { useState, useEffect } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { Bell, Check, UserPlus, HandCoins, Receipt, Users, Loader2 } from "lucide-react";
+import { Bell, Check, UserPlus, HandCoins, Receipt, Users, Loader2, X } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { ar as arLocale, enUS as enLocale } from "date-fns/locale";
 import { motion } from "framer-motion";
-import { useRouter } from "@/i18n/navigation";
+import { Link, useRouter } from "@/i18n/navigation";
 import { EmptyState, AgentSplitIllustration } from "@/components/ui/empty-states";
 import { useTranslations } from "next-intl";
 import { useLocale } from "next-intl";
+import { useToast } from "@/hooks/use-toast";
+import { friendRequestAction, indexIncomingRequests, type FriendRequestAction } from "@/lib/friend-requests";
 
 interface Notification {
   id: string;
@@ -62,10 +64,16 @@ function getIcon(type: string, className = "h-4 w-4") {
 // ── Notification Card ────────────────────────────────────
 function NotificationCard({
   notification,
+  action,
+  responding,
   onMarkAsRead,
+  onRespond,
 }: {
   notification: Notification;
+  action: FriendRequestAction | null;
+  responding: boolean;
   onMarkAsRead: (id: string) => void;
+  onRespond: (notificationId: string, requestId: string, decision: "accept" | "decline") => void;
 }) {
   const t = useTranslations();
   const locale = useLocale();
@@ -92,6 +100,36 @@ function NotificationCard({
         <p className="mt-2 text-xs text-text-tertiary">
           {formatDistanceToNow(new Date(notification.created_at), { addSuffix: true, locale: dateLocale })}
         </p>
+
+        {/* #102 — answer the request where the user sees it */}
+        {action?.kind === "respond" && (
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button
+              onClick={() => onRespond(notification.id, action.requestId, "accept")}
+              disabled={responding}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-text-primary px-3 py-1.5 text-xs font-bold text-surface transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {responding ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
+              {t("notifications.accept")}
+            </button>
+            <button
+              onClick={() => onRespond(notification.id, action.requestId, "decline")}
+              disabled={responding}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs font-bold text-text-secondary transition-colors hover:bg-surface-2 hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <X className="h-3.5 w-3.5" />
+              {t("notifications.decline")}
+            </button>
+          </div>
+        )}
+        {action?.kind === "open-friends" && (
+          <Link
+            href="/dashboard/friends"
+            className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-text-primary underline underline-offset-2"
+          >
+            {t("notifications.viewRequests")}
+          </Link>
+        )}
       </div>
 
       {/* Mark as Read Button */}
@@ -115,9 +153,15 @@ export default function NotificationsPage() {
   const locale = useLocale();
   const supabase = createClient();
 
+  const toast = useToast();
+  const tToasts = useTranslations("toasts");
+
   const [loading, setLoading] = useState(true);
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [userId, setUserId] = useState<string | null>(null);
+  // #102 — sender id → pending request id, so a request notification can be answered in place.
+  const [incomingRequests, setIncomingRequests] = useState<Map<string, string>>(new Map());
+  const [respondingTo, setRespondingTo] = useState<string | null>(null);
 
   // Fetch user and notifications
   useEffect(() => {
@@ -150,6 +194,15 @@ export default function NotificationsPage() {
         console.error("Failed to fetch notifications:", error);
       } else if (data) {
         setNotifications(data as Notification[]);
+      }
+
+      const pending = await supabase.rpc("get_incoming_friend_requests");
+      if (cancelled) return;
+      if (pending.error) {
+        // Notifications still render; a failed lookup only removes the inline response buttons.
+        console.error("Failed to fetch pending friend requests:", pending.error);
+      } else {
+        setIncomingRequests(indexIncomingRequests(pending.data ?? []));
       }
 
       setLoading(false);
@@ -187,6 +240,27 @@ export default function NotificationsPage() {
     };
   }, [userId, supabase]);
 
+  // Keep the inline response buttons honest when a request is answered on another surface.
+  useEffect(() => {
+    if (!userId) return;
+
+    const channel = supabase
+      .channel("realtime-friend-requests-page")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "friendships" },
+        async () => {
+          const { data } = await supabase.rpc("get_incoming_friend_requests");
+          setIncomingRequests(indexIncomingRequests(data ?? []));
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [userId, supabase]);
+
   // Mark single notification as read
   const markAsRead = async (id: string) => {
     const { error } = await supabase.from("notifications").update({ is_read: true }).eq("id", id);
@@ -196,6 +270,48 @@ export default function NotificationsPage() {
       );
     } else {
       console.error("Failed to mark notification as read:", error);
+    }
+  };
+
+  // Accept or decline an incoming request from its notification (#102)
+  const respondToRequest = async (
+    notificationId: string,
+    requestId: string,
+    decision: "accept" | "decline"
+  ) => {
+    if (!userId) return;
+    setRespondingTo(notificationId);
+    try {
+      if (decision === "accept") {
+        const { error } = await supabase.rpc("accept_friend_request", { request_id: requestId });
+        if (error) {
+          toast.error(tToasts("friends.acceptFailed"));
+          return;
+        }
+        toast.success(tToasts("friends.accepted"));
+      } else {
+        // Same shape as hooks/use-friends.ts: the receiver removes its own pending row.
+        const { error } = await supabase
+          .from("friendships")
+          .delete()
+          .eq("id", requestId)
+          .eq("receiver_id", userId)
+          .eq("status", "pending");
+        if (error) {
+          toast.error(tToasts("friends.declineFailed"));
+          return;
+        }
+        toast.success(tToasts("friends.declined"));
+      }
+
+      await markAsRead(notificationId);
+      const { data } = await supabase.rpc("get_incoming_friend_requests");
+      setIncomingRequests(indexIncomingRequests(data ?? []));
+    } catch (err) {
+      console.error("Failed to respond to friend request:", err);
+      toast.error(tToasts("friends.unexpectedError"));
+    } finally {
+      setRespondingTo(null);
     }
   };
 
@@ -285,7 +401,13 @@ export default function NotificationsPage() {
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: index * 0.05 }}
               >
-                <NotificationCard notification={notif} onMarkAsRead={markAsRead} />
+                <NotificationCard
+                  notification={notif}
+                  action={friendRequestAction(notif, incomingRequests)}
+                  responding={respondingTo === notif.id}
+                  onMarkAsRead={markAsRead}
+                  onRespond={respondToRequest}
+                />
               </motion.div>
             ))}
           </div>
