@@ -7,7 +7,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { decideSave, planSplit, type SplitPlanResult } from "@/lib/split-plan";
+import { decideSave, planSplit, seedSplitPercentage, type SplitPlanResult } from "@/lib/split-plan";
 
 function planned(result: SplitPlanResult) {
   if (!result.ok) throw new Error(`expected a plan, got ${result.code}: ${result.message}`);
@@ -332,11 +332,13 @@ describe("decideSave", () => {
   });
 
   it("renames a non-canonical row without touching its cents", () => {
+    // 4.99/5.01 at 1:1 is not what the allocator produces today, and it adds up, so a rename must
+    // send those exact cents back rather than recompute them to 5.00/5.00.
     const sharesStored = {
       ...stored,
       splits: [
         { userId: "a", amountMinor: 499, weight: 1 },
-        { userId: "b", amountMinor: 499, weight: 1 },
+        { userId: "b", amountMinor: 501, weight: 1 },
       ],
     };
 
@@ -574,6 +576,172 @@ describe("decideSave", () => {
           { userId: "a", amountMinor: 500 },
           { userId: "b", amountMinor: 500 },
         ],
+      })
+    ).toEqual({ kind: "unchanged" });
+  });
+});
+
+describe("seeding the edit form from the stored row", () => {
+  it("keeps the stored percentage instead of re-deriving it", () => {
+    // 1.00 of 3.00 derives to 33.33, and three of those total 99.99. The stored row says 33.34 on the
+    // last one, which is what the write path needs.
+    expect(seedSplitPercentage(33.34, 33.33)).toBe(33.34);
+    expect(seedSplitPercentage("33.34", 33.33)).toBe(33.34);
+  });
+
+  it("derives only when the row stores nothing", () => {
+    expect(seedSplitPercentage(null, 33.33)).toBe(33.33);
+    expect(seedSplitPercentage(undefined, 50)).toBe(50);
+  });
+
+  it("leaves a stored percentage row untouched, and refuses the derived one", () => {
+    const stored = {
+      currency: "USD",
+      amountMinor: 300,
+      name: "Coffee",
+      paidBy: "a",
+      category: "food",
+      splitType: "percentage" as const,
+      splits: [
+        { userId: "a", amountMinor: 100, weight: null, percentage: 33.33 },
+        { userId: "b", amountMinor: 100, weight: null, percentage: 33.33 },
+        { userId: "c", amountMinor: 100, weight: null, percentage: 33.34 },
+      ],
+    };
+
+    const seeded = stored.splits.map((split) => ({
+      userId: split.userId,
+      amountMinor: split.amountMinor,
+      weight: seedSplitPercentage(split.percentage, 33.33),
+    }));
+
+    const intent = {
+      totalMinor: 300,
+      name: "Coffee",
+      paidBy: "a",
+      category: "food",
+      splitType: "percentage" as const,
+      splits: seeded,
+    };
+
+    expect(decideSave(stored, intent)).toEqual({ kind: "unchanged" });
+
+    // What the form did before this change: derive every split, so the weights total 99.99 and the
+    // write path refuses a save that changed nothing.
+    const derived = {
+      ...intent,
+      splits: stored.splits.map((split) => ({
+        userId: split.userId,
+        amountMinor: split.amountMinor,
+        weight: 33.33,
+      })),
+    };
+    expect(decideSave(stored, derived)).toEqual({ kind: "write", splits: "replan" });
+
+    const plan = planSplit({
+      currency: "USD",
+      amount: "3.00",
+      splitType: "percentage",
+      participants: derived.splits.map((split) => ({ userId: split.userId, weight: split.weight })),
+    });
+    expect(plan.ok).toBe(false);
+    if (!plan.ok) expect(plan.code).toBe("percentage_total");
+  });
+
+  it("refuses to carry through stored splits that do not add up", () => {
+    // 4.98 + 5.00 against a 10.00 expense: a rename cannot be saved by sending those cents back.
+    const stored = {
+      currency: "USD",
+      amountMinor: 1000,
+      name: "Groceries",
+      paidBy: "a",
+      category: "food",
+      splitType: "shares" as const,
+      splits: [
+        { userId: "a", amountMinor: 498, weight: 1 },
+        { userId: "b", amountMinor: 500, weight: 1 },
+      ],
+    };
+
+    const decision = decideSave(stored, {
+      totalMinor: 1000,
+      name: "Renamed",
+      paidBy: "a",
+      category: "food",
+      splitType: "shares",
+      splits: [
+        { userId: "a", amountMinor: 500, weight: 1 },
+        { userId: "b", amountMinor: 500, weight: 1 },
+      ],
+    });
+
+    expect(decision.kind).toBe("refused");
+    if (decision.kind === "refused") {
+      expect(decision.code).toBe("stored_sum_mismatch");
+      expect(decision.message).toContain("$9.98");
+      expect(decision.message).toContain("$10.00");
+    }
+  });
+
+  it("does not refuse an untouched save of a row that does not add up", () => {
+    const stored = {
+      currency: "USD",
+      amountMinor: 1000,
+      name: "Groceries",
+      paidBy: "a",
+      category: "food",
+      splitType: "shares" as const,
+      splits: [
+        { userId: "a", amountMinor: 498, weight: 1 },
+        { userId: "b", amountMinor: 500, weight: 1 },
+      ],
+    };
+
+    expect(
+      decideSave(stored, {
+        totalMinor: 1000,
+        name: "Groceries",
+        paidBy: "a",
+        category: "food",
+        splitType: "shares",
+        splits: [
+          { userId: "a", amountMinor: 500, weight: 1 },
+          { userId: "b", amountMinor: 500, weight: 1 },
+        ],
+      })
+    ).toEqual({ kind: "unchanged" });
+  });
+  it("matches the 33.33/33.33/33.34 row against the derived 33.30/33.30/33.40", () => {
+    // #128: the stored percentages and the ones derived from the amounts disagree. Seeding from the
+    // stored row makes the save untouched instead of a normalising write.
+    const stored = {
+      currency: "USD",
+      amountMinor: 1000,
+      name: "Dinner",
+      paidBy: "a",
+      category: "food",
+      splitType: "percentage" as const,
+      splits: [
+        { userId: "a", amountMinor: 333, weight: null, percentage: 33.33 },
+        { userId: "b", amountMinor: 333, weight: null, percentage: 33.33 },
+        { userId: "c", amountMinor: 334, weight: null, percentage: 33.34 },
+      ],
+    };
+
+    const seeded = stored.splits.map((split) => ({
+      userId: split.userId,
+      amountMinor: split.amountMinor,
+      weight: seedSplitPercentage(split.percentage, +((split.amountMinor / 1000) * 100).toFixed(2)),
+    }));
+
+    expect(
+      decideSave(stored, {
+        totalMinor: 1000,
+        name: "Dinner",
+        paidBy: "a",
+        category: "food",
+        splitType: "percentage",
+        splits: seeded,
       })
     ).toEqual({ kind: "unchanged" });
   });

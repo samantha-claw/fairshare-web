@@ -59,7 +59,7 @@ export type SaveDecision =
   | { kind: "unchanged" }
   /** Write it. `splits` says whether to recompute them or carry the stored ones through untouched. */
   | { kind: "write"; splits: "replan" | "keep-stored" }
-  | { kind: "refused"; code: "missing_weight"; message: string };
+  | { kind: "refused"; code: "missing_weight" | "stored_sum_mismatch"; message: string };
 
 export type SplitPlanErrorCode =
   | "invalid_amount"
@@ -298,7 +298,22 @@ export function decideSave(stored: StoredExpense, submitted: SubmittedIntent): S
     stored.paidBy === submitted.paidBy &&
     (stored.category ?? null) === (submitted.category ?? null);
 
-  if (!identitySame) return { kind: "write", splits: "keep-stored" };
+  if (!identitySame) {
+    // Carrying the stored splits through only works if they still add up to the expense. When they do
+    // not, the RPC would refuse with its own wording ("Got 9.98 expected 10.00"), so say it here.
+    const storedSum = stored.splits.reduce((sum, split) => sum + split.amountMinor, 0);
+    if (storedSum !== stored.amountMinor) {
+      return {
+        kind: "refused",
+        code: "stored_sum_mismatch",
+        message:
+          `This expense's saved splits add up to ${formatMoney(storedSum, stored.currency)} but the ` +
+          `expense is ${formatMoney(stored.amountMinor, stored.currency)}, so it cannot be saved as it ` +
+          `stands. Re-enter the split and save again.`,
+      };
+    }
+    return { kind: "write", splits: "keep-stored" };
+  }
 
   return { kind: "unchanged" };
 }
@@ -352,6 +367,20 @@ function sameMoneyIntent(stored: StoredExpense, submitted: SubmittedIntent): boo
   }
 
   return true;
+}
+
+/**
+ * The percentage the edit form should start from: what the row stores, or the derived value when it
+ * stores nothing. Deriving always rounds each split independently and can miss the exact total the
+ * write path requires, so a stored value is never replaced by a derivation of the same row.
+ */
+export function seedSplitPercentage(
+  storedPercentage: number | string | null | undefined,
+  derivedPercentage: number
+): number {
+  if (storedPercentage === null || storedPercentage === undefined) return derivedPercentage;
+  const stored = Number(storedPercentage);
+  return Number.isFinite(stored) ? stored : derivedPercentage;
 }
 
 /** "$3.34 and $6.66", so the message can say what the row holds rather than what it lacks. */

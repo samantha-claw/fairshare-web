@@ -7,6 +7,7 @@ import { useTranslations } from "next-intl";
 import { validate } from "@/lib/validate";
 import { expenseSchema } from "@/lib/validations";
 import { saveExpense } from "@/app/[locale]/dashboard/groups/[id]/expense-actions";
+import { seedSplitPercentage } from "@/lib/split-plan";
 import type { Member, Expense, ExpenseCategory } from "@/types/group";
 
 export type SplitType = "equal" | "exact" | "custom" | "percentage" | "shares";
@@ -74,13 +75,16 @@ export function useGroupExpenses(
           Number.isFinite(directAmount) && directAmount > 0
             ? directAmount
             : evenAmount;
+        // Seed from what the row stores and derive only when it stores nothing. Deriving every time
+        // rounds each split on its own, so 1.00/1.00/1.00 of 3.00 comes back as 33.33/33.33/33.33 -
+        // 99.99, which the write path refuses even though the stored row is exactly right.
         return {
           userId,
           amount,
-          percentage:
-            exp.amount > 0
-              ? +((amount / exp.amount) * 100).toFixed(2)
-              : 0,
+          percentage: seedSplitPercentage(
+            split?.percentage,
+            exp.amount > 0 ? +((amount / exp.amount) * 100).toFixed(2) : 0
+          ),
           shares: Number(split?.shares ?? 1),
         };
       });
