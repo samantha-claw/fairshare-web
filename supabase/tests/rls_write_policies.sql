@@ -124,13 +124,19 @@ DO $$
 DECLARE
   u1 uuid := (SELECT v FROM t_ids WHERE k='u1');
   u2 uuid := (SELECT v FROM t_ids WHERE k='u2');
+  u3 uuid := (SELECT v FROM t_ids WHERE k='u3');
   n integer;
 BEGIN
   PERFORM set_config('role', 'authenticated', true);
   PERFORM set_config('request.jwt.claims', json_build_object('sub', u1, 'role', 'authenticated')::text, true);
 
+  -- u2 is a member of this group and u3 is not, so since #95 the two assertions below are the two
+  -- halves of the same rule: co-membership opens the row, and nothing else does.
+  SELECT count(*) INTO n FROM public.profiles WHERE id = u3;
+  PERFORM pg_temp.check(n = 0, 'a private profile of a user with no group in common is not readable');
+
   SELECT count(*) INTO n FROM public.profiles WHERE id = u2;
-  PERFORM pg_temp.check(n = 0, 'a private profile of a non-friend is not readable');
+  PERFORM pg_temp.check(n = 1, 'a private profile of a co-member is readable (#95)');
 
   SELECT count(*) INTO n FROM public.profiles WHERE id = u1;
   PERFORM pg_temp.check(n = 1, 'own profile is readable');
