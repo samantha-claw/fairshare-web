@@ -28,12 +28,30 @@ import {
  */
 export type SplitKind = "equal" | "exact" | "custom" | "percentage" | "shares";
 
-/** The row being edited, as stored, for the untouched-save comparison. */
+/** The row being edited, as stored, for the untouched-save decision. */
 export interface StoredExpense {
   amountMinor: number;
+  name: string;
+  paidBy: string;
+  category: string | null;
   splitType: SplitKind;
-  splits: { userId: string; amountMinor: number }[];
+  splits: { userId: string; amountMinor: number; weight?: number | null }[];
 }
+
+/** What the form says the user wants, in the same shape. */
+export interface SubmittedIntent {
+  totalMinor: number;
+  name: string;
+  paidBy: string;
+  category: string | null;
+  splitType: SplitKind;
+  splits: { userId: string; amountMinor: number; weight?: number }[];
+}
+
+export type SaveDecision =
+  | { kind: "unchanged" }
+  | { kind: "write" }
+  | { kind: "refused"; code: "missing_weight"; message: string };
 
 export type SplitPlanErrorCode =
   | "invalid_amount"
@@ -210,20 +228,58 @@ export function planSplit(input: SplitPlanInput): SplitPlanResult {
 }
 
 /**
- * Whether a submitted plan is the stored expense unchanged.
+ * What to do with an edit: write it, treat it as untouched, or refuse it.
  *
- * This is what keeps an untouched save from moving money (#125 and the legacy rows behind it): an
- * expense stored before the exact rule may not reproduce under it, and the honest answer there is to
- * refuse the save with a clear message rather than silently rewrite someone's balances.
+ * This is the whole legacy-row rule in one pure function, so it can be tested without a session or a
+ * database. It compares everything the user can change - name, payer, category, amount, mode, the
+ * people in the split, their amounts and their weights - because a comparison that ignores the payer
+ * or the name would report "unchanged" for a real edit and the action would return before writing.
+ *
+ * The one case that cannot be decided by comparison is a `shares` expense stored before
+ * expense_splits.shares existed: its weights are NULL, the form seeds 1 per person, and the preview
+ * therefore shows an even split. Treating that as a normal edit would rewrite 3.34/6.66 as 5.00/5.00
+ * on an untouched save, which is #125 all over again, so it is refused by name instead.
  */
-export function isUnchangedSave(
-  stored: StoredExpense,
-  submitted: { totalMinor: number; splitType: SplitKind; splits: { userId: string; amountMinor: number }[] }
-): boolean {
-  if (stored.amountMinor !== submitted.totalMinor) return false;
-  if (stored.splitType !== submitted.splitType) return false;
-  if (stored.splits.length !== submitted.splits.length) return false;
+export function decideSave(stored: StoredExpense, submitted: SubmittedIntent): SaveDecision {
+  const identical =
+    stored.amountMinor === submitted.totalMinor &&
+    stored.splitType === submitted.splitType &&
+    stored.name === submitted.name &&
+    stored.paidBy === submitted.paidBy &&
+    (stored.category ?? null) === (submitted.category ?? null) &&
+    sameSplits(stored.splits, submitted.splits);
 
-  const storedById = new Map(stored.splits.map((split) => [split.userId, split.amountMinor]));
-  return submitted.splits.every((split) => storedById.get(split.userId) === split.amountMinor);
+  if (!identical) return { kind: "write" };
+
+  if (submitted.splitType === "shares") {
+    const missingWeight = stored.splits.some(
+      (split) => split.weight === null || split.weight === undefined
+    );
+    if (missingWeight) {
+      return {
+        kind: "refused",
+        code: "missing_weight",
+        message:
+          "This expense was saved before share weights were stored, so its weights cannot be read back. " +
+          "Set the shares you want for each person and save again, which will store them.",
+      };
+    }
+
+    const weightsDiffer = stored.splits.some((split) => {
+      const submittedSplit = submitted.splits.find((candidate) => candidate.userId === split.userId);
+      return submittedSplit?.weight !== split.weight;
+    });
+    if (weightsDiffer) return { kind: "write" };
+  }
+
+  return { kind: "unchanged" };
+}
+
+function sameSplits(
+  stored: StoredExpense["splits"],
+  submitted: SubmittedIntent["splits"]
+): boolean {
+  if (stored.length !== submitted.length) return false;
+  const storedById = new Map(stored.map((split) => [split.userId, split.amountMinor]));
+  return submitted.every((split) => storedById.get(split.userId) === split.amountMinor);
 }

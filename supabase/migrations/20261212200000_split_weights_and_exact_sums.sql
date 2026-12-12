@@ -51,6 +51,14 @@ BEGIN
       USING ERRCODE = 'check_violation';
   END IF;
 
+  -- The other half of #125: a shares row that stores no weight cannot be read back, and every
+  -- reader then guesses one. Requiring it here means a client that skips the server action cannot
+  -- create the shape that caused the bug, not just the shape that stores a wrong weight.
+  IF v_split_type = 'shares'::public.split_type AND NEW.shares IS NULL THEN
+    RAISE EXCEPTION 'A shares split must store the weight behind it, and this one has none'
+      USING ERRCODE = 'check_violation';
+  END IF;
+
   IF NEW.percentage IS NOT NULL AND v_split_type IS DISTINCT FROM 'percentage'::public.split_type THEN
     RAISE EXCEPTION 'A split can only carry a percentage when the expense split type is percentage, this one is %', v_split_type
       USING ERRCODE = 'check_violation';

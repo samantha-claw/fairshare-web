@@ -80,15 +80,14 @@ BEGIN
   -- 2. get_group_details carries the weight back to the form, which is what #125 needs.
   SELECT public.get_group_details(v_g) INTO v_details;
 
-  SELECT e INTO v_split
+  SELECT s INTO v_split
   FROM jsonb_array_elements(v_details->'expenses') e,
        jsonb_array_elements(e->'expense_splits') s
   WHERE (e->>'id')::uuid = v_expense AND (s->>'user_id')::uuid = v_u2
   LIMIT 1;
 
   IF v_split IS NULL OR (v_split->>'shares') IS NULL THEN
-    RAISE EXCEPTION 'FAILED: get_group_details did not return the share weight; split=% details=%',
-      v_split, left(v_details::text, 700);
+    RAISE EXCEPTION 'FAILED: get_group_details did not return the share weight';
   END IF;
 
   IF (v_split->>'shares')::int <> 2 THEN
@@ -131,6 +130,22 @@ BEGIN
 
   IF NOT v_caught THEN
     RAISE EXCEPTION 'FAILED: a shares weight was accepted on an equal split';
+  END IF;
+
+  -- 5. And the other way round: a shares expense whose splits carry no weight is refused, because a
+  --    row with no weight is exactly the shape #125 could not read back.
+  v_caught := false;
+  BEGIN
+    INSERT INTO public.expenses (id, group_id, name, amount, paid_by, split_type, created_by)
+    VALUES ((SELECT v FROM t_ids WHERE k='e3'), v_g, 'Shares with no weight', 10.00, v_u1, 'shares', v_u1);
+    INSERT INTO public.expense_splits (expense_id, user_id, amount)
+    VALUES ((SELECT v FROM t_ids WHERE k='e3'), v_u1, 10.00);
+  EXCEPTION WHEN check_violation THEN
+    v_caught := true;
+  END;
+
+  IF NOT v_caught THEN
+    RAISE EXCEPTION 'FAILED: a shares split with no weight was stored';
   END IF;
 END $$;
 

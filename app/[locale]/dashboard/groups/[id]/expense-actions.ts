@@ -19,10 +19,11 @@
 import { createClient } from "@/lib/supabase/server";
 import { fromMinorUnits, toMinorUnits } from "@/lib/money";
 import {
-  isUnchangedSave,
+  decideSave,
   planSplit,
   type SplitKind,
   type StoredExpense,
+  type SubmittedIntent,
 } from "@/lib/split-plan";
 
 export interface SaveExpenseParticipant {
@@ -74,7 +75,7 @@ async function loadStoredExpense(
 ): Promise<StoredExpense | null> {
   const { data: expense, error: expenseError } = await supabase
     .from("expenses")
-    .select("id, amount, split_type")
+    .select("id, amount, name, paid_by, category, split_type")
     .eq("id", expenseId)
     .maybeSingle();
 
@@ -82,17 +83,21 @@ async function loadStoredExpense(
 
   const { data: rows, error: splitError } = await supabase
     .from("expense_splits")
-    .select("user_id, amount")
+    .select("user_id, amount, shares")
     .eq("expense_id", expenseId);
 
   if (splitError || !rows) return null;
 
   return {
     amountMinor: toMinorUnits(asAmountString(expense.amount), currency),
+    name: expense.name as string,
+    paidBy: expense.paid_by as string,
+    category: (expense.category as string | null) ?? null,
     splitType: expense.split_type as SplitKind,
     splits: rows.map((row) => ({
       userId: row.user_id as string,
       amountMinor: toMinorUnits(asAmountString(row.amount), currency),
+      weight: row.shares as number | null,
     })),
   };
 }
@@ -129,34 +134,42 @@ export async function saveExpense(request: SaveExpenseRequest): Promise<SaveExpe
   }
 
   // An untouched save must never move money, even when the stored row is one the current rules
-  // cannot reproduce: the comparison runs before the plan, and a match returns without writing.
+  // cannot reproduce. The decision compares everything the user can change, so a rename or a new
+  // payer is a write rather than a no-op, and a shares row with no stored weight is refused.
   if (request.expenseId) {
     const stored = await loadStoredExpense(supabase, request.expenseId, currency);
     if (!stored) return fail("expense_not_found", "This expense is no longer available.");
 
-    let submittedSplits: { userId: string; amountMinor: number }[];
+    let submittedSplits: SubmittedIntent["splits"] = [];
     try {
       submittedSplits = request.participants
         .filter((participant) => participant.amount !== undefined)
         .map((participant) => ({
           userId: participant.userId,
           amountMinor: toMinorUnits(participant.amount as string, currency),
+          weight: participant.weight,
         }));
     } catch {
-      // A preview we cannot read is not an untouched save; fall through to the plan, which names
-      // the problem instead of guessing.
+      // A preview we cannot read is not an untouched save; fall through to the plan, which names the
+      // problem instead of guessing.
       submittedSplits = [];
     }
 
-    const unchanged =
-      submittedSplits.length > 0 &&
-      isUnchangedSave(stored, {
+    if (submittedSplits.length > 0) {
+      const decision = decideSave(stored, {
         totalMinor,
+        name: request.name,
+        paidBy: request.paidBy,
+        category: request.category ?? null,
         splitType: request.splitType,
         splits: submittedSplits,
       });
 
-    if (unchanged) return { ok: true, expenseId: request.expenseId, unchanged: true };
+      if (decision.kind === "refused") return fail("refused", decision.message);
+      if (decision.kind === "unchanged") {
+        return { ok: true, expenseId: request.expenseId, unchanged: true };
+      }
+    }
   }
 
   const plan = planSplit({

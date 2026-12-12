@@ -7,7 +7,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { isUnchangedSave, planSplit, type SplitPlanResult } from "@/lib/split-plan";
+import { decideSave, planSplit, type SplitPlanResult } from "@/lib/split-plan";
 
 function planned(result: SplitPlanResult) {
   if (!result.ok) throw new Error(`expected a plan, got ${result.code}: ${result.message}`);
@@ -208,58 +208,110 @@ describe("refusals that do not depend on the mode", () => {
   });
 });
 
-describe("isUnchangedSave", () => {
+describe("decideSave", () => {
   const stored = {
     amountMinor: 1000,
+    name: "Groceries",
+    paidBy: "a",
+    category: "food",
     splitType: "shares" as const,
     splits: [
-      { userId: "a", amountMinor: 333 },
-      { userId: "b", amountMinor: 667 },
+      { userId: "a", amountMinor: 334, weight: 1 },
+      { userId: "b", amountMinor: 666, weight: 2 },
     ],
   };
 
-  it("sees an untouched save", () => {
-    expect(
-      isUnchangedSave(stored, {
-        totalMinor: 1000,
-        splitType: "shares",
-        splits: [
-          { userId: "b", amountMinor: 667 },
-          { userId: "a", amountMinor: 333 },
-        ],
-      })
-    ).toBe(true);
+  const intent = {
+    totalMinor: 1000,
+    name: "Groceries",
+    paidBy: "a",
+    category: "food",
+    splitType: "shares" as const,
+    splits: [
+      { userId: "a", amountMinor: 334, weight: 1 },
+      { userId: "b", amountMinor: 666, weight: 2 },
+    ],
+  };
+
+  it("treats a genuinely identical save as untouched", () => {
+    expect(decideSave(stored, intent)).toEqual({ kind: "unchanged" });
   });
 
-  it("sees a changed amount, a changed type, a changed participant and a changed share", () => {
-    const base = {
-      totalMinor: 1000,
-      splitType: "shares" as const,
+  it("writes a rename, a new payer and a new category rather than calling them unchanged", () => {
+    expect(decideSave(stored, { ...intent, name: "Groceries and coffee" })).toEqual({ kind: "write" });
+    expect(decideSave(stored, { ...intent, paidBy: "b" })).toEqual({ kind: "write" });
+    expect(decideSave(stored, { ...intent, category: "travel" })).toEqual({ kind: "write" });
+  });
+
+  it("writes a changed amount, a changed mode, a changed person and a changed share", () => {
+    expect(decideSave(stored, { ...intent, totalMinor: 1001 })).toEqual({ kind: "write" });
+    expect(decideSave(stored, { ...intent, splitType: "equal" })).toEqual({ kind: "write" });
+    expect(
+      decideSave(stored, {
+        ...intent,
+        splits: [
+          { userId: "a", amountMinor: 334, weight: 1 },
+          { userId: "c", amountMinor: 666, weight: 2 },
+        ],
+      })
+    ).toEqual({ kind: "write" });
+    expect(
+      decideSave(stored, {
+        ...intent,
+        splits: [
+          { userId: "a", amountMinor: 334, weight: 2 },
+          { userId: "b", amountMinor: 666, weight: 1 },
+        ],
+      })
+    ).toEqual({ kind: "write" });
+  });
+
+  it("refuses a shares row whose weights were never stored instead of rewriting it", () => {
+    // The legacy row: 1:2 stored as money, no weight column. The form seeds 1 per person, so an
+    // untouched save arrives as an even split and would overwrite 3.34/6.66 with 5.00/5.00.
+    const decision = decideSave(
+      { ...stored, splits: [{ userId: "a", amountMinor: 334, weight: null }, { userId: "b", amountMinor: 666, weight: null }] },
+      {
+        ...intent,
+        splits: [
+          { userId: "a", amountMinor: 334, weight: 1 },
+          { userId: "b", amountMinor: 666, weight: 1 },
+        ],
+      }
+    );
+
+    expect(decision.kind).toBe("refused");
+    if (decision.kind === "refused") expect(decision.code).toBe("missing_weight");
+  });
+
+  it("writes a real change to a legacy shares row, because the new weights are stored with it", () => {
+    const decision = decideSave(
+      { ...stored, splits: [{ userId: "a", amountMinor: 334, weight: null }, { userId: "b", amountMinor: 666, weight: null }] },
+      { ...intent, totalMinor: 2000 }
+    );
+
+    expect(decision).toEqual({ kind: "write" });
+  });
+
+  it("does not demand a weight from a mode that carries none", () => {
+    const equalStored = {
+      ...stored,
+      splitType: "equal" as const,
       splits: [
-        { userId: "a", amountMinor: 333 },
-        { userId: "b", amountMinor: 667 },
+        { userId: "a", amountMinor: 500, weight: null },
+        { userId: "b", amountMinor: 500, weight: null },
       ],
     };
 
-    expect(isUnchangedSave(stored, { ...base, totalMinor: 1001 })).toBe(false);
-    expect(isUnchangedSave(stored, { ...base, splitType: "equal" as const })).toBe(false);
     expect(
-      isUnchangedSave(stored, {
-        ...base,
+      decideSave(equalStored, {
+        ...intent,
+        splitType: "equal",
         splits: [
-          { userId: "a", amountMinor: 333 },
-          { userId: "c", amountMinor: 667 },
+          { userId: "a", amountMinor: 500 },
+          { userId: "b", amountMinor: 500 },
         ],
       })
-    ).toBe(false);
-    expect(
-      isUnchangedSave(stored, {
-        ...base,
-        splits: [
-          { userId: "a", amountMinor: 334 },
-          { userId: "b", amountMinor: 666 },
-        ],
-      })
-    ).toBe(false);
+    ).toEqual({ kind: "unchanged" });
   });
 });
