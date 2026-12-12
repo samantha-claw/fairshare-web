@@ -170,6 +170,7 @@ export default function GroupDetailsPage() {
                 members: data.members,
                 expenses: data.expenses,
                 balances: data.balances,
+                currencyBalances: data.currencyBalances,
                 pendingSettlements: data.pendingSettlements,
                 completedSettlements: data.completedSettlements,
                 totalGroupExpenses: data.totalGroupExpenses,
@@ -220,7 +221,7 @@ export default function GroupDetailsPage() {
             <OverviewTab
               totalGroupExpenses={data.totalGroupExpenses}
               myNetBalance={data.myNetBalance}
-              balances={data.balances}
+              balances={data.currencyBalances}
               currency={currency}
               currentUserId={data.currentUser}
             />

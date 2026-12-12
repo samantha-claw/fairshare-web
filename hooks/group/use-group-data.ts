@@ -8,6 +8,7 @@ import type {
   Member,
   Expense,
   Balance,
+  CurrencyBalance,
   Settlement,
   ActivityItem,
 } from "@/types/group";
@@ -28,6 +29,7 @@ export function useGroupData(groupId: string) {
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [currentUser, setCurrentUser] = useState<string | null>(null);
   const [balances, setBalances] = useState<Balance[]>([]);
+  const [currencyBalances, setCurrencyBalances] = useState<CurrencyBalance[] | null>(null);
   const [pendingSettlements, setPendingSettlements] = useState<Settlement[]>([]);
   const [completedSettlements, setCompletedSettlements] = useState<Settlement[]>([]);
 
@@ -81,6 +83,7 @@ const fetchData = useCallback(async () => {
 
     setExpenses((data.expenses as Expense[]) || []);
     setBalances((data.balances as Balance[]) || []);
+    setCurrencyBalances(Array.isArray(data.balances_by_currency) ? data.balances_by_currency : null);
 
     // إصلاح تعارض واجهة المستخدم (UI Shape Mismatch) للتسويات
     const mapSettlements = (arr: any[]) => {
@@ -147,6 +150,7 @@ useEffect(() => {
     expenses,
     currentUser,
     balances,
+    currencyBalances,
     pendingSettlements,
     completedSettlements,
 

@@ -3,9 +3,9 @@
 // ==========================================
 // Client-side export functions for FairShare group reports
 
-import { pdf } from "@react-pdf/renderer";
+import { Font, pdf } from "@react-pdf/renderer";
 import { GroupReportDocument } from "@/lib/pdf/group-report";
-import type { Group, Member, Expense, Balance, Settlement } from "@/types/group";
+import type { Group, Member, Expense, Balance, CurrencyBalance, Settlement } from "@/types/group";
 import { getCategoryInfo } from "@/types/group";
 
 // ==========================================
@@ -16,6 +16,7 @@ export interface GroupExportData {
   members: Member[];
   expenses: Expense[];
   balances: Balance[];
+  currencyBalances: CurrencyBalance[] | null;
   pendingSettlements: Settlement[];
   completedSettlements: Settlement[];
   totalGroupExpenses: number;
@@ -27,6 +28,16 @@ export interface GroupExportData {
 // 📄 PDF EXPORT
 // ==========================================
 export async function exportGroupPDF(data: GroupExportData): Promise<void> {
+  if (data.locale === "ar") {
+    const fonts = new URL("/fonts/ibm-plex-sans-arabic/", window.location.origin);
+    Font.register({
+      family: "IBM Plex Sans Arabic",
+      fonts: [
+        { src: new URL("IBMPlexSansArabic-Regular.ttf", fonts).href, fontWeight: 400 },
+        { src: new URL("IBMPlexSansArabic-Bold.ttf", fonts).href, fontWeight: 700 },
+      ],
+    });
+  }
   const doc = GroupReportDocument({ ...data, locale: data.locale || "en" });
   const blob = await pdf(doc).toBlob();
 

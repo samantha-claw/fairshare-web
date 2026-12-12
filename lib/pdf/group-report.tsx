@@ -6,7 +6,9 @@ import {
   View,
   StyleSheet,
 } from "@react-pdf/renderer";
-import type { Group, Member, Expense, Balance, Settlement } from "@/types/group";
+import type { Group, Member, Expense, CurrencyBalance, Settlement } from "@/types/group";
+import { bucketByCurrency, formatBalanceAmount } from "@/lib/currency-balances";
+import { formatPdfLegacyAmount } from "@/lib/pdf/money-token";
 import { getCategoryInfo } from "@/types/group";
 
 // `Expense.expense_splits` in types/group.ts declares only user_id, but the query also
@@ -59,7 +61,7 @@ const styles = StyleSheet.create({
   colPaidBy: { width: "15%" },
   colAmount: { width: "12%", textAlign: "right" as const },
   colBalance: { width: "14%", textAlign: "right" as const },
-  balanceCard: { flex: 1, padding: 12, borderRadius: 6, borderWidth: 1, borderColor: "#E2E8F0" },
+  balanceCard: { padding: 12, borderRadius: 6, borderWidth: 1, borderColor: "#E2E8F0" },
   balanceOwe: { backgroundColor: BRAND.redBg, borderColor: "#FECACA" },
   balanceOwed: { backgroundColor: BRAND.greenBg, borderColor: "#A7F3D0" },
   balanceName: { fontSize: 9, fontWeight: "bold", color: BRAND.dark, marginBottom: 4 },
@@ -80,13 +82,6 @@ const styles = StyleSheet.create({
   pageBreak: { marginTop: 16 },
   categoryBadge: { backgroundColor: "#EEF2FF", paddingVertical: 2, paddingHorizontal: 6, borderRadius: 4, fontSize: 8, color: BRAND.indigo },
 });
-
-function formatCurrency(amount: number, currency: string, locale?: string): string {
-  return new Intl.NumberFormat(locale || "en-US", {
-    style: "currency", currency: currency || "USD",
-    minimumFractionDigits: 2, maximumFractionDigits: 2,
-  }).format(amount);
-}
 
 function formatDate(dateStr: string, locale: string): string {
   return new Date(dateStr).toLocaleDateString(locale === "ar" ? "ar-SA" : "en-US", {
@@ -117,6 +112,7 @@ function t(locale: string, key: string, vars?: Record<string, string | number>):
     total: "TOTAL",
     noExpenses: "No expenses recorded yet",
     balancesSection: "BALANCES",
+    balanceUnavailable: "Balance unavailable",
     youLabel: "(You)",
     paidLabel: "Paid:",
     owedLabel: "Owed:",
@@ -143,6 +139,7 @@ function t(locale: string, key: string, vars?: Record<string, string | number>):
     yourShare: "حصتك",
     total: "الإجمالي",
     noExpenses: "لا توجد مصاريف مسجلة بعد",
+    balanceUnavailable: "الرصيد غير متاح",
     balancesSection: "الأرصدة",
     youLabel: "(أنت)",
     paidLabel: "دفع:",
@@ -178,7 +175,7 @@ interface GroupReportProps {
   group: Group;
   members: Member[];
   expenses: Expense[];
-  balances: Balance[];
+  currencyBalances: CurrencyBalance[] | null;
   pendingSettlements: Settlement[];
   completedSettlements: Settlement[];
   totalGroupExpenses: number;
@@ -198,10 +195,16 @@ function ReportFooter({ locale }: { locale: string }) {
 }
 
 export function GroupReportDocument({
-  group, members, expenses, balances, pendingSettlements, completedSettlements,
+  group, members, expenses, currencyBalances, pendingSettlements, completedSettlements,
   totalGroupExpenses, currentUserId, locale = "en",
 }: GroupReportProps) {
-  const myBalance = balances.find((b) => b.user_id === currentUserId);
+  const rtl = locale === "ar";
+  const pageDirection = rtl ? { fontFamily: "IBM Plex Sans Arabic", direction: "rtl" as const, textAlign: "right" as const } : {};
+  const rowDirection = rtl ? { flexDirection: "row-reverse" as const } : {};
+  const formatBalance = (amount: number, code: string) =>
+    formatBalanceAmount(amount, code, rtl ? "en-US" : locale) ?? t(locale, "balanceUnavailable");
+  const balances = currencyBalances ?? [];
+  const myBalances = balances.filter((b) => b.user_id === currentUserId);
   const allSettlements = [...completedSettlements, ...pendingSettlements];
   const sortedExpenses = [...expenses].sort(
     (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
@@ -209,9 +212,9 @@ export function GroupReportDocument({
 
   return (
     <Document>
-      <Page size="A4" style={styles.page}>
+      <Page size="A4" style={[styles.page, pageDirection]}>
         <View style={styles.coverHeader}>
-          <Text style={styles.brandIcon}>⚡</Text>
+          {!rtl && <Text style={styles.brandIcon}>⚡</Text>}
           <Text style={styles.brandName}>FairShare</Text>
           <Text style={styles.groupName}>{group.name}</Text>
           <Text style={styles.coverMeta}>
@@ -222,22 +225,23 @@ export function GroupReportDocument({
         </View>
 
         <View style={styles.content}>
-          <View style={styles.statsRow}>
+          <View style={[styles.statsRow, rowDirection]}>
             <View style={styles.statCard}>
               <Text style={styles.statLabel}>{t(locale, "totalExpenses")}</Text>
-              <Text style={styles.statValue}>
-                {formatCurrency(totalGroupExpenses, group.currency || "USD", locale)}
+              <Text style={[styles.statValue, { direction: "ltr" }]}>
+                {formatPdfLegacyAmount(totalGroupExpenses, group.currency || "USD", locale)}
               </Text>
             </View>
             <View style={styles.statCard}>
               <Text style={styles.statLabel}>{t(locale, "yourBalance")}</Text>
-              {myBalance && myBalance.net_balance >= 0 ? (
-                <Text style={styles.statGreen}>{formatCurrency(myBalance.net_balance, group.currency || "USD", locale)}</Text>
-              ) : myBalance ? (
-                <Text style={styles.statRed}>{formatCurrency(myBalance.net_balance, group.currency || "USD", locale)}</Text>
-              ) : (
-                <Text style={styles.statValue}>—</Text>
-              )}
+              {currencyBalances === null ? (
+                <Text>{t(locale, "balanceUnavailable")}</Text>
+              ) : myBalances.map((balance) => (
+                <Text key={balance.currency} style={[balance.net_balance < 0 ? styles.statRed : styles.statGreen, { fontSize: 12, direction: "ltr" }]}>
+                  {formatBalance(balance.net_balance, balance.currency)}
+                </Text>
+              ))}
+              {currencyBalances !== null && myBalances.length === 0 && <Text style={styles.statValue}>—</Text>}
             </View>
             <View style={styles.statCard}>
               <Text style={styles.statLabel}>{t(locale, "expenseCount")}</Text>
@@ -259,7 +263,7 @@ export function GroupReportDocument({
 
           {sortedExpenses.length > 0 ? (
             <View style={styles.table}>
-              <View style={styles.tableHeader}>
+              <View style={[styles.tableHeader, rowDirection]}>
                 <Text style={[styles.tableHeaderCell, styles.colDate]}>{t(locale, "date")}</Text>
                 <Text style={[styles.tableHeaderCell, styles.colDesc]}>{t(locale, "description")}</Text>
                 <Text style={[styles.tableHeaderCell, styles.colCategory]}>{t(locale, "category")}</Text>
@@ -280,22 +284,22 @@ export function GroupReportDocument({
                   : currentUserId === expense.paid_by ? expense.amount : 0;
 
                 return (
-                  <View style={[styles.tableRow, index % 2 === 1 ? styles.tableRowAlt : {}]} key={expense.id}>
+                  <View style={[styles.tableRow, index % 2 === 1 ? styles.tableRowAlt : {}, rowDirection]} key={expense.id}>
                     <Text style={[styles.tableCellMuted, styles.colDate]}>{formatDate(expense.created_at, locale)}</Text>
                     <Text style={[styles.tableCellBold, styles.colDesc]}>{expense.name || t(locale, "unknown")}</Text>
                     <View style={styles.colCategory}>
-                      <Text style={styles.categoryBadge}>{category.emoji} {category.label}</Text>
+                      <Text style={styles.categoryBadge}>{rtl ? "" : `${category.emoji} `}{category.label}</Text>
                     </View>
                     <Text style={[styles.tableCell, styles.colPaidBy]}>{paidByName}</Text>
-                    <Text style={[styles.tableCellBold, styles.colAmount]}>{formatCurrency(expense.amount, group.currency || "USD", locale)}</Text>
-                    <Text style={[styles.tableCell, styles.colBalance]}>
-                      {currentUserId ? formatCurrency(myShare, group.currency || "USD", locale) : "—"}
+                    <Text style={[styles.tableCellBold, styles.colAmount, { direction: "ltr" }]}>{formatPdfLegacyAmount(expense.amount, group.currency || "USD", locale)}</Text>
+                    <Text style={[styles.tableCell, styles.colBalance, { direction: "ltr" }]}>
+                      {currentUserId ? formatPdfLegacyAmount(myShare, group.currency || "USD", locale) : "—"}
                     </Text>
                   </View>
                 );
               })}
 
-              <View style={styles.tableFooter}>
+              <View style={[styles.tableFooter, rowDirection]}>
                 <Text style={[styles.tableCellBold, styles.colDate]}>{t(locale, "total")}</Text>
                 <Text style={[styles.tableCell, styles.colDesc]}>
                   {locale === "ar"
@@ -305,7 +309,7 @@ export function GroupReportDocument({
                 </Text>
                 <Text style={[styles.tableCell, styles.colCategory]}></Text>
                 <Text style={[styles.tableCell, styles.colPaidBy]}></Text>
-                <Text style={[styles.tableCellBold, styles.colAmount]}>{formatCurrency(totalGroupExpenses, group.currency || "USD", locale)}</Text>
+                <Text style={[styles.tableCellBold, styles.colAmount, { direction: "ltr" }]}>{formatPdfLegacyAmount(totalGroupExpenses, group.currency || "USD", locale)}</Text>
                 <Text style={[styles.tableCell, styles.colBalance]}></Text>
               </View>
             </View>
@@ -315,13 +319,14 @@ export function GroupReportDocument({
             </View>
           )}
 
-          <ReportFooter locale={locale} />
         </View>
+        <ReportFooter locale={locale} />
       </Page>
 
-      {(balances.length > 0 || allSettlements.length > 0) && (
-        <Page size="A4" style={styles.page}>
+      {(currencyBalances === null || balances.length > 0 || allSettlements.length > 0) && (
+        <Page size="A4" style={[styles.page, pageDirection]}>
           <View style={[styles.content, { paddingTop: 40 }]}>
+            {currencyBalances === null && <Text>{t(locale, "balanceUnavailable")}</Text>}
             {balances.length > 0 && (
               <>
                 <Text style={styles.sectionTitle}>{t(locale, "balancesSection")}</Text>
@@ -332,7 +337,10 @@ export function GroupReportDocument({
                   }
                 </Text>
 
-                {balances.map((balance) => {
+                {bucketByCurrency(balances).map(([code, rows]) => (
+                  <View key={code}>
+                    <Text style={[styles.balanceName, { marginTop: 8 }]}>{code}</Text>
+                    {rows.map((balance) => {
                   const isCurrentUser = balance.user_id === currentUserId;
                   return (
                     <View
@@ -342,25 +350,27 @@ export function GroupReportDocument({
                         { marginBottom: 8 },
                       ]}
                       key={balance.user_id}
+                      wrap={false}
                     >
-                      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-                        <View>
+                      <View style={[{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 12 }, rowDirection]}>
+                        <View style={{ flexGrow: 1, alignItems: rtl ? "flex-end" : "flex-start" }}>
                           <Text style={styles.balanceName}>
                             {balance.display_name} {isCurrentUser ? t(locale, "youLabel") : ""}
                           </Text>
                           <Text style={{ fontSize: 8, color: BRAND.slate }}>
-                            {t(locale, "paidLabel")} {formatCurrency(balance.total_paid, group.currency || "USD", locale)} · {t(locale, "owedLabel")}{" "}
-                            {formatCurrency(balance.total_owed, group.currency || "USD", locale)}
+                            {t(locale, "paidLabel")} {formatBalance(balance.total_paid, code)} · {t(locale, "owedLabel")}{" "}
+                            {formatBalance(balance.total_owed, code)}
                           </Text>
                         </View>
-                        <Text style={[styles.balanceAmount, balance.net_balance >= 0 ? styles.balanceAmountGreen : styles.balanceAmountRed]}>
-                          {balance.net_balance >= 0 ? "+" : ""}
-                          {formatCurrency(balance.net_balance, group.currency || "USD", locale)}
+                        <Text style={[styles.balanceAmount, balance.net_balance >= 0 ? styles.balanceAmountGreen : styles.balanceAmountRed, { direction: "ltr" }]}>
+                          {formatBalance(balance.net_balance, code)}
                         </Text>
                       </View>
                     </View>
                   );
-                })}
+                    })}
+                  </View>
+                ))}
               </>
             )}
 
@@ -377,8 +387,8 @@ export function GroupReportDocument({
                 </Text>
 
                 {allSettlements.map((settlement) => (
-                  <View style={styles.settlementCard} key={settlement.id}>
-                    <Text style={styles.settlementArrow}>→</Text>
+                  <View style={[styles.settlementCard, rowDirection]} key={settlement.id}>
+                    <Text style={styles.settlementArrow}>{rtl ? "←" : ">"}</Text>
                     <View style={styles.settlementNames}>
                       <Text style={{ fontSize: 9, color: BRAND.dark }}>
                         {settlement.from_profile?.display_name || t(locale, "unknown")}
@@ -387,8 +397,8 @@ export function GroupReportDocument({
                         {t(locale, "paidVerb")} {settlement.to_profile?.display_name || t(locale, "unknown")}
                       </Text>
                     </View>
-                    <Text style={styles.settlementAmount}>
-                      {formatCurrency(settlement.amount, group.currency || "USD", locale)}
+                    <Text style={[styles.settlementAmount, { direction: "ltr" }]}>
+                      {formatPdfLegacyAmount(settlement.amount, group.currency || "USD", locale)}
                     </Text>
                     <View style={styles.settlementStatus}>
                       <Text style={[styles.statusBadge, {
@@ -409,8 +419,8 @@ export function GroupReportDocument({
               </>
             )}
 
-            <ReportFooter locale={locale} />
           </View>
+          <ReportFooter locale={locale} />
         </Page>
       )}
     </Document>

@@ -161,6 +161,7 @@
     }
   },
   "balances": {
+    "unavailable": "Balance unavailable",
     "groupBalances": "Group Balances",
     "settleUp": "Settle Up",
     "netBalance": "Net Balance",

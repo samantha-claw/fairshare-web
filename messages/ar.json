@@ -161,6 +161,7 @@
     }
   },
   "balances": {
+    "unavailable": "الرصيد غير متاح",
     "groupBalances": "أرصدة المجموعة",
     "settleUp": "تسوية",
     "netBalance": "الرصيد الصافي",

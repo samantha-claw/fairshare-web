@@ -16,12 +16,13 @@ import {
 } from "lucide-react";
 import { Link } from "@/i18n/navigation";
 import { Avatar } from "@/components/ui/avatar";
-import type { Balance } from "@/types/group";
+import { bucketByCurrency, formatBalanceAmount } from "@/lib/currency-balances";
+import type { CurrencyBalance } from "@/types/group";
 
 interface OverviewTabProps {
   totalGroupExpenses: number;
   myNetBalance: number;
-  balances: Balance[];
+  balances: CurrencyBalance[] | null;
   currency: string;
   currentUserId: string | null;
 }
@@ -187,7 +188,6 @@ export function OverviewTab({
 }: OverviewTabProps) {
   const t = useTranslations("overviewTab");
   const tBalances = useTranslations("balances");
-  const tCommon = useTranslations("common");
   const locale = useLocale();
   const [showTotal, setShowTotal] = useState(true);
   const [showMyBalance, setShowMyBalance] = useState(true);
@@ -278,17 +278,21 @@ export function OverviewTab({
 
         {/* Balances List */}
         <div className="p-5">
-          {balances.length === 0 ? (
+          {balances === null ? (
+            <p className="text-sm text-text-secondary">{tBalances("unavailable")}</p>
+          ) : balances.length === 0 ? (
             <div className="rounded-xl border border-dashed border-border bg-surface-2/50 p-8 text-center">
               <p className="text-sm text-text-secondary">
                 {t("noBalances")}
               </p>
             </div>
           ) : (
-            <div className="divide-y divide-border">
-              {balances.map((bal, index) => {
+            <div className="space-y-4">
+              {bucketByCurrency(balances).map(([code, rows]) => (
+                <section key={code} aria-label={code} className="divide-y divide-border">
+                  <h4 className="pb-2 text-xs font-semibold text-text-secondary"><bdi>{code}</bdi></h4>
+                  {rows.map((bal, index) => {
                 const balIsPositive = bal.net_balance > 0;
-                const balIsNegative = bal.net_balance < 0;
                 const balIsSettled = bal.net_balance === 0;
                 const isCurrentUser = currentUserId === bal.user_id;
 
@@ -312,12 +316,12 @@ export function OverviewTab({
                       <span className="truncate text-sm font-medium text-text-primary">
                         {bal.display_name}
                         {isCurrentUser && (
-                          <span className="text-text-tertiary ml-1">{t("member.you")}</span>
+                          <span className="text-text-tertiary ms-1">{t("member.you")}</span>
                         )}
                       </span>
                     </Link>
 
-                    <div className="shrink-0 text-right">
+                    <div className="shrink-0 text-end">
                       {balIsSettled ? (
                         <span className="inline-flex items-center rounded-full bg-surface-2 px-3 py-1 text-xs font-medium text-text-tertiary">
                           {t("status.settled")}
@@ -334,7 +338,7 @@ export function OverviewTab({
                             ) : (
                               <ArrowDownRight className="w-4 h-4" />
                             )}
-                            {formatCurrency(Math.abs(bal.net_balance), currency, locale)}
+                            <bdi>{formatBalanceAmount(bal.net_balance, bal.currency, locale) ?? tBalances("unavailable")}</bdi>
                           </span>
                           <span
                             className={`text-xs font-medium ${
@@ -352,7 +356,9 @@ export function OverviewTab({
                     </div>
                   </motion.div>
                 );
-              })}
+                  })}
+                </section>
+              ))}
             </div>
           )}
         </div>
