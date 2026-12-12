@@ -1,10 +1,11 @@
 "use client";
 
-import { useState, useEffect, useRef, type FormEvent } from "react";
+import { useState, useEffect, useRef, useCallback, useMemo, type FormEvent } from "react";
+import { buildSharesDraft } from "@/lib/shares-edit";
 import { useTranslations } from "next-intl";
 import { Modal } from "@/components/ui/modal";
 import type { Member, ExpenseCategory } from "@/types/group";
-import { EXPENSE_CATEGORIES, getCategoryInfo } from "@/types/group";
+import { EXPENSE_CATEGORIES } from "@/types/group";
 import {
   SplitTypeSelector,
   type SplitType as SelectorSplitType,
@@ -24,17 +25,14 @@ interface ExpenseModalProps {
   onExpenseAmountChange: (amount: string) => void;
   members: Member[];
   submitting: boolean;
-  onSubmit: (e: FormEvent) => void;
-  onSplitDataChange?: (
-    splits: ComputedSplit[],
-    splitType: SplitType,
-    isValid: boolean
-  ) => void;
+  onSubmit: (e: FormEvent, splits: ComputedSplit[], splitType: SplitType) => void;
+  currency: string;
   paidBy: string;
   onPaidByChange: (val: string) => void;
   currentUserId: string;
   initialSplitType?: SelectorSplitType;
-  initialSplits?: ComputedSplit[];
+  initialSplits: ComputedSplit[];
+  initialAmount: string;
   category: ExpenseCategory | null;
   onCategoryChange: (cat: ExpenseCategory) => void;
 }
@@ -50,12 +48,13 @@ export function ExpenseModal({
   members,
   submitting,
   onSubmit,
-  onSplitDataChange,
+  currency,
   paidBy,
   onPaidByChange,
   currentUserId,
   initialSplitType = "equal",
-  initialSplits = [],
+  initialSplits,
+  initialAmount,
   category,
   onCategoryChange,
 }: ExpenseModalProps) {
@@ -82,7 +81,7 @@ export function ExpenseModal({
 
   // ─── Initialize / reset when modal opens ───
   useEffect(() => {
-    if (isOpen && members.length > 0) {
+    if (isOpen) {
       setSplitType(initialSplitType);
 
       if (initialSplits.length > 0) {
@@ -96,7 +95,7 @@ export function ExpenseModal({
           if (initialSplitType === "percentage") {
             newAllocations.set(split.userId, split.percentage);
           } else if (initialSplitType === "shares") {
-            newAllocations.set(split.userId, split.shares);
+            if (split.shares !== undefined) newAllocations.set(split.userId, split.shares);
           } else {
             // "exact" or "equal"
             newAllocations.set(split.userId, split.amount);
@@ -115,12 +114,17 @@ export function ExpenseModal({
         setIsValidSplit(false);
       }
     }
-  }, [isOpen, members]);
+  }, [isOpen, initialSplits, initialSplitType]);
 
-  // ─── Notify parent whenever split data changes ───
-  useEffect(() => {
-    onSplitDataChange?.(computedSplits, splitType as SplitType, isValidSplit);
-  }, [computedSplits, splitType, isValidSplit, onSplitDataChange]);
+  const onComputedSplitsChange = useCallback((splits: ComputedSplit[], isValid: boolean) => {
+    setComputedSplits(splits);
+    setIsValidSplit(isValid);
+  }, []);
+  const sharesDraft = useMemo(() => splitType === "shares" ? buildSharesDraft({
+    currency, amount: expenseAmount, memberIds: members.map(({ id }) => id), weights: allocations,
+    stored: editingExpenseId && initialSplitType === "shares" ? { amount: initialAmount, rows: initialSplits } : undefined,
+  }) : undefined, [splitType, currency, expenseAmount, members, allocations, editingExpenseId, initialSplitType, initialAmount, initialSplits]);
+  const valid = sharesDraft?.valid ?? isValidSplit;
 
   // ─── Update scroll shadows ───
   const updateShadows = () => {
@@ -161,7 +165,12 @@ export function ExpenseModal({
         └──────────────────────────┘
       */}
       <form
-        onSubmit={onSubmit}
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!valid || submitting || category === null) return;
+          const splits = sharesDraft ? sharesDraft.rows.map((row) => ({ ...row, percentage: 0 })) : computedSplits;
+          onSubmit(event, splits, splitType);
+        }}
         className="flex max-h-[85dvh] flex-col sm:max-h-[80dvh]"
       >
         {/* ═══════════════════════════════════════════════════ */}
@@ -318,11 +327,9 @@ export function ExpenseModal({
                 }}
                 selectedMembers={selectedMembers}
                 onSelectedMembersChange={setSelectedMembers}
-                onComputedSplitsChange={(splits, isValid) => {
-                  setComputedSplits(splits);
-                  setIsValidSplit(isValid);
-                }}
-                currency="$"
+                onComputedSplitsChange={onComputedSplitsChange}
+                sharesDraft={sharesDraft}
+                currency={currency === "USD" ? "$" : `${currency} `}
               />
             </div>
           </div>
@@ -349,7 +356,7 @@ export function ExpenseModal({
             </button>
             <button
               type="submit"
-              disabled={submitting || !isValidSplit || category === null}
+              disabled={submitting || !valid || category === null}
               className="flex-1 rounded-xl bg-[#111111] py-3 text-sm font-medium text-white transition-colors hover:bg-[#333333] active:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-[#F0F0F0] dark:text-[#111111] dark:hover:bg-[#D0D0D0]"
             >
               {submitting

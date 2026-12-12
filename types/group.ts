@@ -77,7 +77,7 @@ export interface Expense {
   category?: ExpenseCategory;
   split_type?: string;
   profiles: { full_name: string; username: string; display_name: string };
-  expense_splits?: { user_id: string }[];
+  expense_splits?: { user_id: string; amount?: number; percentage?: number | string | null; shares?: number | string | null }[];
 }
 
 export interface SearchResult {
