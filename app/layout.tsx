@@ -3,6 +3,7 @@ import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getMessages } from "next-intl/server";
 import { ToastProvider } from "@/providers/toast-provider";
 import { ThemeProvider } from "@/providers/theme-provider";
+import { PwaInstallRegistrar } from "@/components/pwa/pwa-install";
 import "./globals.css";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
@@ -41,6 +42,7 @@ export default async function RootLayout({
       </head>
       <body className="min-h-screen bg-surface text-text-primary antialiased">
         <NextIntlClientProvider messages={messages}>
+          <PwaInstallRegistrar />
           <ThemeProvider>
             <ToastProvider>{children}</ToastProvider>
           </ThemeProvider>

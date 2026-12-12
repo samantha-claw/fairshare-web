@@ -1,4 +1,5 @@
 {
+  "pwa": { "install": "Install FairShare" },
   "addFriendSearch": {
     "title": "Find Friends",
     "subtitle": "Search by username to connect",
