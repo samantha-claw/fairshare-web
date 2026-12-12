@@ -191,4 +191,60 @@ BEGIN
   SET LOCAL fairshare.allow_expense_currency_rewrite = 'off';
 END $$;
 
+-- ─── the ordering case, through the real write path ─────────────────────────────────────────────
+--
+-- The header says the write path's own 0.02 tolerance still admits a split that the invariant then
+-- rejects. That is the reason this migration cannot go to Dev before #35, so it is asserted here on
+-- every run rather than checked once by hand: the RPC is called as an authenticated member exactly
+-- as the app calls it, the RPC accepts, and the commit is what refuses.
+
+DO $$
+DECLARE
+  v_u1 uuid := 'b2000000-0000-4000-8000-000000000001';
+  v_u2 uuid := 'b2000000-0000-4000-8000-000000000002';
+  v_u3 uuid := 'b2000000-0000-4000-8000-000000000003';
+  v_group uuid := 'b2000000-0000-4000-8000-0000000000a1';
+  v_rpc_accepted boolean := false;
+  v_caught boolean := false;
+  v_payload jsonb;
+BEGIN
+  v_payload := jsonb_build_array(
+    jsonb_build_object('user_id', v_u1, 'amount', 3.33),
+    jsonb_build_object('user_id', v_u2, 'amount', 3.33),
+    jsonb_build_object('user_id', v_u3, 'amount', 3.33)
+  );
+
+  PERFORM set_config('request.jwt.claims',
+                     json_build_object('sub', v_u1, 'role', 'authenticated')::text, true);
+  EXECUTE 'SET LOCAL ROLE authenticated';
+
+  -- The percentage branch as it exists today: 3.33 three times against 10.00.
+  BEGIN
+    PERFORM public.add_expense_custom_split(v_group, '[TEST] percentage path', 10.00,
+                                            v_payload, 'percentage', v_u1, 'other');
+    v_rpc_accepted := true;
+  EXCEPTION WHEN others THEN
+    v_rpc_accepted := false;
+  END;
+
+  EXECUTE 'RESET ROLE';
+  PERFORM set_config('request.jwt.claims', '', true);
+
+  IF NOT v_rpc_accepted THEN
+    RAISE EXCEPTION 'FAILED: the write path itself rejected the split, so this file is no longer testing the ordering case it claims to';
+  END IF;
+
+  BEGIN
+    SET CONSTRAINTS ALL IMMEDIATE;
+    SET CONSTRAINTS ALL DEFERRED;
+  EXCEPTION WHEN check_violation THEN
+    v_caught := true;
+    SET CONSTRAINTS ALL DEFERRED;
+  END;
+
+  IF NOT v_caught THEN
+    RAISE EXCEPTION 'FAILED: the RPC inserted 3.33+3.33+3.33 against 10.00 and the commit accepted it';
+  END IF;
+END $$;
+
 ROLLBACK;
