@@ -266,31 +266,109 @@ describe("decideSave", () => {
     ).toEqual({ kind: "write" });
   });
 
-  it("refuses a shares row whose weights were never stored instead of rewriting it", () => {
-    // The legacy row: 1:2 stored as money, no weight column. The form seeds 1 per person, so an
-    // untouched save arrives as an even split and would overwrite 3.34/6.66 with 5.00/5.00.
+  it("refuses the legacy shares row the old write path actually left behind", () => {
+    // Stored 3.34/6.66 with no weight. The form seeds 1 per person, so the preview is 5.00/5.00 and
+    // the amounts never match. Comparing amounts first would call this "changed" and write 5.00 over
+    // 3.34 - the #125 bug. The missing weight is therefore decided first, on the weights alone.
     const decision = decideSave(
-      { ...stored, splits: [{ userId: "a", amountMinor: 334, weight: null }, { userId: "b", amountMinor: 666, weight: null }] },
+      {
+        ...stored,
+        splits: [
+          { userId: "a", amountMinor: 334, weight: null },
+          { userId: "b", amountMinor: 666, weight: null },
+        ],
+      },
       {
         ...intent,
         splits: [
-          { userId: "a", amountMinor: 334, weight: 1 },
-          { userId: "b", amountMinor: 666, weight: 1 },
+          { userId: "a", amountMinor: 500, weight: 1 },
+          { userId: "b", amountMinor: 500, weight: 1 },
         ],
       }
     );
 
     expect(decision.kind).toBe("refused");
-    if (decision.kind === "refused") expect(decision.code).toBe("missing_weight");
+    if (decision.kind === "refused") {
+      expect(decision.code).toBe("missing_weight");
+      expect(decision.message).toContain("shares you want");
+    }
   });
 
-  it("writes a real change to a legacy shares row, because the new weights are stored with it", () => {
+  it("refuses an even legacy row too, because the seed is still not the user's choice", () => {
     const decision = decideSave(
-      { ...stored, splits: [{ userId: "a", amountMinor: 334, weight: null }, { userId: "b", amountMinor: 666, weight: null }] },
-      { ...intent, totalMinor: 2000 }
+      {
+        ...stored,
+        splits: [
+          { userId: "a", amountMinor: 500, weight: null },
+          { userId: "b", amountMinor: 500, weight: null },
+        ],
+      },
+      {
+        ...intent,
+        splits: [
+          { userId: "a", amountMinor: 500, weight: 1 },
+          { userId: "b", amountMinor: 500, weight: 1 },
+        ],
+      }
     );
 
-    expect(decision).toEqual({ kind: "write" });
+    expect(decision.kind).toBe("refused");
+  });
+
+  it("writes a legacy row once the user supplies weights of their own", () => {
+    const legacy = {
+      ...stored,
+      splits: [
+        { userId: "a", amountMinor: 334, weight: null },
+        { userId: "b", amountMinor: 666, weight: null },
+      ],
+    };
+
+    expect(
+      decideSave(legacy, {
+        ...intent,
+        splits: [
+          { userId: "a", amountMinor: 333, weight: 1 },
+          { userId: "b", amountMinor: 667, weight: 2 },
+        ],
+      })
+    ).toEqual({ kind: "write" });
+
+    // Even an edit that leaves the amounts alone is a write once a real weight is supplied, because
+    // storing that weight is the point.
+    expect(
+      decideSave(legacy, {
+        ...intent,
+        splits: [
+          { userId: "a", amountMinor: 334, weight: 1 },
+          { userId: "b", amountMinor: 666, weight: 3 },
+        ],
+      })
+    ).toEqual({ kind: "write" });
+  });
+
+  it("refuses a changed legacy row whose weights are still only the seed", () => {
+    // Changing the amount does not license inventing the weights: the money would still move on a
+    // ratio nobody chose.
+    const decision = decideSave(
+      {
+        ...stored,
+        splits: [
+          { userId: "a", amountMinor: 334, weight: null },
+          { userId: "b", amountMinor: 666, weight: null },
+        ],
+      },
+      {
+        ...intent,
+        totalMinor: 2000,
+        splits: [
+          { userId: "a", amountMinor: 1000, weight: 1 },
+          { userId: "b", amountMinor: 1000, weight: 1 },
+        ],
+      }
+    );
+
+    expect(decision.kind).toBe("refused");
   });
 
   it("does not demand a weight from a mode that carries none", () => {

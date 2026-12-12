@@ -241,21 +241,25 @@ export function planSplit(input: SplitPlanInput): SplitPlanResult {
  * on an untouched save, which is #125 all over again, so it is refused by name instead.
  */
 export function decideSave(stored: StoredExpense, submitted: SubmittedIntent): SaveDecision {
-  const identical =
-    stored.amountMinor === submitted.totalMinor &&
-    stored.splitType === submitted.splitType &&
-    stored.name === submitted.name &&
-    stored.paidBy === submitted.paidBy &&
-    (stored.category ?? null) === (submitted.category ?? null) &&
-    sameSplits(stored.splits, submitted.splits);
-
-  if (!identical) return { kind: "write" };
-
-  if (submitted.splitType === "shares") {
-    const missingWeight = stored.splits.some(
+  // The legacy shares case is decided before anything else, and on the weights alone.
+  //
+  // A shares expense stored before the column existed has no weights. The form seeds 1 per person,
+  // so its preview is an even split and can never match the stored amounts - which means an identity
+  // comparison over the amounts always says "changed" and would write the invented even split over
+  // real money. So: if the stored weights are missing, the only way to tell an untouched save from a
+  // real one is whether the user supplied weights of their own. The seed is 1; anything else is
+  // theirs. Seed-only means nothing was set, and the save is refused rather than invented.
+  if (submitted.splitType === "shares" && stored.splitType === "shares") {
+    const weightsMissing = stored.splits.some(
       (split) => split.weight === null || split.weight === undefined
     );
-    if (missingWeight) {
+
+    if (weightsMissing) {
+      const userSuppliedWeight = submitted.splits.some(
+        (split) => split.weight !== undefined && split.weight !== SEEDED_SHARES
+      );
+      if (userSuppliedWeight) return { kind: "write" };
+
       return {
         kind: "refused",
         code: "missing_weight",
@@ -265,14 +269,32 @@ export function decideSave(stored: StoredExpense, submitted: SubmittedIntent): S
       };
     }
 
+    const identical = matchesStored(stored, submitted);
+    if (!identical) return { kind: "write" };
+
     const weightsDiffer = stored.splits.some((split) => {
       const submittedSplit = submitted.splits.find((candidate) => candidate.userId === split.userId);
       return submittedSplit?.weight !== split.weight;
     });
-    if (weightsDiffer) return { kind: "write" };
+
+    return weightsDiffer ? { kind: "write" } : { kind: "unchanged" };
   }
 
-  return { kind: "unchanged" };
+  return matchesStored(stored, submitted) ? { kind: "unchanged" } : { kind: "write" };
+}
+
+/** What the form puts in a weight field it had nothing to seed, which is not a user's choice. */
+const SEEDED_SHARES = 1;
+
+function matchesStored(stored: StoredExpense, submitted: SubmittedIntent): boolean {
+  return (
+    stored.amountMinor === submitted.totalMinor &&
+    stored.splitType === submitted.splitType &&
+    stored.name === submitted.name &&
+    stored.paidBy === submitted.paidBy &&
+    (stored.category ?? null) === (submitted.category ?? null) &&
+    sameSplits(stored.splits, submitted.splits)
+  );
 }
 
 function sameSplits(
