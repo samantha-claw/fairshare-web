@@ -89,6 +89,7 @@ async function loadStoredExpense(
   if (splitError || !rows) return null;
 
   return {
+    currency,
     amountMinor: toMinorUnits(asAmountString(expense.amount), currency),
     name: expense.name as string,
     paidBy: expense.paid_by as string,

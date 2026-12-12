@@ -210,6 +210,7 @@ describe("refusals that do not depend on the mode", () => {
 
 describe("decideSave", () => {
   const stored = {
+    currency: "USD",
     amountMinor: 1000,
     name: "Groceries",
     paidBy: "a",
@@ -290,7 +291,8 @@ describe("decideSave", () => {
     expect(decision.kind).toBe("refused");
     if (decision.kind === "refused") {
       expect(decision.code).toBe("missing_weight");
-      expect(decision.message).toContain("shares you want");
+      expect(decision.message).toContain("3.34 and 6.66");
+      expect(decision.message).not.toContain("restore");
     }
   });
 

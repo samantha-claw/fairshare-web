@@ -30,6 +30,7 @@ export type SplitKind = "equal" | "exact" | "custom" | "percentage" | "shares";
 
 /** The row being edited, as stored, for the untouched-save decision. */
 export interface StoredExpense {
+  currency: string;
   amountMinor: number;
   name: string;
   paidBy: string;
@@ -260,12 +261,16 @@ export function decideSave(stored: StoredExpense, submitted: SubmittedIntent): S
       );
       if (userSuppliedWeight) return { kind: "write" };
 
+      // Name the stored amounts: without them the message describes an escape the user cannot use,
+      // because the seed is 1 and 1 is the natural value for one share. It deliberately does not say
+      // the old cents will come back - they came from the old float path and are not what the
+      // largest-remainder allocation produces for the same ratio.
       return {
         kind: "refused",
         code: "missing_weight",
         message:
-          "This expense was saved before share weights were stored, so its weights cannot be read back. " +
-          "Set the shares you want for each person and save again, which will store them.",
+          `This expense was saved before share weights were stored, and it is currently split ` +
+          `${describeStoredSplits(stored)}. Set the shares that match and save again.`,
       };
     }
 
@@ -281,6 +286,13 @@ export function decideSave(stored: StoredExpense, submitted: SubmittedIntent): S
   }
 
   return matchesStored(stored, submitted) ? { kind: "unchanged" } : { kind: "write" };
+}
+
+/** "3.34 and 6.66", so the message can say what the row holds rather than what it lacks. */
+function describeStoredSplits(stored: StoredExpense): string {
+  const amounts = stored.splits.map((split) => fromMinorUnits(split.amountMinor, stored.currency));
+  if (amounts.length <= 1) return amounts.join("");
+  return `${amounts.slice(0, -1).join(", ")} and ${amounts[amounts.length - 1]}`;
 }
 
 /** What the form puts in a weight field it had nothing to seed, which is not a user's choice. */
