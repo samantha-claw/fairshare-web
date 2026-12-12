@@ -13,6 +13,7 @@
 
 import {
   allocateByPercentages,
+  formatMoney,
   allocateByShares,
   allocateEqually,
   MoneyError,
@@ -261,16 +262,30 @@ export function decideSave(stored: StoredExpense, submitted: SubmittedIntent): S
       );
       if (userSuppliedWeight) return { kind: "write" };
 
-      // Name the stored amounts: without them the message describes an escape the user cannot use,
-      // because the seed is 1 and 1 is the natural value for one share. It deliberately does not say
-      // the old cents will come back - they came from the old float path and are not what the
-      // largest-remainder allocation produces for the same ratio.
+      // The seed can be right. On an evenly split legacy row, one share each reproduces the stored
+      // money to the cent, so refusing would block the row forever over an input that is already
+      // correct. Plan the seed and compare: identical means nothing is invented and it writes.
+      const seeded = allocateEqually(
+        submitted.totalMinor,
+        submitted.splits.map((split) => split.userId)
+      );
+      const seedReproducesStored =
+        seeded.length === stored.splits.length &&
+        seeded.every(
+          (share) =>
+            stored.splits.find((split) => split.userId === share.userId)?.amountMinor ===
+            share.amountMinor
+        );
+      if (seedReproducesStored) return { kind: "write" };
+
       return {
         kind: "refused",
         code: "missing_weight",
         message:
-          `This expense was saved before share weights were stored, and it is currently split ` +
-          `${describeStoredSplits(stored)}. Set the shares that match and save again.`,
+          `This expense was saved before the app recorded share counts, so the split it started with ` +
+          `cannot be read back. It is currently ${describeStoredSplits(stored)}. Enter a share count ` +
+          `for each person: counts are relative, so 1 and 2 means a 1:2 split, and the amounts are ` +
+          `recalculated to the nearest cent when you save.`,
       };
     }
 
@@ -288,9 +303,9 @@ export function decideSave(stored: StoredExpense, submitted: SubmittedIntent): S
   return matchesStored(stored, submitted) ? { kind: "unchanged" } : { kind: "write" };
 }
 
-/** "3.34 and 6.66", so the message can say what the row holds rather than what it lacks. */
+/** "$3.34 and $6.66", so the message can say what the row holds rather than what it lacks. */
 function describeStoredSplits(stored: StoredExpense): string {
-  const amounts = stored.splits.map((split) => fromMinorUnits(split.amountMinor, stored.currency));
+  const amounts = stored.splits.map((split) => formatMoney(split.amountMinor, stored.currency));
   if (amounts.length <= 1) return amounts.join("");
   return `${amounts.slice(0, -1).join(", ")} and ${amounts[amounts.length - 1]}`;
 }

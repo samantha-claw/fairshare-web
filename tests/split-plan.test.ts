@@ -291,12 +291,12 @@ describe("decideSave", () => {
     expect(decision.kind).toBe("refused");
     if (decision.kind === "refused") {
       expect(decision.code).toBe("missing_weight");
-      expect(decision.message).toContain("3.34 and 6.66");
+      expect(decision.message).toContain("$3.34 and $6.66");
       expect(decision.message).not.toContain("restore");
     }
   });
 
-  it("refuses an even legacy row too, because the seed is still not the user's choice", () => {
+  it("writes an even legacy row, because one share each reproduces its money exactly", () => {
     const decision = decideSave(
       {
         ...stored,
@@ -314,7 +314,7 @@ describe("decideSave", () => {
       }
     );
 
-    expect(decision.kind).toBe("refused");
+    expect(decision).toEqual({ kind: "write" });
   });
 
   it("writes a legacy row once the user supplies weights of their own", () => {
@@ -347,6 +347,34 @@ describe("decideSave", () => {
         ],
       })
     ).toEqual({ kind: "write" });
+  });
+
+  it("formats the stored amounts in the row's own currency", () => {
+    const decision = decideSave(
+      {
+        ...stored,
+        currency: "JPY",
+        amountMinor: 1235,
+        splits: [
+          { userId: "a", amountMinor: 700, weight: null },
+          { userId: "b", amountMinor: 535, weight: null },
+        ],
+      },
+      {
+        ...intent,
+        totalMinor: 1235,
+        splits: [
+          { userId: "a", amountMinor: 618, weight: 1 },
+          { userId: "b", amountMinor: 617, weight: 1 },
+        ],
+      }
+    );
+
+    expect(decision.kind).toBe("refused");
+    if (decision.kind === "refused") {
+      expect(decision.message).toContain("¥700");
+      expect(decision.message).not.toContain("700.00");
+    }
   });
 
   it("refuses a changed legacy row whose weights are still only the seed", () => {
