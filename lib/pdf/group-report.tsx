@@ -337,8 +337,8 @@ export function GroupReportDocument({
         <ReportFooter locale={locale} />
       </Page>
 
-      <Page size="A4" style={[styles.page, pageDirection]}>
-          <View style={[styles.content, { paddingTop: 40 }]}>
+      <Page size="A4" style={[styles.page, pageDirection, { paddingTop: 40 }]}>
+          <View style={[styles.content, { paddingTop: 0 }]}>
             {currencyBalances === null && <Text>{t(locale, "balanceUnavailable")}</Text>}
             {balances.length > 0 && (
               <>
@@ -411,7 +411,7 @@ export function GroupReportDocument({
 
             {allSettlements.length > 0 && (
               <>
-                <Text style={styles.sectionTitle}>{t(locale, "settlementsSection")}</Text>
+                <Text style={styles.sectionTitle} minPresenceAhead={100}>{t(locale, "settlementsSection")}</Text>
                 <Text style={styles.sectionSubtitle}>
                   {locale === "ar"
                     ? `${completedSettlements.length} مكتملة · ${pendingSettlements.length} معلقة`
@@ -420,7 +420,7 @@ export function GroupReportDocument({
                 </Text>
 
                 {allSettlements.map((settlement) => (
-                  <View style={[styles.settlementCard, rowDirection]} key={settlement.id}>
+                  <View style={[styles.settlementCard, rowDirection]} key={settlement.id} wrap={false}>
                     <Text style={styles.settlementArrow}>{rtl ? "←" : ">"}</Text>
                     <View style={styles.settlementNames}>
                       <Text style={{ fontSize: 9, color: BRAND.dark }}>
