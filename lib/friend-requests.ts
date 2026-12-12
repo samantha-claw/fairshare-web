@@ -8,15 +8,16 @@
 //
 // Matching is by sender id because `actor_id` is the only link the notification carries. Two live
 // requests from one sender cannot exist: `send_friend_request` refuses a second row for the same
-// pair in either direction. A notification whose row is gone (accepted elsewhere, declined on
-// another device, or simply older than the row) resolves to no request, and the card falls back to
-// a link to the Friends page rather than showing buttons that would fail.
+// pair in either direction. A notification whose row is gone resolves to "stale" rather than to
+// buttons that would fail: the request was answered on another surface, the sender cancelled it, or
+// the row predates the account and no request exists at all. The live Dev test account carries
+// exactly that case, a friend request notification ten months old with no row behind it.
 
 import type { PendingRequest } from "@/types/friend";
 
 export type FriendRequestAction =
   | { kind: "respond"; requestId: string }
-  | { kind: "open-friends" };
+  | { kind: "stale" };
 
 export function indexIncomingRequests(
   requests: readonly Pick<PendingRequest, "request_id" | "sender_id">[]
@@ -36,5 +37,5 @@ export function friendRequestAction(
 ): FriendRequestAction | null {
   if (notification.type !== "friend_request") return null;
   const requestId = notification.actor_id ? index.get(notification.actor_id) : undefined;
-  return requestId ? { kind: "respond", requestId } : { kind: "open-friends" };
+  return requestId ? { kind: "respond", requestId } : { kind: "stale" };
 }

@@ -122,13 +122,18 @@ function NotificationCard({
             </button>
           </div>
         )}
-        {action?.kind === "open-friends" && (
-          <Link
-            href="/dashboard/friends"
-            className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-text-primary underline underline-offset-2"
-          >
-            {t("notifications.viewRequests")}
-          </Link>
+        {action?.kind === "stale" && (
+          <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-text-tertiary">
+            <span>{t("notifications.requestNoLongerPending")}</span>
+            {notification.actor_id && (
+              <Link
+                href={`/dashboard/profile/${notification.actor_id}`}
+                className="font-semibold text-text-primary underline underline-offset-2"
+              >
+                {t("notifications.viewProfile")}
+              </Link>
+            )}
+          </div>
         )}
       </div>
 

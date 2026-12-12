@@ -14,13 +14,13 @@ describe("#102 friend request notifications", () => {
     });
   });
 
-  it("falls back to the Friends page when the notification has no pending row", () => {
+  it("reports a stale notification when no pending row is left to answer", () => {
     const index = indexIncomingRequests([request("req-1", other)]);
     expect(friendRequestAction({ type: "friend_request", actor_id: sender }, index)).toEqual({
-      kind: "open-friends",
+      kind: "stale",
     });
     expect(friendRequestAction({ type: "friend_request", actor_id: null }, index)).toEqual({
-      kind: "open-friends",
+      kind: "stale",
     });
   });
 
