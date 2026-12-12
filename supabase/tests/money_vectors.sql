@@ -290,8 +290,8 @@ BEGIN
     '[VEC] shares-1-2-of-100.00',
     100.00,
     jsonb_build_array(
-      jsonb_build_object('user_id', v_u1, 'amount', 33.33),
-      jsonb_build_object('user_id', v_u2, 'amount', 66.67)
+      jsonb_build_object('user_id', v_u1, 'amount', 33.33, 'shares', 1),
+      jsonb_build_object('user_id', v_u2, 'amount', 66.67, 'shares', 2)
     ),
     'shares',
     v_payer,
@@ -335,9 +335,9 @@ BEGIN
     '[VEC] shares-2-1-1-of-10.00',
     10.00,
     jsonb_build_array(
-      jsonb_build_object('user_id', v_u1, 'amount', 5.00),
-      jsonb_build_object('user_id', v_u2, 'amount', 2.50),
-      jsonb_build_object('user_id', v_u3, 'amount', 2.50)
+      jsonb_build_object('user_id', v_u1, 'amount', 5.00, 'shares', 2),
+      jsonb_build_object('user_id', v_u2, 'amount', 2.50, 'shares', 1),
+      jsonb_build_object('user_id', v_u3, 'amount', 2.50, 'shares', 1)
     ),
     'shares',
     v_payer,
@@ -386,9 +386,9 @@ BEGIN
     '[VEC] percentage-33.33-33.33-33.34-of-1.00',
     1.00,
     jsonb_build_array(
-      jsonb_build_object('user_id', v_u1, 'amount', 0.33),
-      jsonb_build_object('user_id', v_u2, 'amount', 0.33),
-      jsonb_build_object('user_id', v_u3, 'amount', 0.34)
+      jsonb_build_object('user_id', v_u1, 'amount', 0.33, 'percentage', 33.33),
+      jsonb_build_object('user_id', v_u2, 'amount', 0.33, 'percentage', 33.33),
+      jsonb_build_object('user_id', v_u3, 'amount', 0.34, 'percentage', 33.34)
     ),
     'percentage',
     v_payer,
@@ -436,8 +436,8 @@ BEGIN
     '[VEC] percentage-50-50-of-10.01',
     10.01,
     jsonb_build_array(
-      jsonb_build_object('user_id', v_u1, 'amount', 5.01),
-      jsonb_build_object('user_id', v_u2, 'amount', 5.00)
+      jsonb_build_object('user_id', v_u1, 'amount', 5.01, 'percentage', 50.00),
+      jsonb_build_object('user_id', v_u2, 'amount', 5.00, 'percentage', 50.00)
     ),
     'percentage',
     v_payer,

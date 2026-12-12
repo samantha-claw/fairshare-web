@@ -121,11 +121,19 @@ export function generateVectorsSql(fixture) {
     push(`    '[VEC] ${testCase.name}',`);
     push(`    ${toAmountString(testCase.totalMinor, exponent)},`);
     push("    jsonb_build_array(");
+    // The weight travels with the split: since #35 the RPC stores it, and since the trigger change
+    // a shares row without one is refused, so the vector has to send what the form sends.
+    const splitType = splitTypeOf(testCase);
+    const weightOf = (key) => {
+      if (splitType === "shares") return `, 'shares', ${testCase.weights[key]}`;
+      if (splitType === "percentage") return `, 'percentage', ${(testCase.weights[key] / 100).toFixed(2)}`;
+      return "";
+    };
     push(
       entries
         .map(
           ([key, minor]) =>
-            `      jsonb_build_object('user_id', v_${key}, 'amount', ${toAmountString(minor, exponent)})`
+            `      jsonb_build_object('user_id', v_${key}, 'amount', ${toAmountString(minor, exponent)}${weightOf(key)})`
         )
         .join(",\n")
     );
