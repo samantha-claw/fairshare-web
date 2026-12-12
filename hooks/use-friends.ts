@@ -10,6 +10,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useTranslations } from "next-intl";
 import { validate } from "@/lib/validate";
 import { friendSearchSchema } from "@/lib/validations";
+import { combineSearchResults, shouldLookupExactUsername } from "@/lib/friend-search";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import type {
   Friend,
@@ -186,17 +187,42 @@ export function useFriends() {
     const delay = setTimeout(async () => {
       setSearching(true);
       try {
-        const { data, error } = await supabase.rpc("search_users_by_username", {
+        // Two lookups, one round trip (#105): the prefix search keeps its is_public filter, and the
+        // exact lookup is what finds a private profile whose username was typed in full.
+        const prefixQuery = supabase.rpc("search_users_by_username", {
           search_term: trimmedQuery,
         });
+        const exactQuery = shouldLookupExactUsername(trimmedQuery)
+          ? supabase.rpc("find_user_by_exact_username", {
+              _username: trimmedQuery,
+            })
+          : Promise.resolve({ data: null, error: null });
+
+        const [{ data, error }, exactResult] = await Promise.all([
+          prefixQuery,
+          exactQuery,
+        ]);
+
+        if (exactResult.error) {
+          // A failed exact lookup must not take the prefix list down with it.
+          console.error("Exact username lookup failed:", exactResult.error);
+        }
 
         if (!error && data) {
-          const friendIds = friends.map((f) => f.friend_id);
-          const filtered = data.filter(
-            (user: any) =>
-              user.id !== currentUserId && !friendIds.includes(user.id)
+          const excludedIds = [
+            ...(currentUserId ? [currentUserId] : []),
+            ...friends.map((f) => f.friend_id),
+          ];
+
+          setSearchResults(
+            combineSearchResults(
+              exactResult.error
+                ? null
+                : (exactResult.data as SearchResultUser[] | null),
+              data as SearchResultUser[],
+              excludedIds
+            )
           );
-          setSearchResults(filtered as SearchResultUser[]);
         }
       } catch (err) {
         console.error("Search error:", err);
