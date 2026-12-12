@@ -34,7 +34,7 @@ DELETE FROM public.settlements WHERE group_id = (SELECT v FROM t_ids WHERE k='g1
 DELETE FROM public.expense_splits WHERE expense_id IN (SELECT v FROM t_ids WHERE k IN ('e1','e2'));
 DELETE FROM public.expenses WHERE id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
 DELETE FROM public.expenses WHERE id IN (SELECT v FROM t_ids WHERE k IN ('e1','e2'));
-DELETE FROM public.balances WHERE group_id = (SELECT v FROM t_ids WHERE k='g1');
+-- public.balances is retired (#58): it is archived as balances_archive and nothing writes it.
 DELETE FROM public.group_members WHERE group_id = (SELECT v FROM t_ids WHERE k='g1');
 DELETE FROM public.groups WHERE id = (SELECT v FROM t_ids WHERE k='g1');
 DELETE FROM public.profiles WHERE id IN (SELECT v FROM t_ids WHERE k IN ('u1','u2','u3','u4','u5','u6'));

@@ -36,7 +36,7 @@ INSERT INTO t_ids VALUES
 -- Clean slate, so a re-run cannot inherit anything from a previous failure.
 DELETE FROM public.activity_log WHERE group_id = (SELECT v FROM t_ids WHERE k='g');
 DELETE FROM public.notifications WHERE user_id IN (SELECT v FROM t_ids);
-DELETE FROM public.balances WHERE group_id = (SELECT v FROM t_ids WHERE k='g');
+-- public.balances is retired (#58): it is archived as balances_archive and nothing writes it.
 DELETE FROM public.expense_splits WHERE expense_id = (SELECT v FROM t_ids WHERE k='e1');
 DELETE FROM public.expenses WHERE id = (SELECT v FROM t_ids WHERE k='e1');
 DELETE FROM public.group_members WHERE group_id = (SELECT v FROM t_ids WHERE k='g');

@@ -43,7 +43,7 @@ GRANT SELECT ON t_ids TO authenticated;
 -- Clean slate: fixed ids, so a re-run must not inherit anything.
 DELETE FROM public.activity_log WHERE group_id = (SELECT v FROM t_ids WHERE k='g');
 DELETE FROM public.notifications WHERE user_id IN (SELECT v FROM t_ids);
-DELETE FROM public.balances WHERE group_id = (SELECT v FROM t_ids WHERE k='g');
+-- public.balances is retired (#58): it is archived as balances_archive and nothing writes it.
 DELETE FROM public.expense_splits WHERE expense_id IN (SELECT v FROM t_ids WHERE k IN ('e1','e2'));
 DELETE FROM public.expenses WHERE id IN (SELECT v FROM t_ids WHERE k IN ('e1','e2'));
 DELETE FROM public.friendships WHERE id = (SELECT v FROM t_ids WHERE k='f1');
