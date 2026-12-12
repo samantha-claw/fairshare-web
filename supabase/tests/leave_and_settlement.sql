@@ -146,11 +146,23 @@ END $$;
 GRANT EXECUTE ON FUNCTION pg_temp.call_as(text, uuid, text) TO authenticated, anon;
 GRANT EXECUTE ON FUNCTION pg_temp.check(boolean, text) TO authenticated, anon;
 
+-- Active membership, which is what "is a member" means since #90's soft leave: the row stays behind
+-- after someone leaves, so a row-exists check no longer answers the access question.
 CREATE FUNCTION pg_temp.is_member(p_group uuid, p_user uuid) RETURNS boolean
+LANGUAGE sql SECURITY DEFINER SET search_path TO 'public', pg_temp AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM public.group_members
+    WHERE group_id = p_group AND user_id = p_user AND left_at IS NULL
+  );
+$$;
+GRANT EXECUTE ON FUNCTION pg_temp.is_member(uuid, uuid) TO authenticated, anon;
+
+-- The other question: was this user ever in the group. True after a leave, false for a stranger.
+CREATE FUNCTION pg_temp.was_member(p_group uuid, p_user uuid) RETURNS boolean
 LANGUAGE sql SECURITY DEFINER SET search_path TO 'public', pg_temp AS $$
   SELECT EXISTS (SELECT 1 FROM public.group_members WHERE group_id = p_group AND user_id = p_user);
 $$;
-GRANT EXECUTE ON FUNCTION pg_temp.is_member(uuid, uuid) TO authenticated, anon;
+GRANT EXECUTE ON FUNCTION pg_temp.was_member(uuid, uuid) TO authenticated, anon;
 
 CREATE FUNCTION pg_temp.log_count(p_group uuid, p_action text) RETURNS integer
 LANGUAGE sql SECURITY DEFINER SET search_path TO 'public', pg_temp AS $$
@@ -255,7 +267,9 @@ BEGIN
 
   v_r := pg_temp.call_as('authenticated', v_u3, format('SELECT public.leave_group(%L)', v_g1));
   PERFORM pg_temp.check(v_r = 'ok', 'a member with a zero balance can leave (' || v_r || ')');
-  PERFORM pg_temp.check(NOT pg_temp.is_member(v_g1, v_u3), 'and the membership row is gone');
+  PERFORM pg_temp.check(NOT pg_temp.is_member(v_g1, v_u3), 'and they are no longer an active member');
+  PERFORM pg_temp.check(pg_temp.was_member(v_g1, v_u3),
+    'while the row stays behind, so their splits and balances keep a name (#90)');
 END $$;
 
 -- 4. create_settlement ------------------------------------------------------------------------------

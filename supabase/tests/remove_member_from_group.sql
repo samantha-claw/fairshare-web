@@ -98,16 +98,22 @@ END $$;
 
 -- Reads the membership table as the migration role, so the assertion does not depend on table grants
 -- that #14 has not restored yet.
+-- Active membership: since #90's soft leave the row survives a removal, so "row exists" no longer
+-- answers "is a member".
 CREATE FUNCTION pg_temp.is_member(p_group uuid, p_user uuid) RETURNS boolean
-LANGUAGE sql SECURITY DEFINER AS $$
+LANGUAGE sql SECURITY DEFINER SET search_path TO 'public', pg_temp AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM public.group_members
+    WHERE group_id = p_group AND user_id = p_user AND left_at IS NULL
+  );
+$$;
+GRANT EXECUTE ON FUNCTION pg_temp.is_member(uuid, uuid) TO authenticated, anon;
+
+CREATE FUNCTION pg_temp.was_member(p_group uuid, p_user uuid) RETURNS boolean
+LANGUAGE sql SECURITY DEFINER SET search_path TO 'public', pg_temp AS $$
   SELECT EXISTS (SELECT 1 FROM public.group_members WHERE group_id = p_group AND user_id = p_user);
 $$;
-
--- #13 removed PUBLIC's default EXECUTE on functions created by the migration role, so the helpers
--- need their own grants for the roles that call them.
-GRANT EXECUTE ON FUNCTION pg_temp.attempt(text, uuid, uuid, uuid) TO authenticated, anon;
-GRANT EXECUTE ON FUNCTION pg_temp.check(boolean, text) TO authenticated, anon;
-GRANT EXECUTE ON FUNCTION pg_temp.is_member(uuid, uuid) TO authenticated, anon;
+GRANT EXECUTE ON FUNCTION pg_temp.was_member(uuid, uuid) TO authenticated, anon;
 
 -- 1. anon: refused before it ever reaches the function -------------------------------------------
 DO $$
@@ -207,7 +213,9 @@ DECLARE
 BEGIN
   v_r := pg_temp.attempt('authenticated', v_u1, v_g1, v_u4);
   PERFORM pg_temp.check(v_r = 'ok', 'the owner removes a member: ' || v_r);
-  PERFORM pg_temp.check(NOT pg_temp.is_member(v_g1, v_u4), 'that membership row is gone');
+  PERFORM pg_temp.check(NOT pg_temp.is_member(v_g1, v_u4), 'and they are no longer an active member');
+  PERFORM pg_temp.check(pg_temp.was_member(v_g1, v_u4),
+    'while the row stays behind with left_at set, so their debt cannot vanish (#90)');
 END $$;
 
 -- 7. the owner still cannot leave ------------------------------------------------------------------
@@ -235,7 +243,8 @@ DECLARE
 BEGIN
   v_r := pg_temp.attempt('authenticated', v_u2, v_g1, v_u2);
   PERFORM pg_temp.check(v_r = 'ok', 'a member leaves the group by themselves: ' || v_r);
-  PERFORM pg_temp.check(NOT pg_temp.is_member(v_g1, v_u2), 'their membership row is gone');
+  PERFORM pg_temp.check(NOT pg_temp.is_member(v_g1, v_u2), 'they are no longer an active member');
+  PERFORM pg_temp.check(pg_temp.was_member(v_g1, v_u2), 'and the row stays behind with left_at set');
   PERFORM pg_temp.check(pg_temp.is_member(v_g1, v_u1), 'the group still has its owner');
 END $$;
 
