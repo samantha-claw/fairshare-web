@@ -31,14 +31,27 @@
 DO $$
 DECLARE
   v_readers text;
+  v_view text;
 BEGIN
+  -- Comment lines are stripped before matching, so a routine that merely mentions the word in a comment
+  -- is not treated as a reader. What is left is code, matched either schema-qualified or bare in a
+  -- table position: an unqualified `balances` resolves through the routine's search_path and is exactly
+  -- as dangerous as the qualified form. The table-position pattern is what keeps JSON keys like
+  -- 'balances' and 'other_currency_balances' out of the match - a first attempt at this matched them
+  -- and refused to apply on a clean chain, which is how the pattern got specific.
   SELECT string_agg(p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')', ', ')
     INTO v_readers
   FROM pg_proc p
   JOIN pg_namespace n ON n.oid = p.pronamespace
+  CROSS JOIN LATERAL (
+    SELECT string_agg(line, E'\n') AS code
+    FROM unnest(string_to_array(pg_get_functiondef(p.oid), E'\n')) AS line
+    WHERE btrim(line) NOT LIKE '--%'
+  ) stripped
   WHERE n.nspname = 'public'
-    AND p.prokind = 'f'
-    AND pg_get_functiondef(p.oid) ILIKE '%public.balances%'
+    AND p.prokind IN ('f', 'p')
+    AND (stripped.code ~* 'public\.balances\M'
+        OR stripped.code ~* '(from|join|into|update|table)\s+balances\M')
     AND p.proname NOT IN ('update_balances_on_split', 'update_balances_on_settlement_approved');
 
   IF v_readers IS NOT NULL THEN
@@ -46,11 +59,20 @@ BEGIN
       USING HINT = 'Point those at group_balances first. This migration only retires the table and the two writers it owns.';
   END IF;
 
-  IF EXISTS (
-    SELECT 1 FROM pg_views v
-    WHERE v.schemaname = 'public' AND v.definition ILIKE '%balances%'
-  ) THEN
-    RAISE EXCEPTION 'refusing to retire public.balances: a view still references it';
+  SELECT v.viewname INTO v_view
+  FROM pg_views v
+  CROSS JOIN LATERAL (
+    SELECT string_agg(line, E'\n') AS code
+    FROM unnest(string_to_array(v.definition, E'\n')) AS line
+    WHERE btrim(line) NOT LIKE '--%'
+  ) stripped
+  WHERE v.schemaname = 'public'
+    AND (stripped.code ~* 'public\.balances\M'
+        OR stripped.code ~* '(from|join|into|update|table)\s+balances\M')
+  LIMIT 1;
+
+  IF v_view IS NOT NULL THEN
+    RAISE EXCEPTION 'refusing to retire public.balances: view % still references it', v_view;
   END IF;
 END $$;
 
