@@ -1,4 +1,8 @@
--- [DB] Behavioural tests for #56 Stage 2B Step 2: the split-sum remediation and the invariant triggers.
+-- [DB] Behavioural tests for #56 Stage 2B Step 2: the split-sum remediation.
+--
+-- This file covers the remediation migration (20261212120000_remediate_split_sums) and nothing else.
+-- The deferred invariant triggers and the expense-currency guard are a separate migration with their
+-- own test file, in their own PR, and none of those cases are asserted here.
 --
 -- The file runs inside one transaction that rolls back, so it leaves nothing behind. Fixtures use
 -- fixed ids under the b2… prefix, so it gives the same answer on a fresh chain and on a restored copy
@@ -6,15 +10,14 @@
 --
 -- What it pins down:
 --
---   * the remediation turns a 3.33/3.33/3.33 split of 10.00 into something that sums to 10.00, moves
---     no row by more than one cent, and puts the leftover cent on the lowest user_id;
+--   * the fixture really starts broken: 3.33 / 3.33 / 3.33 against 10.00 sums to 9.99;
+--   * the remediation turns it into something that sums to 10.00 exactly, moves no row by more than
+--     one cent, and puts the leftover cent on the lowest user_id;
 --   * the remediation is idempotent: a second call changes nothing;
---   * a split insert one cent short is rejected at commit, with no tolerance;
---   * an update of expenses.amount that leaves the splits behind is rejected;
---   * deleting a single split is rejected;
---   * the edit path - delete every split and re-insert exact ones in one transaction - still commits,
---     which is the whole reason the triggers are deferred;
---   * an expense's currency cannot change, and can change when the transaction opts in.
+--   * only the row whose amount actually moves is reported, not every row in scope.
+--
+-- The fixture writes the broken expense with `session_replication_role = replica`, which is how a
+-- row like that can exist at all: it is the pre-trigger state the remediation exists to clean up.
 --
 --   psql "postgresql://postgres:postgres@localhost:54322/postgres" -v ON_ERROR_STOP=1 \
 --     -f supabase/tests/split_sum_remediation.sql
