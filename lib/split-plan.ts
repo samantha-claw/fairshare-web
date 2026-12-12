@@ -37,7 +37,12 @@ export interface StoredExpense {
   paidBy: string;
   category: string | null;
   splitType: SplitKind;
-  splits: { userId: string; amountMinor: number; weight?: number | null }[];
+  splits: {
+    userId: string;
+    amountMinor: number;
+    weight?: number | null;
+    percentage?: number | null;
+  }[];
 }
 
 /** What the form says the user wants, in the same shape. */
@@ -52,7 +57,8 @@ export interface SubmittedIntent {
 
 export type SaveDecision =
   | { kind: "unchanged" }
-  | { kind: "write" }
+  /** Write it. `splits` says whether to recompute them or carry the stored ones through untouched. */
+  | { kind: "write"; splits: "replan" | "keep-stored" }
   | { kind: "refused"; code: "missing_weight"; message: string };
 
 export type SplitPlanErrorCode =
@@ -232,25 +238,23 @@ export function planSplit(input: SplitPlanInput): SplitPlanResult {
 /**
  * What to do with an edit: write it, treat it as untouched, or refuse it.
  *
- * This is the whole legacy-row rule in one pure function, so it can be tested without a session or a
- * database. It compares everything the user can change - name, payer, category, amount, mode, the
- * people in the split, their amounts and their weights - because a comparison that ignores the payer
- * or the name would report "unchanged" for a real edit and the action would return before writing.
+ * The rule for equal, shares and percentage is that the stored money is never recomputed unless the
+ * user changed something the money depends on: the typed total, the mode, who is in the split, or the
+ * weights. Comparing derived cents instead would rewrite rows the allocator no longer reproduces -
+ * 3.33/3.33/3.33 stored against 10.00 comes back as 3.34/3.33/3.33 today - so an untouched save would
+ * move a cent for no reason. Only an exact split carries the amounts themselves as intent, so only
+ * there is the amount comparison the decision.
  *
- * The one case that cannot be decided by comparison is a `shares` expense stored before
- * expense_splits.shares existed: its weights are NULL, the form seeds 1 per person, and the preview
- * therefore shows an even split. Treating that as a normal edit would rewrite 3.34/6.66 as 5.00/5.00
- * on an untouched save, which is #125 all over again, so it is refused by name instead.
+ * A change to a non-money field (a rename, a new payer, a new category) writes the row with its
+ * stored splits carried through, so the money is not touched on the way past.
+ *
+ * The one case intent cannot decide is a `shares` expense stored before expense_splits.shares
+ * existed: its weights are NULL, the form seeds 1 per person, and the preview is therefore an even
+ * split. If the user supplied weights of their own it writes; if the seed alone reproduces the stored
+ * amounts it writes too, because one share each on an even row is not an invention; anything else is
+ * refused by name rather than rewritten.
  */
 export function decideSave(stored: StoredExpense, submitted: SubmittedIntent): SaveDecision {
-  // The legacy shares case is decided before anything else, and on the weights alone.
-  //
-  // A shares expense stored before the column existed has no weights. The form seeds 1 per person,
-  // so its preview is an even split and can never match the stored amounts - which means an identity
-  // comparison over the amounts always says "changed" and would write the invented even split over
-  // real money. So: if the stored weights are missing, the only way to tell an untouched save from a
-  // real one is whether the user supplied weights of their own. The seed is 1; anything else is
-  // theirs. Seed-only means nothing was set, and the save is refused rather than invented.
   if (submitted.splitType === "shares" && stored.splitType === "shares") {
     const weightsMissing = stored.splits.some(
       (split) => split.weight === null || split.weight === undefined
@@ -260,11 +264,8 @@ export function decideSave(stored: StoredExpense, submitted: SubmittedIntent): S
       const userSuppliedWeight = submitted.splits.some(
         (split) => split.weight !== undefined && split.weight !== SEEDED_SHARES
       );
-      if (userSuppliedWeight) return { kind: "write" };
+      if (userSuppliedWeight) return { kind: "write", splits: "replan" };
 
-      // The seed can be right. On an evenly split legacy row, one share each reproduces the stored
-      // money to the cent, so refusing would block the row forever over an input that is already
-      // correct. Plan the seed and compare: identical means nothing is invented and it writes.
       const seeded = allocateEqually(
         submitted.totalMinor,
         submitted.splits.map((split) => split.userId)
@@ -276,7 +277,7 @@ export function decideSave(stored: StoredExpense, submitted: SubmittedIntent): S
             stored.splits.find((split) => split.userId === share.userId)?.amountMinor ===
             share.amountMinor
         );
-      if (seedReproducesStored) return { kind: "write" };
+      if (seedReproducesStored) return { kind: "write", splits: "replan" };
 
       return {
         kind: "refused",
@@ -288,19 +289,69 @@ export function decideSave(stored: StoredExpense, submitted: SubmittedIntent): S
           `recalculated to the nearest cent when you save.`,
       };
     }
-
-    const identical = matchesStored(stored, submitted);
-    if (!identical) return { kind: "write" };
-
-    const weightsDiffer = stored.splits.some((split) => {
-      const submittedSplit = submitted.splits.find((candidate) => candidate.userId === split.userId);
-      return submittedSplit?.weight !== split.weight;
-    });
-
-    return weightsDiffer ? { kind: "write" } : { kind: "unchanged" };
   }
 
-  return matchesStored(stored, submitted) ? { kind: "unchanged" } : { kind: "write" };
+  if (!sameMoneyIntent(stored, submitted)) return { kind: "write", splits: "replan" };
+
+  const identitySame =
+    stored.name === submitted.name &&
+    stored.paidBy === submitted.paidBy &&
+    (stored.category ?? null) === (submitted.category ?? null);
+
+  if (!identitySame) return { kind: "write", splits: "keep-stored" };
+
+  return { kind: "unchanged" };
+}
+
+/** Everything the stored money is a function of, and nothing else. */
+function sameMoneyIntent(stored: StoredExpense, submitted: SubmittedIntent): boolean {
+  if (stored.splitType !== submitted.splitType) return false;
+  if (stored.amountMinor !== submitted.totalMinor) return false;
+  if (stored.splits.length !== submitted.splits.length) return false;
+
+  const storedById = new Map(stored.splits.map((split) => [split.userId, split]));
+  if (!submitted.splits.every((split) => storedById.has(split.userId))) return false;
+
+  if (submitted.splitType === "exact") {
+    // The amounts are the intent here, so they have to match.
+    return submitted.splits.every(
+      (split) => storedById.get(split.userId)?.amountMinor === split.amountMinor
+    );
+  }
+
+  if (submitted.splitType === "shares") {
+    return submitted.splits.every((split) => {
+      const storedSplit = storedById.get(split.userId);
+      if (storedSplit?.weight === null || storedSplit?.weight === undefined) return false;
+      return split.weight === undefined || split.weight === storedSplit.weight;
+    });
+  }
+
+  if (submitted.splitType === "percentage") {
+    // Percentages are compared only when the stored row has a usable set: every split carrying one,
+    // and the set totalling exactly 100. A legacy row with none stored, or with a set that does not
+    // add up, cannot be compared against percentages the form derived from the amounts - and
+    // comparing anyway would send a "percentages must total 100" refusal for a save that changed
+    // nothing. In those rows the people and the total are the intent.
+    const storedPercentages = stored.splits.map((split) => split.percentage);
+    const storedTotal = storedPercentages.reduce<number>(
+      (sum, value) => sum + (value === null || value === undefined ? NaN : value),
+      0
+    );
+    const comparable =
+      storedPercentages.every((value) => value !== null && value !== undefined) &&
+      Math.round(storedTotal * 100) === 10000;
+
+    if (!comparable) return true;
+
+    return submitted.splits.every((split) => {
+      const storedSplit = storedById.get(split.userId);
+      if (split.weight === undefined) return true;
+      return Math.round(split.weight * 100) === Math.round((storedSplit?.percentage ?? 0) * 100);
+    });
+  }
+
+  return true;
 }
 
 /** "$3.34 and $6.66", so the message can say what the row holds rather than what it lacks. */
@@ -312,23 +363,3 @@ function describeStoredSplits(stored: StoredExpense): string {
 
 /** What the form puts in a weight field it had nothing to seed, which is not a user's choice. */
 const SEEDED_SHARES = 1;
-
-function matchesStored(stored: StoredExpense, submitted: SubmittedIntent): boolean {
-  return (
-    stored.amountMinor === submitted.totalMinor &&
-    stored.splitType === submitted.splitType &&
-    stored.name === submitted.name &&
-    stored.paidBy === submitted.paidBy &&
-    (stored.category ?? null) === (submitted.category ?? null) &&
-    sameSplits(stored.splits, submitted.splits)
-  );
-}
-
-function sameSplits(
-  stored: StoredExpense["splits"],
-  submitted: SubmittedIntent["splits"]
-): boolean {
-  if (stored.length !== submitted.length) return false;
-  const storedById = new Map(stored.map((split) => [split.userId, split.amountMinor]));
-  return submitted.every((split) => storedById.get(split.userId) === split.amountMinor);
-}

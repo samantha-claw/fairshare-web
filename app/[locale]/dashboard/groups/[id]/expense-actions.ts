@@ -83,7 +83,7 @@ async function loadStoredExpense(
 
   const { data: rows, error: splitError } = await supabase
     .from("expense_splits")
-    .select("user_id, amount, shares")
+    .select("user_id, amount, shares, percentage")
     .eq("expense_id", expenseId);
 
   if (splitError || !rows) return null;
@@ -99,6 +99,7 @@ async function loadStoredExpense(
       userId: row.user_id as string,
       amountMinor: toMinorUnits(asAmountString(row.amount), currency),
       weight: row.shares as number | null,
+      percentage: row.percentage === null ? null : Number(row.percentage),
     })),
   };
 }
@@ -135,10 +136,14 @@ export async function saveExpense(request: SaveExpenseRequest): Promise<SaveExpe
   }
 
   // An untouched save must never move money, even when the stored row is one the current rules
-  // cannot reproduce. The decision compares everything the user can change, so a rename or a new
-  // payer is a write rather than a no-op, and a shares row with no stored weight is refused.
+  // cannot reproduce. decideSave compares what the money depends on, so a rename or a new payer is a
+  // write rather than a no-op, a shares row with no stored weight is refused, and a save that only
+  // changes a non-money field carries the stored splits through instead of recomputing them.
+  let stored: StoredExpense | null = null;
+  let keepStoredSplits = false;
+
   if (request.expenseId) {
-    const stored = await loadStoredExpense(supabase, request.expenseId, currency);
+    stored = await loadStoredExpense(supabase, request.expenseId, currency);
     if (!stored) return fail("expense_not_found", "This expense is no longer available.");
 
     let submittedSplits: SubmittedIntent["splits"] = [];
@@ -170,7 +175,33 @@ export async function saveExpense(request: SaveExpenseRequest): Promise<SaveExpe
       if (decision.kind === "unchanged") {
         return { ok: true, expenseId: request.expenseId, unchanged: true };
       }
+      keepStoredSplits = decision.splits === "keep-stored";
     }
+  }
+
+  if (keepStoredSplits && stored) {
+    // Only a non-money field changed, so the stored cents are sent back exactly as they are.
+    const splitsPayload = stored.splits.map((split) => ({
+      user_id: split.userId,
+      amount: fromMinorUnits(split.amountMinor, currency),
+      ...(stored?.splitType === "shares" && split.weight != null ? { shares: split.weight } : {}),
+      ...(stored?.splitType === "percentage" && split.percentage != null
+        ? { percentage: split.percentage.toFixed(2) }
+        : {}),
+    }));
+
+    const { data, error } = await supabase.rpc("edit_expense_custom_split", {
+      _expense_id: request.expenseId as string,
+      _name: request.name,
+      _amount: fromMinorUnits(stored.amountMinor, currency),
+      _paid_by: request.paidBy,
+      _splits: splitsPayload,
+      _split_type: request.splitType,
+      _category: request.category,
+    });
+
+    if (error) return fail("rpc_error", error.message);
+    return { ok: true, expenseId: (data as string) ?? (request.expenseId as string), unchanged: false };
   }
 
   const plan = planSplit({

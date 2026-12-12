@@ -197,7 +197,9 @@ export const expenseSchema = z.object({
 
   data.splits.forEach((split, index) => {
     const percentage = resolvedPercentages[index];
-    const expectedCents = (data.amount * percentage) / 100;
+    // In cents, like the other side of the comparison. This used to mix dollars and cents, so every
+    // percentage split failed: 3.33 in cents is 333, and the expected share was computed as 3.333.
+    const expectedCents = Math.round(data.amount * 100 * percentage) / 100;
 
     // The allocation is largest-remainder, so a split can sit one minor unit away from its exact
     // proportional amount. More than that means the amount and the percentage disagree.

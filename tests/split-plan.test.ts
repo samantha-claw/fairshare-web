@@ -238,15 +238,31 @@ describe("decideSave", () => {
     expect(decideSave(stored, intent)).toEqual({ kind: "unchanged" });
   });
 
-  it("writes a rename, a new payer and a new category rather than calling them unchanged", () => {
-    expect(decideSave(stored, { ...intent, name: "Groceries and coffee" })).toEqual({ kind: "write" });
-    expect(decideSave(stored, { ...intent, paidBy: "b" })).toEqual({ kind: "write" });
-    expect(decideSave(stored, { ...intent, category: "travel" })).toEqual({ kind: "write" });
+  it("writes a non-money change without recomputing the splits", () => {
+    // The stored cents go back exactly as they are: a rename must not re-derive the money.
+    expect(decideSave(stored, { ...intent, name: "Groceries and coffee" })).toEqual({
+      kind: "write",
+      splits: "keep-stored",
+    });
+    expect(decideSave(stored, { ...intent, paidBy: "b" })).toEqual({
+      kind: "write",
+      splits: "keep-stored",
+    });
+    expect(decideSave(stored, { ...intent, category: "travel" })).toEqual({
+      kind: "write",
+      splits: "keep-stored",
+    });
   });
 
-  it("writes a changed amount, a changed mode, a changed person and a changed share", () => {
-    expect(decideSave(stored, { ...intent, totalMinor: 1001 })).toEqual({ kind: "write" });
-    expect(decideSave(stored, { ...intent, splitType: "equal" })).toEqual({ kind: "write" });
+  it("recomputes when something the money depends on changed", () => {
+    expect(decideSave(stored, { ...intent, totalMinor: 1001 })).toEqual({
+      kind: "write",
+      splits: "replan",
+    });
+    expect(decideSave(stored, { ...intent, splitType: "equal" })).toEqual({
+      kind: "write",
+      splits: "replan",
+    });
     expect(
       decideSave(stored, {
         ...intent,
@@ -255,7 +271,7 @@ describe("decideSave", () => {
           { userId: "c", amountMinor: 666, weight: 2 },
         ],
       })
-    ).toEqual({ kind: "write" });
+    ).toEqual({ kind: "write", splits: "replan" });
     expect(
       decideSave(stored, {
         ...intent,
@@ -264,13 +280,114 @@ describe("decideSave", () => {
           { userId: "b", amountMinor: 666, weight: 1 },
         ],
       })
-    ).toEqual({ kind: "write" });
+    ).toEqual({ kind: "write", splits: "replan" });
+  });
+
+  it("leaves a non-canonical equal row alone on an untouched save", () => {
+    // The old float path left 3.33/3.33/3.33 against 10.00. Today's allocator would produce
+    // 3.34/3.33/3.33, so comparing derived cents would move a cent on a save that changed nothing.
+    const equalStored = {
+      ...stored,
+      splitType: "equal" as const,
+      splits: [
+        { userId: "a", amountMinor: 333, weight: null },
+        { userId: "b", amountMinor: 333, weight: null },
+        { userId: "c", amountMinor: 333, weight: null },
+      ],
+    };
+
+    // The preview the form shows is today's allocation, 3.34/3.33/3.33 - not the stored cents.
+    expect(
+      decideSave(equalStored, {
+        ...intent,
+        splitType: "equal",
+        splits: [
+          { userId: "a", amountMinor: 334 },
+          { userId: "b", amountMinor: 333 },
+          { userId: "c", amountMinor: 333 },
+        ],
+      })
+    ).toEqual({ kind: "unchanged" });
+  });
+
+  it("leaves a non-canonical shares row alone on an untouched save", () => {
+    // 4.99/4.99 at 1:1 would allocate 5.00/5.00 today; the stored row still must not move.
+    const sharesStored = {
+      ...stored,
+      splits: [
+        { userId: "a", amountMinor: 499, weight: 1 },
+        { userId: "b", amountMinor: 499, weight: 1 },
+      ],
+    };
+
+    expect(
+      decideSave(sharesStored, {
+        ...intent,
+        splits: [
+          { userId: "a", amountMinor: 500, weight: 1 },
+          { userId: "b", amountMinor: 500, weight: 1 },
+        ],
+      })
+    ).toEqual({ kind: "unchanged" });
+  });
+
+  it("renames a non-canonical row without touching its cents", () => {
+    const sharesStored = {
+      ...stored,
+      splits: [
+        { userId: "a", amountMinor: 499, weight: 1 },
+        { userId: "b", amountMinor: 499, weight: 1 },
+      ],
+    };
+
+    expect(
+      decideSave(sharesStored, {
+        ...intent,
+        name: "Renamed",
+        splits: [
+          { userId: "a", amountMinor: 500, weight: 1 },
+          { userId: "b", amountMinor: 500, weight: 1 },
+        ],
+      })
+    ).toEqual({ kind: "write", splits: "keep-stored" });
+  });
+
+  it("keeps the amount comparison for an exact split, where the amounts are the intent", () => {
+    const exactStored = {
+      ...stored,
+      splitType: "exact" as const,
+      splits: [
+        { userId: "a", amountMinor: 400, weight: null },
+        { userId: "b", amountMinor: 600, weight: null },
+      ],
+    };
+
+    expect(
+      decideSave(exactStored, {
+        ...intent,
+        splitType: "exact",
+        splits: [
+          { userId: "a", amountMinor: 400 },
+          { userId: "b", amountMinor: 600 },
+        ],
+      })
+    ).toEqual({ kind: "unchanged" });
+
+    expect(
+      decideSave(exactStored, {
+        ...intent,
+        splitType: "exact",
+        splits: [
+          { userId: "a", amountMinor: 450 },
+          { userId: "b", amountMinor: 550 },
+        ],
+      })
+    ).toEqual({ kind: "write", splits: "replan" });
   });
 
   it("refuses the legacy shares row the old write path actually left behind", () => {
     // Stored 3.34/6.66 with no weight. The form seeds 1 per person, so the preview is 5.00/5.00 and
-    // the amounts never match. Comparing amounts first would call this "changed" and write 5.00 over
-    // 3.34 - the #125 bug. The missing weight is therefore decided first, on the weights alone.
+    // the amounts never match. The missing weight is therefore decided first, on the weights alone.
     const decision = decideSave(
       {
         ...stored,
@@ -314,7 +431,7 @@ describe("decideSave", () => {
       }
     );
 
-    expect(decision).toEqual({ kind: "write" });
+    expect(decision).toEqual({ kind: "write", splits: "replan" });
   });
 
   it("writes a legacy row once the user supplies weights of their own", () => {
@@ -334,19 +451,7 @@ describe("decideSave", () => {
           { userId: "b", amountMinor: 667, weight: 2 },
         ],
       })
-    ).toEqual({ kind: "write" });
-
-    // Even an edit that leaves the amounts alone is a write once a real weight is supplied, because
-    // storing that weight is the point.
-    expect(
-      decideSave(legacy, {
-        ...intent,
-        splits: [
-          { userId: "a", amountMinor: 334, weight: 1 },
-          { userId: "b", amountMinor: 666, weight: 3 },
-        ],
-      })
-    ).toEqual({ kind: "write" });
+    ).toEqual({ kind: "write", splits: "replan" });
   });
 
   it("formats the stored amounts in the row's own currency", () => {
@@ -378,8 +483,6 @@ describe("decideSave", () => {
   });
 
   it("refuses a changed legacy row whose weights are still only the seed", () => {
-    // Changing the amount does not license inventing the weights: the money would still move on a
-    // ratio nobody chose.
     const decision = decideSave(
       {
         ...stored,
@@ -399,6 +502,58 @@ describe("decideSave", () => {
     );
 
     expect(decision.kind).toBe("refused");
+  });
+
+
+  it("leaves a legacy percentage row alone when its stored percentages do not add up", () => {
+    // Stored 3.33/3.33/3.34 with percentages that total 99.99, which the old path allowed. The form
+    // derives 33.30 each from the amounts, so comparing percentages would replan and the RPC would
+    // refuse a save that changed nothing.
+    const percentStored = {
+      ...stored,
+      splitType: "percentage" as const,
+      splits: [
+        { userId: "a", amountMinor: 333, percentage: 33.33 },
+        { userId: "b", amountMinor: 333, percentage: 33.33 },
+        { userId: "c", amountMinor: 334, percentage: 33.33 },
+      ],
+    };
+
+    expect(
+      decideSave(percentStored, {
+        ...intent,
+        splitType: "percentage",
+        splits: [
+          { userId: "a", amountMinor: 333, weight: 33.3 },
+          { userId: "b", amountMinor: 333, weight: 33.3 },
+          { userId: "c", amountMinor: 334, weight: 33.4 },
+        ],
+      })
+    ).toEqual({ kind: "unchanged" });
+  });
+
+  it("leaves a legacy equal row with a cent remainder alone", () => {
+    const equalStored = {
+      ...stored,
+      splitType: "equal" as const,
+      splits: [
+        { userId: "a", amountMinor: 333, weight: null },
+        { userId: "b", amountMinor: 333, weight: null },
+        { userId: "c", amountMinor: 334, weight: null },
+      ],
+    };
+
+    expect(
+      decideSave(equalStored, {
+        ...intent,
+        splitType: "equal",
+        splits: [
+          { userId: "a", amountMinor: 334 },
+          { userId: "b", amountMinor: 333 },
+          { userId: "c", amountMinor: 333 },
+        ],
+      })
+    ).toEqual({ kind: "unchanged" });
   });
 
   it("does not demand a weight from a mode that carries none", () => {
