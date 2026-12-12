@@ -89,7 +89,12 @@ ON CONFLICT (id) DO NOTHING;
 INSERT INTO public.expense_splits (expense_id, user_id, amount)
 VALUES ((SELECT v FROM t_ids WHERE k='e2'), (SELECT v FROM t_ids WHERE k='u1'), 20.00),
        ((SELECT v FROM t_ids WHERE k='e2'), (SELECT v FROM t_ids WHERE k='u4'), 20.00);
+-- [DB] Stage 2B Step 2 added a guard that refuses a currency change on an existing expense, because
+-- the amounts are stored in it. This fixture is the one place that has to move a row between
+-- currencies on purpose, so it says so: the opt-in is a session setting no app request can reach.
+SET LOCAL fairshare.allow_expense_currency_rewrite = 'on';
 UPDATE public.expenses SET currency = 'USD' WHERE id = (SELECT v FROM t_ids WHERE k='e2');
+SET LOCAL fairshare.allow_expense_currency_rewrite = 'off';
 
 -- e3: 20 EGP paid by u6, split 10/10, so u6 is a creditor (+10) without being the owner.
 INSERT INTO public.expenses (id, group_id, name, amount, currency, paid_by, split_type, created_by, expense_date)
