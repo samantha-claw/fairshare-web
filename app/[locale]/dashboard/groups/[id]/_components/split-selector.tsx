@@ -2,6 +2,7 @@
 
 import { useMemo, useCallback, useEffect } from "react";
 import { useTranslations } from "next-intl";
+import { summarizeShares, type buildSharesDraft } from "@/lib/shares-edit";
 import { Avatar } from "@/components/ui/avatar";
 
 // ─── Types ───
@@ -19,7 +20,7 @@ export interface ComputedSplit {
   userId: string;
   amount: number;
   percentage: number;
-  shares: number;
+  shares?: number;
 }
 
 interface SplitTypeSelectorProps {
@@ -33,6 +34,7 @@ interface SplitTypeSelectorProps {
   onSelectedMembersChange: (ids: Set<string>) => void;
   onComputedSplitsChange?: (splits: ComputedSplit[], isValid: boolean) => void;
   currency?: string;
+  sharesDraft?: ReturnType<typeof buildSharesDraft>;
 }
 
 // ─── Split type configuration (static, labels resolved inside component) ───
@@ -68,6 +70,7 @@ export function SplitTypeSelector({
   onSelectedMembersChange,
   onComputedSplitsChange,
   currency = "$",
+  sharesDraft,
 }: SplitTypeSelectorProps) {
   const t = useTranslations("splitSelector");
   const tCommon = useTranslations("common");
@@ -109,33 +112,12 @@ export function SplitTypeSelector({
         });
         break;
       }
-      case "shares": {
-        const totalShares = [...allocations.values()].reduce(
-          (s, v) => s + (v || 0),
-          0
-        );
-        if (totalShares === 0) break;
-        const memberIds = members.map((m) => m.id);
-        const rounded = memberIds.map((id) => {
-          const sh = allocations.get(id) ?? 0;
-          return Math.floor((sh / totalShares) * totalAmount * 100) / 100;
-        });
-        const roundedSum = rounded.reduce((s, v) => s + v, 0);
-        const remainder = +((totalAmount - roundedSum).toFixed(2));
-        const remainderIndex = memberIds.findIndex(
-          (id) => (allocations.get(id) ?? 0) > 0
-        );
-        memberIds.forEach((id, i) => {
-          results.set(
-            id,
-            i === remainderIndex ? rounded[i] + remainder : rounded[i]
-          );
-        });
+      case "shares":
+        for (const row of sharesDraft?.rows ?? []) results.set(row.userId, row.amount);
         break;
-      }
     }
     return results;
-  }, [splitType, totalAmount, selectedMembers, allocations, members]);
+  }, [splitType, totalAmount, selectedMembers, allocations, members, sharesDraft]);
 
   // ─── 2) Validation state ───
   const validation = useMemo(() => {
@@ -183,11 +165,12 @@ export function SplitTypeSelector({
         }
         break;
       case "shares": {
-        const totalShares = inputTotal;
-        isValid = totalShares > 0;
-        message = isValid
-          ? `${totalShares} ${t("shares")} · ${currency}${(totalAmount / totalShares).toFixed(2)}/${t("share")}`
-          : t("enterAtLeastOneShare");
+        const summary = summarizeShares(sharesDraft, totalAmount);
+        isValid = summary !== null;
+        message = summary
+          ? `${summary.totalShares} ${t("shares")} · ${currency}${summary.perShare.toFixed(2)}/${t("share")}`
+          : sharesDraft?.legacyEqualRefused ? t("legacyEqualRefused")
+          : sharesDraft?.saved ? t("savedSharesMissing") : t("validSharesRequired");
         status = isValid ? "ok" : "warn";
         break;
       }
@@ -198,11 +181,11 @@ export function SplitTypeSelector({
         ? Math.min((allocated / totalAmount) * 100, 105)
         : 0;
     return { isValid, message, status, allocated, progress };
-  }, [computed, allocations, splitType, totalAmount, selectedMembers, currency, t]);
+  }, [computed, allocations, splitType, totalAmount, selectedMembers, currency, t, sharesDraft]);
 
   // ─── 3) Send computed results to parent ───
   useEffect(() => {
-    if (!onComputedSplitsChange) return;
+    if (!onComputedSplitsChange || splitType === "shares") return;
     const splits: ComputedSplit[] = members
       .filter((m) => (computed.get(m.id) ?? 0) > 0)
       .map((m) => ({
@@ -215,7 +198,7 @@ export function SplitTypeSelector({
         shares: allocations.get(m.id) ?? 0,
       }));
     onComputedSplitsChange(splits, validation.isValid);
-  }, [computed, validation.isValid]);
+  }, [computed, validation.isValid, splitType, allocations, members, onComputedSplitsChange, totalAmount]);
 
   // ─── 4) Handle type change with reset ───
   const handleTypeChange = useCallback(
@@ -385,7 +368,7 @@ export function SplitTypeSelector({
                 <p className="truncate text-sm font-medium text-text-primary">
                   {name}
                 </p>
-                {memberAmount > 0 && totalAmount > 0 && (
+                {(memberAmount > 0 || (splitType === "shares" && computed.has(m.id))) && totalAmount > 0 && (
                   <p className="text-xs text-text-tertiary">
                     {currency}
                     {memberAmount.toFixed(2)}
@@ -417,14 +400,17 @@ export function SplitTypeSelector({
                     type="number"
                     step={splitType === "shares" ? "1" : "0.01"}
                     min="0"
-                    value={allocations.get(m.id) || ""}
+                    aria-label={splitType === "shares" ? t("sharesFor", { name }) : undefined}
+                    value={splitType === "shares" ? allocations.get(m.id) ?? "" : allocations.get(m.id) || ""}
                     onChange={(e) => handleValueInput(m.id, e.target.value)}
                     onClick={(e) => e.stopPropagation()}
                     placeholder={
                       splitType === "percentage"
                         ? "%"
                         : splitType === "shares"
-                        ? "1"
+                        ? (sharesDraft?.saved && sharesDraft.valid
+                            ? sharesDraft.rows.find((row) => row.userId === m.id)?.shares?.toString()
+                            : undefined)
                         : "0.00"
                     }
                     className={`w-20 sm:w-24 rounded-lg border px-2 sm:px-3 py-2 text-right text-sm font-mono outline-none transition-colors focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 ${

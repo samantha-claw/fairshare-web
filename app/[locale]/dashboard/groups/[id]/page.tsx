@@ -309,11 +309,7 @@ export default function GroupDetailsPage() {
         members={data.members}
         submitting={expenseCtl.submittingExpense}
         onSubmit={expenseCtl.handleSaveExpense}
-        onSplitDataChange={(splits, splitType, isValid) => {
-          expenseCtl.setComputedSplits(splits);
-          expenseCtl.setSplitType(splitType);
-          expenseCtl.setIsValidSplit(isValid);
-        }}
+        currency={currency}
         paidBy={expenseCtl.paidBy}
         onPaidByChange={expenseCtl.setPaidBy}
         currentUserId={data.currentUser || ""}
@@ -326,7 +322,8 @@ export default function GroupDetailsPage() {
             ? "shares"
             : "exact"
         }
-        initialSplits={expenseCtl.computedSplits}
+        initialSplits={expenseCtl.initialSplits}
+        initialAmount={expenseCtl.initialAmount}
         category={expenseCtl.category}
         onCategoryChange={expenseCtl.setCategory}
       />

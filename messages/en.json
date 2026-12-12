@@ -1036,6 +1036,10 @@
     "signOut": "Sign out"
   },
   "splitSelector": {
+    "legacyEqualRefused": "This older expense cannot be saved with one share each. Choose Equal if you want an even split.",
+    "validSharesRequired": "Enter whole shares and a valid expense amount.",
+    "sharesFor": "Shares for {name}",
+    "savedSharesMissing": "Saved amounts shown. Enter share counts to change this split.",
     "equal": "Equal",
     "equalHint": "Split equally among selected members",
     "exact": "Exact",

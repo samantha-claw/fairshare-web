@@ -7,6 +7,8 @@ import { useTranslations } from "next-intl";
 import { validate } from "@/lib/validate";
 import { expenseSchema } from "@/lib/validations";
 import { saveExpense } from "@/app/[locale]/dashboard/groups/[id]/expense-actions";
+import { savedShareWeight } from "@/lib/shares-edit";
+import type { ComputedSplit } from "@/app/[locale]/dashboard/groups/[id]/_components/split-selector";
 import { seedSplitPercentage } from "@/lib/split-plan";
 import type { Member, Expense, ExpenseCategory } from "@/types/group";
 
@@ -39,8 +41,8 @@ export function useGroupExpenses(
   const [category, setCategory] = useState<ExpenseCategory | null>(null);
 
   /* ── Custom Splits State ─────────────────────────────── */
-  const [computedSplits, setComputedSplits] = useState<any[]>([]);
-  const [isValidSplit, setIsValidSplit] = useState(false);
+  const [initialSplits, setInitialSplits] = useState<ComputedSplit[]>([]);
+  const [initialAmount, setInitialAmount] = useState("");
   const [splitType, setSplitType] = useState<SplitType>("equal");
 
   const openAddExpenseModal = useCallback(() => {
@@ -49,32 +51,34 @@ export function useGroupExpenses(
     setExpenseAmount("");
     setPaidBy(currentUserId);
     setCategory(null);
-    setComputedSplits([]);
-    setIsValidSplit(false);
+    setInitialSplits([]);
+    setInitialAmount("");
+    setSplitType("equal");
     setIsExpenseModalOpen(true);
   }, [currentUserId]);
 
   const openEditExpenseModal = useCallback(
     (exp: Expense) => {
-      const rawSplits = ((exp as any).expense_splits || []) as any[];
+      const rawDbSplit = exp.split_type?.toLowerCase() ?? "";
+      const rawSplits = exp.expense_splits ?? [];
       const splitMemberIds = rawSplits
         .map((s) => s?.user_id)
         .filter((id): id is string => typeof id === "string" && id.length > 0);
 
       const fallbackIds =
-        splitMemberIds.length > 0 ? splitMemberIds : members.map((m) => m.id);
+        splitMemberIds.length > 0 || rawDbSplit === "shares" ? splitMemberIds : members.map((m) => m.id);
       const evenAmount =
         fallbackIds.length > 0 ? exp.amount / fallbackIds.length : 0;
 
       const derivedSplits = fallbackIds.map((userId) => {
         const split = rawSplits.find((s) => s?.user_id === userId);
         const directAmount = Number(
-          split?.amount ?? split?.split_amount ?? split?.owed_amount
+          split?.amount ?? NaN
         );
         const amount =
-          Number.isFinite(directAmount) && directAmount > 0
+          Number.isFinite(directAmount) && directAmount >= 0
             ? directAmount
-            : evenAmount;
+            : rawDbSplit === "shares" ? NaN : evenAmount;
         // Seed from what the row stores and derive only when it stores nothing. Deriving every time
         // rounds each split on its own, so 1.00/1.00/1.00 of 3.00 comes back as 33.33/33.33/33.33 -
         // 99.99, which the write path refuses even though the stored row is exactly right.
@@ -85,7 +89,7 @@ export function useGroupExpenses(
             split?.percentage,
             exp.amount > 0 ? +((amount / exp.amount) * 100).toFixed(2) : 0
           ),
-          shares: Number(split?.shares ?? 1),
+          shares: savedShareWeight(split?.shares),
         };
       });
 
@@ -95,7 +99,6 @@ export function useGroupExpenses(
       setPaidBy(exp.paid_by);
       setCategory((exp.category as ExpenseCategory) ?? "other");
 
-      const rawDbSplit = ((exp as any).split_type as string)?.toLowerCase();
       const validSplitType = [
         "equal",
         "exact",
@@ -106,15 +109,15 @@ export function useGroupExpenses(
         ? (rawDbSplit as SplitType)
         : "equal";
       setSplitType(validSplitType);
-      setComputedSplits(derivedSplits);
-      setIsValidSplit(derivedSplits.length > 0);
+      setInitialSplits(derivedSplits);
+      setInitialAmount(String(exp.amount));
       setIsExpenseModalOpen(true);
     },
     [members]
   );
 
   const handleSaveExpense = useCallback(
-    async (e: FormEvent) => {
+    async (e: FormEvent, computedSplits: ComputedSplit[], submittedType: SplitType) => {
       e.preventDefault();
       const trimmedName = expenseName.trim();
       const amount = parseFloat(expenseAmount);
@@ -123,12 +126,13 @@ export function useGroupExpenses(
         name: trimmedName,
         amount,
         paid_by: paidBy,
-        split_type: splitType,
+        split_type: submittedType,
         category,
-        splits: computedSplits.map((split) => ({
+        // Zero-amount rows still carry a share weight. Keep them in the server intent below.
+        splits: computedSplits.filter((split) => submittedType !== "shares" || split.amount > 0).map((split) => ({
           user_id: split.userId,
           amount: split.amount,
-          ...(splitType === "percentage" ? { percentage: split.percentage } : {}),
+          ...(submittedType === "percentage" ? { percentage: split.percentage } : {}),
         })),
       });
 
@@ -145,7 +149,7 @@ export function useGroupExpenses(
       const participants = computedSplits.map((split) => ({
         userId: split.userId,
         weight: split.shares,
-        amount: split.amount,
+        amount: String(split.amount),
       }));
 
       try {
@@ -156,7 +160,7 @@ export function useGroupExpenses(
           amount: String(validatedExpense.amount),
           paidBy: validatedExpense.paid_by,
           category,
-          splitType,
+          splitType: submittedType,
           participants,
         });
 
@@ -170,7 +174,7 @@ export function useGroupExpenses(
           setExpenseAmount("");
           setPaidBy("");
           setCategory(null);
-          setComputedSplits([]);
+          setInitialSplits([]);
           refetch();
         }
       } catch (error) {
@@ -186,8 +190,6 @@ export function useGroupExpenses(
       expenseAmount,
       paidBy,
       category,
-      computedSplits,
-      splitType,
       editingExpenseId,
       supabase,
       refetch,
@@ -228,10 +230,8 @@ export function useGroupExpenses(
     setPaidBy,
     category,
     setCategory,
-    computedSplits,
-    setComputedSplits,
-    isValidSplit,
-    setIsValidSplit,
+    initialSplits,
+    initialAmount,
     editingExpenseId,
     submittingExpense,
     openAddExpenseModal,
@@ -239,6 +239,5 @@ export function useGroupExpenses(
     handleSaveExpense,
     handleDeleteExpense,
     splitType,
-    setSplitType,
   };
 }
