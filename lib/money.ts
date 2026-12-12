@@ -168,6 +168,58 @@ export function fromMinorUnits(minor: MinorUnits, currency: string): string {
 
 // ─── Formatting (display only, never an input to arithmetic) ─────────────────────────────────────
 
+// Formatters are reused: formatMoney runs once per row in a list, and building four NumberFormats per
+// call would be four allocations for a display string.
+const formatterCache = new Map<string, Intl.NumberFormat>();
+
+function cachedFormatter(key: string, build: () => Intl.NumberFormat): Intl.NumberFormat {
+  const cached = formatterCache.get(key);
+  if (cached) return cached;
+  const formatter = build();
+  formatterCache.set(key, formatter);
+  return formatter;
+}
+
+const signPrefixCache = new Map<string, string>();
+
+/**
+ * What the locale puts in front of the digits of a negative amount: "-" in en-US, the Arabic letter
+ * mark plus "-" plus a right-to-left mark in ar-EG. Taken from Intl rather than hardcoded, because
+ * the sign is placed by the locale and a hardcoded prefix gets RTL wrong.
+ *
+ * It is a probe over -1 rather than the amount being formatted on purpose: the whole part of any
+ * amount below one major unit is 0, and `-0n` is `0n`, so formatting a negative amount here would
+ * drop the sign for exactly the values that need it most.
+ */
+function signPrefix(locale: string, currency: string): string {
+  const key = `${locale}|${currency}`;
+  const cached = signPrefixCache.get(key);
+  if (cached !== undefined) return cached;
+
+  const probe = cachedFormatter(`probe|${locale}|${currency}`, () =>
+    new Intl.NumberFormat(locale, {
+      style: "currency",
+      currency,
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 0,
+    })
+  ).formatToParts(BigInt(-1));
+
+  // Everything up to and including the sign, and nothing after it: the currency symbol and the
+  // bidi marks that follow the sign belong to the amount's own parts, and taking them here too would
+  // print them twice.
+  const minusIndex = probe.findIndex((part) => part.type === "minusSign");
+  const leading = (minusIndex === -1 ? [] : probe.slice(0, minusIndex + 1)).map((part) => part.value);
+
+  // Every currency format ICU ships puts the sign before the digits. If one ever does not, the sign
+  // is still shown rather than silently dropped, just ahead of the digits.
+  const prefix = leading.join("");
+  const signed = prefix.includes("-") || prefix.includes("\u2212") ? prefix : `-${prefix}`;
+
+  signPrefixCache.set(key, signed);
+  return signed;
+}
+
 /**
  * Format for display. Intl supplies grouping, the currency symbol and the sign placement; the digits
  * are exact integers handed to it as BigInt, so nothing is divided by a power of ten as a float and
@@ -178,45 +230,62 @@ export function formatMoney(minor: MinorUnits, currency: string, locale = "en-US
   const exponent = currencyExponent(code);
   const value = toBigIntMinor(minor);
 
+  // The sign comes from the amount, never from the formatted whole part: the whole part of an amount
+  // under one major unit is 0, and negating it is still 0, which is how -5 USD became $0.05.
   const negative = value < ZERO;
   const absolute = negative ? -value : value;
   const scale = pow10(exponent);
   const whole = absolute / scale;
   const fraction = absolute % scale;
 
-  const wholeParts = new Intl.NumberFormat(locale, {
-    style: "currency",
-    currency: code,
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
-  }).formatToParts(negative ? -whole : whole);
+  const wholeParts = cachedFormatter(`whole|${locale}|${code}`, () =>
+    new Intl.NumberFormat(locale, {
+      style: "currency",
+      currency: code,
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 0,
+    })
+  ).formatToParts(whole);
+
+  const out: string[] = [];
+  if (negative) out.push(signPrefix(locale, code));
 
   if (exponent === 0) {
-    return wholeParts.map((part) => part.value).join("");
+    for (const part of wholeParts) out.push(part.value);
+    return out.join("");
   }
 
-  const decimalSeparator =
+  const decimalSeparator = cachedFormatter(`sep|${locale}`, () =>
     new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
-      .formatToParts(BigInt(0))
-      .find((part) => part.type === "decimal")?.value ?? ".";
+  )
+    .formatToParts(BigInt(0))
+    .find((part) => part.type === "decimal")?.value ?? ".";
 
-  const fractionText = new Intl.NumberFormat(locale, {
-    useGrouping: false,
-    minimumIntegerDigits: exponent,
-    maximumFractionDigits: 0,
-  }).format(fraction);
+  const fractionText = cachedFormatter(`frac|${locale}|${exponent}`, () =>
+    new Intl.NumberFormat(locale, {
+      useGrouping: false,
+      minimumIntegerDigits: exponent,
+      maximumFractionDigits: 0,
+    })
+  ).format(fraction);
 
-  // Insert the fraction straight after the integer digits, so the currency symbol and the sign stay
-  // wherever the locale puts them.
+  // The fraction goes straight after the integer digits, so the currency symbol and the sign stay
+  // wherever the locale puts them. If a format ever has no integer part, the fraction is appended
+  // rather than dropped.
   let lastInteger = -1;
   wholeParts.forEach((part, index) => {
     if (part.type === "integer") lastInteger = index;
   });
+  const insertAfter = lastInteger === -1 ? wholeParts.length - 1 : lastInteger;
 
-  const out: string[] = [];
+  if (insertAfter < 0) {
+    out.push(decimalSeparator, fractionText);
+    return out.join("");
+  }
+
   wholeParts.forEach((part, index) => {
     out.push(part.value);
-    if (index === lastInteger) out.push(decimalSeparator, fractionText);
+    if (index === insertAfter) out.push(decimalSeparator, fractionText);
   });
 
   return out.join("");

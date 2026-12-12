@@ -79,6 +79,11 @@ describe("parsing to minor units", () => {
     expect(errorCode(() => toMinorUnits("--12", "USD"))).toBe("invalid_amount");
   });
 
+  it("never produces a negative zero", () => {
+    expect(Object.is(toMinorUnits("-0.00", "USD"), 0)).toBe(true);
+    expect(Object.is(toMinorUnits(-0, "USD"), 0)).toBe(true);
+  });
+
   it("turns a float artifact into an error rather than a cent", () => {
     expect(toMinorUnits(12.34, "USD")).toBe(1234);
     expect(errorCode(() => toMinorUnits(0.1 + 0.2, "USD"))).toBe("invalid_amount");
@@ -93,6 +98,12 @@ describe("rendering minor units", () => {
     expect(fromMinorUnits(5, "USD")).toBe("0.05");
     expect(fromMinorUnits(1234, "JPY")).toBe("1234");
     expect(fromMinorUnits(1234, "KWD")).toBe("1.234");
+  });
+
+  it("keeps the sign below one major unit in the plain decimal form too", () => {
+    expect(fromMinorUnits(-5, "USD")).toBe("-0.05");
+    expect(fromMinorUnits(5, "USD")).toBe("0.05");
+    expect(fromMinorUnits(-5, "KWD")).toBe("-0.005");
   });
 
   it("round-trips every value it produced", () => {
@@ -114,6 +125,40 @@ describe("rendering minor units", () => {
     expect(formatMoney(123456789, "USD")).toBe("$1,234,567.89");
     expect(formatMoney(1234, "JPY")).toBe("¥1,234");
     expect(formatMoney(1234, "KWD")).toMatch(/1\.234$/);
+  });
+
+  it("keeps the sign of an amount below one major unit", () => {
+    // The whole part is 0 for every value under one unit, and -0n is 0n, so a sign taken from the
+    // formatted whole part is lost: -5 USD would print as $0.05. A negative cent must stay negative.
+    expect(formatMoney(-5, "USD")).toBe("-$0.05");
+    expect(formatMoney(-1, "USD")).toBe("-$0.01");
+    expect(formatMoney(-99, "USD")).toBe("-$0.99");
+    expect(formatMoney(5, "USD")).toBe("$0.05");
+  });
+
+  it("keeps it for a three-decimal currency and a zero-decimal one", () => {
+    const strip = (text: string) => text.replace(/\u00a0/g, " ");
+    expect(strip(formatMoney(-5, "KWD"))).toBe("-KWD 0.005");
+    expect(strip(formatMoney(5, "KWD"))).toBe("KWD 0.005");
+    expect(formatMoney(-5, "JPY")).toBe("-¥5");
+  });
+
+  it("leaves exactly zero unsigned", () => {
+    expect(formatMoney(0, "USD")).toBe("$0.00");
+    expect(formatMoney(-0, "USD")).toBe("$0.00");
+    expect(formatMoney(0, "EGP", "ar-EG")).not.toMatch(/[\u002D\u2212]/);
+  });
+
+  it("keeps it in the Arabic locale, where the sign and symbol placement is least obvious", () => {
+    const negative = formatMoney(-5, "EGP", "ar-EG");
+    const positive = formatMoney(5, "EGP", "ar-EG");
+
+    // Same digits and symbol as the positive rendering, with a sign added and nothing else moved.
+    const withoutSign = (text: string) => text.replace(/[\u002D\u2212\u061C\u200E\u200F]/g, "");
+    expect(withoutSign(negative)).toBe(withoutSign(positive));
+    expect(negative).not.toBe(positive);
+    expect(negative).toMatch(/[\u002D\u2212]/);
+    expect(negative).not.toMatch(/[0-9]/);
   });
 
   it("keeps Arabic-Indic digits and the Arabic decimal separator", () => {
@@ -153,6 +198,13 @@ describe("allocation is total-preserving", () => {
       { userId: "a", amountMinor: -34 },
       { userId: "b", amountMinor: -33 },
       { userId: "c", amountMinor: -33 },
+    ]);
+  });
+
+  it("turns a zero share of a negative total into zero, not negative zero", () => {
+    expect(allocateEqually(-1, ["a", "b"])).toEqual([
+      { userId: "a", amountMinor: -1 },
+      { userId: "b", amountMinor: 0 },
     ]);
   });
 
