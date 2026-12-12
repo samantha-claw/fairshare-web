@@ -6,6 +6,7 @@
 import { Font, pdf } from "@react-pdf/renderer";
 import { GroupReportDocument } from "@/lib/pdf/group-report";
 import type { Group, Member, Expense, Balance, CurrencyBalance, Settlement } from "@/types/group";
+import type { SimplifiedTransfer } from "@/lib/settle-plan";
 import { getCategoryInfo } from "@/types/group";
 
 // ==========================================
@@ -17,6 +18,8 @@ export interface GroupExportData {
   expenses: Expense[];
   balances: Balance[];
   currencyBalances: CurrencyBalance[] | null;
+  plan: SimplifiedTransfer[] | null | undefined;
+  formerMembers: Pick<Member, "id" | "display_name" | "username" | "full_name">[];
   pendingSettlements: Settlement[];
   completedSettlements: Settlement[];
   totalGroupExpenses: number;

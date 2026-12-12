@@ -171,6 +171,8 @@ export default function GroupDetailsPage() {
                 expenses: data.expenses,
                 balances: data.balances,
                 currencyBalances: data.currencyBalances,
+                plan: data.simplifiedDebts,
+                formerMembers: data.formerMembers,
                 pendingSettlements: data.pendingSettlements,
                 completedSettlements: data.completedSettlements,
                 totalGroupExpenses: data.totalGroupExpenses,
@@ -242,7 +244,9 @@ export default function GroupDetailsPage() {
 
           <TabsContent value="settle">
             <SettleTab
-              balances={data.balances}
+              transfers={data.simplifiedDebts}
+              members={data.members}
+              formerMembers={data.formerMembers}
               pendingSettlements={data.pendingSettlements}
               currentUser={data.currentUser}
               currency={currency}

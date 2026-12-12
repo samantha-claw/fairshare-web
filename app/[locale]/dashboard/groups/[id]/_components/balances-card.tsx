@@ -3,13 +3,12 @@
 // ==========================================
 // 📦 IMPORTS
 // ==========================================
-import { useState, useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "@/i18n/navigation";
 import { Avatar } from "@/components/ui/avatar";
 import { bucketByCurrency, formatBalanceAmount } from "@/lib/currency-balances";
-import { formatCurrency } from "@/lib/utils";
-import type { Balance, CurrencyBalance } from "@/types/group";
-import { simplifyDebts } from "@/lib/debt-simplifier";
+import { formatTransfer, transferBuckets, type SimplifiedTransfer } from "@/lib/settle-plan";
+import type { CurrencyBalance, Member } from "@/types/group";
 import { ArrowDown, TrendingDown, TrendingUp } from "lucide-react";
 import { useTranslations, useLocale } from "next-intl";
 
@@ -18,9 +17,11 @@ import { useTranslations, useLocale } from "next-intl";
 // ==========================================
 interface BalancesCardProps {
   balances: CurrencyBalance[];
-  legacyBalances: Balance[];
-  currency: string;
   currentUserId: string | null;
+  /** The server's settlement plan (`simplify_group_debts`), in integer minor units per currency. */
+  transfers: SimplifiedTransfer[] | null | undefined;
+  members: Member[];
+  formerMembers: Member[];
 }
 
 // ==========================================
@@ -28,23 +29,26 @@ interface BalancesCardProps {
 // ==========================================
 export function BalancesCard({
   balances,
-  legacyBalances,
-  currency,
   currentUserId,
+  transfers,
+  members,
+  formerMembers,
 }: BalancesCardProps) {
   const t = useTranslations("balances");
+  const tCommon = useTranslations("common");
   const locale = useLocale();
   const [view, setView] = useState<"settlements" | "net">("settlements");
 
-  const simplifiedDebts = useMemo(() => {
-    const mappedBalances = legacyBalances.map((b) => ({
-      userId: b.user_id,
-      displayName: b.display_name,
-      avatarUrl: b.avatar_url,
-      amount: b.net_balance,
-    }));
-    return simplifyDebts(mappedBalances);
-  }, [legacyBalances]);
+  const memberById = useMemo(() => {
+    const map = new Map<string, { displayName: string; avatarUrl: string }>();
+    for (const member of [...formerMembers, ...members]) {
+      map.set(member.id, {
+        displayName: member.display_name || member.username || member.full_name,
+        avatarUrl: member.avatar_url,
+      });
+    }
+    return map;
+  }, [members, formerMembers]);
 
   return (
     <section className="overflow-hidden rounded-xl border border-border bg-surface shadow-sm">
@@ -80,11 +84,19 @@ export function BalancesCard({
 
       <div className="p-4 sm:p-5">
         {/* ========================================= */}
-        {/* 🧠 SETTLEMENTS VIEW: Simplified Debts     */}
+        {/* 🧠 SETTLEMENTS VIEW: the server's plan     */}
         {/* ========================================= */}
         {view === "settlements" && (
           <div className="space-y-3">
-            {simplifiedDebts.length === 0 ? (
+            {transfers === undefined ? (
+              <p role="status">{tCommon("loading")}</p>
+            ) : transfers === null ? (
+              <div className="rounded-xl border border-amber-200 bg-amber-50/60 px-4 py-6 text-center dark:border-amber-900/50 dark:bg-amber-900/20">
+                <p className="text-sm font-bold text-amber-700 dark:text-amber-300">
+                  {t("planUnavailable")}
+                </p>
+              </div>
+            ) : transfers.length === 0 ? (
               <div className="rounded-xl border border-dashed border-emerald-200 bg-emerald-50/60 px-4 py-8 text-center">
                 <p className="text-sm font-bold text-emerald-600">
                   {t("allSettledUp")}
@@ -94,68 +106,80 @@ export function BalancesCard({
                 </p>
               </div>
             ) : (
-              simplifiedDebts.map((debt, i) => (
-                <div
-                  key={i}
-                  className="rounded-xl border border-border bg-surface-2/50 shadow-sm"
-                >
-                  {/* ── Stacked layout: From → Amount → To ── */}
-                  <div className="flex flex-col items-stretch">
-                    {/* FROM person */}
-                    <div className="flex items-center gap-3 px-4 pt-4 pb-2">
-                      <Link
-                        href={`/dashboard/profile/${debt.from.userId}`}
-                        className="shrink-0"
-                      >
-                        <Avatar
-                          src={debt.from.avatarUrl}
-                          name={debt.from.displayName}
-                          size="sm"
-                        />
-                      </Link>
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-bold text-text-primary">
-                          {debt.from.displayName}
-                        </p>
-                        <p className="text-[11px] font-medium text-red-500">
-                          {t("owes")}
-                        </p>
-                      </div>
-                    </div>
+              transferBuckets(transfers).map(([code, rows]) => (
+                <section key={code} aria-label={code} className="space-y-3">
+                  <h3 className="text-xs font-semibold"><bdi>{code}</bdi></h3>
+                  {rows.map((transfer, i) => {
+                const from = memberById.get(transfer.from_user);
+                const to = memberById.get(transfer.to_user);
+                const fromName = from?.displayName ?? tCommon("unknown");
+                const toName = to?.displayName ?? tCommon("unknown");
 
-                    {/* AMOUNT badge + arrow */}
-                    <div className="flex items-center justify-center gap-2 py-1">
-                      <div className="h-px flex-1 bg-gradient-to-r from-transparent via-border-light dark:via-border-dark to-transparent" />
-                      <div className="flex items-center gap-1.5 rounded-full bg-orange-100 px-3 py-1 text-sm font-black text-orange-700 ring-1 ring-inset ring-orange-200">
-                        {formatCurrency(debt.amount, currency, locale)}
-                        <ArrowDown className="h-3.5 w-3.5" />
+                return (
+                  <div
+                    key={`${transfer.from_user}-${transfer.to_user}-${transfer.currency}-${i}`}
+                    className="rounded-xl border border-border bg-surface-2/50 shadow-sm"
+                  >
+                    {/* ── Stacked layout: From → Amount → To ── */}
+                    <div className="flex flex-col items-stretch">
+                      {/* FROM person */}
+                      <div className="flex items-center gap-3 px-4 pt-4 pb-2">
+                        <Link
+                          href={`/dashboard/profile/${transfer.from_user}`}
+                          className="shrink-0"
+                        >
+                          <Avatar
+                            src={from?.avatarUrl}
+                            name={fromName}
+                            size="sm"
+                          />
+                        </Link>
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-bold text-text-primary">
+                            {fromName}
+                          </p>
+                          <p className="text-[11px] font-medium text-red-500">
+                            {t("owes")}
+                          </p>
+                        </div>
                       </div>
-                      <div className="h-px flex-1 bg-gradient-to-r from-transparent via-border-light dark:via-border-dark to-transparent" />
-                    </div>
 
-                    {/* TO person */}
-                    <div className="flex items-center gap-3 px-4 pb-4 pt-2">
-                      <Link
-                        href={`/dashboard/profile/${debt.to.userId}`}
-                        className="shrink-0"
-                      >
-                        <Avatar
-                          src={debt.to.avatarUrl}
-                          name={debt.to.displayName}
-                          size="sm"
-                        />
-                      </Link>
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-bold text-text-primary">
-                          {debt.to.displayName}
-                        </p>
-                        <p className="text-[11px] font-medium text-emerald-600">
-                          {t("receives")}
-                        </p>
+                      {/* AMOUNT badge + arrow */}
+                      <div className="flex items-center justify-center gap-2 py-1">
+                        <div className="h-px flex-1 bg-gradient-to-r from-transparent via-border-light dark:via-border-dark to-transparent" />
+                        <div className="flex items-center gap-1.5 rounded-full bg-orange-100 px-3 py-1 text-sm font-black text-orange-700 ring-1 ring-inset ring-orange-200">
+                          <bdi>{formatTransfer(transfer, locale === "ar" ? "ar-EG" : locale) ?? t("planUnavailable")}</bdi>
+                          <ArrowDown className="h-3.5 w-3.5" />
+                        </div>
+                        <div className="h-px flex-1 bg-gradient-to-r from-transparent via-border-light dark:via-border-dark to-transparent" />
+                      </div>
+
+                      {/* TO person */}
+                      <div className="flex items-center gap-3 px-4 pb-4 pt-2">
+                        <Link
+                          href={`/dashboard/profile/${transfer.to_user}`}
+                          className="shrink-0"
+                        >
+                          <Avatar
+                            src={to?.avatarUrl}
+                            name={toName}
+                            size="sm"
+                          />
+                        </Link>
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-bold text-text-primary">
+                            {toName}
+                          </p>
+                          <p className="text-[11px] font-medium text-emerald-600">
+                            {t("receives")}
+                          </p>
+                        </div>
                       </div>
                     </div>
                   </div>
-                </div>
+                );
+                  })}
+                </section>
               ))
             )}
           </div>

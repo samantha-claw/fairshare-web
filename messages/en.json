@@ -162,6 +162,7 @@
   },
   "balances": {
     "unavailable": "Balance unavailable",
+    "planUnavailable": "We could not load the settlement plan just now. Nothing was submitted.",
     "groupBalances": "Group Balances",
     "settleUp": "Settle Up",
     "netBalance": "Net Balance",
@@ -1004,6 +1005,7 @@
     "cancelFailed": "Could not cancel that request. Refresh and try again."
   },
   "settleTab": {
+    "planUnavailable": "We could not load the settlement plan just now. Nothing was submitted.",
     "pendingRequests": "Pending Requests",
     "settlementsWaiting": "settlements waiting for approval",
     "settlementWaiting": "settlement waiting for approval",

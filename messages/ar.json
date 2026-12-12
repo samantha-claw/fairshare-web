@@ -162,6 +162,7 @@
   },
   "balances": {
     "unavailable": "الرصيد غير متاح",
+    "planUnavailable": "تعذّر تحميل خطة التسوية الآن. لم يُرسل أي شيء.",
     "groupBalances": "أرصدة المجموعة",
     "settleUp": "تسوية",
     "netBalance": "الرصيد الصافي",
@@ -1019,6 +1020,7 @@
     "cancelFailed": "تعذّر إلغاء الطلب. حدّث الصفحة وحاول مرة أخرى."
   },
   "settleTab": {
+    "planUnavailable": "تعذّر تحميل خطة التسوية الآن. لم يُرسل أي شيء.",
     "cancelRequest": "إلغاء الطلب",
     "pendingRequests": "الطلبات المعلقة",
     "settlementsWaiting": "تسويات بانتظار الموافقة",
