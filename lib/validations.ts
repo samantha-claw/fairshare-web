@@ -142,11 +142,13 @@ export const expenseSchema = z.object({
     .optional(),
   splits: z.array(expenseSplitSchema).min(1, "At least one split is required."),
 }).superRefine((data, ctx) => {
-  const amountTolerance = 0.02;
+  // No tolerance: the splits must add up to the expense to the last minor unit. Compared in whole
+  // cents so float addition cannot open a gap of its own.
+  const toCents = (value: number) => Math.round(value * 100);
 
   if (data.split_type === "custom" || data.split_type === "exact" || data.split_type === "shares") {
-    const total = data.splits.reduce((sum, s) => sum + s.amount, 0);
-    if (Math.abs(total - data.amount) > amountTolerance) {
+    const totalCents = data.splits.reduce((sum, s) => sum + toCents(s.amount), 0);
+    if (totalCents !== toCents(data.amount)) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         message: "Split values must match the expense total.",
@@ -184,7 +186,7 @@ export const expenseSchema = z.object({
 
   const resolvedPercentages = percentages as number[];
   const totalPercent = resolvedPercentages.reduce((sum, p) => sum + p, 0);
-  if (Math.abs(totalPercent - 100) > 0.5) {
+  if (Math.round(totalPercent * 100) !== 10000) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
       message: "For percentage splits, percentages must total 100%.",
@@ -195,9 +197,11 @@ export const expenseSchema = z.object({
 
   data.splits.forEach((split, index) => {
     const percentage = resolvedPercentages[index];
-    const expectedAmount = data.amount * (percentage / 100);
+    const expectedCents = (data.amount * percentage) / 100;
 
-    if (Math.abs(split.amount - expectedAmount) > amountTolerance) {
+    // The allocation is largest-remainder, so a split can sit one minor unit away from its exact
+    // proportional amount. More than that means the amount and the percentage disagree.
+    if (Math.abs(toCents(split.amount) - expectedCents) > 1) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         message: "Split amount must match the amount implied by its percentage.",
