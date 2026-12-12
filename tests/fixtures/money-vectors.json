@@ -1,0 +1,232 @@
+{
+  "note": "RFC #1 golden vectors. One file, two consumers: tests/money-vectors.test.ts asserts lib/money.ts reproduces every case, and scripts/gen-money-vectors.mjs turns the same cases into supabase/tests/money_vectors.sql, which asserts the write path stores exactly them and refuses a one-cent deviation. The SQL file is generated, never edited, and a test fails if it drifts.",
+  "participants": {
+    "u1": "b3000000-0000-4000-8000-000000000001",
+    "u2": "b3000000-0000-4000-8000-000000000002",
+    "u3": "b3000000-0000-4000-8000-000000000003",
+    "u4": "b3000000-0000-4000-8000-000000000004",
+    "u5": "b3000000-0000-4000-8000-000000000005",
+    "u6": "b3000000-0000-4000-8000-000000000006",
+    "u7": "b3000000-0000-4000-8000-000000000007"
+  },
+  "cases": [
+    {
+      "name": "equal-10.00-across-3",
+      "currency": "USD",
+      "totalMinor": 1000,
+      "weights": {
+        "u1": 1,
+        "u2": 1,
+        "u3": 1
+      },
+      "expectedMinor": {
+        "u1": 334,
+        "u2": 333,
+        "u3": 333
+      },
+      "dbCase": true
+    },
+    {
+      "name": "equal-100.00-across-7",
+      "currency": "USD",
+      "totalMinor": 10000,
+      "weights": {
+        "u1": 1,
+        "u2": 1,
+        "u3": 1,
+        "u4": 1,
+        "u5": 1,
+        "u6": 1,
+        "u7": 1
+      },
+      "expectedMinor": {
+        "u1": 1429,
+        "u2": 1429,
+        "u3": 1429,
+        "u4": 1429,
+        "u5": 1428,
+        "u6": 1428,
+        "u7": 1428
+      },
+      "dbCase": true
+    },
+    {
+      "name": "one-cent-across-3",
+      "currency": "USD",
+      "totalMinor": 1,
+      "weights": {
+        "u1": 1,
+        "u2": 1,
+        "u3": 1
+      },
+      "expectedMinor": {
+        "u1": 1,
+        "u2": 0,
+        "u3": 0
+      },
+      "dbCase": true
+    },
+    {
+      "name": "zero-across-3",
+      "currency": "USD",
+      "totalMinor": 0,
+      "weights": {
+        "u1": 1,
+        "u2": 1,
+        "u3": 1
+      },
+      "expectedMinor": {
+        "u1": 0,
+        "u2": 0,
+        "u3": 0
+      },
+      "dbCase": false
+    },
+    {
+      "name": "tie-goes-to-the-lower-id",
+      "currency": "USD",
+      "totalMinor": 1,
+      "weights": {
+        "u2": 1,
+        "u1": 1
+      },
+      "expectedMinor": {
+        "u2": 0,
+        "u1": 1
+      },
+      "dbCase": true
+    },
+    {
+      "name": "shares-1-2-of-100.00",
+      "currency": "USD",
+      "totalMinor": 10000,
+      "weights": {
+        "u1": 1,
+        "u2": 2
+      },
+      "expectedMinor": {
+        "u1": 3333,
+        "u2": 6667
+      },
+      "dbCase": true
+    },
+    {
+      "name": "shares-2-1-1-of-10.00",
+      "currency": "USD",
+      "totalMinor": 1000,
+      "weights": {
+        "u1": 2,
+        "u2": 1,
+        "u3": 1
+      },
+      "expectedMinor": {
+        "u1": 500,
+        "u2": 250,
+        "u3": 250
+      },
+      "dbCase": true
+    },
+    {
+      "name": "percentage-33.33-33.33-33.34-of-1.00",
+      "currency": "USD",
+      "totalMinor": 100,
+      "weights": {
+        "u1": 3333,
+        "u2": 3333,
+        "u3": 3334
+      },
+      "expectedMinor": {
+        "u1": 33,
+        "u2": 33,
+        "u3": 34
+      },
+      "dbCase": true
+    },
+    {
+      "name": "percentage-50-50-of-10.01",
+      "currency": "USD",
+      "totalMinor": 1001,
+      "weights": {
+        "u1": 5000,
+        "u2": 5000
+      },
+      "expectedMinor": {
+        "u1": 501,
+        "u2": 500
+      },
+      "dbCase": true
+    },
+    {
+      "name": "zero-weight-participant-keeps-nothing",
+      "currency": "USD",
+      "totalMinor": 11,
+      "weights": {
+        "u1": 1,
+        "u2": 1,
+        "u3": 0
+      },
+      "expectedMinor": {
+        "u1": 6,
+        "u2": 5,
+        "u3": 0
+      },
+      "dbCase": true
+    },
+    {
+      "name": "single-participant-takes-all",
+      "currency": "USD",
+      "totalMinor": 999,
+      "weights": {
+        "u1": 1
+      },
+      "expectedMinor": {
+        "u1": 999
+      },
+      "dbCase": true
+    },
+    {
+      "name": "kwd-three-decimals",
+      "currency": "KWD",
+      "totalMinor": 1234,
+      "weights": {
+        "u1": 1,
+        "u2": 1
+      },
+      "expectedMinor": {
+        "u1": 617,
+        "u2": 617
+      },
+      "dbCase": false
+    },
+    {
+      "name": "jpy-no-decimals",
+      "currency": "JPY",
+      "totalMinor": 1235,
+      "weights": {
+        "u1": 1,
+        "u2": 1
+      },
+      "expectedMinor": {
+        "u1": 618,
+        "u2": 617
+      },
+      "dbCase": true
+    },
+    {
+      "name": "negative-total-mirrors",
+      "currency": "USD",
+      "totalMinor": -1000,
+      "weights": {
+        "u1": 1,
+        "u2": 1,
+        "u3": 1
+      },
+      "expectedMinor": {
+        "u1": -334,
+        "u2": -333,
+        "u3": -333
+      },
+      "dbCase": false
+    }
+  ]
+}
