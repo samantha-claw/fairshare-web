@@ -10,7 +10,10 @@
 -- SELECT policy is added, scoped to people who share a group, and `is_public` keeps its default.
 --
 -- Who counts as sharing a group is RFC #2's participant set (docs/DECISIONS.md), applied on both
--- sides: membership rows, payers, expense creators, and split owners. Two consequences worth naming:
+-- sides: membership rows, payers, and split owners. `expenses.created_by` is deliberately NOT a
+-- source, although it looks like one: RFC #2 does not name it, in practice a creator is already a
+-- member or a payer, and there is no index on that column - so including it would widen a permissive
+-- policy past the rule it cites and add a scan for nobody. Two consequences worth naming:
 --
 --   * Membership rows are read with no status filter. Today leaving a group deletes the row, so the
 --     set is current members; when #15 adds `group_members.left_at`, the same predicate keeps
@@ -21,8 +24,8 @@
 -- Why the predicate is a SECURITY DEFINER function rather than inline in the policy: an inline
 -- subquery against group_members and expenses would be evaluated as the caller, so those tables' own
 -- RLS would apply and the answer would depend on policies that are not about this question. The
--- function reads the three tables as the owner, returns a boolean and nothing else, and is pinned
--- and revoked like every other function in public (#13, #18).
+-- function reads those tables as the owner, returns ids and nothing else, and is pinned and revoked
+-- like every other function in public (#13, #18).
 --
 -- Cost, measured rather than assumed: the predicate is a set-returning function whose result is
 -- uncorrelated with the row being filtered, so the planner evaluates it once per statement as a
@@ -30,8 +33,10 @@
 -- boolean `shares_group_with(id)` in the policy expression; on a restore of Dev it cost 45.7 ms for
 -- a `count(*)` over 25 profiles against 2.4 ms with no group policy at all, because it ran once per
 -- row. The set-returning shape costs 7.0 ms on the same query, and that number does not grow with
--- the number of profiles. If it ever does matter, RFC #2's balance-participant view is the natural
--- place to materialise the set; this migration does not add that structure.
+-- the number of profiles. The shape is linear in the caller's groups rather than in the whole table:
+-- each branch joins `mine` before it fans out, so it can use the indexes on the group column of
+-- group_members, expenses and expense_splits. If it ever does matter, RFC #2's balance-participant
+-- view is the natural place to materialise the set; this migration does not add that structure.
 --
 -- Column exposure, checked rather than assumed: `profiles` has no email, phone or credential column
 -- (id, username, display_name, avatar_url, created_at, updated_at, is_public, bio, full_name), so
@@ -52,27 +57,27 @@ AS $function$
     UNION
     SELECT e.group_id
       FROM public.expenses e
-     WHERE e.paid_by = auth.uid() OR e.created_by = auth.uid()
+     WHERE e.paid_by = auth.uid()
     UNION
     SELECT e.group_id
       FROM public.expense_splits s
       JOIN public.expenses e ON e.id = s.expense_id
      WHERE s.user_id = auth.uid()
-  ),
-  participants AS (
-    SELECT gm.group_id, gm.user_id FROM public.group_members gm
-    UNION
-    SELECT e.group_id, e.paid_by FROM public.expenses e
-    UNION
-    SELECT e.group_id, e.created_by FROM public.expenses e
-    UNION
-    SELECT e.group_id, s.user_id
-      FROM public.expense_splits s
-      JOIN public.expenses e ON e.id = s.expense_id
   )
-  SELECT DISTINCT p.user_id
-    FROM participants p
-    JOIN mine m ON m.group_id = p.group_id;
+  -- Each branch joins `mine` before it fans out, so the planner can drive it from the index on the
+  -- group column of each table instead of reading the whole table and filtering afterwards.
+  SELECT gm.user_id
+    FROM public.group_members gm
+    JOIN mine m ON m.group_id = gm.group_id
+  UNION
+  SELECT e.paid_by
+    FROM public.expenses e
+    JOIN mine m ON m.group_id = e.group_id
+  UNION
+  SELECT s.user_id
+    FROM public.expense_splits s
+    JOIN public.expenses e ON e.id = s.expense_id
+    JOIN mine m ON m.group_id = e.group_id;
 $function$;
 
 -- It answers one question for the policy, it is not an RPC.
