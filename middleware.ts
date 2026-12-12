@@ -63,6 +63,6 @@ export const config = {
     // - … if the request starts with _next/image (image optimization)
     // - … if the request starts with favicon.ico (favicon)
     // - … if the request starts with known file extensions
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|fonts/ibm-plex-sans-arabic/|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
   ],
 };
