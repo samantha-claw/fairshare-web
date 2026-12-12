@@ -7,6 +7,11 @@
 -- The readers were never switched by this migration, so nothing else has to be reverted: PR 2 of
 -- Step 3 is what points them at the definition, and its own rollback is what restores them.
 --
+-- ROLL BACK 20261212150000 FIRST. That migration points leave_group, create_settlement and
+-- respond_to_settlement at `settlements.currency`; dropping the column underneath them leaves three
+-- money RPCs referencing a column that no longer exists, and nothing raises until the next member
+-- tries to leave or settle.
+--
 -- Dropping `settlements.currency` discards the backfilled values. They were stamped from each group's
 -- current currency, which is a guess for any settlement made before a group-currency change, so
 -- nothing of record is lost - but a settlement's bucket cannot be recovered from the row afterwards.
