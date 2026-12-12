@@ -3,6 +3,10 @@
 import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import {
+  toSimplifiedTransfers,
+  type SimplifiedTransfer,
+} from "@/lib/settle-plan";
 import type {
   Group,
   Member,
@@ -14,8 +18,7 @@ import type {
 } from "@/types/group";
 
 /**
- * Core data hook — fetches ALL group data via a single
- * `get_group_details` RPC call instead of 7 separate queries.
+ * Owns a single copy of the group details and server settlement plan per page.
  */
 export function useGroupData(groupId: string) {
   const router = useRouter();
@@ -30,14 +33,20 @@ export function useGroupData(groupId: string) {
   const [currentUser, setCurrentUser] = useState<string | null>(null);
   const [balances, setBalances] = useState<Balance[]>([]);
   const [currencyBalances, setCurrencyBalances] = useState<CurrencyBalance[] | null>(null);
+  const [formerMembers, setFormerMembers] = useState<Member[]>([]);
   const [pendingSettlements, setPendingSettlements] = useState<Settlement[]>([]);
   const [completedSettlements, setCompletedSettlements] = useState<Settlement[]>([]);
+  // The settlement plan comes from `simplify_group_debts` (#120), not from the browser (#121).
+  const [plan, setPlan] = useState<{ groupId: string; rows: SimplifiedTransfer[] | null } | null>(null);
+  const requestVersion = useRef(0);
 
   // Track initial load so refetches don't flash the full-page spinner
   const initialLoadDone = useRef(false);
 
-/* ── Single RPC fetch ────────────────────────────────── */
+/* ── Group and plan reads ────────────────────────────── */
 const fetchData = useCallback(async () => {
+  const version = ++requestVersion.current;
+  setPlan(null);
   if (!initialLoadDone.current) setLoading(true);
   setError(null);
 
@@ -48,6 +57,7 @@ const fetchData = useCallback(async () => {
       error: authError,
     } = await supabase.auth.getUser();
 
+    if (version !== requestVersion.current) return;
     if (!user || authError) {
       router.replace("/login");
       return;
@@ -59,6 +69,7 @@ const fetchData = useCallback(async () => {
       p_group_id: groupId,
     });
 
+    if (version !== requestVersion.current) return;
     if (rpcError) throw rpcError;
 
     if (!data || !data.group) {
@@ -81,6 +92,7 @@ const fetchData = useCallback(async () => {
       }))
     );
 
+    setFormerMembers((data.former_members as Member[]) || []);
     setExpenses((data.expenses as Expense[]) || []);
     setBalances((data.balances as Balance[]) || []);
     setCurrencyBalances(Array.isArray(data.balances_by_currency) ? data.balances_by_currency : null);
@@ -100,11 +112,22 @@ const fetchData = useCallback(async () => {
 
     setPendingSettlements(mapSettlements(data.pending_settlements));
     setCompletedSettlements(mapSettlements(data.completed_settlements));
+
+    try {
+      const { data: rows, error: planError } = await supabase.rpc("simplify_group_debts", { _group_id: groupId });
+      if (planError) throw planError;
+      const parsed = toSimplifiedTransfers(rows);
+      if (version === requestVersion.current) setPlan({ groupId, rows: parsed });
+    } catch {
+      if (version === requestVersion.current) setPlan({ groupId, rows: null });
+    }
   } catch (err) {
-    setError(err instanceof Error ? err.message : "Failed to fetch group data.");
+    if (version === requestVersion.current) setError(err instanceof Error ? err.message : "Failed to fetch group data.");
   } finally {
-    setLoading(false);
-    initialLoadDone.current = true;
+    if (version === requestVersion.current) {
+      setLoading(false);
+      initialLoadDone.current = true;
+    }
   }
 }, [supabase, groupId, router]);
 
@@ -147,12 +170,14 @@ useEffect(() => {
     error,
     group,
     members,
+    formerMembers,
     expenses,
     currentUser,
     balances,
     currencyBalances,
     pendingSettlements,
     completedSettlements,
+    simplifiedDebts: plan?.groupId === groupId ? plan.rows : undefined,
 
     // Derived
     isOwner,

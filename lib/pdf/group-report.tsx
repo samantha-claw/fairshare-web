@@ -9,6 +9,7 @@ import {
 import type { Group, Member, Expense, CurrencyBalance, Settlement } from "@/types/group";
 import { bucketByCurrency, formatBalanceAmount } from "@/lib/currency-balances";
 import { formatPdfLegacyAmount } from "@/lib/pdf/money-token";
+import { formatTransfer, transferBuckets, type SimplifiedTransfer } from "@/lib/settle-plan";
 import { getCategoryInfo } from "@/types/group";
 
 // `Expense.expense_splits` in types/group.ts declares only user_id, but the query also
@@ -113,6 +114,11 @@ function t(locale: string, key: string, vars?: Record<string, string | number>):
     noExpenses: "No expenses recorded yet",
     balancesSection: "BALANCES",
     balanceUnavailable: "Balance unavailable",
+    planTitle: "SUGGESTED TRANSFERS",
+    planFrom: "From",
+    planTo: "To",
+    planUnavailable: "Settlement plan unavailable",
+    planEmpty: "No transfers needed",
     youLabel: "(You)",
     paidLabel: "Paid:",
     owedLabel: "Owed:",
@@ -140,6 +146,11 @@ function t(locale: string, key: string, vars?: Record<string, string | number>):
     total: "الإجمالي",
     noExpenses: "لا توجد مصاريف مسجلة بعد",
     balanceUnavailable: "الرصيد غير متاح",
+    planTitle: "التحويلات المقترحة",
+    planFrom: "من",
+    planTo: "إلى",
+    planUnavailable: "خطة التسوية غير متاحة",
+    planEmpty: "لا حاجة لأي تحويلات",
     balancesSection: "الأرصدة",
     youLabel: "(أنت)",
     paidLabel: "دفع:",
@@ -176,6 +187,8 @@ interface GroupReportProps {
   members: Member[];
   expenses: Expense[];
   currencyBalances: CurrencyBalance[] | null;
+  plan: SimplifiedTransfer[] | null | undefined;
+  formerMembers: Pick<Member, "id" | "display_name" | "username" | "full_name">[];
   pendingSettlements: Settlement[];
   completedSettlements: Settlement[];
   totalGroupExpenses: number;
@@ -195,7 +208,7 @@ function ReportFooter({ locale }: { locale: string }) {
 }
 
 export function GroupReportDocument({
-  group, members, expenses, currencyBalances, pendingSettlements, completedSettlements,
+  group, members, expenses, currencyBalances, plan, formerMembers, pendingSettlements, completedSettlements,
   totalGroupExpenses, currentUserId, locale = "en",
 }: GroupReportProps) {
   const rtl = locale === "ar";
@@ -205,6 +218,7 @@ export function GroupReportDocument({
     formatBalanceAmount(amount, code, rtl ? "en-US" : locale) ?? t(locale, "balanceUnavailable");
   const balances = currencyBalances ?? [];
   const myBalances = balances.filter((b) => b.user_id === currentUserId);
+  const names = new Map([...formerMembers, ...members].map((m) => [m.id, m.display_name || m.username || m.full_name]));
   const allSettlements = [...completedSettlements, ...pendingSettlements];
   const sortedExpenses = [...expenses].sort(
     (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
@@ -323,9 +337,8 @@ export function GroupReportDocument({
         <ReportFooter locale={locale} />
       </Page>
 
-      {(currencyBalances === null || balances.length > 0 || allSettlements.length > 0) && (
-        <Page size="A4" style={[styles.page, pageDirection]}>
-          <View style={[styles.content, { paddingTop: 40 }]}>
+      <Page size="A4" style={[styles.page, pageDirection, { paddingTop: 40 }]}>
+          <View style={[styles.content, { paddingTop: 0 }]}>
             {currencyBalances === null && <Text>{t(locale, "balanceUnavailable")}</Text>}
             {balances.length > 0 && (
               <>
@@ -375,10 +388,30 @@ export function GroupReportDocument({
             )}
 
             <View style={styles.pageBreak} />
+            <Text style={styles.sectionTitle}>{t(locale, "planTitle")}</Text>
+            {!plan ? (
+              <Text style={styles.sectionSubtitle}>{t(locale, "planUnavailable")}</Text>
+            ) : plan.length === 0 ? (
+              <Text style={styles.sectionSubtitle}>{t(locale, "planEmpty")}</Text>
+            ) : transferBuckets(plan).map(([code, rows]) => (
+              <View key={code}>
+                <Text style={[styles.balanceName, { marginTop: 8 }]}>{code}</Text>
+                {rows.map((row, index) => (
+                  <View key={`${row.from_user}-${row.to_user}-${index}`} wrap={false} style={[styles.settlementCard, rowDirection]}>
+                    <Text style={{ flex: 1 }}>{t(locale, "planFrom")}: {names.get(row.from_user) || t(locale, "unknown")}</Text>
+                    <Text style={{ flex: 1 }}>{t(locale, "planTo")}: {names.get(row.to_user) || t(locale, "unknown")}</Text>
+                    <Text style={[styles.settlementAmount, { direction: "ltr" }]}>
+                      {formatTransfer(row, rtl ? "en-US" : locale) ?? t(locale, "planUnavailable")}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            ))}
+            <View style={styles.pageBreak} />
 
             {allSettlements.length > 0 && (
               <>
-                <Text style={styles.sectionTitle}>{t(locale, "settlementsSection")}</Text>
+                <Text style={styles.sectionTitle} minPresenceAhead={100}>{t(locale, "settlementsSection")}</Text>
                 <Text style={styles.sectionSubtitle}>
                   {locale === "ar"
                     ? `${completedSettlements.length} مكتملة · ${pendingSettlements.length} معلقة`
@@ -387,7 +420,7 @@ export function GroupReportDocument({
                 </Text>
 
                 {allSettlements.map((settlement) => (
-                  <View style={[styles.settlementCard, rowDirection]} key={settlement.id}>
+                  <View style={[styles.settlementCard, rowDirection]} key={settlement.id} wrap={false}>
                     <Text style={styles.settlementArrow}>{rtl ? "←" : ">"}</Text>
                     <View style={styles.settlementNames}>
                       <Text style={{ fontSize: 9, color: BRAND.dark }}>
@@ -421,8 +454,7 @@ export function GroupReportDocument({
 
           </View>
           <ReportFooter locale={locale} />
-        </Page>
-      )}
+      </Page>
     </Document>
   );
 }

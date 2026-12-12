@@ -1,24 +1,31 @@
 "use client";
 
+import { useMemo } from "react";
 import { Link } from "@/i18n/navigation";
 import { motion } from "framer-motion";
 import { Avatar } from "@/components/ui/avatar";
 import { Spinner } from "@/components/ui/spinner";
 import { formatCurrency } from "@/lib/utils";
-import { simplifyDebts } from "@/lib/debt-simplifier";
+import { formatTransfer, transferBuckets, payableAmount, type SimplifiedTransfer } from "@/lib/settle-plan";
 import { useTranslations, useLocale } from "next-intl";
 import {
   ArrowRight,
   CheckCircle,
-  Clock,
-  ArrowDown,
   Handshake,
   AlertCircle,
 } from "lucide-react";
-import type { Balance, Settlement } from "@/types/group";
+import type { Member, Settlement } from "@/types/group";
 
 interface SettleTabProps {
-  balances: Balance[];
+  /**
+   * The server's plan, from `simplify_group_debts(group_id)` (#120): one transfer per row, in integer
+   * minor units, each carrying the currency of its own bucket. The tab renders it and never recomputes
+   * it, so what a user sees is what the database would settle against (#121).
+   */
+  transfers: SimplifiedTransfer[] | null | undefined;
+  members: Member[];
+  /** A member who left still has a balance, and can still appear in the plan. */
+  formerMembers: Member[];
   pendingSettlements: Settlement[];
   currentUser: string | null;
   currency: string;
@@ -30,7 +37,9 @@ interface SettleTabProps {
 }
 
 export function SettleTab({
-  balances,
+  transfers,
+  members,
+  formerMembers,
   pendingSettlements,
   currentUser,
   currency,
@@ -45,15 +54,17 @@ export function SettleTab({
   const tBalances = useTranslations("balances");
   const locale = useLocale();
 
-  // Simplify debts
-  const simplifiedDebts = simplifyDebts(
-    balances.map((b: any) => ({
-      userId: b.user_id,
-      displayName: b.display_name,
-      avatarUrl: b.avatar_url,
-      amount: b.net_balance,
-    }))
-  );
+  // The plan carries user ids only, so names and avatars come from the group's membership.
+  const memberById = useMemo(() => {
+    const map = new Map<string, { displayName: string; avatarUrl: string }>();
+    for (const member of [...formerMembers, ...members]) {
+      map.set(member.id, {
+        displayName: member.display_name || member.username || member.full_name,
+        avatarUrl: member.avatar_url,
+      });
+    }
+    return map;
+  }, [members, formerMembers]);
 
   return (
     <div className="space-y-6">
@@ -232,7 +243,7 @@ export function SettleTab({
         </motion.div>
       )}
 
-      {/* SIMPLIFIED DEBTS SECTION */}
+      {/* SIMPLIFIED DEBTS SECTION — the server's plan */}
       <div className="rounded-2xl border border-border bg-surface overflow-hidden">
         <div className="border-b border-border px-5 py-4 flex items-center gap-3">
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-surface-2">
@@ -249,7 +260,16 @@ export function SettleTab({
         </div>
 
         <div className="p-5">
-          {simplifiedDebts.length === 0 ? (
+          {transfers === undefined ? (
+              <p role="status">{tCommon("loading")}</p>
+            ) : transfers === null ? (
+            <div className="rounded-xl border border-amber-200 bg-amber-50/60 px-4 py-6 text-center dark:border-amber-900/50 dark:bg-amber-900/20">
+              <AlertCircle className="mx-auto mb-3 h-8 w-8 text-amber-600 dark:text-amber-400" />
+              <p className="font-semibold text-amber-800 dark:text-amber-200">
+                {t("planUnavailable")}
+              </p>
+            </div>
+          ) : transfers.length === 0 ? (
             <div className="rounded-xl border border-dashed border-border bg-surface-2/50 p-8 text-center">
               <CheckCircle className="h-10 w-10 text-positive mx-auto mb-3" />
               <p className="font-semibold text-text-primary">
@@ -261,12 +281,23 @@ export function SettleTab({
             </div>
           ) : (
             <div className="space-y-3">
-              {simplifiedDebts.map((debt, i) => {
-                const isSender = currentUser === debt.from.userId;
-                const isReceiver = currentUser === debt.to.userId;
+              {transferBuckets(transfers).map(([code, rows]) => (
+                <section key={code} aria-label={code} className="space-y-3">
+                  <h3 className="text-xs font-semibold"><bdi>{code}</bdi></h3>
+                  {rows.map((transfer, i) => {
+                const from = memberById.get(transfer.from_user);
+                const to = memberById.get(transfer.to_user);
+                const fromName = from?.displayName ?? tCommon("unknown");
+                const toName = to?.displayName ?? tCommon("unknown");
+                const isSender = currentUser === transfer.from_user;
+                const isReceiver = currentUser === transfer.to_user;
+
+                const payable = isSender && members.some((member) => member.id === transfer.to_user)
+                  ? payableAmount(transfer, currency)
+                  : null;
                 return (
                   <motion.div
-                    key={i}
+                    key={`${transfer.from_user}-${transfer.to_user}-${transfer.currency}-${i}`}
                     initial={{ opacity: 0, y: 10 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ delay: i * 0.05 }}
@@ -275,7 +306,7 @@ export function SettleTab({
                     {/* From → To */}
                     <div className="flex items-center gap-3">
                       <Link
-                        href={`/dashboard/profile/${debt.from.userId}`}
+                        href={`/dashboard/profile/${transfer.from_user}`}
                         className="shrink-0"
                       >
                         <motion.div
@@ -287,17 +318,15 @@ export function SettleTab({
                           }}
                         >
                           <Avatar
-                            src={debt.from.avatarUrl}
-                            name={debt.from.displayName}
+                            src={from?.avatarUrl}
+                            name={fromName}
                             size="md"
                           />
                         </motion.div>
                       </Link>
                       <div className="flex-1 min-w-0">
                         <p className="text-sm font-medium text-text-primary truncate">
-                          {isSender
-                            ? tCommon("you")
-                            : debt.from.displayName}
+                          {isSender ? tCommon("you") : fromName}
                         </p>
                         <p className="text-xs text-negative">
                           {tBalances("owes")}
@@ -306,23 +335,21 @@ export function SettleTab({
                       <div className="flex items-center gap-2">
                         <div className="flex items-center gap-1.5 rounded-full bg-surface px-3 py-1">
                           <span className="text-sm font-bold text-text-primary">
-                            {formatCurrency(debt.amount, currency, locale)}
+                            <bdi>{formatTransfer(transfer, locale === "ar" ? "ar-EG" : locale) ?? t("planUnavailable")}</bdi>
                           </span>
                         </div>
                         <ArrowRight className="h-4 w-4 text-text-tertiary rtl:rotate-180" />
                       </div>
-                      <div className="flex-1 min-w-0 text-right">
+                      <div className="flex-1 min-w-0 text-end">
                         <p className="text-sm font-medium text-text-primary truncate">
-                          {isReceiver
-                            ? tCommon("you")
-                            : debt.to.displayName}
+                          {isReceiver ? tCommon("you") : toName}
                         </p>
                         <p className="text-xs text-positive">
                           {tBalances("receives")}
                         </p>
                       </div>
                       <Link
-                        href={`/dashboard/profile/${debt.to.userId}`}
+                        href={`/dashboard/profile/${transfer.to_user}`}
                         className="shrink-0"
                       >
                         <motion.div
@@ -334,8 +361,8 @@ export function SettleTab({
                           }}
                         >
                           <Avatar
-                            src={debt.to.avatarUrl}
-                            name={debt.to.displayName}
+                            src={to?.avatarUrl}
+                            name={toName}
                             size="md"
                           />
                         </motion.div>
@@ -343,25 +370,23 @@ export function SettleTab({
                     </div>
 
                     {/* Pay Button - only show if current user is the sender */}
-                    {isSender && (
+                    {payable !== null && (
                       <div className="mt-3 pt-3 border-t border-border">
                         <button
-                          onClick={() =>
-                            onSettleUp(debt.to.userId, debt.amount)
-                          }
+                          onClick={() => onSettleUp(transfer.to_user, payable)}
                           className="w-full flex items-center justify-center gap-2 rounded-xl bg-text-primary px-4 py-3 text-sm font-medium text-surface transition-all hover:opacity-90"
                         >
                           <Handshake className="h-4 w-4" />
                           {t("pay")}{" "}
-                          {isReceiver
-                            ? t("yourself")
-                            : debt.to.displayName}
+                          {isReceiver ? t("yourself") : toName}
                         </button>
                       </div>
                     )}
                   </motion.div>
                 );
-              })}
+                  })}
+                </section>
+              ))}
             </div>
           )}
         </div>
