@@ -85,10 +85,13 @@ DECLARE
   v_u3 uuid := 'b2000000-0000-4000-8000-000000000003'::uuid;
   v_caught boolean;
 BEGIN
-  -- 1. A split one cent short is rejected. The RPC's own check allows 0.02, so this proves the
-  --    trigger is the thing doing the work, not the write path. The fixture is exact after the
-  --    remediation (3.34 / 3.33 / 3.33), so taking a cent off one member is what creates the
-  --    mismatch: 9.99 against 10.00.
+  -- 1. A split one cent short is rejected at commit. The fixture at the top of this file is already
+  --    one cent short - 3.33 three times against 10.00, written with the triggers switched off - so
+  --    this update does not create the mismatch, it writes to a row that is already in violation and
+  --    takes it from 9.99 to 9.98. What the case proves is that the deferred check refuses a
+  --    mismatched row at commit whatever produced it. The one-cent-from-exact case, and the write
+  --    path's 0.02 tolerance that lets it through, are proven by the ordering block at the end of
+  --    this file.
   v_caught := false;
   BEGIN
     UPDATE public.expense_splits SET amount = 3.32
