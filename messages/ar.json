@@ -1,4 +1,5 @@
 {
+  "pwa": { "install": "تثبيت فير شير" },
   "addFriendSearch": {
     "title": "ابحث عن أصدقاء",
     "subtitle": "ابحث باسم المستخدم للتواصل",
