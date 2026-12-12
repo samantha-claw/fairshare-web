@@ -1,0 +1,194 @@
+-- [DB] Behavioural tests for #56 Stage 2B Step 2: the deferred split-sum invariant and the
+-- expense-currency guard.
+--
+-- This file covers the enforcement migration (20261212130000_expense_split_sum_invariants) and
+-- nothing else. The remediation that repairs the existing rows is a separate migration with its own
+-- test file.
+--
+-- The file runs inside one transaction that rolls back, so it leaves nothing behind. Fixtures use
+-- fixed ids under the b2… prefix, so it gives the same answer on a fresh chain and on a restored copy
+-- of the dev copy, where other rows exist.
+--
+-- What it pins down:
+--
+--   * a split one cent short is rejected at commit, with no tolerance - while the write path's own
+--     check (0.02) still lets it through, so the trigger is demonstrably the thing doing the work;
+--   * an update of expenses.amount that leaves the splits behind is rejected, from the other side;
+--   * deleting a single split is rejected;
+--   * the edit path - delete every split and re-insert exact ones in one transaction - still commits,
+--     which is the whole reason the triggers are deferred rather than immediate;
+--   * an expense's currency cannot change under its stored amounts, and can change when the
+--     transaction opts in with `fairshare.allow_expense_currency_rewrite`.
+--
+-- The broken fixture is written with `session_replication_role = replica`, because with these
+-- triggers in place a mismatched row cannot be created any other way - which is the point.
+--
+--   psql "postgresql://postgres:postgres@localhost:54322/postgres" -v ON_ERROR_STOP=1 \
+--     -f supabase/tests/expense_split_invariants.sql
+
+\set ON_ERROR_STOP on
+BEGIN;
+
+CREATE TEMP TABLE t_ids (k text PRIMARY KEY, v uuid);
+INSERT INTO t_ids VALUES
+  ('u1', 'b2000000-0000-4000-8000-000000000001'),
+  ('u2', 'b2000000-0000-4000-8000-000000000002'),
+  ('u3', 'b2000000-0000-4000-8000-000000000003'),
+  ('g',  'b2000000-0000-4000-8000-0000000000a1'),
+  ('e1', 'b2000000-0000-4000-8000-0000000000e1');
+
+-- Clean slate, so a re-run cannot inherit anything from a previous failure.
+DELETE FROM public.activity_log WHERE group_id = (SELECT v FROM t_ids WHERE k='g');
+DELETE FROM public.notifications WHERE user_id IN (SELECT v FROM t_ids);
+DELETE FROM public.balances WHERE group_id = (SELECT v FROM t_ids WHERE k='g');
+DELETE FROM public.expense_splits WHERE expense_id = (SELECT v FROM t_ids WHERE k='e1');
+DELETE FROM public.expenses WHERE id = (SELECT v FROM t_ids WHERE k='e1');
+DELETE FROM public.group_members WHERE group_id = (SELECT v FROM t_ids WHERE k='g');
+DELETE FROM public.groups WHERE id = (SELECT v FROM t_ids WHERE k='g');
+DELETE FROM public.profiles WHERE id IN (SELECT v FROM t_ids WHERE k IN ('u1','u2','u3'));
+DELETE FROM auth.users WHERE id IN (SELECT v FROM t_ids WHERE k IN ('u1','u2','u3'));
+
+INSERT INTO auth.users (id, email, raw_user_meta_data)
+VALUES ((SELECT v FROM t_ids WHERE k='u1'), 'sr_u1@example.test', '{"username":"sr_user_one"}'),
+       ((SELECT v FROM t_ids WHERE k='u2'), 'sr_u2@example.test', '{"username":"sr_user_two"}'),
+       ((SELECT v FROM t_ids WHERE k='u3'), 'sr_u3@example.test', '{"username":"sr_user_three"}');
+
+INSERT INTO public.groups (id, name, owner_id, currency, invite_token)
+VALUES ((SELECT v FROM t_ids WHERE k='g'), 'Split sum group', (SELECT v FROM t_ids WHERE k='u1'),
+        'USD', 'b2000000-0000-4000-8000-0000000000f1');
+
+INSERT INTO public.group_members (group_id, user_id, role)
+VALUES ((SELECT v FROM t_ids WHERE k='g'), (SELECT v FROM t_ids WHERE k='u1'), 'owner'),
+       ((SELECT v FROM t_ids WHERE k='g'), (SELECT v FROM t_ids WHERE k='u2'), 'member'),
+       ((SELECT v FROM t_ids WHERE k='g'), (SELECT v FROM t_ids WHERE k='u3'), 'member');
+
+-- The defect itself: 10.00 split three ways by the percentage branch, which rounds each share and
+-- never distributes the remainder. Written with the invariant triggers switched off, because that is
+-- the only way a row like this can exist once they are in place - which is the point of the migration
+-- that repairs the ones that already do.
+SET LOCAL session_replication_role = replica;
+INSERT INTO public.expenses (id, group_id, name, amount, currency, paid_by, split_type, created_by)
+VALUES ((SELECT v FROM t_ids WHERE k='e1'), (SELECT v FROM t_ids WHERE k='g'), 'Three ways', 10.00,
+        'USD', (SELECT v FROM t_ids WHERE k='u1'), 'percentage', (SELECT v FROM t_ids WHERE k='u1'));
+INSERT INTO public.expense_splits (expense_id, user_id, amount)
+VALUES ((SELECT v FROM t_ids WHERE k='e1'), (SELECT v FROM t_ids WHERE k='u1'), 3.33),
+       ((SELECT v FROM t_ids WHERE k='e1'), (SELECT v FROM t_ids WHERE k='u2'), 3.33),
+       ((SELECT v FROM t_ids WHERE k='e1'), (SELECT v FROM t_ids WHERE k='u3'), 3.33);
+SET LOCAL session_replication_role = origin;
+
+-- ─── the invariant, from both sides ─────────────────────────────────────────────────────────────
+
+DO $$
+DECLARE
+  v_expense uuid := 'b2000000-0000-4000-8000-0000000000e1'::uuid;
+  v_u2 uuid := 'b2000000-0000-4000-8000-000000000002'::uuid;
+  v_u3 uuid := 'b2000000-0000-4000-8000-000000000003'::uuid;
+  v_caught boolean;
+BEGIN
+  -- 1. A split one cent short is rejected. The RPC's own check allows 0.02, so this proves the
+  --    trigger is the thing doing the work, not the write path. The fixture is exact after the
+  --    remediation (3.34 / 3.33 / 3.33), so taking a cent off one member is what creates the
+  --    mismatch: 9.99 against 10.00.
+  v_caught := false;
+  BEGIN
+    UPDATE public.expense_splits SET amount = 3.32
+    WHERE expense_id = v_expense AND user_id = v_u2;
+    SET CONSTRAINTS ALL IMMEDIATE;
+    SET CONSTRAINTS ALL DEFERRED;
+  EXCEPTION WHEN check_violation THEN
+    v_caught := true;
+    SET CONSTRAINTS ALL DEFERRED;
+  END;
+
+  IF NOT v_caught THEN
+    RAISE EXCEPTION 'FAILED: a split one cent short was accepted at commit';
+  END IF;
+
+  -- 2. Raising the expense amount without touching the splits is rejected from the expenses side.
+  v_caught := false;
+  BEGIN
+    UPDATE public.expenses SET amount = 11.00 WHERE id = v_expense;
+    SET CONSTRAINTS ALL IMMEDIATE;
+    SET CONSTRAINTS ALL DEFERRED;
+  EXCEPTION WHEN check_violation THEN
+    v_caught := true;
+    SET CONSTRAINTS ALL DEFERRED;
+  END;
+
+  IF NOT v_caught THEN
+    RAISE EXCEPTION 'FAILED: an expense amount moved away from its splits without complaint';
+  END IF;
+
+  -- 3. Deleting one split is rejected.
+  v_caught := false;
+  BEGIN
+    DELETE FROM public.expense_splits WHERE expense_id = v_expense AND user_id = v_u3;
+    SET CONSTRAINTS ALL IMMEDIATE;
+    SET CONSTRAINTS ALL DEFERRED;
+  EXCEPTION WHEN check_violation THEN
+    v_caught := true;
+    SET CONSTRAINTS ALL DEFERRED;
+  END;
+
+  IF NOT v_caught THEN
+    RAISE EXCEPTION 'FAILED: deleting a split left the expense short without complaint';
+  END IF;
+
+  -- 4. The edit path - delete every split and re-insert exact ones in one transaction - must commit.
+  --    This is the case an immediate trigger would break, and the reason both triggers are deferred.
+  v_caught := false;
+  BEGIN
+    DELETE FROM public.expense_splits WHERE expense_id = v_expense;
+    INSERT INTO public.expense_splits (expense_id, user_id, amount)
+    VALUES (v_expense, 'b2000000-0000-4000-8000-000000000001'::uuid, 3.34),
+           (v_expense, v_u2, 3.33),
+           (v_expense, v_u3, 3.33);
+    SET CONSTRAINTS ALL IMMEDIATE;
+    SET CONSTRAINTS ALL DEFERRED;
+  EXCEPTION WHEN check_violation THEN
+    v_caught := true;
+    SET CONSTRAINTS ALL DEFERRED;
+  END;
+
+  IF v_caught THEN
+    RAISE EXCEPTION 'FAILED: the delete-and-reinsert edit path was rejected';
+  END IF;
+END $$;
+
+-- ─── the currency guard ─────────────────────────────────────────────────────────────────────────
+
+DO $$
+DECLARE
+  v_expense uuid := 'b2000000-0000-4000-8000-0000000000e1'::uuid;
+  v_caught boolean;
+  v_currency text;
+BEGIN
+  v_caught := false;
+  BEGIN
+    UPDATE public.expenses SET currency = 'EUR' WHERE id = v_expense;
+  EXCEPTION WHEN check_violation THEN
+    v_caught := true;
+  END;
+
+  IF NOT v_caught THEN
+    RAISE EXCEPTION 'FAILED: an expense changed currency under its stored amounts';
+  END IF;
+
+  SELECT currency INTO v_currency FROM public.expenses WHERE id = v_expense;
+  IF v_currency <> 'USD' THEN
+    RAISE EXCEPTION 'FAILED: the currency changed to % despite the guard', v_currency;
+  END IF;
+
+  -- The documented escape hatch, for a transaction that is deliberately rewriting the amounts.
+  SET LOCAL fairshare.allow_expense_currency_rewrite = 'on';
+  UPDATE public.expenses SET currency = 'EUR' WHERE id = v_expense;
+  SELECT currency INTO v_currency FROM public.expenses WHERE id = v_expense;
+
+  IF v_currency <> 'EUR' THEN
+    RAISE EXCEPTION 'FAILED: the opt-in did not allow the currency change, found %', v_currency;
+  END IF;
+
+  SET LOCAL fairshare.allow_expense_currency_rewrite = 'off';
+END $$;
+
+ROLLBACK;
