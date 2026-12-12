@@ -105,6 +105,10 @@ export interface Balance {
   net_balance: number;
 }
 
+export interface CurrencyBalance extends Balance {
+  currency: string;
+}
+
 export interface Settlement {
   id: string;
   group_id: string;

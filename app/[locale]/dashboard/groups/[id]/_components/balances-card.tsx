@@ -6,8 +6,9 @@
 import { useState, useMemo } from "react";
 import { Link } from "@/i18n/navigation";
 import { Avatar } from "@/components/ui/avatar";
+import { bucketByCurrency, formatBalanceAmount } from "@/lib/currency-balances";
 import { formatCurrency } from "@/lib/utils";
-import type { Balance } from "@/types/group";
+import type { Balance, CurrencyBalance } from "@/types/group";
 import { simplifyDebts } from "@/lib/debt-simplifier";
 import { ArrowDown, TrendingDown, TrendingUp } from "lucide-react";
 import { useTranslations, useLocale } from "next-intl";
@@ -16,7 +17,8 @@ import { useTranslations, useLocale } from "next-intl";
 // 🧩 TYPES
 // ==========================================
 interface BalancesCardProps {
-  balances: Balance[];
+  balances: CurrencyBalance[];
+  legacyBalances: Balance[];
   currency: string;
   currentUserId: string | null;
 }
@@ -26,6 +28,7 @@ interface BalancesCardProps {
 // ==========================================
 export function BalancesCard({
   balances,
+  legacyBalances,
   currency,
   currentUserId,
 }: BalancesCardProps) {
@@ -34,14 +37,14 @@ export function BalancesCard({
   const [view, setView] = useState<"settlements" | "net">("settlements");
 
   const simplifiedDebts = useMemo(() => {
-    const mappedBalances = balances.map((b: any) => ({
+    const mappedBalances = legacyBalances.map((b) => ({
       userId: b.user_id,
       displayName: b.display_name,
       avatarUrl: b.avatar_url,
       amount: b.net_balance,
     }));
     return simplifyDebts(mappedBalances);
-  }, [balances]);
+  }, [legacyBalances]);
 
   return (
     <section className="overflow-hidden rounded-xl border border-border bg-surface shadow-sm">
@@ -173,10 +176,13 @@ export function BalancesCard({
                 </p>
               </div>
             ) : (
-              <ul className="divide-y divide-border-light dark:divide-border-dark">
-                {balances.map((bal) => {
+              <div className="space-y-4">
+                {bucketByCurrency(balances).map(([code, rows]) => (
+                  <section key={code} aria-label={code}>
+                    <h3 className="pb-2 text-xs font-semibold"><bdi>{code}</bdi></h3>
+                    <ul className="divide-y divide-border-light dark:divide-border-dark">
+                      {rows.map((bal) => {
                   const isPositive = bal.net_balance > 0;
-                  const isNegative = bal.net_balance < 0;
                   const isSettled = bal.net_balance === 0;
                   const isCurrentUser = currentUserId === bal.user_id;
 
@@ -199,7 +205,7 @@ export function BalancesCard({
                         </span>
                       </Link>
 
-                      <div className="shrink-0 text-right">
+                      <div className="shrink-0 text-end">
                         {isSettled ? (
                           <span className="inline-flex items-center gap-1 rounded-full bg-surface-2 px-2.5 py-1 text-xs font-semibold text-text-tertiary">
                             {t("settled")}
@@ -216,12 +222,7 @@ export function BalancesCard({
                               ) : (
                                 <TrendingDown className="h-3.5 w-3.5" aria-hidden="true" />
                               )}
-                              {isPositive ? "+" : "-"}
-                              {formatCurrency(
-                                Math.abs(bal.net_balance),
-                                currency,
-                                locale
-                              )}
+                              <bdi>{formatBalanceAmount(bal.net_balance, code, locale) ?? t("unavailable")}</bdi>
                             </span>
                             <span
                               className={`text-[10px] font-medium ${
@@ -243,8 +244,11 @@ export function BalancesCard({
                       </div>
                     </li>
                   );
-                })}
-              </ul>
+                      })}
+                    </ul>
+                  </section>
+                ))}
+              </div>
             )}
           </div>
         )}
