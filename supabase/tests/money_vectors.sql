@@ -53,6 +53,9 @@ DO $$
 DECLARE
   v_group uuid := 'b3000000-0000-4000-8000-00000000a001';
   v_payer uuid := (SELECT v FROM t_users WHERE k = 'u1');
+  v_u1 uuid := (SELECT v FROM t_users WHERE k = 'u1');
+  v_u2 uuid := (SELECT v FROM t_users WHERE k = 'u2');
+  v_u3 uuid := (SELECT v FROM t_users WHERE k = 'u3');
   v_expense uuid;
   v_stored numeric;
 BEGIN
@@ -63,9 +66,9 @@ BEGIN
     '[VEC] equal-10.00-across-3',
     10.00,
     jsonb_build_array(
-      jsonb_build_object('user_id', (SELECT v FROM t_users WHERE k = 'u1'), 'amount', 3.34),
-      jsonb_build_object('user_id', (SELECT v FROM t_users WHERE k = 'u2'), 'amount', 3.33),
-      jsonb_build_object('user_id', (SELECT v FROM t_users WHERE k = 'u3'), 'amount', 3.33)
+      jsonb_build_object('user_id', v_u1, 'amount', 3.34),
+      jsonb_build_object('user_id', v_u2, 'amount', 3.33),
+      jsonb_build_object('user_id', v_u3, 'amount', 3.33)
     ),
     'equal',
     v_payer,
@@ -76,17 +79,17 @@ BEGIN
 
   -- every stored split is the vector's amount, and they sum to the vector's total
   SELECT amount INTO v_stored FROM public.expense_splits
-  WHERE expense_id = v_expense AND user_id = (SELECT v FROM t_users WHERE k = 'u1');
+  WHERE expense_id = v_expense AND user_id = v_u1;
   IF v_stored IS DISTINCT FROM 3.34::numeric THEN
     RAISE EXCEPTION 'FAILED: equal-10.00-across-3 stored % for u1, expected 3.34', v_stored;
   END IF;
   SELECT amount INTO v_stored FROM public.expense_splits
-  WHERE expense_id = v_expense AND user_id = (SELECT v FROM t_users WHERE k = 'u2');
+  WHERE expense_id = v_expense AND user_id = v_u2;
   IF v_stored IS DISTINCT FROM 3.33::numeric THEN
     RAISE EXCEPTION 'FAILED: equal-10.00-across-3 stored % for u2, expected 3.33', v_stored;
   END IF;
   SELECT amount INTO v_stored FROM public.expense_splits
-  WHERE expense_id = v_expense AND user_id = (SELECT v FROM t_users WHERE k = 'u3');
+  WHERE expense_id = v_expense AND user_id = v_u3;
   IF v_stored IS DISTINCT FROM 3.33::numeric THEN
     RAISE EXCEPTION 'FAILED: equal-10.00-across-3 stored % for u3, expected 3.33', v_stored;
   END IF;
@@ -101,6 +104,13 @@ DO $$
 DECLARE
   v_group uuid := 'b3000000-0000-4000-8000-00000000a001';
   v_payer uuid := (SELECT v FROM t_users WHERE k = 'u1');
+  v_u1 uuid := (SELECT v FROM t_users WHERE k = 'u1');
+  v_u2 uuid := (SELECT v FROM t_users WHERE k = 'u2');
+  v_u3 uuid := (SELECT v FROM t_users WHERE k = 'u3');
+  v_u4 uuid := (SELECT v FROM t_users WHERE k = 'u4');
+  v_u5 uuid := (SELECT v FROM t_users WHERE k = 'u5');
+  v_u6 uuid := (SELECT v FROM t_users WHERE k = 'u6');
+  v_u7 uuid := (SELECT v FROM t_users WHERE k = 'u7');
   v_expense uuid;
   v_stored numeric;
 BEGIN
@@ -111,13 +121,13 @@ BEGIN
     '[VEC] equal-100.00-across-7',
     100.00,
     jsonb_build_array(
-      jsonb_build_object('user_id', (SELECT v FROM t_users WHERE k = 'u1'), 'amount', 14.29),
-      jsonb_build_object('user_id', (SELECT v FROM t_users WHERE k = 'u2'), 'amount', 14.29),
-      jsonb_build_object('user_id', (SELECT v FROM t_users WHERE k = 'u3'), 'amount', 14.29),
-      jsonb_build_object('user_id', (SELECT v FROM t_users WHERE k = 'u4'), 'amount', 14.29),
-      jsonb_build_object('user_id', (SELECT v FROM t_users WHERE k = 'u5'), 'amount', 14.28),
-      jsonb_build_object('user_id', (SELECT v FROM t_users WHERE k = 'u6'), 'amount', 14.28),
-      jsonb_build_object('user_id', (SELECT v FROM t_users WHERE k = 'u7'), 'amount', 14.28)
+      jsonb_build_object('user_id', v_u1, 'amount', 14.29),
+      jsonb_build_object('user_id', v_u2, 'amount', 14.29),
+      jsonb_build_object('user_id', v_u3, 'amount', 14.29),
+      jsonb_build_object('user_id', v_u4, 'amount', 14.29),
+      jsonb_build_object('user_id', v_u5, 'amount', 14.28),
+      jsonb_build_object('user_id', v_u6, 'amount', 14.28),
+      jsonb_build_object('user_id', v_u7, 'amount', 14.28)
     ),
     'equal',
     v_payer,
@@ -128,37 +138,37 @@ BEGIN
 
   -- every stored split is the vector's amount, and they sum to the vector's total
   SELECT amount INTO v_stored FROM public.expense_splits
-  WHERE expense_id = v_expense AND user_id = (SELECT v FROM t_users WHERE k = 'u1');
+  WHERE expense_id = v_expense AND user_id = v_u1;
   IF v_stored IS DISTINCT FROM 14.29::numeric THEN
     RAISE EXCEPTION 'FAILED: equal-100.00-across-7 stored % for u1, expected 14.29', v_stored;
   END IF;
   SELECT amount INTO v_stored FROM public.expense_splits
-  WHERE expense_id = v_expense AND user_id = (SELECT v FROM t_users WHERE k = 'u2');
+  WHERE expense_id = v_expense AND user_id = v_u2;
   IF v_stored IS DISTINCT FROM 14.29::numeric THEN
     RAISE EXCEPTION 'FAILED: equal-100.00-across-7 stored % for u2, expected 14.29', v_stored;
   END IF;
   SELECT amount INTO v_stored FROM public.expense_splits
-  WHERE expense_id = v_expense AND user_id = (SELECT v FROM t_users WHERE k = 'u3');
+  WHERE expense_id = v_expense AND user_id = v_u3;
   IF v_stored IS DISTINCT FROM 14.29::numeric THEN
     RAISE EXCEPTION 'FAILED: equal-100.00-across-7 stored % for u3, expected 14.29', v_stored;
   END IF;
   SELECT amount INTO v_stored FROM public.expense_splits
-  WHERE expense_id = v_expense AND user_id = (SELECT v FROM t_users WHERE k = 'u4');
+  WHERE expense_id = v_expense AND user_id = v_u4;
   IF v_stored IS DISTINCT FROM 14.29::numeric THEN
     RAISE EXCEPTION 'FAILED: equal-100.00-across-7 stored % for u4, expected 14.29', v_stored;
   END IF;
   SELECT amount INTO v_stored FROM public.expense_splits
-  WHERE expense_id = v_expense AND user_id = (SELECT v FROM t_users WHERE k = 'u5');
+  WHERE expense_id = v_expense AND user_id = v_u5;
   IF v_stored IS DISTINCT FROM 14.28::numeric THEN
     RAISE EXCEPTION 'FAILED: equal-100.00-across-7 stored % for u5, expected 14.28', v_stored;
   END IF;
   SELECT amount INTO v_stored FROM public.expense_splits
-  WHERE expense_id = v_expense AND user_id = (SELECT v FROM t_users WHERE k = 'u6');
+  WHERE expense_id = v_expense AND user_id = v_u6;
   IF v_stored IS DISTINCT FROM 14.28::numeric THEN
     RAISE EXCEPTION 'FAILED: equal-100.00-across-7 stored % for u6, expected 14.28', v_stored;
   END IF;
   SELECT amount INTO v_stored FROM public.expense_splits
-  WHERE expense_id = v_expense AND user_id = (SELECT v FROM t_users WHERE k = 'u7');
+  WHERE expense_id = v_expense AND user_id = v_u7;
   IF v_stored IS DISTINCT FROM 14.28::numeric THEN
     RAISE EXCEPTION 'FAILED: equal-100.00-across-7 stored % for u7, expected 14.28', v_stored;
   END IF;
@@ -173,6 +183,9 @@ DO $$
 DECLARE
   v_group uuid := 'b3000000-0000-4000-8000-00000000a001';
   v_payer uuid := (SELECT v FROM t_users WHERE k = 'u1');
+  v_u1 uuid := (SELECT v FROM t_users WHERE k = 'u1');
+  v_u2 uuid := (SELECT v FROM t_users WHERE k = 'u2');
+  v_u3 uuid := (SELECT v FROM t_users WHERE k = 'u3');
   v_expense uuid;
   v_stored numeric;
 BEGIN
@@ -183,9 +196,9 @@ BEGIN
     '[VEC] one-cent-across-3',
     0.01,
     jsonb_build_array(
-      jsonb_build_object('user_id', (SELECT v FROM t_users WHERE k = 'u1'), 'amount', 0.01),
-      jsonb_build_object('user_id', (SELECT v FROM t_users WHERE k = 'u2'), 'amount', 0.00),
-      jsonb_build_object('user_id', (SELECT v FROM t_users WHERE k = 'u3'), 'amount', 0.00)
+      jsonb_build_object('user_id', v_u1, 'amount', 0.01),
+      jsonb_build_object('user_id', v_u2, 'amount', 0.00),
+      jsonb_build_object('user_id', v_u3, 'amount', 0.00)
     ),
     'equal',
     v_payer,
@@ -196,17 +209,17 @@ BEGIN
 
   -- every stored split is the vector's amount, and they sum to the vector's total
   SELECT amount INTO v_stored FROM public.expense_splits
-  WHERE expense_id = v_expense AND user_id = (SELECT v FROM t_users WHERE k = 'u1');
+  WHERE expense_id = v_expense AND user_id = v_u1;
   IF v_stored IS DISTINCT FROM 0.01::numeric THEN
     RAISE EXCEPTION 'FAILED: one-cent-across-3 stored % for u1, expected 0.01', v_stored;
   END IF;
   SELECT amount INTO v_stored FROM public.expense_splits
-  WHERE expense_id = v_expense AND user_id = (SELECT v FROM t_users WHERE k = 'u2');
+  WHERE expense_id = v_expense AND user_id = v_u2;
   IF v_stored IS DISTINCT FROM 0.00::numeric THEN
     RAISE EXCEPTION 'FAILED: one-cent-across-3 stored % for u2, expected 0.00', v_stored;
   END IF;
   SELECT amount INTO v_stored FROM public.expense_splits
-  WHERE expense_id = v_expense AND user_id = (SELECT v FROM t_users WHERE k = 'u3');
+  WHERE expense_id = v_expense AND user_id = v_u3;
   IF v_stored IS DISTINCT FROM 0.00::numeric THEN
     RAISE EXCEPTION 'FAILED: one-cent-across-3 stored % for u3, expected 0.00', v_stored;
   END IF;
@@ -221,6 +234,8 @@ DO $$
 DECLARE
   v_group uuid := 'b3000000-0000-4000-8000-00000000a001';
   v_payer uuid := (SELECT v FROM t_users WHERE k = 'u2');
+  v_u2 uuid := (SELECT v FROM t_users WHERE k = 'u2');
+  v_u1 uuid := (SELECT v FROM t_users WHERE k = 'u1');
   v_expense uuid;
   v_stored numeric;
 BEGIN
@@ -231,8 +246,8 @@ BEGIN
     '[VEC] tie-goes-to-the-lower-id',
     0.01,
     jsonb_build_array(
-      jsonb_build_object('user_id', (SELECT v FROM t_users WHERE k = 'u2'), 'amount', 0.00),
-      jsonb_build_object('user_id', (SELECT v FROM t_users WHERE k = 'u1'), 'amount', 0.01)
+      jsonb_build_object('user_id', v_u2, 'amount', 0.00),
+      jsonb_build_object('user_id', v_u1, 'amount', 0.01)
     ),
     'equal',
     v_payer,
@@ -243,12 +258,12 @@ BEGIN
 
   -- every stored split is the vector's amount, and they sum to the vector's total
   SELECT amount INTO v_stored FROM public.expense_splits
-  WHERE expense_id = v_expense AND user_id = (SELECT v FROM t_users WHERE k = 'u2');
+  WHERE expense_id = v_expense AND user_id = v_u2;
   IF v_stored IS DISTINCT FROM 0.00::numeric THEN
     RAISE EXCEPTION 'FAILED: tie-goes-to-the-lower-id stored % for u2, expected 0.00', v_stored;
   END IF;
   SELECT amount INTO v_stored FROM public.expense_splits
-  WHERE expense_id = v_expense AND user_id = (SELECT v FROM t_users WHERE k = 'u1');
+  WHERE expense_id = v_expense AND user_id = v_u1;
   IF v_stored IS DISTINCT FROM 0.01::numeric THEN
     RAISE EXCEPTION 'FAILED: tie-goes-to-the-lower-id stored % for u1, expected 0.01', v_stored;
   END IF;
@@ -263,6 +278,8 @@ DO $$
 DECLARE
   v_group uuid := 'b3000000-0000-4000-8000-00000000a001';
   v_payer uuid := (SELECT v FROM t_users WHERE k = 'u1');
+  v_u1 uuid := (SELECT v FROM t_users WHERE k = 'u1');
+  v_u2 uuid := (SELECT v FROM t_users WHERE k = 'u2');
   v_expense uuid;
   v_stored numeric;
 BEGIN
@@ -273,8 +290,8 @@ BEGIN
     '[VEC] shares-1-2-of-100.00',
     100.00,
     jsonb_build_array(
-      jsonb_build_object('user_id', (SELECT v FROM t_users WHERE k = 'u1'), 'amount', 33.33),
-      jsonb_build_object('user_id', (SELECT v FROM t_users WHERE k = 'u2'), 'amount', 66.67)
+      jsonb_build_object('user_id', v_u1, 'amount', 33.33),
+      jsonb_build_object('user_id', v_u2, 'amount', 66.67)
     ),
     'shares',
     v_payer,
@@ -285,12 +302,12 @@ BEGIN
 
   -- every stored split is the vector's amount, and they sum to the vector's total
   SELECT amount INTO v_stored FROM public.expense_splits
-  WHERE expense_id = v_expense AND user_id = (SELECT v FROM t_users WHERE k = 'u1');
+  WHERE expense_id = v_expense AND user_id = v_u1;
   IF v_stored IS DISTINCT FROM 33.33::numeric THEN
     RAISE EXCEPTION 'FAILED: shares-1-2-of-100.00 stored % for u1, expected 33.33', v_stored;
   END IF;
   SELECT amount INTO v_stored FROM public.expense_splits
-  WHERE expense_id = v_expense AND user_id = (SELECT v FROM t_users WHERE k = 'u2');
+  WHERE expense_id = v_expense AND user_id = v_u2;
   IF v_stored IS DISTINCT FROM 66.67::numeric THEN
     RAISE EXCEPTION 'FAILED: shares-1-2-of-100.00 stored % for u2, expected 66.67', v_stored;
   END IF;
@@ -305,6 +322,9 @@ DO $$
 DECLARE
   v_group uuid := 'b3000000-0000-4000-8000-00000000a001';
   v_payer uuid := (SELECT v FROM t_users WHERE k = 'u1');
+  v_u1 uuid := (SELECT v FROM t_users WHERE k = 'u1');
+  v_u2 uuid := (SELECT v FROM t_users WHERE k = 'u2');
+  v_u3 uuid := (SELECT v FROM t_users WHERE k = 'u3');
   v_expense uuid;
   v_stored numeric;
 BEGIN
@@ -315,9 +335,9 @@ BEGIN
     '[VEC] shares-2-1-1-of-10.00',
     10.00,
     jsonb_build_array(
-      jsonb_build_object('user_id', (SELECT v FROM t_users WHERE k = 'u1'), 'amount', 5.00),
-      jsonb_build_object('user_id', (SELECT v FROM t_users WHERE k = 'u2'), 'amount', 2.50),
-      jsonb_build_object('user_id', (SELECT v FROM t_users WHERE k = 'u3'), 'amount', 2.50)
+      jsonb_build_object('user_id', v_u1, 'amount', 5.00),
+      jsonb_build_object('user_id', v_u2, 'amount', 2.50),
+      jsonb_build_object('user_id', v_u3, 'amount', 2.50)
     ),
     'shares',
     v_payer,
@@ -328,17 +348,17 @@ BEGIN
 
   -- every stored split is the vector's amount, and they sum to the vector's total
   SELECT amount INTO v_stored FROM public.expense_splits
-  WHERE expense_id = v_expense AND user_id = (SELECT v FROM t_users WHERE k = 'u1');
+  WHERE expense_id = v_expense AND user_id = v_u1;
   IF v_stored IS DISTINCT FROM 5.00::numeric THEN
     RAISE EXCEPTION 'FAILED: shares-2-1-1-of-10.00 stored % for u1, expected 5.00', v_stored;
   END IF;
   SELECT amount INTO v_stored FROM public.expense_splits
-  WHERE expense_id = v_expense AND user_id = (SELECT v FROM t_users WHERE k = 'u2');
+  WHERE expense_id = v_expense AND user_id = v_u2;
   IF v_stored IS DISTINCT FROM 2.50::numeric THEN
     RAISE EXCEPTION 'FAILED: shares-2-1-1-of-10.00 stored % for u2, expected 2.50', v_stored;
   END IF;
   SELECT amount INTO v_stored FROM public.expense_splits
-  WHERE expense_id = v_expense AND user_id = (SELECT v FROM t_users WHERE k = 'u3');
+  WHERE expense_id = v_expense AND user_id = v_u3;
   IF v_stored IS DISTINCT FROM 2.50::numeric THEN
     RAISE EXCEPTION 'FAILED: shares-2-1-1-of-10.00 stored % for u3, expected 2.50', v_stored;
   END IF;
@@ -353,6 +373,9 @@ DO $$
 DECLARE
   v_group uuid := 'b3000000-0000-4000-8000-00000000a001';
   v_payer uuid := (SELECT v FROM t_users WHERE k = 'u1');
+  v_u1 uuid := (SELECT v FROM t_users WHERE k = 'u1');
+  v_u2 uuid := (SELECT v FROM t_users WHERE k = 'u2');
+  v_u3 uuid := (SELECT v FROM t_users WHERE k = 'u3');
   v_expense uuid;
   v_stored numeric;
 BEGIN
@@ -363,9 +386,9 @@ BEGIN
     '[VEC] percentage-33.33-33.33-33.34-of-1.00',
     1.00,
     jsonb_build_array(
-      jsonb_build_object('user_id', (SELECT v FROM t_users WHERE k = 'u1'), 'amount', 0.33),
-      jsonb_build_object('user_id', (SELECT v FROM t_users WHERE k = 'u2'), 'amount', 0.33),
-      jsonb_build_object('user_id', (SELECT v FROM t_users WHERE k = 'u3'), 'amount', 0.34)
+      jsonb_build_object('user_id', v_u1, 'amount', 0.33),
+      jsonb_build_object('user_id', v_u2, 'amount', 0.33),
+      jsonb_build_object('user_id', v_u3, 'amount', 0.34)
     ),
     'percentage',
     v_payer,
@@ -376,17 +399,17 @@ BEGIN
 
   -- every stored split is the vector's amount, and they sum to the vector's total
   SELECT amount INTO v_stored FROM public.expense_splits
-  WHERE expense_id = v_expense AND user_id = (SELECT v FROM t_users WHERE k = 'u1');
+  WHERE expense_id = v_expense AND user_id = v_u1;
   IF v_stored IS DISTINCT FROM 0.33::numeric THEN
     RAISE EXCEPTION 'FAILED: percentage-33.33-33.33-33.34-of-1.00 stored % for u1, expected 0.33', v_stored;
   END IF;
   SELECT amount INTO v_stored FROM public.expense_splits
-  WHERE expense_id = v_expense AND user_id = (SELECT v FROM t_users WHERE k = 'u2');
+  WHERE expense_id = v_expense AND user_id = v_u2;
   IF v_stored IS DISTINCT FROM 0.33::numeric THEN
     RAISE EXCEPTION 'FAILED: percentage-33.33-33.33-33.34-of-1.00 stored % for u2, expected 0.33', v_stored;
   END IF;
   SELECT amount INTO v_stored FROM public.expense_splits
-  WHERE expense_id = v_expense AND user_id = (SELECT v FROM t_users WHERE k = 'u3');
+  WHERE expense_id = v_expense AND user_id = v_u3;
   IF v_stored IS DISTINCT FROM 0.34::numeric THEN
     RAISE EXCEPTION 'FAILED: percentage-33.33-33.33-33.34-of-1.00 stored % for u3, expected 0.34', v_stored;
   END IF;
@@ -401,6 +424,8 @@ DO $$
 DECLARE
   v_group uuid := 'b3000000-0000-4000-8000-00000000a001';
   v_payer uuid := (SELECT v FROM t_users WHERE k = 'u1');
+  v_u1 uuid := (SELECT v FROM t_users WHERE k = 'u1');
+  v_u2 uuid := (SELECT v FROM t_users WHERE k = 'u2');
   v_expense uuid;
   v_stored numeric;
 BEGIN
@@ -411,8 +436,8 @@ BEGIN
     '[VEC] percentage-50-50-of-10.01',
     10.01,
     jsonb_build_array(
-      jsonb_build_object('user_id', (SELECT v FROM t_users WHERE k = 'u1'), 'amount', 5.01),
-      jsonb_build_object('user_id', (SELECT v FROM t_users WHERE k = 'u2'), 'amount', 5.00)
+      jsonb_build_object('user_id', v_u1, 'amount', 5.01),
+      jsonb_build_object('user_id', v_u2, 'amount', 5.00)
     ),
     'percentage',
     v_payer,
@@ -423,12 +448,12 @@ BEGIN
 
   -- every stored split is the vector's amount, and they sum to the vector's total
   SELECT amount INTO v_stored FROM public.expense_splits
-  WHERE expense_id = v_expense AND user_id = (SELECT v FROM t_users WHERE k = 'u1');
+  WHERE expense_id = v_expense AND user_id = v_u1;
   IF v_stored IS DISTINCT FROM 5.01::numeric THEN
     RAISE EXCEPTION 'FAILED: percentage-50-50-of-10.01 stored % for u1, expected 5.01', v_stored;
   END IF;
   SELECT amount INTO v_stored FROM public.expense_splits
-  WHERE expense_id = v_expense AND user_id = (SELECT v FROM t_users WHERE k = 'u2');
+  WHERE expense_id = v_expense AND user_id = v_u2;
   IF v_stored IS DISTINCT FROM 5.00::numeric THEN
     RAISE EXCEPTION 'FAILED: percentage-50-50-of-10.01 stored % for u2, expected 5.00', v_stored;
   END IF;
@@ -443,6 +468,9 @@ DO $$
 DECLARE
   v_group uuid := 'b3000000-0000-4000-8000-00000000a001';
   v_payer uuid := (SELECT v FROM t_users WHERE k = 'u1');
+  v_u1 uuid := (SELECT v FROM t_users WHERE k = 'u1');
+  v_u2 uuid := (SELECT v FROM t_users WHERE k = 'u2');
+  v_u3 uuid := (SELECT v FROM t_users WHERE k = 'u3');
   v_expense uuid;
   v_stored numeric;
 BEGIN
@@ -453,9 +481,9 @@ BEGIN
     '[VEC] zero-weight-participant-keeps-nothing',
     0.11,
     jsonb_build_array(
-      jsonb_build_object('user_id', (SELECT v FROM t_users WHERE k = 'u1'), 'amount', 0.06),
-      jsonb_build_object('user_id', (SELECT v FROM t_users WHERE k = 'u2'), 'amount', 0.05),
-      jsonb_build_object('user_id', (SELECT v FROM t_users WHERE k = 'u3'), 'amount', 0.00)
+      jsonb_build_object('user_id', v_u1, 'amount', 0.06),
+      jsonb_build_object('user_id', v_u2, 'amount', 0.05),
+      jsonb_build_object('user_id', v_u3, 'amount', 0.00)
     ),
     'equal',
     v_payer,
@@ -466,17 +494,17 @@ BEGIN
 
   -- every stored split is the vector's amount, and they sum to the vector's total
   SELECT amount INTO v_stored FROM public.expense_splits
-  WHERE expense_id = v_expense AND user_id = (SELECT v FROM t_users WHERE k = 'u1');
+  WHERE expense_id = v_expense AND user_id = v_u1;
   IF v_stored IS DISTINCT FROM 0.06::numeric THEN
     RAISE EXCEPTION 'FAILED: zero-weight-participant-keeps-nothing stored % for u1, expected 0.06', v_stored;
   END IF;
   SELECT amount INTO v_stored FROM public.expense_splits
-  WHERE expense_id = v_expense AND user_id = (SELECT v FROM t_users WHERE k = 'u2');
+  WHERE expense_id = v_expense AND user_id = v_u2;
   IF v_stored IS DISTINCT FROM 0.05::numeric THEN
     RAISE EXCEPTION 'FAILED: zero-weight-participant-keeps-nothing stored % for u2, expected 0.05', v_stored;
   END IF;
   SELECT amount INTO v_stored FROM public.expense_splits
-  WHERE expense_id = v_expense AND user_id = (SELECT v FROM t_users WHERE k = 'u3');
+  WHERE expense_id = v_expense AND user_id = v_u3;
   IF v_stored IS DISTINCT FROM 0.00::numeric THEN
     RAISE EXCEPTION 'FAILED: zero-weight-participant-keeps-nothing stored % for u3, expected 0.00', v_stored;
   END IF;
@@ -491,6 +519,7 @@ DO $$
 DECLARE
   v_group uuid := 'b3000000-0000-4000-8000-00000000a001';
   v_payer uuid := (SELECT v FROM t_users WHERE k = 'u1');
+  v_u1 uuid := (SELECT v FROM t_users WHERE k = 'u1');
   v_expense uuid;
   v_stored numeric;
 BEGIN
@@ -501,7 +530,7 @@ BEGIN
     '[VEC] single-participant-takes-all',
     9.99,
     jsonb_build_array(
-      jsonb_build_object('user_id', (SELECT v FROM t_users WHERE k = 'u1'), 'amount', 9.99)
+      jsonb_build_object('user_id', v_u1, 'amount', 9.99)
     ),
     'equal',
     v_payer,
@@ -512,7 +541,7 @@ BEGIN
 
   -- every stored split is the vector's amount, and they sum to the vector's total
   SELECT amount INTO v_stored FROM public.expense_splits
-  WHERE expense_id = v_expense AND user_id = (SELECT v FROM t_users WHERE k = 'u1');
+  WHERE expense_id = v_expense AND user_id = v_u1;
   IF v_stored IS DISTINCT FROM 9.99::numeric THEN
     RAISE EXCEPTION 'FAILED: single-participant-takes-all stored % for u1, expected 9.99', v_stored;
   END IF;
@@ -527,6 +556,8 @@ DO $$
 DECLARE
   v_group uuid := 'b3000000-0000-4000-8000-00000000a002';
   v_payer uuid := (SELECT v FROM t_users WHERE k = 'u1');
+  v_u1 uuid := (SELECT v FROM t_users WHERE k = 'u1');
+  v_u2 uuid := (SELECT v FROM t_users WHERE k = 'u2');
   v_expense uuid;
   v_stored numeric;
 BEGIN
@@ -537,8 +568,8 @@ BEGIN
     '[VEC] jpy-no-decimals',
     1235,
     jsonb_build_array(
-      jsonb_build_object('user_id', (SELECT v FROM t_users WHERE k = 'u1'), 'amount', 618),
-      jsonb_build_object('user_id', (SELECT v FROM t_users WHERE k = 'u2'), 'amount', 617)
+      jsonb_build_object('user_id', v_u1, 'amount', 618),
+      jsonb_build_object('user_id', v_u2, 'amount', 617)
     ),
     'equal',
     v_payer,
@@ -549,12 +580,12 @@ BEGIN
 
   -- every stored split is the vector's amount, and they sum to the vector's total
   SELECT amount INTO v_stored FROM public.expense_splits
-  WHERE expense_id = v_expense AND user_id = (SELECT v FROM t_users WHERE k = 'u1');
+  WHERE expense_id = v_expense AND user_id = v_u1;
   IF v_stored IS DISTINCT FROM 618::numeric THEN
     RAISE EXCEPTION 'FAILED: jpy-no-decimals stored % for u1, expected 618', v_stored;
   END IF;
   SELECT amount INTO v_stored FROM public.expense_splits
-  WHERE expense_id = v_expense AND user_id = (SELECT v FROM t_users WHERE k = 'u2');
+  WHERE expense_id = v_expense AND user_id = v_u2;
   IF v_stored IS DISTINCT FROM 617::numeric THEN
     RAISE EXCEPTION 'FAILED: jpy-no-decimals stored % for u2, expected 617', v_stored;
   END IF;

@@ -103,6 +103,12 @@ export function generateVectorsSql(fixture) {
     push("DECLARE");
     push(`  v_group uuid := '${groupId(currencyIndex)}';`);
     push(`  v_payer uuid := (SELECT v FROM t_users WHERE k = '${caller}');`);
+    // Read every id before the role switch: inside the block the role is `authenticated`, which has
+    // no privilege on the temp table, so a subselect in the argument list would fail there.
+    const userKeys = [...new Set([caller, ...entries.map(([key]) => key)])];
+    for (const key of userKeys) {
+      push(`  v_${key} uuid := (SELECT v FROM t_users WHERE k = '${key}');`);
+    }
     push("  v_expense uuid;");
     push("  v_stored numeric;");
     push("BEGIN");
@@ -119,7 +125,7 @@ export function generateVectorsSql(fixture) {
       entries
         .map(
           ([key, minor]) =>
-            `      jsonb_build_object('user_id', (SELECT v FROM t_users WHERE k = '${key}'), 'amount', ${toAmountString(minor, exponent)})`
+            `      jsonb_build_object('user_id', v_${key}, 'amount', ${toAmountString(minor, exponent)})`
         )
         .join(",\n")
     );
@@ -134,7 +140,7 @@ export function generateVectorsSql(fixture) {
     push("  -- every stored split is the vector's amount, and they sum to the vector's total");
     entries.forEach(([key, minor]) => {
       push("  SELECT amount INTO v_stored FROM public.expense_splits");
-      push(`  WHERE expense_id = v_expense AND user_id = (SELECT v FROM t_users WHERE k = '${key}');`);
+      push(`  WHERE expense_id = v_expense AND user_id = v_${key};`);
       push("  IF v_stored IS DISTINCT FROM " + toAmountString(minor, exponent) + "::numeric THEN");
       push(
         `    RAISE EXCEPTION 'FAILED: ${testCase.name} stored % for ${key}, expected ${toAmountString(minor, exponent)}', v_stored;`
