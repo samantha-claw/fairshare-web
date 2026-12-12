@@ -33,12 +33,16 @@ INSERT INTO t_ids VALUES
   ('g1', '66666666-6666-6666-6666-666666666666'),
   ('e1', '77777777-7777-7777-7777-777777777777'),  -- 100 EGP paid by u1, split u1 60 / u3 40
   ('e2', '88888888-8888-8888-8888-888888888888'),  -- 20 EGP paid by u2, split u2 20 -> u2 is square
-  ('e3', '99999999-9999-9999-9999-999999999999');  -- 10 EGP paid by u1, split u1 5 / u4 5
+  ('e3', '99999999-9999-9999-9999-999999999999'),  -- 10 EGP paid by u1, split u1 5 / u4 5
+  ('e4', 'aaaaaaaa-1111-1111-1111-111111111111'),  -- 15 EGP paid by u3 and created by u3: the row the
+                                                   -- old edit and delete paths trusted by authorship
+  ('s1', 'bbbbbbbb-2222-2222-2222-222222222222');  -- pending settlement u1 -> u3, for the respond path
 
 DELETE FROM public.activity_log WHERE group_id = (SELECT v FROM t_ids WHERE k='g1');
 DELETE FROM public.settlements WHERE group_id = (SELECT v FROM t_ids WHERE k='g1');
-DELETE FROM public.expense_splits WHERE expense_id IN (SELECT v FROM t_ids WHERE k IN ('e1','e2','e3'));
-DELETE FROM public.expenses WHERE id IN (SELECT v FROM t_ids WHERE k IN ('e1','e2','e3'));
+DELETE FROM public.expense_splits WHERE expense_id IN (SELECT v FROM t_ids WHERE k IN ('e1','e2','e3','e4'));
+DELETE FROM public.expenses WHERE id IN (SELECT v FROM t_ids WHERE k IN ('e1','e2','e3','e4'));
+DELETE FROM public.settlements WHERE id = (SELECT v FROM t_ids WHERE k='s1');
 DELETE FROM public.group_members WHERE group_id = (SELECT v FROM t_ids WHERE k='g1');
 DELETE FROM public.groups WHERE id = (SELECT v FROM t_ids WHERE k='g1');
 DELETE FROM public.profiles WHERE id IN (SELECT v FROM t_ids WHERE k IN ('u1','u2','u3','u4','u5'));
@@ -78,7 +82,9 @@ VALUES ((SELECT v FROM t_ids WHERE k='e1'), (SELECT v FROM t_ids WHERE k='g1'),
        ((SELECT v FROM t_ids WHERE k='e2'), (SELECT v FROM t_ids WHERE k='g1'),
         (SELECT v FROM t_ids WHERE k='u2'), (SELECT v FROM t_ids WHERE k='u2'), 'Taxi', 20.00, 'exact', 'transport', 'EGP'),
        ((SELECT v FROM t_ids WHERE k='e3'), (SELECT v FROM t_ids WHERE k='g1'),
-        (SELECT v FROM t_ids WHERE k='u1'), (SELECT v FROM t_ids WHERE k='u1'), 'Coffee', 10.00, 'exact', 'food', 'EGP')
+        (SELECT v FROM t_ids WHERE k='u1'), (SELECT v FROM t_ids WHERE k='u1'), 'Coffee', 10.00, 'exact', 'food', 'EGP'),
+       ((SELECT v FROM t_ids WHERE k='e4'), (SELECT v FROM t_ids WHERE k='g1'),
+        (SELECT v FROM t_ids WHERE k='u3'), (SELECT v FROM t_ids WHERE k='u3'), 'Snacks', 15.00, 'exact', 'food', 'EGP')
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO public.expense_splits (expense_id, user_id, amount)
@@ -86,8 +92,15 @@ VALUES ((SELECT v FROM t_ids WHERE k='e1'), (SELECT v FROM t_ids WHERE k='u1'), 
        ((SELECT v FROM t_ids WHERE k='e1'), (SELECT v FROM t_ids WHERE k='u3'), 40.00),
        ((SELECT v FROM t_ids WHERE k='e2'), (SELECT v FROM t_ids WHERE k='u2'), 20.00),
        ((SELECT v FROM t_ids WHERE k='e3'), (SELECT v FROM t_ids WHERE k='u1'), 5.00),
-       ((SELECT v FROM t_ids WHERE k='e3'), (SELECT v FROM t_ids WHERE k='u4'), 5.00)
+       ((SELECT v FROM t_ids WHERE k='e3'), (SELECT v FROM t_ids WHERE k='u4'), 5.00),
+       ((SELECT v FROM t_ids WHERE k='e4'), (SELECT v FROM t_ids WHERE k='u3'), 15.00)
 ON CONFLICT DO NOTHING;
+
+INSERT INTO public.settlements (id, group_id, from_user, to_user, amount, currency, created_by, status)
+VALUES ((SELECT v FROM t_ids WHERE k='s1'), (SELECT v FROM t_ids WHERE k='g1'),
+        (SELECT v FROM t_ids WHERE k='u1'), (SELECT v FROM t_ids WHERE k='u3'), 10.00, 'EGP',
+        (SELECT v FROM t_ids WHERE k='u1'), 'pending')
+ON CONFLICT (id) DO NOTHING;
 
 -- Helpers -----------------------------------------------------------------------------------------
 CREATE FUNCTION pg_temp.call_as(p_role text, p_uid uuid, p_sql text) RETURNS text
@@ -277,28 +290,131 @@ BEGIN
   PERFORM pg_temp.check(v_r = 'ok', 'a departed member can still settle what they owe (' || v_r || ')');
 END $$;
 
--- 5. a departed member cannot write ---------------------------------------------------------------
+-- 5. every money write path refuses a departed member --------------------------------------------
+-- One block per path, not one representative: the review that produced this asked for the sweep to be
+-- proven path by path, because the two paths that were missed were missed by being assumed covered.
 DO $$
 DECLARE
   v_g1 uuid := (SELECT v FROM t_ids WHERE k='g1');
+  v_u1 uuid := (SELECT v FROM t_ids WHERE k='u1');
   v_u3 uuid := (SELECT v FROM t_ids WHERE k='u3');
+  v_e4 uuid := (SELECT v FROM t_ids WHERE k='e4');
   v_r  text;
 BEGIN
+  -- 5a. add_expense_custom_split
   v_r := pg_temp.call_as('authenticated', v_u3, format(
     'SELECT public.add_expense_custom_split(%L, %L, %L, %L::jsonb, %L, %L)',
     v_g1, 'After leaving', 10.00, '[{"user_id":"' || v_u3 || '","amount":10.00}]', 'exact', v_u3));
-  -- The RPC raises P0001 with a membership message rather than a coded error; what matters is that a
-  -- departed member is refused by name, not that the SQLSTATE is the policy's.
   PERFORM pg_temp.check(v_r LIKE '%|%not a member%',
-    'the add-expense RPC refuses a departed member (' || v_r || ')');
+    '5a add_expense_custom_split refuses a departed member (' || v_r || ')');
 
-  -- The same question through the table, because the RPC is not the only door.
+  -- 5b. edit_expense_custom_split, on an expense the departed member created themselves
+  v_r := pg_temp.call_as('authenticated', v_u3, format(
+    'SELECT public.edit_expense_custom_split(%L, %L, %L, %L, %L::jsonb, %L)',
+    v_e4, 'Snacks edited', 15.00, v_u3, '[{"user_id":"' || v_u3 || '","amount":15.00}]', 'exact'));
+  PERFORM pg_temp.check(v_r LIKE '42501|%no longer a member%',
+    '5b edit_expense_custom_split refuses a departed member (' || v_r || ')');
+
+  -- 5c. delete_expense, same expense: deleting it would take the 15.00 they paid with it
+  v_r := pg_temp.call_as('authenticated', v_u3, format('SELECT public.delete_expense(%L)', v_e4));
+  PERFORM pg_temp.check(v_r LIKE '42501|%no longer a member%',
+    '5c delete_expense refuses a departed member (' || v_r || ')');
+  PERFORM pg_temp.check(EXISTS (SELECT 1 FROM public.expenses WHERE id = v_e4),
+    '5c and the expense is still there');
+
+  -- 5d. a direct INSERT into expenses, because the RPC is not the only door
   v_r := pg_temp.call_as('authenticated', v_u3, format(
     'INSERT INTO public.expenses (group_id, paid_by, created_by, name, amount, split_type, category) '
     'VALUES (%L, %L, %L, %L, 10.00, %L, %L)',
     v_g1, v_u3, v_u3, 'After leaving', 'exact', 'food'));
   PERFORM pg_temp.check(v_r LIKE '42501|%',
-    'and the expenses INSERT policy refuses it too (' || v_r || ')');
+    '5d a direct INSERT into expenses is refused by RLS (' || v_r || ')');
+
+  -- 5e/5f. a direct UPDATE or DELETE of an existing expense: no policy grants either, so the statement
+  -- is refused outright rather than silently matching nothing
+  v_r := pg_temp.call_as('authenticated', v_u3, format(
+    'UPDATE public.expenses SET amount = 1.00 WHERE id = %L', v_e4));
+  PERFORM pg_temp.check(v_r LIKE '42501|%',
+    '5e a direct UPDATE of an expense is refused (' || v_r || ')');
+  PERFORM pg_temp.check(
+    (SELECT amount FROM public.expenses WHERE id = v_e4) = 15.00,
+    '5e and the amount is unchanged');
+
+  v_r := pg_temp.call_as('authenticated', v_u3, format('DELETE FROM public.expenses WHERE id = %L', v_e4));
+  PERFORM pg_temp.check(v_r LIKE '42501|%',
+    '5f a direct DELETE of an expense is refused (' || v_r || ')');
+  PERFORM pg_temp.check(EXISTS (SELECT 1 FROM public.expenses WHERE id = v_e4),
+    '5f and the expense is still there');
+
+  -- 5g. direct INSERTs into the split and settlement tables
+  v_r := pg_temp.call_as('authenticated', v_u3, format(
+    'INSERT INTO public.expense_splits (expense_id, user_id, amount) VALUES (%L, %L, 1.00)', v_e4, v_u3));
+  PERFORM pg_temp.check(v_r LIKE '42501|%',
+    '5g a direct INSERT into expense_splits is refused by RLS (' || v_r || ')');
+
+  v_r := pg_temp.call_as('authenticated', v_u3, format(
+    'INSERT INTO public.settlements (group_id, from_user, to_user, amount, currency, created_by) '
+    'VALUES (%L, %L, %L, 1.00, %L, %L)', v_g1, v_u3, v_u1, 'EGP', v_u3));
+  PERFORM pg_temp.check(v_r LIKE '42501|%',
+    '5g a direct INSERT into settlements is refused by RLS (' || v_r || ')');
+
+  -- 5h. a direct UPDATE of their own membership row: the only UPDATE policy on group_members is the
+  -- owner's, so a departed member cannot flip their own left_at back
+  v_r := pg_temp.call_as('authenticated', v_u3, format(
+    'UPDATE public.group_members SET left_at = NULL WHERE group_id = %L AND user_id = %L', v_g1, v_u3));
+  PERFORM pg_temp.check(v_r LIKE '42501|%',
+    '5h a direct membership UPDATE is refused for a departed member (' || v_r || ')');
+  PERFORM pg_temp.check(NOT pg_temp.is_member(v_g1, v_u3),
+    '5h so they cannot undo their own leave');
+END $$;
+
+-- 5i. the two paths a departed member is deliberately allowed to use ------------------------------
+DO $$
+DECLARE
+  v_g1 uuid := (SELECT v FROM t_ids WHERE k='g1');
+  v_u3 uuid := (SELECT v FROM t_ids WHERE k='u3');
+  v_s1 uuid := (SELECT v FROM t_ids WHERE k='s1');
+  v_settlement uuid;
+  v_r  text;
+BEGIN
+  -- cancel_settlement is sender-only, so it can only reach their own pending settlement
+  SELECT id INTO v_settlement
+  FROM public.settlements
+  WHERE group_id = v_g1 AND from_user = v_u3 AND status = 'pending'
+  LIMIT 1;
+  PERFORM pg_temp.check(v_settlement IS NOT NULL,
+    '5i the departed member has a pending settlement from block 4 to cancel');
+  v_r := pg_temp.call_as('authenticated', v_u3, format('SELECT public.cancel_settlement(%L)', v_settlement));
+  PERFORM pg_temp.check(v_r = 'ok', '5i a departed sender can cancel their own settlement (' || v_r || ')');
+
+  -- respond_to_settlement is recipient-only, so a departed member can answer what is addressed to them
+  v_r := pg_temp.call_as('authenticated', v_u3, format('SELECT public.respond_to_settlement(%L, %L)', v_s1, 'reject'));
+  PERFORM pg_temp.check(v_r = 'ok', '5i a departed recipient can reject a settlement (' || v_r || ')');
+  PERFORM pg_temp.check(
+    (SELECT status::text FROM public.settlements WHERE id = v_s1) = 'rejected',
+    '5i and it is recorded as rejected');
+
+  -- neither is a way to move someone else's money: a departed non-recipient is refused
+  v_r := pg_temp.call_as('authenticated', v_u3, format('SELECT public.respond_to_settlement(%L, %L)', v_s1, 'approve'));
+  PERFORM pg_temp.check(v_r LIKE '23514|%',
+    '5i a departed member who is not the recipient cannot approve it (' || v_r || ')');
+END $$;
+
+-- 5j. account deletion is refused while the account still appears in a shared ledger ---------------
+DO $$
+DECLARE
+  v_u3 uuid := (SELECT v FROM t_ids WHERE k='u3');
+  v_u5 uuid := (SELECT v FROM t_ids WHERE k='u5');
+  v_r  text;
+BEGIN
+  v_r := pg_temp.call_as('authenticated', v_u3, 'SELECT public.delete_my_account()');
+  PERFORM pg_temp.check(v_r LIKE '23514|%CANNOT_DELETE_HAS_SHARED_MONEY%',
+    '5j deleting an account with shared money history is refused (' || v_r || ')');
+
+  -- and it is not a blanket refusal: a user with no group money history can still delete theirs
+  v_r := pg_temp.call_as('authenticated', v_u5, 'SELECT public.delete_my_account()');
+  PERFORM pg_temp.check(v_r = 'ok',
+    '5j while a user with no group money history can still delete theirs (' || v_r || ')');
 END $$;
 
 -- 6. the member list separates active from departed -----------------------------------------------

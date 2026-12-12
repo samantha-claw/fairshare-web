@@ -20,6 +20,44 @@
 --   6. The client DELETE policy on group_members is dropped: a browser delete would destroy the row and
 --      the debt with it, exactly as it would have with leave_group before #28.
 --
+-- THE WRITE-PATH SWEEP. "A departed member cannot move money" has to hold on every path that moves
+-- money, not on the ones that happened to be swept. The rule per path, after this migration:
+--
+--   add_expense_custom_split     caller, payer and every split recipient must be active members
+--   edit_expense_custom_split    the caller must be an active member (added here; it was missing, so a
+--                                member who left could still edit an expense they created)
+--   delete_expense               the caller must be an active member (added here; it was missing, so a
+--                                departed member could delete the expense they created and take the
+--                                debt with it)
+--   expenses / expense_splits / settlements, direct writes
+--                                no INSERT, UPDATE or DELETE policy exists for a departed member; the
+--                                only write policies are expenses_insert_secure (active member, and
+--                                caller is payer and creator) and the owner's two on group_members
+--   leave_group                  refuses while any currency bucket is non-zero
+--   remove_member_from_group     the owner may remove a member who owes; the debt stays visible
+--   delete_my_account            refuses while the user appears in any expense or settlement in a group
+--                                that has another member, because the cascade from profiles would take
+--                                the other members' splits with it (#124 tracks the anonymisation that
+--                                would let the account go without the ledger)
+--   create_settlement            allowed for a former member, deliberately: a balance recreated by an
+--   cancel_settlement            edit to a pre-leave expense has to stay payable. cancel_settlement is
+--   respond_to_settlement        sender-only and respond_to_settlement recipient-only, so neither can
+--                                be used to move someone else's money.
+--
+-- READ ACCESS, stated rather than narrowed. Every SELECT policy on group content answers
+-- was_member_of, so a former member can still read the group's expenses, splits, settlements and the
+-- group row, whatever their balance. Narrowing that to "only while they have a balance" would mean
+-- computing a balance per row inside RLS, which is not a cost worth paying on a read path. What
+-- removal ends is the ability to write and the membership itself, not the ability to read a ledger
+-- their own money is in. Two side effects of that choice, recorded so nobody "fixes" them by accident:
+--   - create_settlement and respond_to_settlement test membership by asking whether a row exists. That
+--     was an active-member test when rows were deleted; it is a was-member test now. That is the answer
+--     the money path wants, and it changed by side effect rather than by anyone writing was_member_of.
+--   - members_update_owner_roles still lets a group owner UPDATE any membership row from the client,
+--     which now includes left_at. An owner can therefore undo a leave by hand, without the invite
+--     token. Re-adding a member is not a money write, so this is left alone rather than replaced with
+--     an RPC in this PR.
+--
 -- The zero-balance rule on leaving is unchanged: it is a guard at the moment of leaving, not a
 -- permanent invariant. A departed member can still end up with a balance if a pre-leave expense is
 -- edited afterwards, and that is deliberate - the balance stays visible and settleable rather than the
@@ -27,7 +65,8 @@
 --
 -- Not in this migration: owner-removal of a member who still owes money is now allowed and keeps the
 -- debt visible (option 2 in #90). Refusing the removal was the alternative; this follows the decision
--- record instead of inventing a product rule here.
+-- record instead of inventing a product rule here. The app's own queries that read group_members
+-- without filtering left_at are #122, and no app code is touched.
 
 
 -- 1. the column ------------------------------------------------------------------------------
@@ -35,7 +74,7 @@
 ALTER TABLE public.group_members ADD COLUMN left_at timestamp with time zone;
 
 COMMENT ON COLUMN public.group_members.left_at IS
-  'When this membership ended. NULL means the member is active. A departed row is kept so expenses, splits and balances that name this member stay resolvable (#90).';
+  'When this membership ended. NULL means the member is active. A departed row is kept so expenses, splits and balances that name this member stay resolvable (#15, #90).';
 
 -- 2. predicates ------------------------------------------------------------------------------
 
@@ -196,7 +235,7 @@ BEGIN
       USING ERRCODE = '23514';
   END IF;
 
-  -- Soft leave (#90, docs/DECISIONS.md "Soft leave"): the row stays and records when the member left,
+  -- Soft leave (#15, docs/DECISIONS.md "Soft leave"): the row stays and records when the member left,
   -- so their expenses and splits keep a name and their balances stay visible until they are settled.
   UPDATE public.group_members
   SET left_at = now()
@@ -469,6 +508,15 @@ BEGIN
 
   IF v_group_id IS NULL THEN
     RAISE EXCEPTION 'Expense not found';
+  END IF;
+
+  -- The caller must still be an active member (#90 review): a departed member could otherwise keep
+  -- editing an expense they created and move everyone else's balances from outside the group.
+  IF NOT EXISTS (
+    SELECT 1 FROM public.group_members
+    WHERE group_id = v_group_id AND user_id = v_current_user AND left_at IS NULL
+  ) THEN
+    RAISE EXCEPTION 'You are no longer a member of this group' USING ERRCODE = '42501';
   END IF;
 
   -- Only the creator or the group owner can edit
@@ -876,6 +924,152 @@ BEGIN
         -- استبعاد الأعضاء الموجودين فعلياً في المجموعة
         SELECT user_id FROM public.group_members WHERE group_id = _group_id AND left_at IS NULL
     );
+END;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.delete_expense(_expense_id uuid)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+DECLARE
+    v_caller     UUID := auth.uid();
+    v_created_by UUID;
+    v_owner_id   UUID;
+    v_group_id   UUID;
+BEGIN
+    -- #10: without this guard a NULL auth.uid() makes the permission check below NULL, and plpgsql
+    -- treats NULL as false, so the check is skipped entirely.
+    IF v_caller IS NULL THEN
+        RAISE EXCEPTION 'Not authenticated' USING ERRCODE = '42501';
+    END IF;
+
+    -- جلب معلومات المصروف والمجموعة
+    SELECT e.created_by, g.owner_id, e.group_id INTO v_created_by, v_owner_id, v_group_id
+    FROM public.expenses e
+    JOIN public.groups g ON e.group_id = g.id
+    WHERE e.id = _expense_id;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'المصروف غير موجود.' USING ERRCODE = 'P0002';
+    END IF;
+
+    -- #90 review: deleting an expense is a money write, so it needs the same active-membership test
+    -- the other write paths have. Without it a member who left could delete the expense they created
+    -- and erase the debt with it, which is the finding this PR exists to close, reached another way.
+    IF NOT EXISTS (
+        SELECT 1 FROM public.group_members
+        WHERE group_id = v_group_id AND user_id = v_caller AND left_at IS NULL
+    ) THEN
+        RAISE EXCEPTION 'You are no longer a member of this group' USING ERRCODE = '42501';
+    END IF;
+
+    -- التحقق من الصلاحيات
+    -- IS DISTINCT FROM keeps this NULL-safe: a NULL created_by or owner_id must deny, not pass.
+    IF v_caller IS DISTINCT FROM v_created_by AND v_caller IS DISTINCT FROM v_owner_id THEN
+        RAISE EXCEPTION 'ليس لديك صلاحية لحذف هذا المصروف.' USING ERRCODE = '42501';
+    END IF;
+
+    -- حذف التقسيمات أولاً ثم حذف المصروف
+    DELETE FROM public.expense_splits WHERE expense_id = _expense_id;
+    DELETE FROM public.expenses WHERE id = _expense_id;
+END;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.delete_my_account()
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+DECLARE
+  v_user_id UUID := auth.uid();
+  v_debt_amount NUMERIC;
+  v_owns_groups BOOLEAN;
+  v_has_shared_money BOOLEAN;
+BEGIN
+  -- 1. التأكد من تسجيل الدخول
+  IF v_user_id IS NULL THEN
+    RAISE EXCEPTION 'Not authenticated';
+  END IF;
+
+  -- 2. التأكد إن المستخدم مش مالك لأي مجموعة (owner)
+  SELECT EXISTS (
+    SELECT 1 FROM public.group_members
+    WHERE user_id = v_user_id AND role = 'owner'
+) INTO v_owns_groups;
+
+  IF v_owns_groups THEN
+    RAISE EXCEPTION 'CANNOT_DELETE_OWNS_GROUPS';
+  END IF;
+
+  -- 3. حساب الديون اللي على المستخدم من جدول settlements (استخدمنا from_user)
+  SELECT COALESCE(SUM(amount), 0) INTO v_debt_amount
+  FROM public.settlements
+  WHERE from_user = v_user_id AND status = 'pending';
+
+  IF v_debt_amount > 0 THEN
+    RAISE EXCEPTION 'CANNOT_DELETE_HAS_DEBT';
+  END IF;
+
+  -- #90 review: deleting the account cascades from profiles, and every money row points at profiles:
+  -- expenses.paid_by/created_by, expense_splits.user_id, settlements.from/to/created_by and
+  -- group_members.user_id are all ON DELETE CASCADE. On a shared ledger that deletes the expenses this
+  -- user paid together with the other members' splits inside them, deletes the splits they owed, and
+  -- leaves expenses whose splits no longer sum - the residual group_balances reports and
+  -- simplify_group_debts refuses. A pending settlement is only one instance of that, so the guard is
+  -- the whole money history in any group that has another member.
+  SELECT EXISTS (
+    SELECT 1
+    FROM public.expenses e
+    WHERE (
+        e.paid_by = v_user_id
+        OR e.created_by = v_user_id
+        OR EXISTS (
+          SELECT 1 FROM public.expense_splits es
+          WHERE es.expense_id = e.id AND es.user_id = v_user_id
+        )
+      )
+      AND EXISTS (
+        SELECT 1 FROM public.group_members gm
+        WHERE gm.group_id = e.group_id AND gm.user_id <> v_user_id
+      )
+  ) OR EXISTS (
+    SELECT 1
+    FROM public.settlements s
+    WHERE (s.from_user = v_user_id OR s.to_user = v_user_id OR s.created_by = v_user_id)
+      AND EXISTS (
+        SELECT 1 FROM public.group_members gm
+        WHERE gm.group_id = s.group_id AND gm.user_id <> v_user_id
+      )
+  ) INTO v_has_shared_money;
+
+  IF v_has_shared_money THEN
+    RAISE EXCEPTION 'CANNOT_DELETE_HAS_SHARED_MONEY' USING ERRCODE = '23514';
+  END IF;
+
+  -- 4. إخفاء بيانات المستخدم من جدول profiles
+  UPDATE public.profiles
+  SET
+    username = 'deleted_user_' || LEFT(v_user_id::TEXT, 8),
+    full_name = '[Deleted User]',
+    display_name= '[Deleted User]',
+    avatar_url = NULL,
+    bio = '',
+    is_public = false,
+    updated_at = now()
+  WHERE id = v_user_id;
+
+  -- 5. إزالته من كل المجموعات (كعضو عادي)
+  DELETE FROM public.group_members WHERE user_id = v_user_id AND role != 'owner';
+
+  -- 6. مسح الصداقات والإشعارات الخاصة بيه
+  DELETE FROM public.friendships WHERE requester_id = v_user_id OR receiver_id = v_user_id;
+  DELETE FROM public.notifications WHERE user_id = v_user_id;
+
+  -- 7. أخيراً، حذف حسابه الأساسي من نظام الدخول
+  DELETE FROM auth.users WHERE id = v_user_id;
 END;
 $function$;
 

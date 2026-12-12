@@ -201,7 +201,7 @@ BEGIN
       USING ERRCODE = '23514';
   END IF;
 
-  -- Hard delete, as it was before #90's soft leave (group_members.left_at); the rest of
+  -- Hard delete for now. #15's soft leave (group_members.left_at) replaces this statement; the rest of
   -- the function does not change when it does.
   DELETE FROM public.group_members
   WHERE group_id = _group_id AND user_id = v_uid;
@@ -815,6 +815,104 @@ BEGIN
         -- استبعاد الأعضاء الموجودين فعلياً في المجموعة
         SELECT user_id FROM public.group_members WHERE group_id = _group_id
     );
+END;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.delete_expense(_expense_id uuid)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+DECLARE
+    v_caller     UUID := auth.uid();
+    v_created_by UUID;
+    v_owner_id   UUID;
+BEGIN
+    -- #10: without this guard a NULL auth.uid() makes the permission check below NULL, and plpgsql
+    -- treats NULL as false, so the check is skipped entirely.
+    IF v_caller IS NULL THEN
+        RAISE EXCEPTION 'Not authenticated' USING ERRCODE = '42501';
+    END IF;
+
+    -- جلب معلومات المصروف والمجموعة
+    SELECT e.created_by, g.owner_id INTO v_created_by, v_owner_id
+    FROM public.expenses e
+    JOIN public.groups g ON e.group_id = g.id
+    WHERE e.id = _expense_id;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'المصروف غير موجود.' USING ERRCODE = 'P0002';
+    END IF;
+
+    -- التحقق من الصلاحيات
+    -- IS DISTINCT FROM keeps this NULL-safe: a NULL created_by or owner_id must deny, not pass.
+    IF v_caller IS DISTINCT FROM v_created_by AND v_caller IS DISTINCT FROM v_owner_id THEN
+        RAISE EXCEPTION 'ليس لديك صلاحية لحذف هذا المصروف.' USING ERRCODE = '42501';
+    END IF;
+
+    -- حذف التقسيمات أولاً ثم حذف المصروف
+    DELETE FROM public.expense_splits WHERE expense_id = _expense_id;
+    DELETE FROM public.expenses WHERE id = _expense_id;
+END;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.delete_my_account()
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+DECLARE
+  v_user_id UUID := auth.uid();
+  v_debt_amount NUMERIC;
+  v_owns_groups BOOLEAN;
+BEGIN
+  -- 1. التأكد من تسجيل الدخول
+  IF v_user_id IS NULL THEN
+    RAISE EXCEPTION 'Not authenticated';
+  END IF;
+
+  -- 2. التأكد إن المستخدم مش مالك لأي مجموعة (owner)
+  SELECT EXISTS (
+    SELECT 1 FROM public.group_members
+    WHERE user_id = v_user_id AND role = 'owner'
+) INTO v_owns_groups;
+
+  IF v_owns_groups THEN
+    RAISE EXCEPTION 'CANNOT_DELETE_OWNS_GROUPS';
+  END IF;
+
+  -- 3. حساب الديون اللي على المستخدم من جدول settlements (استخدمنا from_user)
+  SELECT COALESCE(SUM(amount), 0) INTO v_debt_amount
+  FROM public.settlements
+  WHERE from_user = v_user_id AND status = 'pending';
+
+  IF v_debt_amount > 0 THEN
+    RAISE EXCEPTION 'CANNOT_DELETE_HAS_DEBT';
+  END IF;
+
+  -- 4. إخفاء بيانات المستخدم من جدول profiles
+  UPDATE public.profiles
+  SET
+    username = 'deleted_user_' || LEFT(v_user_id::TEXT, 8),
+    full_name = '[Deleted User]',
+    display_name= '[Deleted User]',
+    avatar_url = NULL,
+    bio = '',
+    is_public = false,
+    updated_at = now()
+  WHERE id = v_user_id;
+
+  -- 5. إزالته من كل المجموعات (كعضو عادي)
+  DELETE FROM public.group_members WHERE user_id = v_user_id AND role != 'owner';
+
+  -- 6. مسح الصداقات والإشعارات الخاصة بيه
+  DELETE FROM public.friendships WHERE requester_id = v_user_id OR receiver_id = v_user_id;
+  DELETE FROM public.notifications WHERE user_id = v_user_id;
+
+  -- 7. أخيراً، حذف حسابه الأساسي من نظام الدخول
+  DELETE FROM auth.users WHERE id = v_user_id;
 END;
 $function$;
 
