@@ -51,3 +51,4 @@ tsconfig.tsbuildinfo
 
 # supabase CLI local state
 supabase/.temp/
+node_modules

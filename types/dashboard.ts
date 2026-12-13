@@ -12,6 +12,11 @@ export interface Profile {
   avatar_url: string;
 }
 
+export interface OtherCurrencyBalance {
+  currency: string;
+  net_balance: number;
+}
+
 export interface GroupBalance {
   group_id: string;
   group_name: string;
@@ -19,6 +24,9 @@ export interface GroupBalance {
   net_balance: number;
   owner_id: string;
   created_at: string;
+  // Reported beside net_balance by get_dashboard_data() for buckets that cannot be summed into it
+  // (#144). Optional because older payloads and fixtures do not carry it.
+  other_currency_balances?: OtherCurrencyBalance[];
 }
 
 export interface RecentExpense {
