@@ -67,7 +67,10 @@ export function ProfileHeader({
   const t2 = useTranslations("common");
   const displayName =
     profile.display_name || profile.full_name || profile.username || t2("someone");
-  const joinDate = new Date(profile.created_at).toLocaleDateString(locale === "ar" ? "ar-SA" : "en-US", {
+  // #181, narrow form: this screen printed two different digit conventions side by side. The info
+  // card below formats with the bare locale (Latin digits for "ar"), so the header does the same and
+  // the two dates agree. The app-wide convention is still open and is not decided here.
+  const joinDate = new Date(profile.created_at).toLocaleDateString(locale, {
     month: "long",
     year: "numeric",
   });
