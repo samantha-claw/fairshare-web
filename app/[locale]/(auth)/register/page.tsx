@@ -542,13 +542,6 @@ export default function RegisterPage() {
           </button>
         </form>
 
-        {/* Divider */}
-        <div className="my-6 flex items-center gap-4">
-          <div className="h-px flex-1 bg-border" />
-          <span className="text-xs text-text-tertiary">{t('common.or')}</span>
-          <div className="h-px flex-1 bg-border" />
-        </div>
-
         {/* Login Link */}
         <p className="text-center text-sm text-text-secondary">
           {t('auth.register.hasAccount')}{" "}
