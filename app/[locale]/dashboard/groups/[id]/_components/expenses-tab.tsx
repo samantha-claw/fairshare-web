@@ -324,7 +324,7 @@ export function ExpensesTab({
             <div className="flex items-center justify-between mt-4 pt-4 border-t border-border">
               {/* Avatar Group */}
               <div className="flex items-center gap-2">
-                <span className="text-xs text-text-tertiary">Split by</span>
+                <span className="text-xs text-text-tertiary">{t("splitBy")}</span>
                 <ExpenseAvatarGroup items={splitParticipants} maxVisible={4} size="sm" />
               </div>
 

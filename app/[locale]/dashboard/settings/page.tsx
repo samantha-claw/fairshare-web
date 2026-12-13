@@ -78,6 +78,9 @@ function PasswordInput({
 export default function SettingsPage() {
   const router = useRouter();
   const t = useTranslations();
+  // #183: the nine toasts below were English literals on every locale, on an otherwise translated
+  // screen. They come from the catalog now, in the same `toasts` namespace the rest of the app uses.
+  const tToast = useTranslations("toasts.settings");
   const toast = useToast();
   const supabase = createClient();
 
@@ -130,16 +133,16 @@ export default function SettingsPage() {
       e.preventDefault();
       const trimmed = newEmail.trim().toLowerCase();
       if (!trimmed) {
-        toast.error("Email required. Please enter a new email address.");
+        toast.error(tToast("emailRequired"));
         return;
       }
       if (trimmed === userEmail.toLowerCase()) {
-        toast.error("That is already your current email address.");
+        toast.error(tToast("emailAlreadyCurrent"));
         return;
       }
       const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
       if (!emailRegex.test(trimmed)) {
-        toast.error("Invalid email. Please enter a valid email address.");
+        toast.error(tToast("emailInvalid"));
         return;
       }
       setIsUpdatingEmail(true);
@@ -150,16 +153,16 @@ export default function SettingsPage() {
         if (error) {
           toast.error(`Email update failed: ${error.message}`);
         } else {
-          toast.success("Confirmation sent. Check your old and new email inboxes to confirm the change.");
+          toast.success(tToast("emailConfirmationSent"));
           setNewEmail("");
         }
       } catch {
-        toast.error("Unexpected error. Please try again.");
+        toast.error(tToast("unexpectedError"));
       } finally {
         setIsUpdatingEmail(false);
       }
     },
-    [newEmail, userEmail, supabase, toast]
+    [newEmail, userEmail, supabase, toast, tToast]
   );
 
   // ── Password update handler ─────────────────────
@@ -167,11 +170,11 @@ export default function SettingsPage() {
     async (e: React.FormEvent) => {
       e.preventDefault();
       if (newPassword.length < 8) {
-        toast.error("Password must be at least 8 characters long.");
+        toast.error(tToast("passwordTooShort"));
         return;
       }
       if (newPassword !== confirmPassword) {
-        toast.error("Passwords do not match.");
+        toast.error(tToast("passwordsDoNotMatch"));
         return;
       }
       setIsUpdatingPassword(true);
@@ -182,17 +185,17 @@ export default function SettingsPage() {
         if (error) {
           toast.error(`Password update failed: ${error.message}`);
         } else {
-          toast.success("Password updated successfully.");
+          toast.success(tToast("passwordUpdated"));
           setNewPassword("");
           setConfirmPassword("");
         }
       } catch {
-        toast.error("Unexpected error. Please try again.");
+        toast.error(tToast("unexpectedError"));
       } finally {
         setIsUpdatingPassword(false);
       }
     },
-    [newPassword, confirmPassword, supabase, toast]
+    [newPassword, confirmPassword, supabase, toast, tToast]
   );
 
   // ── Loading state ───────────────────────────────
