@@ -8,6 +8,8 @@
 --     it is already taken, too long, or too short for the username_length CHECK;
 --   * a repeated insert does not create a second profile, and the app inserting its own row afterwards
 --     does not either;
+--   * the provider picture from the auth metadata lands on the profile, from either key, with an
+--     empty string becoming NULL and a non-http value dropped (#106);
 --   * the function is pinned, and no client role can execute it.
 --
 --   psql "postgresql://postgres:postgres@localhost:54322/postgres" -v ON_ERROR_STOP=1 \
@@ -74,12 +76,19 @@ DECLARE
   v_long30 uuid := '9a000000-0000-4000-8000-000000000005';
   v_longmail uuid := '9a000000-0000-4000-8000-000000000006';
   v_shortmail uuid := '9a000000-0000-4000-8000-000000000007';
+  -- #106: the provider picture at signup.
+  v_avatar uuid := '9a000000-0000-4000-8000-000000000008';
+  v_picture uuid := '9a000000-0000-4000-8000-000000000009';
+  v_emptyavatar uuid := '9a000000-0000-4000-8000-00000000000a';
+  v_badavatar uuid := '9a000000-0000-4000-8000-00000000000b';
   v_row  record;
   v_n    integer;
 BEGIN
   -- Start from a clean slate; the ids are fixed, so a re-run must not inherit anything.
-  DELETE FROM public.profiles WHERE id IN (v_meta, v_plain, v_taken, v_bare, v_long30, v_longmail, v_shortmail);
-  DELETE FROM auth.users WHERE id IN (v_meta, v_plain, v_taken, v_bare, v_long30, v_longmail, v_shortmail);
+  DELETE FROM public.profiles WHERE id IN (v_meta, v_plain, v_taken, v_bare, v_long30, v_longmail, v_shortmail,
+    v_avatar, v_picture, v_emptyavatar, v_badavatar);
+  DELETE FROM auth.users WHERE id IN (v_meta, v_plain, v_taken, v_bare, v_long30, v_longmail, v_shortmail,
+    v_avatar, v_picture, v_emptyavatar, v_badavatar);
 
   -- A username that is already taken, by a user who is not this one. It has to be a real auth user,
   -- because profiles.id references auth.users; the trigger is what creates its profile row.
@@ -165,7 +174,46 @@ BEGIN
     format('a user with no metadata and no email still gets a username, found %s', v_row.username));
   PERFORM pg_temp.check(v_row.is_public = false, 'the no-metadata profile is not public');
 
-  -- 2h. Idempotent: the same auth user twice, and the app's own insert afterwards.
+  -- 2h. #106: the provider picture lands on the profile. Google sends both keys and Supabase copies
+  -- `picture` into `avatar_url` on some providers, so both are read.
+  INSERT INTO auth.users (id, email, raw_user_meta_data)
+  VALUES (v_avatar, 'avatar@example.test',
+    '{"username":"with_avatar","avatar_url":"https://lh3.example.test/a/photo.jpg"}');
+
+  SELECT * INTO v_row FROM public.profiles WHERE id = v_avatar;
+  PERFORM pg_temp.check(v_row.avatar_url = 'https://lh3.example.test/a/photo.jpg',
+    format('avatar_url comes from the metadata, found %s', coalesce(v_row.avatar_url, 'NULL')));
+
+  -- 2i. The `picture` key alone is enough.
+  INSERT INTO auth.users (id, email, raw_user_meta_data)
+  VALUES (v_picture, 'picture@example.test',
+    '{"username":"with_picture","picture":"https://lh3.example.test/b/photo.jpg"}');
+
+  SELECT * INTO v_row FROM public.profiles WHERE id = v_picture;
+  PERFORM pg_temp.check(v_row.avatar_url = 'https://lh3.example.test/b/photo.jpg',
+    format('avatar_url falls back to the picture key, found %s', coalesce(v_row.avatar_url, 'NULL')));
+
+  -- 2j. An empty string is stored as NULL, not as '': the app draws its placeholder for NULL and a
+  -- broken image for '', so the difference is visible to the user.
+  INSERT INTO auth.users (id, email, raw_user_meta_data)
+  VALUES (v_emptyavatar, 'emptyavatar@example.test',
+    '{"username":"empty_avatar","avatar_url":"","picture":"   "}');
+
+  SELECT * INTO v_row FROM public.profiles WHERE id = v_emptyavatar;
+  PERFORM pg_temp.check(v_row.avatar_url IS NULL,
+    format('an empty avatar becomes NULL, found %L', v_row.avatar_url));
+
+  -- 2k. A value whose scheme is not http(s) is dropped rather than stored and rendered as an image
+  -- source.
+  INSERT INTO auth.users (id, email, raw_user_meta_data)
+  VALUES (v_badavatar, 'badavatar@example.test',
+    '{"username":"bad_avatar","avatar_url":"javascript:alert(1)"}');
+
+  SELECT * INTO v_row FROM public.profiles WHERE id = v_badavatar;
+  PERFORM pg_temp.check(v_row.avatar_url IS NULL,
+    format('a non-http avatar is dropped, found %L', v_row.avatar_url));
+
+  -- 2l. Idempotent: the same auth user twice, and the app's own insert afterwards.
   INSERT INTO auth.users (id, email, raw_user_meta_data)
   VALUES (v_meta, 'meta@example.test', '{"username":"from_meta","full_name":"Meta Person"}')
   ON CONFLICT (id) DO NOTHING;
@@ -181,7 +229,8 @@ BEGIN
   -- this suite created, not just the first: no path through the trigger may publish a profile.
   SELECT count(*) INTO v_n
   FROM public.profiles
-  WHERE id IN (v_meta, v_plain, v_taken, v_bare, v_long30, v_longmail, v_shortmail) AND is_public;
+  WHERE id IN (v_meta, v_plain, v_taken, v_bare, v_long30, v_longmail, v_shortmail,
+    v_avatar, v_picture, v_emptyavatar, v_badavatar) AND is_public;
   PERFORM pg_temp.check(v_n = 0,
     format('no profile created by the trigger is public, found %s that are', v_n));
 
@@ -189,7 +238,8 @@ BEGIN
   -- aborted the auth insert that produced it, so this is a guard on the guard.
   SELECT count(*) INTO v_n
   FROM public.profiles
-  WHERE id IN (v_meta, v_plain, v_taken, v_bare, v_long30, v_longmail, v_shortmail)
+  WHERE id IN (v_meta, v_plain, v_taken, v_bare, v_long30, v_longmail, v_shortmail,
+    v_avatar, v_picture, v_emptyavatar, v_badavatar)
     AND char_length(username) NOT BETWEEN 3 AND 30;
   PERFORM pg_temp.check(v_n = 0,
     format('every username the trigger created is 3 to 30 characters, found %s outside', v_n));
