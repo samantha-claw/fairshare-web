@@ -115,7 +115,7 @@ export function FeaturesSection() {
 
               {/* Hover arrow */}
               <div className="absolute bottom-6 right-6 opacity-0 group-hover:opacity-100 transition-opacity">
-                <ArrowRight className="h-4 w-4 text-text-tertiary" />
+                <ArrowRight className="h-4 w-4 text-text-tertiary rtl:rotate-180" />
               </div>
             </motion.div>
           ))}

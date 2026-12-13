@@ -32,7 +32,7 @@ export function CTASection() {
                 className="inline-flex items-center gap-2 rounded-full bg-surface dark:bg-text-primary px-8 py-4 text-base font-medium text-text-primary dark:text-surface shadow-lg transition-all hover:opacity-90"
               >
                 {t("ctaPrimary")}
-                <ArrowRight className="h-5 w-5" />
+                <ArrowRight className="h-5 w-5 rtl:rotate-180" />
               </Link>
               <Link
                 href="/login"
