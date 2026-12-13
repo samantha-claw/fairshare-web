@@ -1,4 +1,14 @@
 {
+  "joinPage": {
+    "title": "Join a group",
+    "checking": "Checking your invite link…",
+    "signingIn": "Taking you to sign in…",
+    "incompleteTitle": "This invite link is incomplete",
+    "incompleteBody": "The link is missing the group or its security token. Ask the group owner for a new invite link.",
+    "invalidTitle": "This invite link is not valid",
+    "invalidBody": "The group or token in this link is not in the right format. It may have been cut short when it was copied. Ask the group owner for a new link.",
+    "backToGroups": "Go to my groups"
+  },
   "pwa": { "install": "Install FairShare" },
   "addFriendSearch": {
     "title": "Find Friends",
