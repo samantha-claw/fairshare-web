@@ -53,26 +53,30 @@ INSERT INTO t_ids VALUES
   ('u2', 'c2222222-2222-2222-2222-222222222222'),  -- other member of g1, owns it
   ('u3', 'c3333333-3333-3333-3333-333333333333'),  -- owner of g2: deletion must still be refused
   ('u4', 'c4444444-4444-4444-4444-444444444444'),  -- owes a pending settlement: still refused
+  ('u6', 'ca6a6a6a-6666-6666-6666-666666666666'),  -- plain member who owes in a group he does not own
+  ('g3', 'cbbbbbbb-3333-3333-3333-333333333333'),
+  ('e3', 'cccccccc-3333-3333-3333-333333333333'),
   ('g1', 'c5555555-5555-5555-5555-555555555555'),
   ('g2', 'c6666666-6666-6666-6666-666666666666'),
   ('e1', 'c7777777-7777-7777-7777-777777777777'),
   ('s1', 'c8888888-8888-8888-8888-888888888888'),
   ('f1', 'c9999999-9999-9999-9999-999999999999');
 
-DELETE FROM public.expense_splits WHERE expense_id IN (SELECT v FROM t_ids WHERE k IN ('e1'));
-DELETE FROM public.expenses WHERE id IN (SELECT v FROM t_ids WHERE k IN ('e1'));
+DELETE FROM public.expense_splits WHERE expense_id IN (SELECT v FROM t_ids WHERE k IN ('e1','e3'));
+DELETE FROM public.expenses WHERE id IN (SELECT v FROM t_ids WHERE k IN ('e1','e3'));
 DELETE FROM public.settlements WHERE id IN (SELECT v FROM t_ids WHERE k IN ('s1'));
-DELETE FROM public.group_members WHERE group_id IN (SELECT v FROM t_ids WHERE k IN ('g1','g2'));
-DELETE FROM public.groups WHERE id IN (SELECT v FROM t_ids WHERE k IN ('g1','g2'));
+DELETE FROM public.group_members WHERE group_id IN (SELECT v FROM t_ids WHERE k IN ('g1','g2','g3'));
+DELETE FROM public.groups WHERE id IN (SELECT v FROM t_ids WHERE k IN ('g1','g2','g3'));
 DELETE FROM public.friendships WHERE id IN (SELECT v FROM t_ids WHERE k IN ('f1'));
-DELETE FROM public.profiles WHERE id IN (SELECT v FROM t_ids WHERE k IN ('u1','u2','u3','u4'));
-DELETE FROM auth.users WHERE id IN (SELECT v FROM t_ids WHERE k IN ('u1','u2','u3','u4'));
+DELETE FROM public.profiles WHERE id IN (SELECT v FROM t_ids WHERE k IN ('u1','u2','u3','u4','u6'));
+DELETE FROM auth.users WHERE id IN (SELECT v FROM t_ids WHERE k IN ('u1','u2','u3','u4','u6'));
 
 INSERT INTO auth.users (id, email, encrypted_password, raw_user_meta_data)
 VALUES ((SELECT v FROM t_ids WHERE k='u1'), 'del1@example.test', 'hash1', '{"username":"del_one"}'),
        ((SELECT v FROM t_ids WHERE k='u2'), 'del2@example.test', 'hash2', '{"username":"del_two"}'),
        ((SELECT v FROM t_ids WHERE k='u3'), 'del3@example.test', 'hash3', '{"username":"del_three"}'),
-       ((SELECT v FROM t_ids WHERE k='u4'), 'del4@example.test', 'hash4', '{"username":"del_four"}')
+       ((SELECT v FROM t_ids WHERE k='u4'), 'del4@example.test', 'hash4', '{"username":"del_four"}'),
+       ((SELECT v FROM t_ids WHERE k='u6'), 'del6@example.test', 'hash6', '{"username":"del_six"}')
 ON CONFLICT (id) DO NOTHING;
 
 -- A provider identity for u1: this is what would let the next Google sign-in resolve back to the same
@@ -97,7 +101,8 @@ INSERT INTO public.profiles (id, username, display_name, avatar_url, bio, is_pub
 VALUES ((SELECT v FROM t_ids WHERE k='u1'), 'del_one', 'Del One', 'https://example.test/a.png', 'hi', true),
        ((SELECT v FROM t_ids WHERE k='u2'), 'del_two', 'Del Two', NULL, '', false),
        ((SELECT v FROM t_ids WHERE k='u3'), 'del_three', 'Del Three', NULL, '', false),
-       ((SELECT v FROM t_ids WHERE k='u4'), 'del_four', 'Del Four', NULL, '', false)
+       ((SELECT v FROM t_ids WHERE k='u4'), 'del_four', 'Del Four', NULL, '', false),
+       ((SELECT v FROM t_ids WHERE k='u6'), 'del_six', 'Del Six', NULL, '', false)
 ON CONFLICT (id) DO UPDATE SET display_name = EXCLUDED.display_name,
                                avatar_url   = EXCLUDED.avatar_url,
                                bio          = EXCLUDED.bio,
@@ -105,14 +110,17 @@ ON CONFLICT (id) DO UPDATE SET display_name = EXCLUDED.display_name,
 
 INSERT INTO public.groups (id, name, owner_id, currency, invite_token)
 VALUES ((SELECT v FROM t_ids WHERE k='g1'), 'Shared', (SELECT v FROM t_ids WHERE k='u2'), 'EGP', gen_random_uuid()),
-       ((SELECT v FROM t_ids WHERE k='g2'), 'Owned',  (SELECT v FROM t_ids WHERE k='u3'), 'EGP', gen_random_uuid())
+       ((SELECT v FROM t_ids WHERE k='g2'), 'Owned',  (SELECT v FROM t_ids WHERE k='u3'), 'EGP', gen_random_uuid()),
+       ((SELECT v FROM t_ids WHERE k='g3'), 'Owed',   (SELECT v FROM t_ids WHERE k='u2'), 'EGP', gen_random_uuid())
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO public.group_members (group_id, user_id, role)
 VALUES ((SELECT v FROM t_ids WHERE k='g1'), (SELECT v FROM t_ids WHERE k='u2'), 'owner'),
        ((SELECT v FROM t_ids WHERE k='g1'), (SELECT v FROM t_ids WHERE k='u1'), 'member'),
        ((SELECT v FROM t_ids WHERE k='g2'), (SELECT v FROM t_ids WHERE k='u3'), 'owner'),
-       ((SELECT v FROM t_ids WHERE k='g2'), (SELECT v FROM t_ids WHERE k='u4'), 'member')
+       ((SELECT v FROM t_ids WHERE k='g2'), (SELECT v FROM t_ids WHERE k='u4'), 'member'),
+       ((SELECT v FROM t_ids WHERE k='g3'), (SELECT v FROM t_ids WHERE k='u2'), 'owner'),
+       ((SELECT v FROM t_ids WHERE k='g3'), (SELECT v FROM t_ids WHERE k='u6'), 'member')
 ON CONFLICT DO NOTHING;
 
 -- 100 EGP paid by u1, split u1 60 / u2 40: u1's deletion used to take this whole expense, and u2's
@@ -125,6 +133,17 @@ ON CONFLICT (id) DO NOTHING;
 INSERT INTO public.expense_splits (expense_id, user_id, amount)
 VALUES ((SELECT v FROM t_ids WHERE k='e1'), (SELECT v FROM t_ids WHERE k='u1'), 60.00),
        ((SELECT v FROM t_ids WHERE k='e1'), (SELECT v FROM t_ids WHERE k='u2'), 40.00);
+
+-- 50 EGP paid by u2 in g3, split evenly: u6 owes 25 and owns nothing there, so the refusal for u6 is the
+-- balance rule rather than the ownership guard.
+INSERT INTO public.expenses (id, group_id, name, amount, currency, paid_by, split_type, created_by, expense_date)
+VALUES ((SELECT v FROM t_ids WHERE k='e3'), (SELECT v FROM t_ids WHERE k='g3'), 'Taxi', 50.00, 'EGP',
+        (SELECT v FROM t_ids WHERE k='u2'), 'exact', (SELECT v FROM t_ids WHERE k='u2'), current_date)
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO public.expense_splits (expense_id, user_id, amount)
+VALUES ((SELECT v FROM t_ids WHERE k='e3'), (SELECT v FROM t_ids WHERE k='u2'), 25.00),
+       ((SELECT v FROM t_ids WHERE k='e3'), (SELECT v FROM t_ids WHERE k='u6'), 25.00);
 
 INSERT INTO public.settlements (id, group_id, from_user, to_user, amount, status, created_by, settled_at)
 VALUES ((SELECT v FROM t_ids WHERE k='s1'), (SELECT v FROM t_ids WHERE k='g2'),
@@ -181,6 +200,11 @@ BEGIN
   INSERT INTO public.settlements (group_id, from_user, to_user, amount, currency, status, created_by, settled_at)
   VALUES (v_g1, v_u2, v_u1, 40.00, 'EGP', 'completed', v_u2, now());
 
+  -- Row count first: `count(*) = 0` on an empty result is also true, so without this a regression that
+  -- returned no rows at all would read as "settled".
+  PERFORM pg_temp.check(
+    (SELECT count(*) FROM public.group_balances(v_g1)) >= 2,
+    'group_balances returns the members, so the zero check below means something');
   PERFORM pg_temp.check(
     (SELECT count(*) FROM public.group_balances(v_g1) WHERE net_balance <> 0) = 0,
     'the group is settled: every net balance is zero');
@@ -352,6 +376,26 @@ BEGIN
   PERFORM pg_temp.check(
     EXISTS (SELECT 1 FROM public.expenses WHERE paid_by = v_u1),
     'and the expense is still there after the refused deletion');
+END $$;
+
+-- 4b. The other direction: a plain member who owes is refused on the balance rule ------------------
+DO $$
+DECLARE
+  v_u6 uuid := (SELECT v FROM t_ids WHERE k='u6');
+  v_r  text;
+BEGIN
+  -- u6 owns no group, so the ownership guard cannot fire first; the refusal has to come from the
+  -- balance, and it has to name the group and show the amount as negative.
+  v_r := pg_temp.call_as('authenticated', v_u6, 'SELECT public.delete_my_account()');
+  PERFORM pg_temp.check(v_r LIKE '23514|%CANNOT_DELETE_HAS_OPEN_BALANCES%',
+    'a plain member who owes is refused (' || v_r || ')');
+  PERFORM pg_temp.check(v_r LIKE '%Owed%',
+    'and the refusal names the group (' || v_r || ')');
+  PERFORM pg_temp.check(v_r LIKE '%-25.00%',
+    'and carries the amount they owe as a negative net (' || v_r || ')');
+  PERFORM pg_temp.check(
+    (SELECT deleted_at FROM public.profiles WHERE id = v_u6) IS NULL,
+    'and nothing was anonymised by the refused call');
 END $$;
 
 -- 5. The two guards that remain are still enforced -------------------------------------------------
