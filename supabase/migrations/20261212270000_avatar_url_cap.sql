@@ -43,6 +43,11 @@ BEGIN
   END IF;
 END $$;
 
+-- Dropped first so applying this migration twice succeeds, like every other migration in the chain:
+-- `ADD CONSTRAINT` alone raises on the second run.
+ALTER TABLE public.profiles
+  DROP CONSTRAINT IF EXISTS profiles_avatar_url_len;
+
 ALTER TABLE public.profiles
   ADD CONSTRAINT profiles_avatar_url_len
   CHECK (avatar_url IS NULL OR char_length(avatar_url) <= 2048);
@@ -152,18 +157,18 @@ BEGIN
   SELECT prosrc INTO v_src FROM pg_proc WHERE oid = 'public.handle_new_user()'::regprocedure;
 
   IF v_src IS NULL THEN
-    v_missing := v_missing || 'handle_new_user() missing';
+    v_missing := array_append(v_missing, 'handle_new_user() missing');
   ELSIF position('2048' in v_src) = 0 THEN
-    v_missing := v_missing || 'the function does not apply the 2048 cap';
+    v_missing := array_append(v_missing, 'the function does not apply the 2048 cap');
   ELSIF position('avatar_url' in v_src) = 0 THEN
-    v_missing := v_missing || 'the function no longer reads avatar_url (#106 regressed)';
+    v_missing := array_append(v_missing, 'the function no longer reads avatar_url (#106 regressed)');
   END IF;
 
   IF NOT EXISTS (
     SELECT 1 FROM pg_constraint
     WHERE conrelid = 'public.profiles'::regclass AND conname = 'profiles_avatar_url_len'
   ) THEN
-    v_missing := v_missing || 'profiles_avatar_url_len missing';
+    v_missing := array_append(v_missing, 'profiles_avatar_url_len missing');
   END IF;
 
   IF NOT EXISTS (
@@ -172,12 +177,12 @@ BEGIN
       AND prosecdef
       AND proconfig::text LIKE '%search_path=public, pg_temp%'
   ) THEN
-    v_missing := v_missing || 'the function lost its SECURITY DEFINER or its search_path pin';
+    v_missing := array_append(v_missing, 'the function lost its SECURITY DEFINER or its search_path pin');
   END IF;
 
   IF has_function_privilege('anon', 'public.handle_new_user()', 'EXECUTE')
      OR has_function_privilege('authenticated', 'public.handle_new_user()', 'EXECUTE') THEN
-    v_missing := v_missing || 'a client role can execute handle_new_user()';
+    v_missing := array_append(v_missing, 'a client role can execute handle_new_user()');
   END IF;
 
   IF array_length(v_missing, 1) IS NOT NULL THEN
