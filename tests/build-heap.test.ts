@@ -39,8 +39,15 @@ process.kill(process.pid, "SIGTERM");
 `;
 
 function runWrapper(env: Record<string, string>) {
+  // Hermetic on purpose: an inherited NODE_OPTIONS that already carries a heap flag makes the helper
+  // return early, which is correct behaviour but would skip the validation these tests are checking.
+  // Whoever runs the suite with a heap flag set is exactly who this script exists for, so the tests
+  // must not depend on their environment.
+  const base = { ...process.env };
+  delete base.NODE_OPTIONS;
+
   return spawnSync(process.execPath, [scriptPath, "--no-lint", "--debug"], {
-    env: { ...process.env, ...env },
+    env: { ...base, ...env },
     encoding: "utf8",
   });
 }
