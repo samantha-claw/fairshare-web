@@ -20,6 +20,17 @@ const baseIndex = args.indexOf("--base");
 const BASE = (baseIndex === -1 ? "http://127.0.0.1:3000" : args[baseIndex + 1]).replace(/\/$/, "");
 const START = args.includes("--start");
 
+// #180 — a server that accepts the connection and then stalls used to hang the script until the
+// runner's own timeout, with nothing saying which check was in flight.
+const REQUEST_TIMEOUT_MS = 10_000;
+
+/** The port a base URL actually points at, so `--start` binds where the checks will look. */
+export function portFor(base) {
+  const url = new URL(base);
+  if (url.port) return url.port;
+  return url.protocol === "https:" ? "443" : "80";
+}
+
 /** The facts, each one something the vitest suite cannot see without a server. */
 export const CHECKS = [
   {
@@ -67,7 +78,7 @@ export function firstFailure(check, response, body) {
 async function waitForServer(base, attempts = 60) {
   for (let attempt = 0; attempt < attempts; attempt += 1) {
     try {
-      await fetch(base, { redirect: "manual" });
+      await fetch(base, { redirect: "manual", signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
       return true;
     } catch {
       await sleep(1000);
@@ -78,14 +89,41 @@ async function waitForServer(base, attempts = 60) {
 
 async function main() {
   let server = null;
+  // #180 — an interrupted run used to leave `next start` holding the port, so the next run could
+  // not bind. The child is killed on a signal as well as on the normal path.
+  // `server.kill()` only signals the `npx` wrapper, and `next start` survives it as a grandchild.
+  // The child is spawned detached so it leads its own process group, and the whole group is
+  // signalled here; that is what actually frees the port.
+  const stopServer = () => {
+    if (!server || server.killed || !server.pid) return;
+    try {
+      process.kill(-server.pid, "SIGTERM");
+    } catch {
+      try {
+        server.kill();
+      } catch {
+        // already gone
+      }
+    }
+  };
+  process.on("SIGINT", () => {
+    stopServer();
+    process.exit(130);
+  });
+  process.on("SIGTERM", () => {
+    stopServer();
+    process.exit(143);
+  });
+
   if (START) {
-    server = spawn("npx", ["next", "start", "--port", new URL(BASE).port], {
+    const port = portFor(BASE);
+    server = spawn("npx", ["next", "start", "--port", port], {
       stdio: "ignore",
-      detached: false,
+      detached: true,
     });
     if (!(await waitForServer(BASE))) {
-      server.kill();
-      console.error(`wire-status: nothing answered on ${BASE} after starting next start`);
+      stopServer();
+      console.error(`wire-status: nothing answered on ${BASE} after starting next start on port ${port}`);
       process.exit(1);
     }
   }
@@ -95,10 +133,16 @@ async function main() {
     let response;
     let body = "";
     try {
-      response = await fetch(`${BASE}${check.path}`, { redirect: "manual" });
+      response = await fetch(`${BASE}${check.path}`, {
+        redirect: "manual",
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      });
       body = await response.text();
     } catch (error) {
-      console.log(`FAIL ${check.name}\n     ${check.path} did not answer: ${error.message}`);
+      const reason = error.name === "TimeoutError" || error.name === "AbortError"
+        ? `did not answer within ${REQUEST_TIMEOUT_MS / 1000}s`
+        : `did not answer: ${error.message}`;
+      console.log(`FAIL ${check.name}\n     ${check.path} ${reason}`);
       failures += 1;
       continue;
     }
@@ -111,7 +155,7 @@ async function main() {
     }
   }
 
-  if (server) server.kill();
+  stopServer();
   if (failures > 0) {
     console.log(`\nwire-status: ${failures} of ${CHECKS.length} checks failed against ${BASE}`);
     process.exit(1);
