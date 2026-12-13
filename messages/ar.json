@@ -919,6 +919,7 @@
     "subtitle": "حدّث معلوماتك الشخصية",
     "changePhoto": "تغيير الصورة",
     "removePhoto": "إزالة الصورة",
+    "avatarDeleteFailed": "أُزيلت صورتك من ملفك الشخصي، لكن تعذّر حذف الملف المخزّن.",
     "displayName": "اسم العرض",
     "displayNameHint": "هذا هو اسمك العام الذي يراه الجميع.",
     "displayNamePlaceholder": "كيف يراك الآخرون",
