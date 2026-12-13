@@ -105,14 +105,35 @@ describe("#155 the spending card", () => {
     expect(row).not.toContain("-");
   });
 
-  it("formats with the page's locale, not a hardcoded one", () => {
+  it("formats the row itself with the page's locale, not a hardcoded one", async () => {
+    const { formatCurrency } = await import("@/lib/utils");
     h.groups = [group({ net_balance: 0, other_currency_balances: [{ currency: "EUR", net_balance: 40 }] })];
-    const ar = renderPage("ar");
-    // ar-SA renders Arabic-Indic digits; an en-US formatter would leave 40 here.
-    expect(ar.container.textContent ?? "").toMatch(/[٠-٩]/);
-    cleanup();
-    const en = renderPage("en");
-    expect(en.container.textContent ?? "").not.toMatch(/[٠-٩]/);
+
+    const rowText = (locale: "en" | "ar") => {
+      const { container } = renderPage(locale);
+      const row = [...container.querySelectorAll("li")].find((item) =>
+        (item.textContent ?? "").includes("EUR") || (item.textContent ?? "").includes("€")
+      );
+      const text = row?.textContent ?? "";
+      cleanup();
+      return text;
+    };
+
+    // The assertion is the row's own string, in each locale. A page-wide digits check would be
+    // satisfied by the zero totals, which is exactly the hole this closes.
+    const arRow = rowText("ar");
+    const enRow = rowText("en");
+    const arAmount = formatCurrency(40, "EUR", "ar");
+    const enAmount = formatCurrency(40, "EUR", "en");
+
+    // The two locales render this currency differently: the Arabic form puts the amount first with a
+    // right-to-left mark, the English form puts the symbol first. If they ever matched, the two
+    // assertions below would be checking nothing, so that is pinned too.
+    expect(arAmount).not.toBe(enAmount);
+    expect(arRow).toContain(arAmount);
+    expect(arRow).not.toContain(enAmount);
+    expect(enRow).toContain(enAmount);
+    expect(enRow).not.toContain(arAmount);
   });
 });
 
