@@ -1,0 +1,234 @@
+-- [DB] #124: deleting an account anonymises it and keeps the ledger.
+--
+-- The old behaviour is the thing to keep in view while reading this. `delete_my_account()` used to
+-- delete the auth user, which cascaded through `profiles` into `expenses`, `expense_splits` and
+-- `settlements`, so one person's deletion changed everyone else's balances. #123 then blocked the
+-- deletion outright for anyone with shared money history, which is safe for the ledger and wrong for
+-- the person. This file asserts the replacement rule: the account goes, the money stays.
+--
+--   psql "postgresql://postgres:postgres@localhost:54322/postgres" -v ON_ERROR_STOP=1 \
+--     -f supabase/tests/account_deletion.sql
+
+\set ON_ERROR_STOP on
+BEGIN;
+
+CREATE FUNCTION pg_temp.call_as(p_role text, p_uid uuid, p_sql text) RETURNS text
+LANGUAGE plpgsql AS $$
+DECLARE
+  v_prev  text := current_setting('role');
+  v_state text;
+BEGIN
+  PERFORM set_config('role', p_role, true);
+  PERFORM set_config('request.jwt.claims',
+    json_build_object('sub', p_uid, 'role', p_role)::text, true);
+  BEGIN
+    EXECUTE p_sql;
+    v_state := 'ok';
+  EXCEPTION WHEN OTHERS THEN
+    v_state := SQLSTATE || '|' || SQLERRM;
+  END;
+  PERFORM set_config('role', v_prev, true);
+  RETURN v_state;
+END $$;
+GRANT EXECUTE ON FUNCTION pg_temp.call_as(text, uuid, text) TO authenticated, anon;
+
+CREATE FUNCTION pg_temp.check(ok boolean, label text) RETURNS void
+LANGUAGE plpgsql AS $$
+BEGIN
+  IF ok IS NOT TRUE THEN
+    RAISE EXCEPTION 'FAILED: %', label;
+  END IF;
+  RAISE NOTICE 'ok: %', label;
+END $$;
+GRANT EXECUTE ON FUNCTION pg_temp.check(boolean, text) TO authenticated;
+
+-- Fixtures ----------------------------------------------------------------------------------------
+CREATE TEMP TABLE t_ids (k text PRIMARY KEY, v uuid);
+INSERT INTO t_ids VALUES
+  ('u1', 'c1111111-1111-1111-1111-111111111111'),  -- deletes their account; has shared money
+  ('u2', 'c2222222-2222-2222-2222-222222222222'),  -- other member of g1, owns it
+  ('u3', 'c3333333-3333-3333-3333-333333333333'),  -- owner of g2: deletion must still be refused
+  ('u4', 'c4444444-4444-4444-4444-444444444444'),  -- owes a pending settlement: still refused
+  ('g1', 'c5555555-5555-5555-5555-555555555555'),
+  ('g2', 'c6666666-6666-6666-6666-666666666666'),
+  ('e1', 'c7777777-7777-7777-7777-777777777777'),
+  ('s1', 'c8888888-8888-8888-8888-888888888888'),
+  ('f1', 'c9999999-9999-9999-9999-999999999999');
+
+DELETE FROM public.expense_splits WHERE expense_id IN (SELECT v FROM t_ids WHERE k IN ('e1'));
+DELETE FROM public.expenses WHERE id IN (SELECT v FROM t_ids WHERE k IN ('e1'));
+DELETE FROM public.settlements WHERE id IN (SELECT v FROM t_ids WHERE k IN ('s1'));
+DELETE FROM public.group_members WHERE group_id IN (SELECT v FROM t_ids WHERE k IN ('g1','g2'));
+DELETE FROM public.groups WHERE id IN (SELECT v FROM t_ids WHERE k IN ('g1','g2'));
+DELETE FROM public.friendships WHERE id IN (SELECT v FROM t_ids WHERE k IN ('f1'));
+DELETE FROM public.profiles WHERE id IN (SELECT v FROM t_ids WHERE k IN ('u1','u2','u3','u4'));
+DELETE FROM auth.users WHERE id IN (SELECT v FROM t_ids WHERE k IN ('u1','u2','u3','u4'));
+
+INSERT INTO auth.users (id, email, encrypted_password, raw_user_meta_data)
+VALUES ((SELECT v FROM t_ids WHERE k='u1'), 'del1@example.test', 'hash1', '{"username":"del_one"}'),
+       ((SELECT v FROM t_ids WHERE k='u2'), 'del2@example.test', 'hash2', '{"username":"del_two"}'),
+       ((SELECT v FROM t_ids WHERE k='u3'), 'del3@example.test', 'hash3', '{"username":"del_three"}'),
+       ((SELECT v FROM t_ids WHERE k='u4'), 'del4@example.test', 'hash4', '{"username":"del_four"}')
+ON CONFLICT (id) DO NOTHING;
+
+-- A provider identity for u1: this is what would let the next Google sign-in resolve back to the same
+-- user id and resurrect the account, so the function has to remove it.
+INSERT INTO auth.identities (user_id, provider, provider_id, identity_data)
+VALUES ((SELECT v FROM t_ids WHERE k='u1'), 'google', 'google-sub-1', '{"email":"del1@example.test"}');
+
+INSERT INTO public.profiles (id, username, display_name, avatar_url, bio, is_public)
+VALUES ((SELECT v FROM t_ids WHERE k='u1'), 'del_one', 'Del One', 'https://example.test/a.png', 'hi', true),
+       ((SELECT v FROM t_ids WHERE k='u2'), 'del_two', 'Del Two', NULL, '', false),
+       ((SELECT v FROM t_ids WHERE k='u3'), 'del_three', 'Del Three', NULL, '', false),
+       ((SELECT v FROM t_ids WHERE k='u4'), 'del_four', 'Del Four', NULL, '', false)
+ON CONFLICT (id) DO UPDATE SET display_name = EXCLUDED.display_name,
+                               avatar_url   = EXCLUDED.avatar_url,
+                               bio          = EXCLUDED.bio,
+                               is_public    = EXCLUDED.is_public;
+
+INSERT INTO public.groups (id, name, owner_id, currency, invite_token)
+VALUES ((SELECT v FROM t_ids WHERE k='g1'), 'Shared', (SELECT v FROM t_ids WHERE k='u2'), 'EGP', gen_random_uuid()),
+       ((SELECT v FROM t_ids WHERE k='g2'), 'Owned',  (SELECT v FROM t_ids WHERE k='u3'), 'EGP', gen_random_uuid())
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO public.group_members (group_id, user_id, role)
+VALUES ((SELECT v FROM t_ids WHERE k='g1'), (SELECT v FROM t_ids WHERE k='u2'), 'owner'),
+       ((SELECT v FROM t_ids WHERE k='g1'), (SELECT v FROM t_ids WHERE k='u1'), 'member'),
+       ((SELECT v FROM t_ids WHERE k='g2'), (SELECT v FROM t_ids WHERE k='u3'), 'owner'),
+       ((SELECT v FROM t_ids WHERE k='g2'), (SELECT v FROM t_ids WHERE k='u4'), 'member')
+ON CONFLICT DO NOTHING;
+
+-- 100 EGP paid by u1, split u1 60 / u2 40: u1's deletion used to take this whole expense, and u2's
+-- split inside it, with it.
+INSERT INTO public.expenses (id, group_id, name, amount, currency, paid_by, split_type, created_by, expense_date)
+VALUES ((SELECT v FROM t_ids WHERE k='e1'), (SELECT v FROM t_ids WHERE k='g1'), 'Dinner', 100.00, 'EGP',
+        (SELECT v FROM t_ids WHERE k='u1'), 'exact', (SELECT v FROM t_ids WHERE k='u1'), current_date)
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO public.expense_splits (expense_id, user_id, amount)
+VALUES ((SELECT v FROM t_ids WHERE k='e1'), (SELECT v FROM t_ids WHERE k='u1'), 60.00),
+       ((SELECT v FROM t_ids WHERE k='e1'), (SELECT v FROM t_ids WHERE k='u2'), 40.00);
+
+INSERT INTO public.settlements (id, group_id, from_user, to_user, amount, status, created_by, settled_at)
+VALUES ((SELECT v FROM t_ids WHERE k='s1'), (SELECT v FROM t_ids WHERE k='g2'),
+        (SELECT v FROM t_ids WHERE k='u4'), (SELECT v FROM t_ids WHERE k='u3'), 25.00, 'pending',
+        (SELECT v FROM t_ids WHERE k='u4'), now())
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO public.friendships (id, requester_id, receiver_id, status)
+VALUES ((SELECT v FROM t_ids WHERE k='f1'), (SELECT v FROM t_ids WHERE k='u1'),
+        (SELECT v FROM t_ids WHERE k='u2'), 'accepted')
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO public.notifications (user_id, type, title, message)
+VALUES ((SELECT v FROM t_ids WHERE k='u1'), 'friend_request', 'hi', 'there');
+
+-- 1. The deletion now succeeds for an account with shared money ------------------------------------
+DO $$
+DECLARE
+  v_u1 uuid := (SELECT v FROM t_ids WHERE k='u1');
+  v_r  text;
+BEGIN
+  v_r := pg_temp.call_as('authenticated', v_u1, 'SELECT public.delete_my_account()');
+  PERFORM pg_temp.check(v_r = 'ok',
+    'an account with shared money history can delete itself (' || v_r || ')');
+END $$;
+
+-- 2. The ledger is untouched ----------------------------------------------------------------------
+DO $$
+DECLARE
+  v_e1 uuid := (SELECT v FROM t_ids WHERE k='e1');
+  v_u1 uuid := (SELECT v FROM t_ids WHERE k='u1');
+  v_u2 uuid := (SELECT v FROM t_ids WHERE k='u2');
+  v_amount numeric;
+  v_sum numeric;
+  v_splits integer;
+BEGIN
+  SELECT amount, paid_by INTO v_amount, v_u1 FROM public.expenses WHERE id = v_e1;
+  PERFORM pg_temp.check(v_amount = 100.00, 'the expense survives with its amount');
+  PERFORM pg_temp.check(
+    (SELECT paid_by FROM public.expenses WHERE id = v_e1) = v_u1,
+    'the expense still records the deleted account as the payer');
+
+  SELECT count(*), COALESCE(SUM(amount), 0) INTO v_splits, v_sum
+  FROM public.expense_splits WHERE expense_id = v_e1;
+  PERFORM pg_temp.check(v_splits = 2, 'both splits survive');
+  PERFORM pg_temp.check(v_sum = v_amount, 'and they still sum to the expense amount');
+
+  PERFORM pg_temp.check(
+    EXISTS (SELECT 1 FROM public.expense_splits WHERE expense_id = v_e1 AND user_id = v_u2),
+    'the other member''s split inside that expense survives');
+END $$;
+
+-- 3. The account itself is anonymised -------------------------------------------------------------
+DO $$
+DECLARE
+  v_u1 uuid := (SELECT v FROM t_ids WHERE k='u1');
+  v_p   record;
+  v_a   record;
+BEGIN
+  SELECT * INTO v_p FROM public.profiles WHERE id = v_u1;
+  PERFORM pg_temp.check(v_p.username LIKE 'deleted_user_%', 'the username is anonymised (' || v_p.username || ')');
+  PERFORM pg_temp.check(v_p.display_name = '[Deleted User]', 'the display name is a placeholder');
+  PERFORM pg_temp.check(v_p.avatar_url IS NULL, 'the avatar is cleared');
+  PERFORM pg_temp.check(v_p.bio = '', 'the bio is cleared');
+  PERFORM pg_temp.check(v_p.is_public = false, 'the profile is not public');
+  PERFORM pg_temp.check(v_p.deleted_at IS NOT NULL, 'deleted_at records the deletion');
+
+  SELECT * INTO v_a FROM auth.users WHERE id = v_u1;
+  PERFORM pg_temp.check(v_a.id = v_u1, 'the auth row still exists, which is what keeps the ledger alive');
+  PERFORM pg_temp.check(v_a.email LIKE 'deleted+%@deleted.invalid', 'the auth email is replaced');
+  PERFORM pg_temp.check(v_a.encrypted_password IS NULL, 'the password hash is gone');
+  PERFORM pg_temp.check(v_a.raw_user_meta_data = '{}'::jsonb, 'the signup metadata is gone');
+
+  PERFORM pg_temp.check(
+    NOT EXISTS (SELECT 1 FROM auth.identities WHERE user_id = v_u1),
+    'the provider identity is deleted, so a provider sign-in cannot resurrect the account');
+
+  PERFORM pg_temp.check(
+    NOT EXISTS (SELECT 1 FROM public.group_members WHERE user_id = v_u1),
+    'the memberships are gone');
+  PERFORM pg_temp.check(
+    NOT EXISTS (SELECT 1 FROM public.friendships WHERE requester_id = v_u1 OR receiver_id = v_u1),
+    'the friendships are gone');
+  PERFORM pg_temp.check(
+    NOT EXISTS (SELECT 1 FROM public.notifications WHERE user_id = v_u1),
+    'the notifications are gone');
+END $$;
+
+-- 4. A stray profile deletion now fails loudly instead of taking the ledger with it ----------------
+DO $$
+DECLARE
+  v_u1 uuid := (SELECT v FROM t_ids WHERE k='u1');
+  v_refused boolean := false;
+BEGIN
+  BEGIN
+    DELETE FROM public.profiles WHERE id = v_u1;
+  EXCEPTION WHEN foreign_key_violation THEN
+    v_refused := true;
+  END;
+  PERFORM pg_temp.check(v_refused,
+    'the RESTRICT foreign keys refuse a hard profile deletion that would remove money rows');
+
+  PERFORM pg_temp.check(
+    EXISTS (SELECT 1 FROM public.expenses WHERE paid_by = v_u1),
+    'and the expense is still there after the refused deletion');
+END $$;
+
+-- 5. The two guards that remain are still enforced -------------------------------------------------
+DO $$
+DECLARE
+  v_u3 uuid := (SELECT v FROM t_ids WHERE k='u3');
+  v_u4 uuid := (SELECT v FROM t_ids WHERE k='u4');
+  v_r  text;
+BEGIN
+  v_r := pg_temp.call_as('authenticated', v_u3, 'SELECT public.delete_my_account()');
+  PERFORM pg_temp.check(v_r LIKE '%CANNOT_DELETE_OWNS_GROUPS%',
+    'a group owner still cannot delete their account (' || v_r || ')');
+
+  v_r := pg_temp.call_as('authenticated', v_u4, 'SELECT public.delete_my_account()');
+  PERFORM pg_temp.check(v_r LIKE '%CANNOT_DELETE_HAS_DEBT%',
+    'a user with a pending settlement they owe still cannot delete (' || v_r || ')');
+END $$;
+
+ROLLBACK;
