@@ -542,8 +542,8 @@ export default function RegisterPage() {
           </button>
         </form>
 
-        {/* Login Link */}
-        <p className="text-center text-sm text-text-secondary">
+        {/* Login Link — #78: the removed divider carried this gap, so the paragraph keeps it. */}
+        <p className="mt-6 text-center text-sm text-text-secondary">
           {t('auth.register.hasAccount')}{" "}
           <Link href="/login" className="font-semibold text-text-primary transition-colors hover:opacity-80">
             {t('auth.register.signIn')}
