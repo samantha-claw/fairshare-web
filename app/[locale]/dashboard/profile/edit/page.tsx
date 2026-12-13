@@ -4,7 +4,7 @@
 // 📦 IMPORTS
 // ==========================================
 import { useTranslations } from "next-intl";
-import { useProfileEdit } from "@/hooks/use-profile-edit";
+import { useProfileEdit, USERNAME_TAKEN } from "@/hooks/use-profile-edit";
 import { Spinner } from "@/components/ui/spinner";
 import {
   User,
@@ -239,6 +239,9 @@ function getFallbackAvatar(name: string): string {
 export default function EditProfilePage() {
   const e = useProfileEdit();
   const t = useTranslations("profileEdit");
+  // The catalog sentence for a taken name already exists for signup; the rename path reuses it so
+  // the two surfaces cannot drift apart.
+  const tAuth = useTranslations("auth.register");
 
   if (e.loading) return <EditSkeleton />;
 
@@ -405,7 +408,11 @@ export default function EditProfilePage() {
               value={e.formData.username}
               onChange={(v) => e.updateField("username", v)}
               placeholder={t("usernamePlaceholder")}
-              error={e.errors.username}
+              error={
+                e.errors.username === USERNAME_TAKEN
+                  ? tAuth("usernameTaken")
+                  : e.errors.username
+              }
               hint={t("usernameHint")}
               required
               maxLength={30}

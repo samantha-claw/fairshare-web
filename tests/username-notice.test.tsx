@@ -77,7 +77,7 @@ vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast: vi.fn() }) }));
 
 import { UsernameNotice } from "@/components/layout/username-notice";
 import { rememberSignupUsername, takeSignupUsername } from "@/lib/signup-username";
-import { useProfileEdit } from "@/hooks/use-profile-edit";
+import { useProfileEdit, USERNAME_TAKEN } from "@/hooks/use-profile-edit";
 
 const read = (path: string) => readFileSync(resolve(process.cwd(), path), "utf8");
 
@@ -154,7 +154,7 @@ describe("#100 renaming", () => {
     await result.current.handleSave({ preventDefault: () => {} } as unknown as React.FormEvent);
 
     await waitFor(() => expect(result.current.errors.username).toBeTruthy());
-    expect(result.current.errors.username).toBe("This username is already taken.");
+    expect(result.current.errors.username).toBe(USERNAME_TAKEN);
     expect(result.current.errors.general).toBeUndefined();
   });
 
@@ -169,6 +169,26 @@ describe("#100 renaming", () => {
 
     await waitFor(() => expect(result.current.errors.general).toBeTruthy());
     expect(result.current.errors.username).toBeUndefined();
+  });
+
+  it("writes no English into the field error, and the page is what translates it", () => {
+    const hook = read("hooks/use-profile-edit.ts");
+    // Both sites — the pre-check that was already on main and the 23505 handler — set the code.
+    expect(hook).not.toContain("This username is already taken.");
+    expect(hook.match(/setErrors\(\{ username: USERNAME_TAKEN \}\)/g)?.length).toBe(2);
+
+    const page = read("app/[locale]/dashboard/profile/edit/page.tsx");
+    expect(page).toContain("USERNAME_TAKEN");
+    expect(page).toContain('tAuth("usernameTaken")');
+    expect(page).toContain('useTranslations("auth.register")');
+  });
+
+  it("reuses the catalog sentence the signup form already has, in both languages", () => {
+    const en = JSON.parse(read("messages/en.json"));
+    const ar = JSON.parse(read("messages/ar.json"));
+    expect(en.auth.register.usernameTaken).toBeTruthy();
+    expect(ar.auth.register.usernameTaken).toBeTruthy();
+    expect(ar.auth.register.usernameTaken).not.toBe(en.auth.register.usernameTaken);
   });
 
   it("has both catalog strings, and the Arabic one is not the English one", () => {

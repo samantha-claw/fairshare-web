@@ -34,6 +34,9 @@ interface FormErrors {
 // ⚙️ LOGIC & STATE
 // ==========================================
 
+/** The field error the page translates. Nothing user-facing is written in this hook. */
+export const USERNAME_TAKEN = "username-taken";
+
 export function useProfileEdit() {
   const router = useRouter();
   const supabase = createClient();
@@ -339,7 +342,9 @@ setUserId(user.id);
           .maybeSingle();
 
         if (existingUser) {
-          setErrors({ username: "This username is already taken." });
+          // A code, not a sentence: the page translates it, so the Arabic form says it in Arabic
+          // (#195 review). The catalog string is auth.register.usernameTaken.
+          setErrors({ username: USERNAME_TAKEN });
           setSaving(false);
           return;
         }
@@ -415,7 +420,7 @@ setUserId(user.id);
         /profiles_username/i.test(message);
 
       if (usernameTaken) {
-        setErrors({ username: "This username is already taken." });
+        setErrors({ username: USERNAME_TAKEN });
       } else {
         setErrors({
           general: message || "Failed to save changes. Please try again.",
