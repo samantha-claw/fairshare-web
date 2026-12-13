@@ -40,7 +40,8 @@ DECLARE
     "expense_splits": ["SELECT"],
     "settlements":    ["SELECT"],
     "balances":       [],
-    "activity_log":   []
+    "activity_log":   [],
+    "push_subscriptions": ["SELECT","INSERT","UPDATE","DELETE"]
   }'::jsonb;
   v_tbl  record;
   v_priv text;
