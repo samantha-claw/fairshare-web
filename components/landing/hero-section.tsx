@@ -130,6 +130,11 @@ export function HeroSection() {
                   </ul>
                 </div>
                 <div className="flex w-full flex-col gap-3 sm:flex-row">
+                  {/* #25: the desktop row has the language switcher; the mobile menu is where a
+                      phone visitor looks for it, and it was the one control missing from here. */}
+                  <div className="flex items-center justify-center rounded-lg border border-border px-2">
+                    <LanguageSwitcher />
+                  </div>
                   <PwaInstallButton className="inline-flex items-center justify-center gap-2 rounded-lg border border-border px-4 py-2 text-sm font-medium text-text-primary transition-colors hover:bg-surface-2" />
                   <Link
                     href="/login"
