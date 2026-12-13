@@ -1,0 +1,151 @@
+// @vitest-environment jsdom
+// #230 — the avatar upload uses one constant path per user (`${uid}/profile_image`, upsert: true),
+// so a replacement overwrites the object in place. Deleting "the old avatar" after that upload
+// deletes the picture the user just chose. It is a silent no-op today only because there is no
+// storage policy on the bucket; the day one is applied it becomes silent data loss. These pin the
+// ordering (replacement performs no remove), that removal still removes, and that a refused remove
+// reaches the screen instead of the console.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, renderHook, waitFor } from "@testing-library/react";
+
+const ME = "11111111-2222-3333-4444-555555555555";
+const PUBLIC_URL = `https://xyz.supabase.co/storage/v1/object/public/avatars/${ME}/profile_image`;
+
+const h = vi.hoisted(() => ({
+  upload: vi.fn(),
+  remove: vi.fn(),
+  getPublicUrl: vi.fn(),
+  update: vi.fn(),
+  row: { avatar_url: "" as string },
+}));
+
+vi.mock("next-intl", () => ({
+  useTranslations: () => (key: string) => key,
+}));
+
+vi.mock("next/navigation", () => {
+  const router = { push: vi.fn(), replace: vi.fn(), refresh: vi.fn(), back: vi.fn() };
+  return { useRouter: () => router, usePathname: () => "/dashboard/profile/edit" };
+});
+
+vi.mock("@/lib/supabase/client", () => {
+  const makeChain = () => {
+    let updated = false;
+    const chain: Record<string, unknown> = {};
+    for (const method of ["select", "eq", "neq", "maybeSingle", "single", "insert"]) {
+      chain[method] = () => chain;
+    }
+    chain.update = (...args: unknown[]) => {
+      updated = true;
+      h.update(...args);
+      return chain;
+    };
+    (chain as { then?: unknown }).then = (resolveFn: (value: unknown) => unknown) =>
+      updated
+        ? resolveFn({ data: null, error: null })
+        : resolveFn({
+            data: {
+              display_name: "Kli",
+              username: "kli",
+              full_name: "Kli Mixico",
+              avatar_url: h.row.avatar_url,
+              bio: "",
+            },
+            error: null,
+          });
+    return chain;
+  };
+
+  const client = {
+    auth: {
+      getUser: async () => ({ data: { user: { id: ME } }, error: null }),
+      onAuthStateChange: () => ({ data: { subscription: { unsubscribe: () => {} } } }),
+    },
+    from: () => makeChain(),
+    storage: {
+      from: () => ({
+        upload: h.upload,
+        remove: h.remove,
+        getPublicUrl: h.getPublicUrl,
+      }),
+    },
+  };
+  return { createClient: () => client };
+});
+
+vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast: vi.fn() }) }));
+
+import { useProfileEdit, AVATAR_DELETE_FAILED } from "@/hooks/use-profile-edit";
+
+const save = { preventDefault: () => {} } as unknown as React.FormEvent;
+
+async function mountWithAvatar() {
+  const view = renderHook(() => useProfileEdit());
+  await waitFor(() => expect(view.result.current.loading).toBe(false));
+  return view;
+}
+
+beforeEach(() => {
+  h.upload.mockReset().mockResolvedValue({ error: null });
+  h.remove.mockReset().mockResolvedValue({ error: null });
+  h.getPublicUrl.mockReset().mockReturnValue({ data: { publicUrl: PUBLIC_URL } });
+  h.update.mockReset();
+  h.row.avatar_url = PUBLIC_URL;
+  // jsdom has no object URLs; the hook only needs a stable string for the preview.
+  URL.createObjectURL = vi.fn(() => "blob:preview");
+  URL.revokeObjectURL = vi.fn();
+});
+
+afterEach(cleanup);
+
+describe("#230 avatar object deletion", () => {
+  it("does not remove anything when the picture is replaced", async () => {
+    const { result } = await mountWithAvatar();
+
+    const file = new File(["x"], "new.png", { type: "image/png" });
+    result.current.handleAvatarSelect(file);
+    await waitFor(() => expect(result.current.avatarFile).toBe(file));
+
+    await result.current.handleSave(save);
+    await waitFor(() => expect(result.current.saving).toBe(false));
+
+    // The upload landed on the constant path...
+    expect(h.upload).toHaveBeenCalledTimes(1);
+    expect(h.upload.mock.calls[0][0]).toBe(`${ME}/profile_image`);
+    // ...and nothing deleted it afterwards. This is the assertion that fails on the pre-#230 code,
+    // which called remove([`${ME}/profile_image`]) right after the upload.
+    expect(h.remove).not.toHaveBeenCalled();
+    expect(result.current.errors.avatar_url).toBeUndefined();
+  });
+
+  it("still removes the stored object when the picture is removed, and says so when refused", async () => {
+    h.remove.mockResolvedValue({ error: { message: "new row violates row-level security policy" } });
+    const { result } = await mountWithAvatar();
+
+    result.current.handleAvatarRemove();
+    await waitFor(() => expect(result.current.avatarRemoved).toBe(true));
+
+    await result.current.handleSave(save);
+    await waitFor(() => expect(result.current.saving).toBe(false));
+
+    expect(h.remove).toHaveBeenCalledWith([`${ME}/profile_image`]);
+    // The refusal is on screen, not in the console, and it is a code the page translates.
+    expect(result.current.errors.avatar_url).toBe(AVATAR_DELETE_FAILED);
+    // The profile is still cleared, so the picture is off the profile either way.
+    expect(h.update.mock.calls[0][0].avatar_url).toBe("");
+  });
+
+  it("clears the picture with no error when the stored object goes", async () => {
+    const { result } = await mountWithAvatar();
+
+    result.current.handleAvatarRemove();
+    await waitFor(() => expect(result.current.avatarRemoved).toBe(true));
+
+    await result.current.handleSave(save);
+    await waitFor(() => expect(result.current.saving).toBe(false));
+
+    expect(h.remove).toHaveBeenCalledWith([`${ME}/profile_image`]);
+    expect(result.current.errors.avatar_url).toBeUndefined();
+    expect(result.current.saveSuccess).toBe(true);
+  });
+});
