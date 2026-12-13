@@ -4,6 +4,7 @@ import { useState, useCallback, useRef, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { validate } from "@/lib/validate";
+import { safeNextPath } from "@/lib/auth/safe-next";
 import { signInSchema, signUpSchema } from "@/lib/validations";
 
 // ─── Types ────────────────────────────────────────────────────
@@ -222,13 +223,13 @@ export function useAuth() {
           //   /login?next=/join?id=GROUP_ID&token=TOKEN
           // Without this, users who click an invite link while
           // logged out would lose the invite context after login.
+          //
+          // #29: safeNextPath is the gate. A leading "/" alone let
+          // //evil.example and /\evil.example through, and Next follows
+          // both off-site; anything that is not a same-origin app path
+          // now lands on the dashboard instead.
           const params = new URLSearchParams(window.location.search);
-          const next = params.get("next");
-
-          // Security: only allow relative paths (starts with "/")
-          // to prevent open-redirect attacks via ?next=https://evil.com
-          const redirectTo =
-            next && next.startsWith("/") ? next : "/dashboard";
+          const redirectTo = safeNextPath(params.get("next"));
 
           router.push(redirectTo);
           router.refresh();
@@ -341,11 +342,9 @@ export function useAuth() {
         // session yet, so the update ran unauthenticated, RLS denied it, and a successful signup
         // reported "Account created but profile setup failed".
         if (authData.session) {
-          // ── Same ?next= redirect logic for sign-up ──
+          // ── Same ?next= redirect logic for sign-up (#29: same gate) ──
           const params = new URLSearchParams(window.location.search);
-          const next = params.get("next");
-          const redirectTo =
-            next && next.startsWith("/") ? next : "/dashboard";
+          const redirectTo = safeNextPath(params.get("next"));
 
           router.push(redirectTo);
           router.refresh();
