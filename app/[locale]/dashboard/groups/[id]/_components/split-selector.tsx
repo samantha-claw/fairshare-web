@@ -184,7 +184,10 @@ export function SplitTypeSelector({
         message =
           smallest === largest
             ? `${moneyText(largest, currency, locale)}/${t("perPerson")}`
-            : t("unevenSplit");
+            : t("unevenSplitRange", {
+                min: moneyText(smallest, currency, locale),
+                max: moneyText(largest, currency, locale),
+              });
         status = "ok";
         break;
       }

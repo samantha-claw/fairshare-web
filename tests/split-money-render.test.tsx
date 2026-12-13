@@ -89,11 +89,18 @@ describe("#182 an uneven split does not claim one per-person figure", () => {
       renderSelector({ locale, total: 100, currency: "EUR", members: THREE });
 
       // The rows: the remainder in the last place goes to one member.
-      expect(text()).toContain(formatMoney(3334, "EUR", locale));
-      expect(text()).toContain(formatMoney(3333, "EUR", locale));
-      // The hint must not tell everyone the same figure, because it is not everyone's figure.
-      expect(text()).toContain(CATALOGS[locale].splitSelector.unevenSplit);
-      expect(text()).not.toContain(CATALOGS[locale].splitSelector.perPerson);
+      const largest = formatMoney(3334, "EUR", locale);
+      const smallest = formatMoney(3333, "EUR", locale);
+      expect(text()).toContain(largest);
+      expect(text()).toContain(smallest);
+      // The hint must not tell everyone the same figure, and it must not make them do the
+      // arithmetic either: it states the range the rows already show, built from those two amounts.
+      const template = CATALOGS[locale].splitSelector.unevenSplitRange;
+      const expected = template
+        .replace("{min}", smallest)
+        .replace("{max}", largest);
+      expect(text()).toContain(expected);
+      expect(text()).not.toContain(`${formatMoney(5000, "EUR", locale)}/${CATALOGS[locale].splitSelector.perPerson}`);
     }
   );
 
@@ -101,7 +108,8 @@ describe("#182 an uneven split does not claim one per-person figure", () => {
     renderSelector({ locale: "en", total: 100, currency: "EUR", members: TWO });
 
     expect(text()).toContain(`${formatMoney(5000, "EUR", "en")}/${en.splitSelector.perPerson}`);
-    expect(text()).not.toContain(en.splitSelector.unevenSplit);
+    // "each" only appears in the range wording, so its absence proves the range is not shown.
+    expect(text()).not.toContain("each");
   });
 });
 
