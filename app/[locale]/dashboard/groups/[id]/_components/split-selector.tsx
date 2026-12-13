@@ -168,13 +168,26 @@ export function SplitTypeSelector({
     let status: "ok" | "warn" | "error" = "warn";
 
     switch (splitType) {
-      case "equal":
+      case "equal": {
         isValid = selectedMembers.size > 0;
-        message = isValid
-          ? `${moneyText(totalAmount / selectedMembers.size, currency, locale)}/${t("perPerson")}`
-          : t("selectAtLeastOne");
-        status = isValid ? "ok" : "warn";
+        if (!isValid) {
+          message = t("selectAtLeastOne");
+          status = "warn";
+          break;
+        }
+        // The rows are not always equal: a remainder in the last place goes to one member, so the
+        // hint must not claim a single per-person figure that is not everyone's (#182 review). It
+        // reads the amounts the rows actually carry rather than recomputing a share.
+        const shares = [...computed.values()];
+        const smallest = Math.min(...shares);
+        const largest = Math.max(...shares);
+        message =
+          smallest === largest
+            ? `${moneyText(largest, currency, locale)}/${t("perPerson")}`
+            : t("unevenSplit");
+        status = "ok";
         break;
+      }
       case "exact":
         if (Math.abs(inputTotal - totalAmount) < 0.01) {
           isValid = true;

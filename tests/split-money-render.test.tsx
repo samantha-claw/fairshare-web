@@ -1,141 +1,134 @@
 // @vitest-environment jsdom
-// #182 — the helper test above pins the formatters, but it cannot tell whether the component uses
-// them: reverting one message back to `${currency}${x.toFixed(2)}` left it green. This renders the
-// selector and asserts the text on screen, which is the only thing that catches that.
+// #182 — the helper test pins the formatters, but it cannot tell whether the component uses them:
+// reverting a call site to `${currency}${x.toFixed(2)}` left it green. This renders the selector and
+// asserts the text on screen, in both catalogs, and it deliberately uses amounts that break
+// arithmetic: a third of a total, a float sum, and a currency with no minor units.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render } from "@testing-library/react";
 
-vi.mock("next-intl", () => ({
-  useLocale: () => "ar",
-  useTranslations: () => (key: string) => key,
-}));
+const state = vi.hoisted(() => ({ locale: "en" }));
+
+vi.mock("next-intl", async () => {
+  const actual = await vi.importActual<typeof import("next-intl")>("next-intl");
+  const { readFileSync } = await import("node:fs");
+  const { resolve } = await import("node:path");
+  const load = (locale: string) =>
+    JSON.parse(readFileSync(resolve(process.cwd(), `messages/${locale}.json`), "utf8"));
+  return {
+    useLocale: () => state.locale,
+    useTranslations: (namespace?: string) =>
+      actual.createTranslator({
+        locale: state.locale,
+        messages: load(state.locale),
+        namespace,
+      }),
+  };
+});
 
 vi.mock("@/components/ui/avatar", () => ({
   Avatar: ({ name }: { name?: string }) => <span>{name}</span>,
 }));
 
 import { SplitTypeSelector } from "@/app/[locale]/dashboard/groups/[id]/_components/split-selector";
-import { formatMoney, toMinorUnits } from "@/lib/money";
+import { formatMoney } from "@/lib/money";
+import en from "../messages/en.json";
+import ar from "../messages/ar.json";
 
-const MEMBERS = [
-  { id: "u1", username: "kli", display_name: "Kli" },
-  { id: "u2", username: "sam", display_name: "Sam" },
+const CATALOGS = { en, ar } as const;
+type Locale = keyof typeof CATALOGS;
+
+const THREE = [
+  { id: "u1", username: "a", display_name: "A" },
+  { id: "u2", username: "b", display_name: "B" },
+  { id: "u3", username: "c", display_name: "C" },
 ];
+const TWO = THREE.slice(0, 2);
 
-function renderEqual() {
+function renderSelector(opts: {
+  locale: Locale;
+  total: number;
+  currency: string;
+  members: typeof THREE;
+  splitType?: "equal" | "exact";
+  allocations?: Map<string, number>;
+}) {
+  state.locale = opts.locale;
   return render(
     <SplitTypeSelector
-      splitType="equal"
+      splitType={opts.splitType ?? "equal"}
       onSplitTypeChange={() => {}}
-      members={MEMBERS}
-      totalAmount={100}
-      allocations={new Map()}
+      members={opts.members}
+      totalAmount={opts.total}
+      allocations={opts.allocations ?? new Map()}
       onAllocationChange={() => {}}
-      selectedMembers={new Set(["u1", "u2"])}
+      selectedMembers={new Set(opts.members.map((m) => m.id))}
       onSelectedMembersChange={() => {}}
-      currency="EUR"
+      currency={opts.currency}
     />
   );
 }
+
+const text = () => document.body.textContent ?? "";
 
 afterEach(cleanup);
 
 describe("#182 the split selector renders money through the formatter", () => {
   it("shows the per-person amount formatted, not a currency code glued to toFixed output", () => {
-    renderEqual();
+    renderSelector({ locale: "ar", total: 100, currency: "EUR", members: TWO });
 
-    // The message is assembled across elements, so the assertion is on the rendered text.
-    const text = document.body.textContent ?? "";
-    const formatted = formatMoney(toMinorUnits(50, "EUR"), "EUR", "ar");
-    expect(text).toContain(formatted);
-    expect(text).toContain("perPerson");
-    // The old shape: the currency prop glued to a two-decimal string.
-    expect(text).not.toMatch(/EUR ?50\.00/);
-  });
-
-  it("shows each member's share formatted", () => {
-    renderEqual();
-
-    const perMember = formatMoney(toMinorUnits(50, "EUR"), "EUR", "ar");
-    const text = document.body.textContent ?? "";
-    // Both members' rows show it, so it appears more than once.
-    expect(text.split(perMember).length - 1).toBeGreaterThan(1);
+    const formatted = formatMoney(5000, "EUR", "ar");
+    expect(text()).toContain(`${formatted}/${ar.splitSelector.perPerson}`);
+    expect(text()).not.toMatch(/EUR ?50\.00/);
   });
 });
 
-// The cases that break arithmetic, not the ones that are convenient to assert. All three of these
-// threw during render before the amount was rounded to the currency's exponent first: a third of 100,
-// a float sum that is not a decimal, and a currency with no minor units.
-describe("#182 amounts that do not divide evenly", () => {
-  it("renders a third of an amount without throwing, and the hint matches the rows", () => {
-    render(
-      <SplitTypeSelector
-        splitType="equal"
-        onSplitTypeChange={() => {}}
-        members={[
-          { id: "u1", username: "a", display_name: "A" },
-          { id: "u2", username: "b", display_name: "B" },
-          { id: "u3", username: "c", display_name: "C" },
-        ]}
-        totalAmount={100}
-        allocations={new Map()}
-        onAllocationChange={() => {}}
-        selectedMembers={new Set(["u1", "u2", "u3"])}
-        onSelectedMembersChange={() => {}}
-        currency="EUR"
-      />
-    );
+describe("#182 an uneven split does not claim one per-person figure", () => {
+  it.each(["en", "ar"] as Locale[])(
+    "says the split is uneven in %s, and the rows carry the remainder",
+    (locale) => {
+      renderSelector({ locale, total: 100, currency: "EUR", members: THREE });
 
-    const text = document.body.textContent ?? "";
-    // 100/3 is 33.33333..., which the parser refused. The hint and the rows agree on 33.33.
-    expect(text).toContain(formatMoney(3333, "EUR", "ar"));
-    expect(text).not.toContain("33.33333");
+      // The rows: the remainder in the last place goes to one member.
+      expect(text()).toContain(formatMoney(3334, "EUR", locale));
+      expect(text()).toContain(formatMoney(3333, "EUR", locale));
+      // The hint must not tell everyone the same figure, because it is not everyone's figure.
+      expect(text()).toContain(CATALOGS[locale].splitSelector.unevenSplit);
+      expect(text()).not.toContain(CATALOGS[locale].splitSelector.perPerson);
+    }
+  );
+
+  it("still says the per-person figure when the shares are equal", () => {
+    renderSelector({ locale: "en", total: 100, currency: "EUR", members: TWO });
+
+    expect(text()).toContain(`${formatMoney(5000, "EUR", "en")}/${en.splitSelector.perPerson}`);
+    expect(text()).not.toContain(en.splitSelector.unevenSplit);
   });
+});
 
+describe("#182 amounts that do not divide evenly", () => {
   it("renders a float sum that is not a decimal without throwing", () => {
-    render(
-      <SplitTypeSelector
-        splitType="exact"
-        onSplitTypeChange={() => {}}
-        members={[
-          { id: "u1", username: "a", display_name: "A" },
-          { id: "u2", username: "b", display_name: "B" },
-        ]}
-        totalAmount={30.3}
-        allocations={new Map([["u1", 10.1], ["u2", 20.2]])}
-        onAllocationChange={() => {}}
-        selectedMembers={new Set(["u1", "u2"])}
-        onSelectedMembersChange={() => {}}
-        currency="EUR"
-      />
-    );
+    renderSelector({
+      locale: "en",
+      total: 30.3,
+      currency: "EUR",
+      members: TWO,
+      splitType: "exact",
+      allocations: new Map([
+        ["u1", 10.1],
+        ["u2", 20.2],
+      ]),
+    });
 
     // 10.10 + 20.20 is 30.299999999999997 in binary, and the difference from 30.30 is not a decimal.
-    expect(document.body.textContent ?? "").toContain("€");
+    expect(text()).toContain("€");
   });
 
-  it("renders a zero-decimal currency with no minor units", () => {
-    render(
-      <SplitTypeSelector
-        splitType="equal"
-        onSplitTypeChange={() => {}}
-        members={[
-          { id: "u1", username: "a", display_name: "A" },
-          { id: "u2", username: "b", display_name: "B" },
-          { id: "u3", username: "c", display_name: "C" },
-        ]}
-        totalAmount={100}
-        allocations={new Map()}
-        onAllocationChange={() => {}}
-        selectedMembers={new Set(["u1", "u2", "u3"])}
-        onSelectedMembersChange={() => {}}
-        currency="JPY"
-      />
-    );
+  it("renders a zero-decimal currency without throwing", () => {
+    // Display only: what this case checks is that a currency with no minor units formats at all. The
+    // allocation itself still rounds in hundredths whatever the currency, which is #243.
+    renderSelector({ locale: "en", total: 100, currency: "JPY", members: THREE });
 
-    const text = document.body.textContent ?? "";
-    expect(text).toContain("¥");
-    // No decimals at all, which the old toFixed(2) could not do.
-    expect(text).not.toContain(".00");
+    expect(text()).toContain("¥");
+    expect(text()).not.toContain(".00");
   });
 });
