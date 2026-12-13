@@ -1,9 +1,34 @@
 "use client";
 
 import { useMemo, useCallback, useEffect } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
+import { formatMoney, toMinorUnits } from "@/lib/money";
 import { summarizeShares, type buildSharesDraft } from "@/lib/shares-edit";
 import { Avatar } from "@/components/ui/avatar";
+
+// ─── Money and percentage text ───
+// The split preview is read by the person splitting the bill, so its amounts are money in the group's
+// currency and its percentages are percentages in their locale. Both used to be `toFixed` plus string
+// concatenation, which hardcoded two decimals, never localised the digits and glued the symbol to the
+// number with no space (#182).
+
+/** An amount as money, with the currency's own precision and the reader's digits. */
+export function moneyText(amount: number, currency: string, locale: string): string {
+  return formatMoney(toMinorUnits(amount, currency), currency, locale);
+}
+
+/** The currency's symbol, for the prefix on the numeric inputs the user types into. */
+export function currencySymbol(currency: string, locale: string): string {
+  const parts = new Intl.NumberFormat(locale, { style: "currency", currency }).formatToParts(0);
+  return parts.find((part) => part.type === "currency")?.value ?? currency;
+}
+
+/** Percentage points (12.5 means 12.5%) the way the locale writes them. */
+export function percentText(points: number, locale: string): string {
+  return new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 1 }).format(
+    points / 100
+  );
+}
 
 // ─── Types ───
 
@@ -33,6 +58,7 @@ interface SplitTypeSelectorProps {
   selectedMembers: Set<string>;
   onSelectedMembersChange: (ids: Set<string>) => void;
   onComputedSplitsChange?: (splits: ComputedSplit[], isValid: boolean) => void;
+  /** ISO code of the group currency, not a symbol: the formatter needs the code to know its precision. */
   currency?: string;
   sharesDraft?: ReturnType<typeof buildSharesDraft>;
 }
@@ -69,10 +95,12 @@ export function SplitTypeSelector({
   selectedMembers,
   onSelectedMembersChange,
   onComputedSplitsChange,
-  currency = "$",
+  currency = "USD",
   sharesDraft,
 }: SplitTypeSelectorProps) {
+  const locale = useLocale();
   const t = useTranslations("splitSelector");
+  const symbol = currencySymbol(currency, locale);
   const tCommon = useTranslations("common");
 
   // Build SPLIT_TYPES with translated labels
@@ -134,7 +162,7 @@ export function SplitTypeSelector({
       case "equal":
         isValid = selectedMembers.size > 0;
         message = isValid
-          ? `${currency}${(totalAmount / selectedMembers.size).toFixed(2)}/${t("perPerson")}`
+          ? `${moneyText(totalAmount / selectedMembers.size, currency, locale)}/${t("perPerson")}`
           : t("selectAtLeastOne");
         status = isValid ? "ok" : "warn";
         break;
@@ -144,10 +172,10 @@ export function SplitTypeSelector({
           message = t("fullyAllocated");
           status = "ok";
         } else if (inputTotal > totalAmount) {
-          message = `${t("overBy")} ${currency}${(inputTotal - totalAmount).toFixed(2)}`;
+          message = `${t("overBy")} ${moneyText(inputTotal - totalAmount, currency, locale)}`;
           status = "error";
         } else {
-          message = `${currency}${(totalAmount - inputTotal).toFixed(2)} ${t("remaining")}`;
+          message = `${moneyText(totalAmount - inputTotal, currency, locale)} ${t("remaining")}`;
           status = "warn";
         }
         break;
@@ -157,10 +185,10 @@ export function SplitTypeSelector({
           message = t("hundredPercentAllocated");
           status = "ok";
         } else if (inputTotal > 100) {
-          message = `${t("overBy")} ${(inputTotal - 100).toFixed(1)}%`;
+          message = `${t("overBy")} ${percentText(inputTotal - 100, locale)}`;
           status = "error";
         } else {
-          message = `${(100 - inputTotal).toFixed(1)}% ${t("remaining")}`;
+          message = `${percentText(100 - inputTotal, locale)} ${t("remaining")}`;
           status = "warn";
         }
         break;
@@ -168,7 +196,7 @@ export function SplitTypeSelector({
         const summary = summarizeShares(sharesDraft, totalAmount);
         isValid = summary !== null;
         message = summary
-          ? `${summary.totalShares} ${t("shares")} · ${currency}${summary.perShare.toFixed(2)}/${t("share")}`
+          ? `${summary.totalShares} ${t("shares")} · ${moneyText(summary.perShare, currency, locale)}/${t("share")}`
           : sharesDraft?.legacyEqualRefused ? t("legacyEqualRefused")
           : sharesDraft?.saved ? t("savedSharesMissing") : t("validSharesRequired");
         status = isValid ? "ok" : "warn";
@@ -181,7 +209,7 @@ export function SplitTypeSelector({
         ? Math.min((allocated / totalAmount) * 100, 105)
         : 0;
     return { isValid, message, status, allocated, progress };
-  }, [computed, allocations, splitType, totalAmount, selectedMembers, currency, t, sharesDraft]);
+  }, [computed, allocations, splitType, totalAmount, selectedMembers, currency, locale, t, sharesDraft]);
 
   // ─── 3) Send computed results to parent ───
   useEffect(() => {
@@ -370,11 +398,10 @@ export function SplitTypeSelector({
                 </p>
                 {(memberAmount > 0 || (splitType === "shares" && computed.has(m.id))) && totalAmount > 0 && (
                   <p className="text-xs text-text-tertiary">
-                    {currency}
-                    {memberAmount.toFixed(2)}
+                    {moneyText(memberAmount, currency, locale)}
                     {splitType !== "equal" && splitType !== "exact" && (
                       <span className="ml-1">
-                        ({((memberAmount / totalAmount) * 100).toFixed(1)}%)
+                        ({percentText((memberAmount / totalAmount) * 100, locale)})
                       </span>
                     )}
                   </p>
@@ -385,15 +412,14 @@ export function SplitTypeSelector({
               {splitType === "equal" ? (
                 isSelected && totalAmount > 0 && (
                   <span className="text-sm font-semibold text-text-primary">
-                    {currency}
-                    {memberAmount.toFixed(2)}
+                    {moneyText(memberAmount, currency, locale)}
                   </span>
                 )
               ) : (
                 <div className="flex items-center gap-1.5">
                   {splitType === "exact" && (
                     <span className="text-xs text-text-tertiary">
-                      {currency}
+                      {symbol}
                     </span>
                   )}
                   <input
@@ -444,16 +470,14 @@ export function SplitTypeSelector({
                   : "text-text-secondary"
               }`}
             >
-              {currency}
-              {validation.allocated.toFixed(2)}
+              {moneyText(validation.allocated, currency, locale)}
             </div>
           </div>
           <div className="h-6 w-px bg-border" />
           <div className="space-y-0.5 text-right">
             <div className="text-text-tertiary">{t("total")}</div>
             <div className="font-semibold text-text-primary">
-              {currency}
-              {totalAmount.toFixed(2)}
+              {moneyText(totalAmount, currency, locale)}
             </div>
           </div>
           {validation.allocated < totalAmount - 0.01 && (
@@ -462,8 +486,7 @@ export function SplitTypeSelector({
               <div className="space-y-0.5 text-right">
                 <div className="text-text-tertiary">{t("remaining")}</div>
                 <div className="font-semibold text-red-500">
-                  {currency}
-                  {(totalAmount - validation.allocated).toFixed(2)}
+                  {moneyText(totalAmount - validation.allocated, currency, locale)}
                 </div>
               </div>
             </>
