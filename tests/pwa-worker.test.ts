@@ -4,51 +4,104 @@ import { expect, it, vi } from "vitest";
 
 const origin = "https://fairshare.invalid";
 const get = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
-function setup() {
+const key = (value: string | Request) => (typeof value === "string" ? value : value.url);
+
+function setup(seed: Record<string, string> = {}) {
   const events = new Map<string, (event: unknown) => void>();
-  const cache = { addAll: vi.fn(async () => {}), match: vi.fn(async (url: string) => new Response(url)) };
+  // A real cache hands back a fresh response each time, so the fake stores bodies and builds one.
+  const store = new Map<string, string>(Object.entries(seed));
+  const cache = {
+    addAll: vi.fn(async () => {}),
+    match: vi.fn(async (value: string | Request) => {
+      const body = store.get(key(value));
+      return body === undefined ? undefined : new Response(body);
+    }),
+    put: vi.fn(async (value: string | Request, response: Response) => { store.set(key(value), await response.text()); }),
+  };
   const caches = { open: vi.fn(async () => cache), keys: vi.fn(async () => ["other-app", "fairshare-offline-v0", "fairshare-offline-v1"]), delete: vi.fn(async () => true) };
-  const fetch = vi.fn(async () => new Response("not found", { status: 404 }));
+  const fetch = vi.fn(async () => new Response("online", { status: 200 }));
   runInNewContext(get("../public/pwa-worker.js"), {
     self: { location: { origin }, addEventListener: events.set.bind(events), skipWaiting: vi.fn(), clients: { claim: vi.fn() } },
-    URL, Request, Response, caches, fetch,
+    URL, Request, Response, caches, fetch, console,
   });
-  return { events, cache, caches, fetch };
+  return { events, cache, caches, fetch, store };
 }
 
-it("installs only public EN and AR fixtures without cookies, and only removes its own stale cache", async () => {
+const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+it("installs only public EN and AR fixtures without cookies, following a redirect instead of failing, and only removes its own stale cache", async () => {
   const { events, cache, caches } = setup();
   let done: Promise<unknown> | undefined;
   const waitUntil = (value: Promise<unknown>) => { done = value; };
   events.get("install")?.({ waitUntil });
   await done;
-  expect(cache.addAll).toHaveBeenCalledWith([expect.objectContaining({ url: `${origin}/pwa/offline-en.html`, credentials: "omit" }), expect.objectContaining({ url: `${origin}/pwa/offline-ar.html`, credentials: "omit" })]);
+  expect(cache.addAll).toHaveBeenCalledWith([
+    expect.objectContaining({ url: `${origin}/pwa/offline-en.html`, credentials: "omit", redirect: "follow" }),
+    expect.objectContaining({ url: `${origin}/pwa/offline-ar.html`, credentials: "omit", redirect: "follow" }),
+  ]);
   events.get("activate")?.({ waitUntil });
   await done;
   expect(caches.delete.mock.calls).toEqual([["fairshare-offline-v0"]]);
 });
 
-it("only handles same-origin GET navigation, preserving online responses and falling back by locale on network loss", async () => {
-  const { events, cache, fetch } = setup();
+it("only handles same-origin GET navigation and preserves online responses", async () => {
+  const { events, fetch } = setup();
   const respondWith = vi.fn<(value: Promise<Response>) => void>();
-  const navigate = (path: string) => events.get("fetch")?.({ request: { url: `${origin}${path}`, method: "GET", mode: "navigate" }, respondWith });
   for (const request of [
     { url: `${origin}/en`, method: "POST", mode: "navigate" },
     { url: `${origin}/en`, method: "GET", mode: "cors" },
     { url: "https://elsewhere.invalid/", method: "GET", mode: "navigate" },
   ]) events.get("fetch")?.({ request, respondWith });
   expect(respondWith).not.toHaveBeenCalled();
-  navigate("/ar/dashboard");
-  expect((await respondWith.mock.calls[0][0]).status).toBe(404);
-  expect(cache.match).not.toHaveBeenCalled();
-  for (const [path, language] of [["/ar/dashboard", "ar"], ["/en/dashboard", "en"], ["/article", "en"]]) {
+  expect(fetch).not.toHaveBeenCalled();
+  events.get("fetch")?.({ request: { url: `${origin}/en/dashboard`, method: "GET", mode: "navigate" }, respondWith });
+  expect((await respondWith.mock.calls[0][0]).status).toBe(200);
+});
+
+it("falls back by the path's locale when the network is gone", async () => {
+  const { events, fetch } = setup({ "/pwa/offline-en.html": "EN", "/pwa/offline-ar.html": "AR" });
+  const respondWith = vi.fn<(value: Promise<Response>) => void>();
+  const navigate = (path: string) => events.get("fetch")?.({ request: { url: `${origin}${path}`, method: "GET", mode: "navigate" }, respondWith });
+  for (const [path, expected] of [["/ar/dashboard", "AR"], ["/en/dashboard", "EN"], ["/article", "EN"]]) {
     fetch.mockRejectedValueOnce(new TypeError("Offline"));
     navigate(path);
-    await respondWith.mock.lastCall?.[0];
-    expect(cache.match).toHaveBeenLastCalledWith(`/pwa/offline-${language}.html`);
+    expect(await (await respondWith.mock.lastCall?.[0])?.text()).toBe(expected);
   }
 });
 
-it("declares an installable start path and both icon sizes", () => {
-  expect(JSON.parse(get("../public/manifest.json"))).toMatchObject({ scope: "/", start_url: "/", display: "standalone", icons: [expect.objectContaining({ sizes: "192x192" }), expect.objectContaining({ sizes: "512x512" })] });
+it("remembers the last locale so a pathless offline launch is not forced into English", async () => {
+  const { events, fetch, store } = setup({ "/pwa/offline-en.html": "EN", "/pwa/offline-ar.html": "AR" });
+  const respondWith = vi.fn<(value: Promise<Response>) => void>();
+  const navigate = (path: string) => events.get("fetch")?.({ request: { url: `${origin}${path}`, method: "GET", mode: "navigate" }, respondWith });
+
+  navigate("/ar/dashboard");
+  await respondWith.mock.lastCall?.[0];
+  await flush();
+  expect(store.get(`${origin}/__fairshare-last-locale`)).toBe("ar");
+
+  fetch.mockRejectedValueOnce(new TypeError("Offline"));
+  navigate("/");
+  expect(await (await respondWith.mock.lastCall?.[0])?.text()).toBe("AR");
+});
+
+it("uses English for a pathless offline launch when no locale was ever seen", async () => {
+  const { events, fetch } = setup({ "/pwa/offline-en.html": "EN", "/pwa/offline-ar.html": "AR" });
+  const respondWith = vi.fn<(value: Promise<Response>) => void>();
+  fetch.mockRejectedValueOnce(new TypeError("Offline"));
+  events.get("fetch")?.({ request: { url: `${origin}/`, method: "GET", mode: "navigate" }, respondWith });
+  expect(await (await respondWith.mock.lastCall?.[0])?.text()).toBe("EN");
+});
+
+it("declares an installable start path, both icon sizes and a maskable icon", () => {
+  const manifest = JSON.parse(get("../public/manifest.json"));
+  expect(manifest).toMatchObject({
+    scope: "/",
+    start_url: "/",
+    display: "standalone",
+    icons: [
+      expect.objectContaining({ sizes: "192x192" }),
+      expect.objectContaining({ sizes: "512x512" }),
+      expect.objectContaining({ sizes: "512x512", purpose: "maskable" }),
+    ],
+  });
 });
