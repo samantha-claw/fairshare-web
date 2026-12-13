@@ -136,12 +136,38 @@ BEGIN
   -- id - leaving them would let the next Google sign-in resurrect the account with its history intact.
   DELETE FROM auth.identities WHERE user_id = v_user_id;
 
+  -- Then the sessions and refresh tokens. An access token is a signed JWT and stays valid until it
+  -- expires - that is inherent to stateless tokens and no write here can shorten it - but a refresh
+  -- token is a row, and a row that survives lets its holder mint new access tokens for as long as it
+  -- lives. Deleting both is what makes the deletion mean something past the current hour.
+  DELETE FROM auth.sessions WHERE user_id = v_user_id;
+  DELETE FROM auth.refresh_tokens WHERE user_id = v_user_id;
+
+  -- Every field that identifies the person, not only the ones the app displays. The phone columns are
+  -- the ones that were missed: an account that signed up with a number keeps `phone`,
+  -- `phone_confirmed_at` and the in-flight `phone_change*` values, and the recovery and confirmation
+  -- tokens are credentials in their own right. `banned_until` is set so the account cannot be signed
+  -- into again even if a credential survives somewhere this function does not know about.
   UPDATE auth.users
-  SET email              = 'deleted+' || v_user_id::text || '@deleted.invalid',
-      encrypted_password = NULL,
-      raw_user_meta_data = '{}'::jsonb,
-      raw_app_meta_data  = '{}'::jsonb,
-      updated_at         = now()
+  SET email                       = 'deleted+' || v_user_id::text || '@deleted.invalid',
+      encrypted_password          = NULL,
+      raw_user_meta_data          = '{}'::jsonb,
+      raw_app_meta_data           = '{}'::jsonb,
+      phone                       = NULL,
+      phone_confirmed_at          = NULL,
+      phone_change                = '',
+      phone_change_token          = '',
+      phone_change_sent_at        = NULL,
+      email_change                = '',
+      email_change_token_new      = '',
+      email_change_token_current  = '',
+      email_change_confirm_status = 0,
+      email_change_sent_at        = NULL,
+      recovery_token              = '',
+      reauthentication_token      = '',
+      confirmation_token          = '',
+      banned_until                = 'infinity',
+      updated_at                  = now()
   WHERE id = v_user_id;
 END;
 $function$;
@@ -163,7 +189,7 @@ BEGIN
     SELECT 1 FROM information_schema.columns
     WHERE table_schema = 'public' AND table_name = 'profiles' AND column_name = 'deleted_at'
   ) THEN
-    v_missing := v_missing || 'profiles.deleted_at missing';
+    v_missing := array_append(v_missing, 'profiles.deleted_at missing');
   END IF;
 
   SELECT string_agg(format('%s.%s', c.conrelid::regclass, c.conname), '; ')
@@ -177,15 +203,15 @@ BEGIN
     AND c.confdeltype <> 'r';
 
   IF v_bad_fk IS NOT NULL THEN
-    v_missing := v_missing || ('money foreign keys still cascade: ' || v_bad_fk);
+    v_missing := array_append(v_missing, 'money foreign keys still cascade: ' || v_bad_fk);
   END IF;
 
   IF has_function_privilege('anon', 'public.delete_my_account()', 'EXECUTE') THEN
-    v_missing := v_missing || 'anon can execute delete_my_account';
+    v_missing := array_append(v_missing, 'anon can execute delete_my_account');
   END IF;
 
   IF NOT has_function_privilege('authenticated', 'public.delete_my_account()', 'EXECUTE') THEN
-    v_missing := v_missing || 'authenticated cannot execute delete_my_account';
+    v_missing := array_append(v_missing, 'authenticated cannot execute delete_my_account');
   END IF;
 
   IF NOT EXISTS (
@@ -193,7 +219,19 @@ BEGIN
     WHERE oid = 'public.delete_my_account()'::regprocedure
       AND prosrc NOT LIKE '%DELETE FROM auth.users%'
   ) THEN
-    v_missing := v_missing || 'the function still deletes the auth user';
+    v_missing := array_append(v_missing, 'the function still deletes the auth user');
+  END IF;
+
+  -- The two gaps [API] found in review, asserted as text so a later edit cannot quietly drop them.
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_proc
+    WHERE oid = 'public.delete_my_account()'::regprocedure
+      AND prosrc LIKE '%DELETE FROM auth.refresh_tokens%'
+      AND prosrc LIKE '%DELETE FROM auth.sessions%'
+      AND prosrc LIKE '%phone                       = NULL%'
+      AND prosrc LIKE '%banned_until%'
+  ) THEN
+    v_missing := array_append(v_missing, 'the function does not revoke sessions or clear the phone fields');
   END IF;
 
   IF array_length(v_missing, 1) IS NOT NULL THEN

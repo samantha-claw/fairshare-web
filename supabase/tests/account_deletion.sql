@@ -76,6 +76,17 @@ ON CONFLICT (id) DO NOTHING;
 INSERT INTO auth.identities (user_id, provider, provider_id, identity_data)
 VALUES ((SELECT v FROM t_ids WHERE k='u1'), 'google', 'google-sub-1', '{"email":"del1@example.test"}');
 
+-- #215 review: a phone number, an in-flight phone change, a live session and a refresh token. These are
+-- the fields and rows an "anonymise" that only cleared the profile would leave behind.
+UPDATE auth.users
+SET phone = '+201234567890', phone_confirmed_at = now(), phone_change = '+209999999999',
+    phone_change_token = 'pctok', recovery_token = 'rtok', confirmation_token = 'ctok'
+WHERE id = (SELECT v FROM t_ids WHERE k='u1');
+
+INSERT INTO auth.sessions (id, user_id) VALUES ('c1212121-1212-1212-1212-121212121212', (SELECT v FROM t_ids WHERE k='u1'));
+INSERT INTO auth.refresh_tokens (token, user_id, session_id)
+VALUES ('refresh-token-1', (SELECT v FROM t_ids WHERE k='u1'), 'c1212121-1212-1212-1212-121212121212');
+
 INSERT INTO public.profiles (id, username, display_name, avatar_url, bio, is_public)
 VALUES ((SELECT v FROM t_ids WHERE k='u1'), 'del_one', 'Del One', 'https://example.test/a.png', 'hi', true),
        ((SELECT v FROM t_ids WHERE k='u2'), 'del_two', 'Del Two', NULL, '', false),
@@ -184,6 +195,22 @@ BEGIN
   PERFORM pg_temp.check(
     NOT EXISTS (SELECT 1 FROM auth.identities WHERE user_id = v_u1),
     'the provider identity is deleted, so a provider sign-in cannot resurrect the account');
+
+  -- #215 review findings: the phone fields and the live session/refresh token.
+  PERFORM pg_temp.check(v_a.phone IS NULL, 'the phone number is cleared');
+  PERFORM pg_temp.check(v_a.phone_confirmed_at IS NULL, 'the phone confirmation is cleared');
+  PERFORM pg_temp.check(coalesce(v_a.phone_change, '') = '', 'the in-flight phone change is cleared');
+  PERFORM pg_temp.check(coalesce(v_a.phone_change_token, '') = '', 'the phone change token is cleared');
+  PERFORM pg_temp.check(coalesce(v_a.recovery_token, '') = '', 'the recovery token is cleared');
+  PERFORM pg_temp.check(coalesce(v_a.confirmation_token, '') = '', 'the confirmation token is cleared');
+  PERFORM pg_temp.check(v_a.banned_until IS NOT NULL, 'the account is banned so it cannot be signed into again');
+
+  PERFORM pg_temp.check(
+    NOT EXISTS (SELECT 1 FROM auth.sessions WHERE user_id = v_u1),
+    'the sessions are deleted, so no refresh token can be exchanged');
+  PERFORM pg_temp.check(
+    NOT EXISTS (SELECT 1 FROM auth.refresh_tokens WHERE user_id = v_u1),
+    'the refresh tokens are deleted');
 
   PERFORM pg_temp.check(
     NOT EXISTS (SELECT 1 FROM public.group_members WHERE user_id = v_u1),
