@@ -107,3 +107,132 @@ describe("#243 the preview allocates the way the server does", () => {
     expect(text()).not.toContain(formatMoney(9999, "EUR", "en"));
   });
 });
+
+// The invariant this PR exists to establish: for the same inputs, what the preview submits and what
+// the server computes must be the same allocation. Asserting the rendered rows proves the preview is
+// right; only this proves the two agree, which is what stops them drifting apart again with both
+// test files green.
+import { planSplit } from "@/lib/split-plan";
+import type { ComputedSplit } from "@/app/[locale]/dashboard/groups/[id]/_components/split-selector";
+
+function previewFor(opts: {
+  selected: string[];
+  total: number;
+  currency: string;
+  splitType?: "equal" | "percentage";
+  allocations?: Map<string, number>;
+}) {
+  let submitted: ComputedSplit[] = [];
+  state.locale = "en";
+  render(
+    <SplitTypeSelector
+      splitType={opts.splitType ?? "equal"}
+      onSplitTypeChange={() => {}}
+      members={MEMBERS}
+      totalAmount={opts.total}
+      allocations={opts.allocations ?? new Map()}
+      onAllocationChange={() => {}}
+      selectedMembers={new Set(opts.selected)}
+      onSelectedMembersChange={() => {}}
+      onComputedSplitsChange={(splits) => {
+        submitted = splits;
+      }}
+      currency={opts.currency}
+    />
+  );
+  return submitted;
+}
+
+function serverFor(opts: {
+  total: number;
+  currency: string;
+  splitType: "equal" | "percentage";
+  participants: { userId: string; weight: number }[];
+}) {
+  const plan = planSplit({
+    currency: opts.currency,
+    amount: String(opts.total),
+    splitType: opts.splitType,
+    participants: opts.participants,
+  });
+  expect(plan.ok, plan.ok ? "" : plan.message).toBe(true);
+  if (!plan.ok) return new Map<string, string>();
+  return new Map(plan.splits.map((split) => [split.userId, split.amount]));
+}
+
+describe("#243 the preview and the server plan agree", () => {
+  it("on an equal split selected out of id order", () => {
+    const preview = previewFor({ selected: ["u3", "u1", "u2"], total: 100, currency: "EUR" });
+    const server = serverFor({
+      total: 100,
+      currency: "EUR",
+      splitType: "equal",
+      participants: preview.map((p) => ({ userId: p.userId, weight: 1 })),
+    });
+
+    expect(preview.length).toBe(3);
+    for (const split of preview) {
+      expect(server.get(split.userId), split.userId).toBe(split.amount.toFixed(2));
+    }
+  });
+
+  it("on a zero-decimal currency", () => {
+    const preview = previewFor({ selected: ["u1", "u2", "u3"], total: 100, currency: "JPY" });
+    const server = serverFor({
+      total: 100,
+      currency: "JPY",
+      splitType: "equal",
+      participants: preview.map((p) => ({ userId: p.userId, weight: 1 })),
+    });
+
+    expect(preview.length).toBe(3);
+    for (const split of preview) {
+      expect(server.get(split.userId), split.userId).toBe(String(split.amount));
+    }
+  });
+
+  it("on percentages that do not divide evenly", () => {
+    const allocations = new Map([
+      ["u1", 33.33],
+      ["u2", 33.33],
+      ["u3", 33.34],
+    ]);
+    const preview = previewFor({
+      selected: ["u1", "u2", "u3"],
+      total: 100,
+      currency: "EUR",
+      splitType: "percentage",
+      allocations,
+    });
+    const server = serverFor({
+      total: 100,
+      currency: "EUR",
+      splitType: "percentage",
+      // planSplit takes percentages here and converts to basis points itself.
+      participants: preview.map((p) => ({ userId: p.userId, weight: p.percentage })),
+    });
+
+    expect(preview.length).toBe(3);
+    for (const split of preview) {
+      expect(server.get(split.userId), split.userId).toBe(split.amount.toFixed(2));
+    }
+  });
+
+  it("on a total smaller than the participant count", () => {
+    // Two cents across three: the preview submits the two who carry a cent, and the server agrees.
+    const preview = previewFor({ selected: ["u3", "u2", "u1"], total: 0.02, currency: "USD" });
+    const server = serverFor({
+      total: 0.02,
+      currency: "USD",
+      splitType: "equal",
+      participants: preview.map((p) => ({ userId: p.userId, weight: 1 })),
+    });
+
+    expect(preview.length).toBe(2);
+    for (const split of preview) {
+      expect(server.get(split.userId), split.userId).toBe(split.amount.toFixed(2));
+    }
+    // And it no longer depends on who was clicked first: the lowest ids carry the cents.
+    expect(preview.map((p) => p.userId).sort()).toEqual(["u1", "u2"]);
+  });
+});
