@@ -65,11 +65,19 @@ export function JoinInvitePage() {
 
     let cancelled = false;
     (async () => {
-      const supabase = createClient();
-      const { data } = await supabase.auth.getSession();
+      // A rejected session read is not evidence that the visitor is signed in. Treat it as signed out
+      // and let the login hop decide, rather than leaving the page on the spinner forever.
+      let session = null;
+      try {
+        const supabase = createClient();
+        const { data } = await supabase.auth.getSession();
+        session = data.session;
+      } catch {
+        session = null;
+      }
       if (cancelled) return;
 
-      if (data.session) {
+      if (session) {
         setState("invitee");
         return;
       }

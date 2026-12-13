@@ -84,6 +84,20 @@ describe("/join page states (#45)", () => {
     expect(screen.queryByTestId("join-modal")).toBeNull();
   });
 
+  it("treats a rejected session read as signed out instead of hanging on the spinner", async () => {
+    h.search.value = `?id=${GROUP}&token=${TOKEN}`;
+    h.getSession.mockRejectedValue(new Error("storage unavailable"));
+
+    render(<JoinRoute />);
+
+    expect(await screen.findByText("joinPage.signingIn")).toBeTruthy();
+    expect(h.replace).toHaveBeenCalledWith(
+      `/login?next=${encodeURIComponent(`/join?id=${GROUP}&token=${TOKEN}`)}`
+    );
+    expect(screen.queryByTestId("join-modal")).toBeNull();
+    expect(screen.queryByText("joinPage.checking")).toBeNull();
+  });
+
   it("shows the incomplete state when the token is missing, and never queries for the group", async () => {
     h.search.value = `?id=${GROUP}`;
     signedIn();
