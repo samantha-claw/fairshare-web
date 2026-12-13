@@ -1,0 +1,180 @@
+// @vitest-environment jsdom
+// #36 at the hook: the profile must take its balances from get_dashboard_data and stop computing them
+// from raw expenses, splits and settlements. The fixture is chosen so a recomputation would produce a
+// different number than the server's, which is what makes these tests bite.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, renderHook, waitFor } from "@testing-library/react";
+
+const ME = "11111111-2222-3333-4444-555555555555";
+
+const h = vi.hoisted(() => ({
+  rpc: vi.fn(),
+  from: vi.fn(),
+  replace: vi.fn(),
+  tablesRead: [] as string[],
+  chainCalls: [] as { table: string; method: string; args: unknown[] }[],
+}));
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace: h.replace, push: vi.fn(), refresh: vi.fn() }),
+}));
+
+vi.mock("next-intl", () => ({
+  useTranslations: () => (key: string) => key,
+}));
+
+vi.mock("@/hooks/use-toast", () => ({
+  useToast: () => ({ toast: vi.fn() }),
+}));
+
+vi.mock("@/lib/supabase/client", () => ({
+  createClient: () => ({
+    auth: { getUser: async () => ({ data: { user: { id: ME } }, error: null }) },
+    rpc: h.rpc,
+    from: h.from,
+  }),
+}));
+
+import { useProfile } from "@/hooks/use-profile";
+
+// A query-builder stub: every method returns itself, the chain settles on await, and each call is
+// recorded so a filter that must be present can be asserted rather than assumed.
+function builder(table: string, result: unknown) {
+  const chain: Record<string, unknown> = {};
+  for (const method of ["select", "eq", "in", "is", "or", "order", "limit", "single", "maybeSingle"]) {
+    chain[method] = (...args: unknown[]) => {
+      h.chainCalls.push({ table, method, args });
+      return chain;
+    };
+  }
+  (chain as { then?: unknown }).then = (resolve: (value: unknown) => unknown) => resolve(result);
+  return chain;
+}
+
+const DASHBOARD = {
+  profile: { display_name: "Kli", avatar_url: "" },
+  groups: [
+    // The server says +75. A recomputation from the raw rows of this group would say 100 - 25 = 75
+    // only because the split was already resolved; the EUR bucket is what the old code mixed in, and
+    // the recomputed number would then have been 115.
+    {
+      group_id: "g-1",
+      group_name: "Trip",
+      currency: "USD",
+      owner_id: ME,
+      created_at: "2026-12-01T00:00:00Z",
+      net_balance: 75,
+      other_currency_balances: [{ currency: "EUR", net_balance: 40 }],
+    },
+    {
+      group_id: "g-2",
+      group_name: "Flat",
+      currency: "USD",
+      owner_id: ME,
+      created_at: "2026-11-01T00:00:00Z",
+      net_balance: -25,
+      other_currency_balances: [],
+    },
+  ],
+  recent_expenses: [],
+};
+
+beforeEach(() => {
+  h.tablesRead.length = 0;
+  h.chainCalls.length = 0;
+  h.rpc.mockReset();
+  h.from.mockReset();
+  h.replace.mockReset();
+
+  h.rpc.mockResolvedValue({ data: DASHBOARD, error: null });
+  h.from.mockImplementation((table: string) => {
+    h.tablesRead.push(table);
+    if (table === "profiles") {
+      return builder(table, {
+        data: {
+          id: ME,
+          username: "kli",
+          full_name: "Kli Mixico",
+          display_name: "Kli",
+          avatar_url: null,
+          bio: null,
+          created_at: "2026-01-01T00:00:00Z",
+          is_public: true,
+        },
+        error: null,
+      });
+    }
+    if (table === "group_members") {
+      // The active-group count. head + count lands in `count`.
+      return builder(table, { count: 1, error: null });
+    }
+    return builder(table, { data: [], error: null });
+  });
+});
+
+afterEach(cleanup);
+
+async function profile() {
+  const { result } = renderHook(() => useProfile());
+  await waitFor(() => expect(result.current.loading).toBe(false));
+  return result.current;
+}
+
+describe("useProfile reads balances from the server (#36)", () => {
+  it("calls get_dashboard_data and shows the server's per-group balance", async () => {
+    const p = await profile();
+    expect(h.rpc).toHaveBeenCalledWith("get_dashboard_data");
+    expect(p.groups.map((g) => [g.group_id, g.net_balance])).toEqual([
+      ["g-1", 75],
+      ["g-2", -25],
+    ]);
+  });
+
+  it("derives the totals from those balances, not from a second computation", async () => {
+    const p = await profile();
+    expect(p.stats.totalOwed).toBe(75);
+    expect(p.stats.totalOwes).toBe(25);
+    expect(p.stats.netBalance).toBe(50);
+  });
+
+  it("keeps the other-currency bucket out of the balance and out of the totals", async () => {
+    const p = await profile();
+    // 75 + 40 would be the old mixed number; 75 is the USD bucket only.
+    expect(p.groups[0].net_balance).toBe(75);
+    expect(p.stats.totalOwed).toBe(75);
+  });
+
+  it("never reads expense_splits or settlements, which is what the old arithmetic was built on", async () => {
+    await profile();
+    // Without this the assertion below would be vacuous: the old hook bailed out before reaching the
+    // split queries when it found no membership rows, so only the RPC call proves the new path ran.
+    expect(h.rpc).toHaveBeenCalledWith("get_dashboard_data");
+    expect(h.tablesRead).not.toContain("expense_splits");
+    expect(h.tablesRead).not.toContain("settlements");
+  });
+
+  it("counts active groups with left_at filtered, the use-profile half of #122", async () => {
+    const p = await profile();
+    expect(h.tablesRead).toContain("group_members");
+    expect(p.stats.totalGroups).toBe(1);
+    // The count is only right because of this filter, so it is asserted on the builder itself: the
+    // stub returns 1 whatever the chain does, which is why this test used to pass without it.
+    expect(h.chainCalls).toContainEqual({
+      table: "group_members",
+      method: "is",
+      args: ["left_at", null],
+    });
+  });
+
+  it("surfaces a failed get_dashboard_data instead of rendering an empty profile", async () => {
+    h.rpc.mockResolvedValue({ data: null, error: { message: "boom" } });
+    const p = await profile();
+    expect(p.error).toBeTruthy();
+    expect(p.groups).toEqual([]);
+  });
+
+  it("still lists the profile's recent activity from expenses it paid", async () => {
+    await profile();
+    expect(h.tablesRead).toContain("expenses");
+  });
+});

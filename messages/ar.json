@@ -1,4 +1,10 @@
 {
+  "notFound": {
+    "title": "الصفحة غير موجودة",
+    "description": "هذه الصفحة غير موجودة أو تم نقلها.",
+    "backHome": "العودة إلى الصفحة الرئيسية"
+  },
+
   "joinPage": {
     "title": "الانضمام إلى مجموعة",
     "checking": "جاري التحقق من رابط الدعوة…",
@@ -257,7 +263,10 @@
     "last30Days": "آخر 30 يوماً",
     "netBalance": "الرصيد الصافي",
     "spendingBreakdown": "توزيع الإنفاق",
+    "spendingBreakdownScope": "كل المجموعات",
     "spendingBreakdownNone": "لا يوجد رصيد قائم الآن. يظهر هذا المخطط عند ظهور أرصدة.",
+    "spendingBreakdownOtherCurrenciesOnly": "لا يوجد رصيد قائم بعملة هذه المجموعة. الأرصدة بعملات أخرى مذكورة أدناه.",
+    "otherCurrencyExcluded": "مستحق أيضًا بعملات أخرى، غير مشمول أعلاه",
     "owedToYou": "مستحق لك",
     "youOwe": "مستحق عليك",
     "ofTotal": "من الإجمالي",
@@ -535,6 +544,7 @@
     "noCurrenciesFound": "لا توجد عملات",
     "addMember": "إضافة عضو",
     "addMemberDescription": "ابحث في أصدقائك لإضافتهم إلى هذه المجموعة",
+    "backToGroups": "الذهاب إلى مجموعاتي",
     "clearSearch": "مسح البحث",
     "friendsShown": "يُعرض {filtered} من {total}",
     "friendsAvailable": "{count, plural, =0 {لا يوجد أصدقاء متاحون} =1 {صديق واحد متاح} =2 {صديقان متاحان} few {# أصدقاء متاحون} many {# صديقًا متاحًا} other {# صديق متاح}}",
@@ -769,6 +779,18 @@
     "close": "إغلاق",
     "emptyTitle": "لا توجد إشعارات. 🤌",
     "emptyDescription": "لا توجد إشعارات جديدة. استمتع باللحظة!"
+  },
+  "confirm": {
+    "cancel": "إلغاء",
+    "delete": "حذف",
+    "remove": "إزالة",
+    "reject": "رفض",
+    "cancelRequest": "إلغاء الطلب",
+    "keep": "إبقاء",
+    "deleteExpenseTitle": "حذف «{name}»؟ سيُعاد حساب جميع الأرصدة.",
+    "removeMemberTitle": "إزالة {name} من المجموعة؟",
+    "rejectSettlementTitle": "رفض هذه التسوية؟",
+    "cancelSettlementTitle": "إلغاء طلب التسوية هذا؟"
   },
   "notifications": {
     "accept": "قبول",

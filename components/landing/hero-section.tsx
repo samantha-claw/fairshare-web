@@ -130,6 +130,11 @@ export function HeroSection() {
                   </ul>
                 </div>
                 <div className="flex w-full flex-col gap-3 sm:flex-row">
+                  {/* #25: the desktop row has the language switcher; the mobile menu is where a
+                      phone visitor looks for it, and it was the one control missing from here. */}
+                  <div className="flex items-center justify-center rounded-lg border border-border px-2">
+                    <LanguageSwitcher />
+                  </div>
                   <PwaInstallButton className="inline-flex items-center justify-center gap-2 rounded-lg border border-border px-4 py-2 text-sm font-medium text-text-primary transition-colors hover:bg-surface-2" />
                   <Link
                     href="/login"
@@ -223,7 +228,9 @@ export function HeroSection() {
                 </Link>
               </motion.div>
 
-              {/* Stats preview */}
+              {/* Stats preview. #26: each figure is a single run like "10K+", and in an RTL page the
+                  trailing plus is a neutral character, so bidi moves it to the other side and the
+                  figure reads "+10K". dir="ltr" isolates the run so the intended order holds. */}
               <motion.div
                 initial={{ opacity: 0, y: 30 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -231,15 +238,15 @@ export function HeroSection() {
                 className="mt-16 grid grid-cols-3 gap-8 text-center"
               >
                 <div>
-                  <div className="text-2xl font-bold text-text-primary sm:text-3xl">10K+</div>
+                  <div dir="ltr" className="text-2xl font-bold text-text-primary sm:text-3xl">10K+</div>
                   <div className="text-sm text-text-secondary">{tLanding("heroSection.statUsers")}</div>
                 </div>
                 <div>
-                  <div className="text-2xl font-bold text-text-primary sm:text-3xl">$2M+</div>
+                  <div dir="ltr" className="text-2xl font-bold text-text-primary sm:text-3xl">$2M+</div>
                   <div className="text-sm text-text-secondary">{tLanding("heroSection.statTracked")}</div>
                 </div>
                 <div>
-                  <div className="text-2xl font-bold text-text-primary sm:text-3xl">50+</div>
+                  <div dir="ltr" className="text-2xl font-bold text-text-primary sm:text-3xl">50+</div>
                   <div className="text-sm text-text-secondary">{tLanding("heroSection.statCountries")}</div>
                 </div>
               </motion.div>

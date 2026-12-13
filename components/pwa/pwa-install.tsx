@@ -4,18 +4,29 @@ import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Download } from "lucide-react";
 
-interface InstallPrompt extends Event {
+export interface InstallPrompt extends Event {
   prompt(): Promise<unknown>;
 }
 
-// One registration point (root layout) and one visible trigger (landing header),
-// so the worker is registered on every page but the button only appears once.
-let deferredPrompt: InstallPrompt | null = null;
-const promptListeners = new Set<(prompt: InstallPrompt | null) => void>();
+// #139 — the browser fires `beforeinstallprompt` once, and it can fire before React has hydrated.
+// A listener attached on mount would miss it and the visitor would see no install action until the
+// next page load. The inline script in the document head (app/layout.tsx) attaches first: it
+// stashes the event on `window` and re-broadcasts a `fairshare:installprompt` event, so this module
+// only ever reads a slot that the head script already filled.
+const PROMPT_SLOT = "__fairshareInstallPrompt";
+const PROMPT_EVENT = "fairshare:installprompt";
 
-function publishPrompt(prompt: InstallPrompt | null) {
-  deferredPrompt = prompt;
-  promptListeners.forEach((listener) => listener(prompt));
+type PromptWindow = Window & { __fairshareInstallPrompt?: InstallPrompt | null };
+
+export function readInstallPrompt(): InstallPrompt | null {
+  if (typeof window === "undefined") return null;
+  return (window as PromptWindow)[PROMPT_SLOT] ?? null;
+}
+
+export function clearInstallPrompt(): void {
+  if (typeof window === "undefined") return;
+  (window as PromptWindow)[PROMPT_SLOT] = null;
+  window.dispatchEvent(new Event(PROMPT_EVENT));
 }
 
 function isStandalone(): boolean {
@@ -26,26 +37,14 @@ function isStandalone(): boolean {
   );
 }
 
+// One registration point (root layout), so the worker is registered on every page. The install
+// prompt itself is captured by the head script, not here.
 export function PwaInstallRegistrar() {
   useEffect(() => {
     if (process.env.NODE_ENV !== "production" || !("serviceWorker" in navigator)) return;
-
-    function onPrompt(event: Event) {
-      event.preventDefault();
-      publishPrompt(event as InstallPrompt);
-    }
-    function onInstalled() {
-      publishPrompt(null);
-    }
-    window.addEventListener("beforeinstallprompt", onPrompt);
-    window.addEventListener("appinstalled", onInstalled);
     navigator.serviceWorker.register("/pwa-worker.js", { scope: "/" }).catch(() => {
       // Offline support is optional; a failed registration must not break the online app.
     });
-    return () => {
-      window.removeEventListener("beforeinstallprompt", onPrompt);
-      window.removeEventListener("appinstalled", onInstalled);
-    };
   }, []);
 
   return null;
@@ -53,18 +52,22 @@ export function PwaInstallRegistrar() {
 
 export function PwaInstallButton({ className }: { className?: string }) {
   const t = useTranslations("pwa");
-  const [prompt, setPrompt] = useState<InstallPrompt | null>(deferredPrompt);
+  const [prompt, setPrompt] = useState<InstallPrompt | null>(null);
   const [standalone, setStandalone] = useState(false);
 
   useEffect(() => {
-    promptListeners.add(setPrompt);
+    const syncPrompt = () => setPrompt(readInstallPrompt());
     const media = window.matchMedia("(display-mode: standalone)");
-    const sync = () => setStandalone(isStandalone());
-    sync();
-    media.addEventListener("change", sync);
+    const syncStandalone = () => setStandalone(isStandalone());
+    // The head script may have stashed the event before this component mounted, so read it now
+    // and then follow every later change.
+    syncPrompt();
+    syncStandalone();
+    window.addEventListener(PROMPT_EVENT, syncPrompt);
+    media.addEventListener("change", syncStandalone);
     return () => {
-      promptListeners.delete(setPrompt);
-      media.removeEventListener("change", sync);
+      window.removeEventListener(PROMPT_EVENT, syncPrompt);
+      media.removeEventListener("change", syncStandalone);
     };
   }, []);
 
@@ -74,8 +77,9 @@ export function PwaInstallButton({ className }: { className?: string }) {
     <button
       type="button"
       onClick={() => {
-        publishPrompt(null);
-        void prompt.prompt().catch(() => {});
+        const current = prompt;
+        clearInstallPrompt();
+        void current.prompt().catch(() => {});
       }}
       className={className}
     >

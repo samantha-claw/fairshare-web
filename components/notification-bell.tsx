@@ -10,7 +10,9 @@ import { EmptyState, AgentSplitIllustration } from "@/components/ui/empty-states
 
 export function NotificationBell({ userId }: { userId: string }) {
   const [notifications, setNotifications] = useState<any[]>([]);
-  const [unreadCount, setUnreadCount] = useState(0);
+  // #141 — the badge is the list, not a second counter. The page can mark one notification read
+  // while the bell is mounted, and a counter kept by hand drifted from what the list said.
+  const unreadCount = notifications.filter((n) => !n.is_read).length;
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const locale = useLocale();
@@ -28,7 +30,6 @@ export function NotificationBell({ userId }: { userId: string }) {
       .limit(20);
     if (data && !error) {
       setNotifications(data);
-      setUnreadCount(data.filter((n: any) => !n.is_read).length);
     }
   };
 
@@ -42,7 +43,15 @@ export function NotificationBell({ userId }: { userId: string }) {
         { event: "INSERT", schema: "public", table: "notifications", filter: `user_id=eq.${userId}` },
         (payload: { new: any }) => {
           setNotifications((prev) => [payload.new, ...prev]);
-          setUnreadCount((prev) => prev + 1);
+        }
+      )
+      // #141 — another surface (the notifications page) marks rows read; without this the badge
+      // kept counting them as unread.
+      .on(
+        "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "notifications", filter: `user_id=eq.${userId}` },
+        (payload: { new: { id: string } & Record<string, unknown> }) => {
+          setNotifications((prev) => prev.map((n) => (n.id === payload.new.id ? { ...n, ...payload.new } : n)));
         }
       )
       .subscribe();
@@ -66,7 +75,6 @@ export function NotificationBell({ userId }: { userId: string }) {
   const markAllAsRead = async () => {
     if (unreadCount === 0) return;
     await supabase.from("notifications").update({ is_read: true }).eq("user_id", userId).eq("is_read", false);
-    setUnreadCount(0);
     setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
   };
 
