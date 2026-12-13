@@ -193,8 +193,8 @@ BEGIN
   PERFORM pg_temp.check(v_row.avatar_url = 'https://lh3.example.test/b/photo.jpg',
     format('avatar_url falls back to the picture key, found %s', coalesce(v_row.avatar_url, 'NULL')));
 
-  -- 2j. An empty string is stored as NULL, not as '': the app renders NULL as initials and '' as a
-  -- broken image, so the difference is visible to the user.
+  -- 2j. An empty string is stored as NULL, not as '': the app draws its placeholder for NULL and a
+  -- broken image for '', so the difference is visible to the user.
   INSERT INTO auth.users (id, email, raw_user_meta_data)
   VALUES (v_emptyavatar, 'emptyavatar@example.test',
     '{"username":"empty_avatar","avatar_url":"","picture":"   "}');
@@ -203,7 +203,7 @@ BEGIN
   PERFORM pg_temp.check(v_row.avatar_url IS NULL,
     format('an empty avatar becomes NULL, found %L', v_row.avatar_url));
 
-  -- 2k. A value that is not an http(s) URL is dropped rather than stored and rendered as an image
+  -- 2k. A value whose scheme is not http(s) is dropped rather than stored and rendered as an image
   -- source.
   INSERT INTO auth.users (id, email, raw_user_meta_data)
   VALUES (v_badavatar, 'badavatar@example.test',

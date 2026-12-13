@@ -20,12 +20,20 @@
 -- TWO KEYS, ONE VALUE. Google populates both `avatar_url` and `picture`, and Supabase copies
 -- `picture` into `avatar_url` for some providers, so both are checked, `avatar_url` first. An empty
 -- string becomes NULL rather than being stored: `''` renders as a broken image, while NULL is what
--- makes the app fall back to initials.
+-- the app treats as "no picture".
 --
--- A NON-HTTP VALUE IS STORED AS NULL. `avatar_url` is displayed as an image source, so anything that
--- is not an http(s) URL - a `javascript:` or `data:` string, or a bare path - is dropped rather than
--- written. That keeps a metadata value from becoming a script source on every surface that renders
--- the avatar.
+-- A VALUE WHOSE SCHEME IS NOT HTTP(S) IS STORED AS NULL. `avatar_url` is displayed as an image
+-- source, so a `javascript:` or `data:` string, or a bare path, is dropped rather than written. That
+-- keeps a metadata value from becoming a script source on every surface that renders the avatar.
+--
+-- THIS IS A SCHEME FILTER, NOT URL VALIDATION. The test is a case-insensitive prefix match on the
+-- trimmed value, so it constrains the scheme and nothing else: `https://` on its own, a userinfo
+-- form, an IP literal, `localhost`, an internal hostname, an embedded CR/LF and any length all pass.
+-- Do not read it as "this is a safe URL". A value whose host has to be trustworthy needs a check
+-- where the value is used, not a better regex here.
+--
+-- THE VALUE IS NOT ONLY PROVIDER-SUPPLIED. An email sign-up's client sets `raw_user_meta_data`, so
+-- this filters a string the client can choose, not only the one Google sends.
 --
 -- Nothing is backfilled. A profile created before this keeps `avatar_url` NULL until the user uploads
 -- one or signs in again through a path that writes it; guessing a picture for existing rows would
@@ -66,8 +74,9 @@ BEGIN
   );
 
   -- #106: the provider picture. `avatar_url` first because that is the key the app reads, `picture`
-  -- because that is the one Google sends. Empty strings become NULL so the app falls back to
-  -- initials, and anything that is not an http(s) URL is dropped rather than stored and rendered.
+  -- because that is the one Google sends. Empty strings become NULL so the app draws its placeholder
+  -- instead of a broken image, and a value whose scheme is not http(s) is dropped rather than stored
+  -- and rendered. This filters the scheme only - it is not URL validation.
   v_avatar := COALESCE(
     NULLIF(btrim(new.raw_user_meta_data->>'avatar_url'), ''),
     NULLIF(btrim(new.raw_user_meta_data->>'picture'), '')
