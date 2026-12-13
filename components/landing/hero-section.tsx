@@ -14,6 +14,23 @@ export function HeroSection() {
   const [menuState, setMenuState] = React.useState(false);
   const [scrolled, setScrolled] = React.useState(false);
 
+  // #164: an open menu used to outlive the `lg` breakpoint, because the compiled
+  // `group-data-[state=active]:block` rule outranks `lg:hidden`. Widening past the breakpoint with
+  // the menu open left both the desktop row's language switcher and the menu's on screen at once.
+  // Closing the state when the viewport reaches `lg` makes the breakpoint win, which is also what a
+  // resize should do to a menu that only exists below it.
+  React.useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const wide = window.matchMedia("(min-width: 1024px)");
+    const closeWhenWide = (matches: boolean) => {
+      if (matches) setMenuState(false);
+    };
+    closeWhenWide(wide.matches);
+    const onChange = (event: MediaQueryListEvent) => closeWhenWide(event.matches);
+    wide.addEventListener("change", onChange);
+    return () => wide.removeEventListener("change", onChange);
+  }, []);
+
   const menuItems = [
     { name: tLanding("nav.features"), href: "#features" },
     { name: tLanding("nav.howItWorks"), href: "#how-it-works" },
