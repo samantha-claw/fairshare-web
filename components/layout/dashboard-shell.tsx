@@ -149,7 +149,10 @@ export function DashboardShell({ children }: DashboardShellProps) {
           userId={profile.id}
           onMobileMenuToggle={() => setMobileMenuOpen((v) => !v)}
         />
-        <div className="flex-1 overflow-y-auto">{children}</div>
+        {/* #101: reserve the mobile bottom nav once here, so no page has to guess its own offset.
+            The bar sits 1rem above the bottom and is about 59px tall, so 6.75rem clears it with a
+            little room, plus the iOS home-indicator inset where there is one. */}
+        <div className="flex-1 overflow-y-auto pb-[calc(6.75rem_+_env(safe-area-inset-bottom))] md:pb-0">{children}</div>
       </main>
 
       {/* ── Mobile Bottom Nav ── */}
