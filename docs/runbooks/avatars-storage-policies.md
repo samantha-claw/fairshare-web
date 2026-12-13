@@ -19,7 +19,18 @@ Three separate facts. They are kept apart on purpose, because one of them has al
 
 **1. What is live.** On the Dev Copy project (`clrkvpzkfjpkphscdidy`), all four policies in this file are applied - `avatars_insert_own_folder`, `avatars_update_own_folder`, `avatars_select_own_folder`, `avatars_delete_own_folder` - all `authenticated`, all bucket-scoped, all own-folder. Verified by reading `pg_policies` after applying them, not by reading the editor's success message.
 
-**2. The deployment check, for the record.** The prerequisite above asks for the deployed build's SHA. For the Dev Copy that was satisfied from GitHub's own deployment record: deployment `8520260047`, environment `Production`, SHA `be0e294fa06904fc5a8d6eba550ba23290caa8e3` (#237's merge commit), status `success` at 22:07:40Z. That establishes that GitHub was told a deployment for that commit succeeded. It does not establish what the site serves.
+**2. The deployment check, for the record.** The prerequisite above asks for the deployed build's SHA. For the Dev Copy that was satisfied from GitHub's own deployment record: deployment `8520260047`, environment `Production`, SHA `be0e294fa06904fc5a8d6eba550ba23290caa8e3` (#237's merge commit), status `success` at 22:07:40Z.
+
+**That commit contains both fixes, and the graph is the evidence rather than two separate deployment records.** Both checks pass against that one commit:
+
+```
+git merge-base --is-ancestor 818f4050b64fa8eb104f28db1a90f08d50ab87a3 be0e294fa06904fc5a8d6eba550ba23290caa8e3   # #231 -> exits 0
+git merge-base --is-ancestor be0e294fa06904fc5a8d6eba550ba23290caa8e3 origin/main                              # #237 -> exits 0
+```
+
+`be0e294f` is the merge of #237, whose first parent is `818f4050`, the merge of #231. So the commit GitHub recorded as a successful deployment is a descendant of both merge commits: one build, containing both fixes. That is a stronger statement than two deployment records, because it is about a single build rather than two.
+
+What it establishes: the deployed commit contains both fixes as a matter of history. What it does not establish: what the site serves, or that the app's removal flow was exercised end to end.
 
 **3. What the removal test exercised, and what it did not.** The removal and the cross-user denial were verified by calling the **Supabase storage API directly**, with real user JWTs against the Dev Copy storage endpoint and two temporary users. That exercises the policies and row-level security, which is what they exist to do. **It does not exercise the deployed app's code path.** Nothing here is evidence that avatar removal works end to end through the app on Dev; that is its own check, against the deployed build, and it is not established by this test.
 
