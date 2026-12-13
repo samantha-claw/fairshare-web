@@ -91,3 +91,12 @@ export function friendRequestActions(
 export function declineSucceeded(deleted: readonly unknown[] | null | undefined): boolean {
   return Array.isArray(deleted) && deleted.length > 0;
 }
+
+// #141 — is this request still in the pending index? Used after a failed accept, to tell "the
+// request is gone" apart from "the call failed and the request is still there to retry".
+export function indexHasRequest(index: ReadonlyMap<string, string>, requestId: string): boolean {
+  for (const value of index.values()) {
+    if (value === requestId) return true;
+  }
+  return false;
+}

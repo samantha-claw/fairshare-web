@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { Bell, Check, UserPlus, HandCoins, Receipt, Users, Loader2, X } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
@@ -14,6 +14,7 @@ import { useToast } from "@/hooks/use-toast";
 import {
   declineSucceeded,
   friendRequestActions,
+  indexHasRequest,
   indexIncomingRequests,
   type FriendRequestAction,
 } from "@/lib/friend-requests";
@@ -175,6 +176,9 @@ export default function NotificationsPage() {
   // "no pending rows" and a request that has just arrived is not called stale.
   const [requestsLoaded, setRequestsLoaded] = useState(false);
   const [respondingTo, setRespondingTo] = useState<string | null>(null);
+  // #141 — re-entrancy guard. `respondingTo` only disables the buttons on the next render, so clicks
+  // that land before it were all sent; this ref is checked and set synchronously.
+  const inFlightRequest = useRef<string | null>(null);
 
   // Fetch user and notifications
   useEffect(() => {
@@ -290,6 +294,17 @@ export default function NotificationsPage() {
     }
   };
 
+  // Read the pending list again, and hand it back so a failed call can tell "the request is gone"
+  // from "the call failed and the row is still there".
+  const refreshPending = async () => {
+    const { data, error } = await supabase.rpc("get_incoming_friend_requests");
+    if (error) return null;
+    const index = indexIncomingRequests(data ?? []);
+    setIncomingRequests(index);
+    setRequestsLoaded(true);
+    return index;
+  };
+
   // Accept or decline an incoming request from its notification (#102)
   const respondToRequest = async (
     notificationId: string,
@@ -297,15 +312,24 @@ export default function NotificationsPage() {
     decision: "accept" | "decline"
   ) => {
     if (!userId) return;
+    if (inFlightRequest.current === requestId) return;
+    inFlightRequest.current = requestId;
     setRespondingTo(notificationId);
     try {
       if (decision === "accept") {
         const { error } = await supabase.rpc("accept_friend_request", { request_id: requestId });
         if (error) {
-          toast.error(tToasts("friends.acceptFailed"));
-          return;
+          // #141 — an accept can fail because the request was answered elsewhere. Say which it was,
+          // and let the card correct itself, instead of leaving the buttons on a request that is gone.
+          const stillPending = await refreshPending();
+          if (stillPending === null || indexHasRequest(stillPending, requestId)) {
+            toast.error(tToasts("friends.acceptFailed"));
+            return;
+          }
+          toast.info(t("notifications.requestNoLongerPending"));
+        } else {
+          toast.success(tToasts("friends.accepted"));
         }
-        toast.success(tToasts("friends.accepted"));
       } else {
         // Same shape as hooks/use-friends.ts: the receiver removes its own pending row.
         // #141 — look at what the delete matched. A zero-row delete means the request was
@@ -330,15 +354,12 @@ export default function NotificationsPage() {
       }
 
       await markAsRead(notificationId);
-      const { data, error: pendingError } = await supabase.rpc("get_incoming_friend_requests");
-      if (!pendingError) {
-        setIncomingRequests(indexIncomingRequests(data ?? []));
-        setRequestsLoaded(true);
-      }
+      await refreshPending();
     } catch (err) {
       console.error("Failed to respond to friend request:", err);
       toast.error(tToasts("friends.unexpectedError"));
     } finally {
+      inFlightRequest.current = null;
       setRespondingTo(null);
     }
   };

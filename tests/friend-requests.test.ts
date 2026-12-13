@@ -3,6 +3,7 @@ import {
   declineSucceeded,
   friendRequestAction,
   friendRequestActions,
+  indexHasRequest,
   indexIncomingRequests,
 } from "../lib/friend-requests";
 
@@ -112,5 +113,18 @@ describe("#141 a decline only reports success when a row was deleted", () => {
 
   it("treats a returned row as declined", () => {
     expect(declineSucceeded([{ id: "req-1" }])).toBe(true);
+  });
+});
+
+describe("#141 telling a gone request apart from a failed call", () => {
+  const index = indexIncomingRequests([request("req-1", sender), request("req-2", other)]);
+
+  it("finds a request that is still pending", () => {
+    expect(indexHasRequest(index, "req-2")).toBe(true);
+  });
+
+  it("reports a request that is no longer pending", () => {
+    expect(indexHasRequest(index, "req-9")).toBe(false);
+    expect(indexHasRequest(new Map(), "req-1")).toBe(false);
   });
 });
