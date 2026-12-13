@@ -95,10 +95,13 @@ describe("#243 the preview allocates the way the server does", () => {
       total: 100,
       currency: "EUR",
       splitType: "percentage",
+      // Three equal thirds: 33.33 each, which sums to 99.99. This is the fixture that tells the two
+      // rules apart - the old one floored every row and left a cent unallocated, the new one puts it
+      // on the lowest id.
       allocations: new Map([
         ["u1", 33.33],
         ["u2", 33.33],
-        ["u3", 33.34],
+        ["u3", 33.33],
       ]),
     });
 
@@ -195,7 +198,7 @@ describe("#243 the preview and the server plan agree", () => {
     const allocations = new Map([
       ["u1", 33.33],
       ["u2", 33.33],
-      ["u3", 33.34],
+      ["u3", 33.33],
     ]);
     const preview = previewFor({
       selected: ["u1", "u2", "u3"],
