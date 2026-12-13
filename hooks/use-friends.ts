@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { useTranslations } from "next-intl";
+import { declineSucceeded } from "@/lib/friend-requests";
 import { validate } from "@/lib/validate";
 import { friendSearchSchema } from "@/lib/validations";
 import { combineSearchResults, shouldLookupExactUsername } from "@/lib/friend-search";
@@ -29,6 +30,7 @@ export function useFriends() {
   const toast = useToast();
   const t = useTranslations("toasts");
   const tc = useTranslations("confirm");
+  const tn = useTranslations("notifications");
   const channelRef = useRef<RealtimeChannel | null>(null);
 
   /* ── Core State ──────────────────────────────────────── */
@@ -338,17 +340,23 @@ export function useFriends() {
 
     setDecliningId(requestId);
     try {
-      const { error } = await supabase
+      const { data: deleted, error } = await supabase
         .from("friendships")
         .delete()
         .eq("id", requestId)
         .eq("receiver_id", currentUserId)
-        .eq("status", "pending");
+        .eq("status", "pending")
+        .select("id");
 
       if (error) throw error;
 
       setPendingRequests((prev) => prev.filter((r) => r.request_id !== requestId));
-      toast.success(t("friends.declined"));
+      if (declineSucceeded(deleted)) {
+        toast.success(t("friends.declined"));
+      } else {
+        toast.info(tn("requestNoLongerPending"));
+        void fetchFriends();
+      }
     } catch (err) {
       console.error("Failed to decline request:", err);
       toast.error(t("friends.declineFailed"));
