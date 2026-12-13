@@ -148,6 +148,19 @@ describe("#240 group delete, as the user sees it", () => {
     expect(h.replace).not.toHaveBeenCalled();
   });
 
+  it.each(["en", "ar"])("does not claim the group still exists in the %s message", async (locale) => {
+    const { readFileSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const messages = JSON.parse(
+      readFileSync(join(process.cwd(), "messages", `${locale}.json`), "utf8")
+    );
+    const value = messages.toasts.groupSettings.deleteRefused as string;
+    // Zero rows means no row matched: the group may have been deleted elsewhere, so "it is still there"
+    // is a claim the code cannot make either.
+    expect(value).not.toMatch(/still there|still exists|لا تزال موجودة|لا يزال موجود/i);
+    expect(value).toMatch(/refresh|حدّث/i);
+  });
+
   it.each(["en", "ar"])("has both messages in the %s catalog", async (locale) => {
     const { readFileSync } = await import("node:fs");
     const { join } = await import("node:path");

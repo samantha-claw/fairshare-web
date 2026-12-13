@@ -310,9 +310,9 @@ export function useProfile(options: UseProfileOptions = {}) {
     setIsProcessing(true);
     try {
       // #240 — the update reports no error when it matches no row, so the affected rows are asked for.
-      // An empty result means the request was answered elsewhere or the update was refused; either way
-      // the row is still pending, and showing the two as friends would be a claim the data does not
-      // support.
+      // An empty result means no row was pending: most often the request was accepted or declined
+      // elsewhere a moment ago. That says nothing about what the row is now, so nothing is claimed; the
+      // state is re-read and the header renders whatever is actually there.
       const { data: acceptedRows, error } = await supabase
         .from("friendships")
         .update({ status: "accepted" })
@@ -325,6 +325,7 @@ export function useProfile(options: UseProfileOptions = {}) {
 
       if (!acceptedRows?.length) {
         toast.error(t("profile.acceptRefused"));
+        await fetchData();
         return;
       }
 

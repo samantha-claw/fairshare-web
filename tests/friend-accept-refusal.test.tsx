@@ -17,6 +17,10 @@ const h = vi.hoisted(() => ({
     data: unknown;
     error: unknown;
   },
+  // The state a later read of the friendship row returns. The zero-row case re-reads, so this is how
+  // a test says what the database actually holds after the request was answered elsewhere.
+  laterRow: null as unknown,
+  reads: 0,
 }));
 
 vi.mock("next/navigation", () => {
@@ -85,7 +89,11 @@ function makeChain(table: string) {
       const result = methods.includes("select") ? h.acceptResult : { data: null, error: null };
       return Promise.resolve(result).then(resolve);
     }
-    if (table === "friendships") return Promise.resolve({ data: PENDING_ROW, error: null }).then(resolve);
+    if (table === "friendships") {
+      h.reads += 1;
+      const row = h.reads === 1 ? PENDING_ROW : h.laterRow;
+      return Promise.resolve({ data: row, error: null }).then(resolve);
+    }
     if (table === "profiles") return Promise.resolve({ data: PROFILE, error: null }).then(resolve);
 
     return Promise.resolve({ data: [], error: null, count: 0 }).then(resolve);
@@ -127,6 +135,8 @@ async function acceptThroughTheHeader() {
 
 beforeEach(() => {
   h.from.mockReset();
+  h.reads = 0;
+  h.laterRow = PENDING_ROW;
   h.acceptResult = { data: [{ requester_id: THEM }], error: null };
   h.from.mockImplementation((table: string) => makeChain(table));
 });
@@ -136,15 +146,42 @@ afterEach(() => {
 });
 
 describe("#240 accept friend request, as the user sees it", () => {
-  it("still shows the request as pending, with the honest message, when the update matched no row", async () => {
+  it("re-reads the true state when the update matched no row, and says so without claiming one", async () => {
+    // The request was accepted elsewhere a moment ago, so nothing was pending: the update matched no
+    // row. The screen must end up showing what the database holds, not the accept control it started
+    // with, and the message must not claim the request is still pending.
     h.acceptResult = { data: [], error: null };
+    h.laterRow = { ...PENDING_ROW, status: "accepted" };
 
     await acceptThroughTheHeader();
 
-    await waitFor(() => expect(screen.getByText("profile.acceptRefused")).toBeTruthy());
-    // The screen must not claim a friendship the database does not have.
+    await waitFor(() => expect(screen.getByText("friends")).toBeTruthy());
+    expect(screen.queryByText("accept")).toBeNull();
+    expect(screen.getByText("profile.acceptRefused")).toBeTruthy();
+  });
+
+  it("shows the add-friend state when the re-read finds the request gone", async () => {
+    h.acceptResult = { data: [], error: null };
+    h.laterRow = null;
+
+    await acceptThroughTheHeader();
+
+    await waitFor(() => expect(screen.getByText("addFriend")).toBeTruthy());
+    expect(screen.queryByText("accept")).toBeNull();
     expect(screen.queryByText("friends")).toBeNull();
-    expect(screen.getByText("accept")).toBeTruthy();
+    expect(screen.getByText("profile.acceptRefused")).toBeTruthy();
+  });
+
+  it.each(["en", "ar"])("does not claim the request is still pending in the %s message", async (locale) => {
+    const { readFileSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const messages = JSON.parse(
+      readFileSync(join(process.cwd(), "messages", `${locale}.json`), "utf8")
+    );
+    const value = messages.toasts.profile.acceptRefused as string;
+    // Zero rows means the row was not pending; saying it still is would be a claim the code cannot make.
+    expect(value).not.toMatch(/still pending|still there|لا يزال معلّق|لا تزال موجودة/i);
+    expect(value).toMatch(/refresh|حدّث/i);
   });
 
   it("shows the two as friends only when a row was actually accepted", async () => {
