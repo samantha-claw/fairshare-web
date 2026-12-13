@@ -1,4 +1,10 @@
 {
+  "notFound": {
+    "title": "Page not found",
+    "description": "That page does not exist, or it has moved.",
+    "backHome": "Back to the home page"
+  },
+
   "joinPage": {
     "title": "Join a group",
     "checking": "Checking your invite link…",
