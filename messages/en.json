@@ -525,6 +525,8 @@
     "shareTitle": "Share Group via QR",
     "createTitle": "Create New Group",
     "createSubtitle": "Split expenses with your friends",
+    "createMembersFailed": "We could not add the people you chose, so the group was not created. Please try again.",
+    "createCleanupFailed": "We could not add the people you chose, and the empty group could not be deleted, so it will not appear in your list. Please try again.",
     "groupNameLabel": "Group Name",
     "groupNamePlaceholder": "e.g. \"Europe Trip 2025\"",
     "descriptionLabel": "Description",

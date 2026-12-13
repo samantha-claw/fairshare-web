@@ -63,6 +63,15 @@ const CURRENCIES: Currency[] = [
 ];
 
 // ==========================================
+// 🏷️ ERROR CODES
+// ==========================================
+
+// #40 — codes, not sentences: the create page translates them, the same way USERNAME_TAKEN is
+// translated by the profile edit page. A literal here would reach an Arabic screen in English.
+export const GROUP_MEMBERS_FAILED = "group-members-failed";
+export const GROUP_CLEANUP_FAILED = "group-cleanup-failed";
+
+// ==========================================
 // ⚙️ HOOK
 // ==========================================
 
@@ -295,28 +304,37 @@ export function useCreateGroup() {
       // row cannot be reached by the app: get_group_details raises "Not a member of this group" and the
       // dashboard lists groups by joining group_members, so the owner would be left with a group that
       // exists in the table and nowhere in the UI. Discard the row and report a failed creation.
+      // The realistic failures here are a dropped connection, a database error, or the foreign key to a
+      // friend who was removed meanwhile; the RLS silent-refusal case belongs to the delete below.
       if (membersError) {
         console.error("Members insert error:", membersError);
 
-        const { data: discardedGroups, error: discardError } = await supabase
-          .from("groups")
-          .delete()
-          .eq("id", groupId)
-          .select("id");
+        // The delete can fail three ways: an error response, a refusal that matches no row (RLS
+        // refuses a row without an error), or a rejection that never returns a response at all. All
+        // three leave the row behind, so all three take the same path.
+        let groupRemoved = false;
+        try {
+          const { data: deletedGroups, error: deleteError } = await supabase
+            .from("groups")
+            .delete()
+            .eq("id", groupId)
+            .select("id");
 
-        // A delete that matched nothing is a failed delete too: RLS can refuse a row silently, so the
-        // returned rows are checked rather than trusting the absence of an error.
-        const discarded = !discardError && Array.isArray(discardedGroups) && discardedGroups.length > 0;
-
-        if (!discarded) {
-          throw new Error(
-            `The members could not be added, and the new group could not be removed. It will not appear in your group list; quote group id ${groupId} when you report this.`
-          );
+          groupRemoved =
+            !deleteError && Array.isArray(deletedGroups) && deletedGroups.length > 0;
+        } catch (cleanupError) {
+          console.error("Group cleanup error:", cleanupError);
         }
 
-        throw new Error(
-          "The members could not be added, so the group was not created. Please try again."
-        );
+        if (!groupRemoved) {
+          // The id is the only handle on a row the app cannot show, and no user-facing flow consumes
+          // it, so it belongs in the log rather than in the form.
+          console.error("Group left behind after a failed creation:", groupId);
+        }
+
+        setErrors({ general: groupRemoved ? GROUP_MEMBERS_FAILED : GROUP_CLEANUP_FAILED });
+        isSubmittingRef.current = false;
+        return;
       }
 
       // 4. Redirect to the new group

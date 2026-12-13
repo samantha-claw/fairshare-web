@@ -22,6 +22,7 @@ const h = vi.hoisted(() => ({
   },
   inserts: [] as unknown[],
   deletedIds: [] as unknown[],
+  deleteRejects: false,
 }));
 
 // The hook keeps `supabase` and `router` in useCallback deps, and the real createClient is a module
@@ -45,7 +46,11 @@ vi.mock("@/lib/supabase/client", () => {
   return { createClient: () => client };
 });
 
-import { useCreateGroup } from "@/hooks/use-create-group";
+import {
+  useCreateGroup,
+  GROUP_MEMBERS_FAILED,
+  GROUP_CLEANUP_FAILED,
+} from "@/hooks/use-create-group";
 
 type Call = { method: string; args: unknown[] };
 
@@ -67,7 +72,10 @@ function makeChain(table: string) {
     };
   }
 
-  (chain as { then?: unknown }).then = (resolve: (value: unknown) => unknown) => {
+  (chain as { then?: unknown }).then = (
+    resolve: (value: unknown) => unknown,
+    reject: (reason: unknown) => unknown
+  ) => {
     const methods = calls.map((c) => c.method);
     let result: unknown = { data: null, error: null };
 
@@ -76,6 +84,7 @@ function makeChain(table: string) {
     } else if (table === "groups" && methods.includes("insert")) {
       result = { data: { id: GROUP_ID }, error: null };
     } else if (table === "groups" && methods.includes("delete")) {
+      if (h.deleteRejects) return reject(new Error("network down"));
       result = h.deleteResult;
     } else if (table === "group_members") {
       result = { data: null, error: h.membersError };
@@ -109,6 +118,7 @@ beforeEach(() => {
   h.inserts.length = 0;
   h.deletedIds.length = 0;
   h.membersError = null;
+  h.deleteRejects = false;
   h.deleteResult = { data: [{ id: GROUP_ID }], error: null };
 
   h.from.mockImplementation((table: string) => makeChain(table));
@@ -126,7 +136,8 @@ describe("#40 group creation", () => {
 
     expect(h.push).not.toHaveBeenCalled();
     expect(h.deletedIds).toEqual([GROUP_ID]);
-    expect(result.current.errors.general).toMatch(/the group was not created/i);
+    // A code, not a sentence: the page translates it, so an Arabic screen is not shown English.
+    expect(result.current.errors.general).toBe(GROUP_MEMBERS_FAILED);
   });
 
   it("keeps the form usable after a failed creation, so the user can retry", async () => {
@@ -146,16 +157,35 @@ describe("#40 group creation", () => {
   it.each([
     ["the delete errors", { data: null, error: { message: "permission denied for table groups" } }],
     ["the delete matches no row", { data: [], error: null }],
-  ])("says the group could not be removed when %s", async (_label, deleteResult) => {
-    h.membersError = { message: "new row violates row-level security policy" };
+  ])("reports the leftover group when %s", async (_label, deleteResult) => {
+    h.membersError = { message: "permission denied for table groups" };
     h.deleteResult = deleteResult as { data: unknown; error: unknown };
 
     const result = await submit();
 
     expect(h.push).not.toHaveBeenCalled();
-    expect(result.current.errors.general).toMatch(/could not be removed/i);
-    // The id is the only handle anyone has for repairing the row, so it has to reach the user.
-    expect(result.current.errors.general).toContain(GROUP_ID);
+    expect(result.current.errors.general).toBe(GROUP_CLEANUP_FAILED);
+  });
+
+  it("reports the leftover group when the delete rejects instead of returning an error", async () => {
+    // A rejection skips the response entirely. Without a catch around the delete this path would
+    // surface a raw provider error and never tell the user the row was left behind.
+    h.membersError = { message: "Failed to fetch" };
+    h.deleteRejects = true;
+
+    const result = await submit();
+
+    expect(h.push).not.toHaveBeenCalled();
+    expect(result.current.errors.general).toBe(GROUP_CLEANUP_FAILED);
+  });
+
+  it("never shows the group id to the user", async () => {
+    h.membersError = { message: "permission denied for table groups" };
+    h.deleteResult = { data: [], error: null };
+
+    const result = await submit();
+
+    expect(result.current.errors.general).not.toContain(GROUP_ID);
   });
 
   it("still redirects to the new group when both writes succeed", async () => {
