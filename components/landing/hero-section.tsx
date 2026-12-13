@@ -108,7 +108,7 @@ export function HeroSection() {
                   className="inline-flex items-center gap-2 rounded-full bg-text-primary px-4 py-2 text-sm font-medium text-surface shadow-sm transition-all hover:opacity-90"
                 >
                   {tLanding("hero.getStarted")}
-                  <ChevronRight className="h-4 w-4" />
+                  <ChevronRight className="h-4 w-4 rtl:rotate-180" />
                 </Link>
               </div>
 
@@ -149,7 +149,7 @@ export function HeroSection() {
                     onClick={() => setMenuState(false)}
                   >
                     {tLanding("hero.getStarted")}
-                    <ChevronRight className="h-4 w-4" />
+                    <ChevronRight className="h-4 w-4 rtl:rotate-180" />
                   </Link>
                 </div>
               </div>
@@ -218,7 +218,7 @@ export function HeroSection() {
                   className="inline-flex items-center gap-2 rounded-full bg-text-primary px-8 py-4 text-base font-medium text-surface shadow-lg transition-all hover:opacity-90 hover:shadow-xl"
                 >
                   {tLanding("heroSection.ctaPrimary")}
-                  <ArrowRight className="h-5 w-5" />
+                  <ArrowRight className="h-5 w-5 rtl:rotate-180" />
                 </Link>
                 <Link
                   href="#how-it-works"
