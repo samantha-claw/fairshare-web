@@ -257,6 +257,7 @@
     "last30Days": "آخر 30 يوماً",
     "netBalance": "الرصيد الصافي",
     "spendingBreakdown": "توزيع الإنفاق",
+    "spendingBreakdownScope": "كل المجموعات",
     "spendingBreakdownNone": "لا يوجد رصيد قائم الآن. يظهر هذا المخطط عند ظهور أرصدة.",
     "spendingBreakdownOtherCurrenciesOnly": "لا يوجد رصيد قائم بعملة هذه المجموعة. الأرصدة بعملات أخرى مذكورة أدناه.",
     "otherCurrencyExcluded": "مستحق أيضًا بعملات أخرى، غير مشمول أعلاه",
