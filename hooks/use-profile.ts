@@ -12,6 +12,7 @@ import type {
   ProfileActivity,
   ProfileStats,
 } from "@/types/profile";
+import { profileTotals, readProfileGroups } from "@/lib/profile/balances";
 
 // ==========================================
 // 🧩 TYPES
@@ -23,36 +24,7 @@ interface UseProfileOptions {
 
 type FriendshipDirection = "incoming" | "outgoing" | null;
 
-// Local row interfaces for type safety
-interface GroupRowFragment {
-  id: string;
-  name: string;
-  currency: string | null;
-  created_at: string;
-}
-
-interface GroupMemberRow {
-  group_id: string;
-  groups: GroupRowFragment;
-}
-
-interface ExpensePaidRow {
-  group_id: string;
-  amount: number | string;
-}
-
-interface ExpenseSplitRow {
-  amount: number | string;
-  expenses: {
-    group_id: string;
-  };
-}
-
-interface SettlementRow {
-  group_id: string;
-  amount: number | string;
-}
-
+// The one row shape still read straight from a table: the profile's recent activity.
 interface RecentExpenseRow {
   id: string;
   name: string;
@@ -198,91 +170,45 @@ export function useProfile(options: UseProfileOptions = {}) {
       if (shouldFetchFinancials) {
         const uid = user.id;
 
-        const { data: memberships } = await supabase
-          .from("group_members")
-          .select("group_id, groups ( id, name, currency, created_at )")
-          .eq("user_id", uid);
+        // One server reader (#36). The arithmetic that used to live here
+        // (paidExp + paidSet - (owedExp + owedSet) over raw expenses, splits and completed
+        // settlements) had no currency, so a group holding more than one was summed into one mixed
+        // number, and it summed floats in the browser where the server sums numeric. get_dashboard_data
+        // computes the number through group_balances, in the group's own currency, and filters
+        // group_members.left_at itself, which is also the use-profile half of #122.
+        const { data: dashboard, error: dashboardError } = await supabase.rpc("get_dashboard_data");
+        if (dashboardError) throw dashboardError;
 
-        if (!memberships || memberships.length === 0) {
+        const profileGroups = readProfileGroups(
+          (dashboard as { groups?: unknown } | null)?.groups
+        );
+
+        if (profileGroups.length === 0) {
           resetFinancialState();
         } else {
-          const typedMemberships = memberships as GroupMemberRow[];
-          const groupIds = typedMemberships.map((m) => m.group_id);
+          // The card is labelled "active groups", and get_dashboard_data also lists a group the user
+          // has left while it still holds money for them, so the count is asked for separately.
+          const { count: activeGroups } = await supabase
+            .from("group_members")
+            .select("group_id", { count: "exact", head: true })
+            .eq("user_id", uid)
+            .is("left_at", null);
 
+          // Not a balance: how much this user has paid in total. Kept as the plain sum it always was.
           const { data: expensesPaid } = await supabase
             .from("expenses")
-            .select("group_id, amount")
-            .in("group_id", groupIds)
+            .select("amount")
             .eq("paid_by", uid);
-          const typedExpensesPaid = (expensesPaid || []) as ExpensePaidRow[];
-
-          const { data: mySplits } = await supabase
-            .from("expense_splits")
-            .select("amount, expenses(group_id)")
-            .eq("user_id", uid);
-          const typedMySplits = (mySplits || []) as ExpenseSplitRow[];
-
-          const { data: settlementsSent } = await supabase
-            .from("settlements")
-            .select("group_id, amount")
-            .in("group_id", groupIds)
-            .eq("from_user", uid)
-            .eq("status", "completed");
-          const typedSettlementsSent = (settlementsSent || []) as SettlementRow[];
-
-          const { data: settlementsReceived } = await supabase
-            .from("settlements")
-            .select("group_id, amount")
-            .in("group_id", groupIds)
-            .eq("to_user", uid)
-            .eq("status", "completed");
-          const typedSettlementsReceived = (settlementsReceived || []) as SettlementRow[];
-
-          const processedGroups: ProfileGroup[] = typedMemberships.map(
-            (m) => {
-              const g = m.groups;
-              const paidExp = typedExpensesPaid
-                .filter((e) => e.group_id === g.id)
-                .reduce((s, e) => s + Number(e.amount), 0);
-              const paidSet = typedSettlementsSent
-                .filter((s) => s.group_id === g.id)
-                .reduce((s, e) => s + Number(e.amount), 0);
-              const owedExp = typedMySplits
-                .filter((s) => s.expenses.group_id === g.id)
-                .reduce((s, e) => s + Number(e.amount), 0);
-              const owedSet = typedSettlementsReceived
-                .filter((s) => s.group_id === g.id)
-                .reduce((s, e) => s + Number(e.amount), 0);
-
-              return {
-                group_id: g.id,
-                group_name: g.name,
-                currency: g.currency || "USD",
-                net_balance: paidExp + paidSet - (owedExp + owedSet),
-                created_at: g.created_at,
-              };
-            }
-          );
-
-          setGroups(processedGroups);
-
-          const totalPaid = typedExpensesPaid.reduce(
-            (s, e) => s + Number(e.amount),
+          const totalPaid = ((expensesPaid || []) as { amount: number | string }[]).reduce(
+            (sum, row) => sum + Number(row.amount),
             0
           );
-          const totalOwed = processedGroups
-            .filter((g) => g.net_balance > 0)
-            .reduce((s, g) => s + g.net_balance, 0);
-          const totalOwes = processedGroups
-            .filter((g) => g.net_balance < 0)
-            .reduce((s, g) => s + Math.abs(g.net_balance), 0);
 
+          setGroups(profileGroups);
           setStats({
-            totalGroups: typedMemberships.length,
+            totalGroups: activeGroups ?? profileGroups.length,
             totalExpensesPaid: totalPaid,
-            totalOwed,
-            totalOwes,
-            netBalance: totalOwed - totalOwes,
+            ...profileTotals(profileGroups),
           });
 
           const { data: recentExpenses } = await supabase
@@ -290,8 +216,7 @@ export function useProfile(options: UseProfileOptions = {}) {
             .select(
               "id, name, amount, created_at, group_id, groups:group_id(name)"
             )
-            .in("group_id", groupIds)
-            .eq("paid_by", user.id)
+            .eq("paid_by", uid)
             .order("created_at", { ascending: false })
             .limit(10);
           const typedRecentExpenses = (recentExpenses || []) as RecentExpenseRow[];

@@ -28,6 +28,7 @@ export function useFriends() {
   const router = useRouter();
   const toast = useToast();
   const t = useTranslations("toasts");
+  const tc = useTranslations("confirm");
   const channelRef = useRef<RealtimeChannel | null>(null);
 
   /* ── Core State ──────────────────────────────────────── */
@@ -362,8 +363,8 @@ export function useFriends() {
     const confirmed = await toast.confirm(
       t("friends.removeConfirmTitle"),
       {
-        confirmLabel: t("friends.removeConfirmLabel"),
-        cancelLabel: t("common.cancel")
+        confirmLabel: tc("remove"),
+        cancelLabel: tc("cancel")
       }
     );
     if (!confirmed) return;
