@@ -258,6 +258,7 @@
     "netBalance": "net balance",
     "spendingBreakdown": "Spending Breakdown",
     "spendingBreakdownNone": "No outstanding balance right now. This chart fills in as balances appear.",
+    "spendingBreakdownOtherCurrenciesOnly": "No outstanding balance in this group's currency. Balances in other currencies are listed below.",
     "otherCurrencyExcluded": "Also outstanding in other currencies, not included above",
     "owedToYou": "Owed to you",
     "youOwe": "You owe",

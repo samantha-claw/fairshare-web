@@ -49,6 +49,16 @@ describe("#144 other-currency balances", () => {
     ]);
   });
 
+  it("sorts the list by currency so the order does not depend on the payload", () => {
+    // Insertion order is deliberately not alphabetical; without the sort this is ["USD", "GBP", "EUR"].
+    const buckets = otherCurrencyBuckets([
+      group({ group_id: "a", other_currency_balances: [{ currency: "usd", net_balance: 3 }] }),
+      group({ group_id: "b", other_currency_balances: [{ currency: "GBP", net_balance: 2 }] }),
+      group({ group_id: "c", other_currency_balances: [{ currency: "eur", net_balance: 1 }] }),
+    ]);
+    expect(buckets.map((b) => b.currency)).toEqual(["EUR", "GBP", "USD"]);
+  });
+
   it("drops buckets that net to zero and rows it cannot read", () => {
     const buckets = otherCurrencyBuckets([
       group({
