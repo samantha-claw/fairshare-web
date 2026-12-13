@@ -772,14 +772,6 @@
     "friends": "الأصدقاء",
     "profile": "الملف الشخصي"
   },
-  "notificationBell": {
-    "buttonLabel": "الإشعارات",
-    "title": "الإشعارات",
-    "markAllRead": "تحديد الكل كمقروء",
-    "close": "إغلاق",
-    "emptyTitle": "لا توجد إشعارات. 🤌",
-    "emptyDescription": "لا توجد إشعارات جديدة. استمتع باللحظة!"
-  },
   "confirm": {
     "cancel": "إلغاء",
     "delete": "حذف",
