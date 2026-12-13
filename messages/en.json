@@ -1169,6 +1169,7 @@
     "groupSettings": {
       "nameMismatch": "Please type the group name exactly to confirm deletion.",
       "deleteFailed": "Failed to delete group.",
+    "deleteRefused": "The group could not be deleted. Refresh the page to see its current state.",
       "leaveFailed": "Failed to leave group.",
       "mustSettle": "You must settle your balances before leaving the group.",
       "stillOwed": "You are still owed {amount}.",
@@ -1190,7 +1191,8 @@
     "profile": {
       "sendRequestFailed": "Failed to send friend request.",
       "cancelRequestFailed": "Failed to cancel request.",
-      "acceptFailed": "Failed to accept request."
+      "acceptFailed": "Failed to accept request.",
+      "acceptRefused": "The request could not be accepted. Refresh the page to see its current state."
     }
   },
   "export": {

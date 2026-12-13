@@ -1169,6 +1169,7 @@
     "groupSettings": {
       "nameMismatch": "يرجى كتابة اسم المجموعة بالضبط للتأكيد.",
       "deleteFailed": "فشل حذف المجموعة.",
+    "deleteRefused": "تعذّر حذف المجموعة. حدّث الصفحة لمعرفة حالتها الحالية.",
       "leaveFailed": "فشل مغادرة المجموعة.",
       "mustSettle": "يجب تسوية أرصدتك قبل مغادرة المجموعة.",
       "stillOwed": "لا يزال لك {amount}.",
@@ -1190,7 +1191,8 @@
     "profile": {
       "sendRequestFailed": "فشل إرسال طلب الصداقة.",
       "cancelRequestFailed": "فشل إلغاء الطلب.",
-      "acceptFailed": "فشل قبول الطلب."
+      "acceptFailed": "فشل قبول الطلب.",
+      "acceptRefused": "تعذّر قبول الطلب. حدّث الصفحة لمعرفة حالته الحالية."
     }
   },
   "export": {
