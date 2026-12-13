@@ -66,7 +66,7 @@ Verified in the codebase, nothing to add:
 - ✅ **Arabic font**: `IBM_Plex_Sans_Arabic` loaded via `next/font/google` in `app/[locale]/layout.tsx`, variable `--font-arabic`
 - ✅ **dir="rtl" for html**: `app/[locale]/layout.tsx` sets `<html lang={locale} dir={isRtl ? "rtl" : "ltr"}>` based on `params.locale`
 - ✅ **Number locale formatting**: `lib/utils.ts#formatCurrency(amount, currency, locale)` uses `toLocaleString(locale, ...)` for digits; `Intl.NumberFormat` with proper grouping
-- ✅ **Date locale formatting**: All `toLocaleDateString()` calls use `locale === "ar" ? "ar-SA" : "en-US"`; the notifications page uses `date-fns/locale` (`ar` vs `enUS`)
+- ✅ **Date locale formatting**: the shared formatters take a fixed locale pair, `locale === "ar" ? "ar-SA" : "en-US"`, and the notifications page uses `date-fns/locale` (`ar` vs `enUS`). Four profile and group calls still pass the bare locale through, with a comment saying that convention is undecided, so this is not a convention the whole app follows yet
 - ✅ **Time formatting**: `formatDistanceToNow` with `addSuffix: true` and proper date-fns locale
 
 ### Health Check — Codebase i18n Coverage
