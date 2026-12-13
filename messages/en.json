@@ -772,7 +772,13 @@
     "friends": "Friends",
     "profile": "Profile"
   },
-  "confirm": {
+    "usernameNotice": {
+    "title": "Your username is @{assigned}",
+    "body": "\"{typed}\" was already taken, so this one was assigned when your account was created. You can change it in your profile.",
+    "change": "Change my username",
+    "dismiss": "Dismiss"
+  },
+"confirm": {
     "cancel": "Cancel",
     "delete": "Delete",
     "remove": "Remove",

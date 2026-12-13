@@ -405,9 +405,22 @@ setUserId(user.id);
       setTimeout(() => setSaveSuccess(false), 4000);
     } catch (err: any) {
       console.error("Save error:", err);
-      setErrors({
-        general: err.message || "Failed to save changes. Please try again.",
-      });
+      // #100: the uniqueness check above cannot see a row the SELECT policy hides, so a name that is
+      // taken can only be discovered by the unique index at update time. That comes back as 23505,
+      // and showing its text puts "duplicate key value violates unique constraint" on screen.
+      const message = String(err?.message ?? "");
+      const usernameTaken =
+        err?.code === "23505" ||
+        /duplicate key/i.test(message) ||
+        /profiles_username/i.test(message);
+
+      if (usernameTaken) {
+        setErrors({ username: "This username is already taken." });
+      } else {
+        setErrors({
+          general: message || "Failed to save changes. Please try again.",
+        });
+      }
     } finally {
       setSaving(false);
     }
