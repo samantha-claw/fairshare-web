@@ -19,6 +19,7 @@ export function useGroupSettlements(
   const supabase = createClient();
   const toast = useToast();
   const t = useTranslations("toasts");
+  const tc = useTranslations("confirm");
 
   /* ── Modal state ─────────────────────────────────────── */
   const [isSettleModalOpen, setIsSettleModalOpen] = useState(false);
@@ -129,10 +130,10 @@ export function useGroupSettlements(
       if (!currentUser) return;
 
       const confirmed = await toast.confirm(
-        "Reject this settlement?",
+        tc("rejectSettlementTitle"),
         {
-          confirmLabel: "Reject",
-          cancelLabel: "Cancel"
+          confirmLabel: tc("reject"),
+          cancelLabel: tc("cancel")
         }
       );
       if (!confirmed) return;
@@ -162,10 +163,10 @@ export function useGroupSettlements(
       if (!currentUser) return;
 
       const confirmed = await toast.confirm(
-        "Cancel this settlement request?",
+        tc("cancelSettlementTitle"),
         {
-          confirmLabel: "Cancel Request",
-          cancelLabel: "Keep"
+          confirmLabel: tc("cancelRequest"),
+          cancelLabel: tc("keep")
         }
       );
       if (!confirmed) return;
@@ -191,7 +192,7 @@ export function useGroupSettlements(
         setProcessingSettlementId(null);
       }
     },
-    [groupId, currentUser, supabase, refetch]
+    [groupId, currentUser, supabase, refetch, tc]
   );
 
   return {

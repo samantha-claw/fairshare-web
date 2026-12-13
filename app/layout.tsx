@@ -35,6 +35,11 @@ export default async function RootLayout({
             __html: `(function(){try{var t=localStorage.getItem('theme');var d=window.matchMedia('(prefers-color-scheme: dark)').matches;if(t==='dark'||(t===null&&d)){document.documentElement.classList.add('dark');}}catch(e){}})();`,
           }}
         />
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){window.__fairshareInstallPrompt=null;window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();window.__fairshareInstallPrompt=e;window.dispatchEvent(new Event('fairshare:installprompt'));});window.addEventListener('appinstalled',function(){window.__fairshareInstallPrompt=null;window.dispatchEvent(new Event('fairshare:installprompt'));});})();`,
+          }}
+        />
         <link
           href="https://fonts.googleapis.com/icon?family=Material+Icons+Outlined"
           rel="stylesheet"
