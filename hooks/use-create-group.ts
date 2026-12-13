@@ -291,8 +291,32 @@ export function useCreateGroup() {
         .from("group_members")
         .upsert(memberInserts, { onConflict: "group_id,user_id", ignoreDuplicates: true });
 
+      // #40 — the members write is part of creation, not a follow-up. A group row with no membership
+      // row cannot be reached by the app: get_group_details raises "Not a member of this group" and the
+      // dashboard lists groups by joining group_members, so the owner would be left with a group that
+      // exists in the table and nowhere in the UI. Discard the row and report a failed creation.
       if (membersError) {
         console.error("Members insert error:", membersError);
+
+        const { data: discardedGroups, error: discardError } = await supabase
+          .from("groups")
+          .delete()
+          .eq("id", groupId)
+          .select("id");
+
+        // A delete that matched nothing is a failed delete too: RLS can refuse a row silently, so the
+        // returned rows are checked rather than trusting the absence of an error.
+        const discarded = !discardError && Array.isArray(discardedGroups) && discardedGroups.length > 0;
+
+        if (!discarded) {
+          throw new Error(
+            `The members could not be added, and the new group could not be removed. It will not appear in your group list; quote group id ${groupId} when you report this.`
+          );
+        }
+
+        throw new Error(
+          "The members could not be added, so the group was not created. Please try again."
+        );
       }
 
       // 4. Redirect to the new group
