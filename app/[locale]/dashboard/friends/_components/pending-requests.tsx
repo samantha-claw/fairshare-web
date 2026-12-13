@@ -6,7 +6,7 @@
 import { Link } from "@/i18n/navigation";
 import { Avatar } from "@/components/ui/avatar";
 import { Spinner } from "@/components/ui/spinner";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { Clock, Check, X, Send } from "lucide-react";
 import { motion } from "framer-motion";
 import type { PendingRequest, OutgoingRequest } from "@/types/friend";
@@ -16,7 +16,7 @@ import type { PendingRequest, OutgoingRequest } from "@/types/friend";
 // ==========================================
 type TimeAgoT = (key: "justNow" | "minutesAgo" | "hoursAgo" | "daysAgo", values: Record<string, number | string>) => string;
 
-function timeAgo(dateString: string, t: TimeAgoT): string {
+function timeAgo(dateString: string, t: TimeAgoT, locale: string): string {
   const seconds = Math.floor((Date.now() - new Date(dateString).getTime()) / 1000);
   if (seconds < 60) return t("justNow", {});
   const minutes = Math.floor(seconds / 60);
@@ -25,7 +25,13 @@ function timeAgo(dateString: string, t: TimeAgoT): string {
   if (hours < 24) return t("hoursAgo", { h: hours });
   const days = Math.floor(hours / 24);
   if (days < 30) return t("daysAgo", { d: days });
-  return new Date(dateString).toLocaleDateString();
+  // #224 — the fallback formats a raw date, so it takes the page locale rather than the runtime
+  // default, which would show English order and Latin digits inside an Arabic card.
+  return new Date(dateString).toLocaleDateString(locale === "ar" ? "ar-SA" : "en-US", {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  });
 }
 
 // ==========================================
@@ -58,6 +64,7 @@ export function PendingRequests({
   onCancel,
 }: PendingRequestsProps) {
   const t = useTranslations("pendingRequests");
+  const locale = useLocale();
   const totalCount = incoming.length + outgoing.length;
   if (totalCount === 0 && !loadingPending) return null;
 
@@ -118,7 +125,7 @@ export function PendingRequests({
                             {name}
                           </Link>
                           <p className="truncate text-xs text-text-secondary">
-                            @{req.sender_username} · {timeAgo(req.created_at, (k, v) => t(k, v as Record<string, number>))}
+                            @{req.sender_username} · {timeAgo(req.created_at, (k, v) => t(k, v as Record<string, number>), locale)}
                           </p>
                         </div>
                         <div className="flex items-center gap-1.5">
@@ -185,7 +192,7 @@ export function PendingRequests({
                           </Link>
                           <div className="flex items-center gap-1 text-xs text-text-secondary">
                             <Send className="h-2.5 w-2.5" />
-                            <span>{t("sentPrefix")} {timeAgo(req.created_at, (k, v) => t(k, v as Record<string, number>))}</span>
+                            <span>{t("sentPrefix")} {timeAgo(req.created_at, (k, v) => t(k, v as Record<string, number>), locale)}</span>
                           </div>
                         </div>
                         {/* Cancel Button */}

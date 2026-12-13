@@ -115,3 +115,26 @@ describe("#155 the spending card", () => {
     expect(en.container.textContent ?? "").not.toMatch(/[٠-٩]/);
   });
 });
+
+describe("#224 a pending request older than 30 days", () => {
+  it("formats its date with the page locale, not the runtime default", async () => {
+    const { PendingRequests } = await import("@/app/[locale]/dashboard/friends/_components/pending-requests");
+    const old = new Date(Date.now() - 40 * 24 * 60 * 60 * 1000).toISOString();
+    const request = { request_id: "r1", sender_id: "s1", sender_username: "sample", sender_display_name: "Sample", sender_avatar_url: "", created_at: old };
+
+    const ar = render(
+      <NextIntlClientProvider locale="ar" messages={messages("ar")}>
+        <PendingRequests incoming={[request]} outgoing={[]} loadingPending={false} acceptingId={null} decliningId={null} cancellingId={null} onAccept={vi.fn()} onDecline={vi.fn()} onCancel={vi.fn()} />
+      </NextIntlClientProvider>
+    );
+    expect(ar.container.textContent ?? "").toMatch(/[٠-٩]/);
+    cleanup();
+
+    const en = render(
+      <NextIntlClientProvider locale="en" messages={messages("en")}>
+        <PendingRequests incoming={[request]} outgoing={[]} loadingPending={false} acceptingId={null} decliningId={null} cancellingId={null} onAccept={vi.fn()} onDecline={vi.fn()} onCancel={vi.fn()} />
+      </NextIntlClientProvider>
+    );
+    expect(en.container.textContent ?? "").not.toMatch(/[٠-٩]/);
+  });
+});
