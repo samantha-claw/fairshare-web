@@ -7,7 +7,13 @@
 //
 // So the split is nullable. Zero on both sides has no share to report, and the card shows an empty
 // state instead. When there is something to split, the owed share is rounded and the owing share is
-// its complement, so the pair always sums to 100 and never reads as 99 or 101.
+// its complement, so the pair always sums to 100 and never reads as 99 or 101. The complement is
+// not incidental: rounding both sides separately puts (1, 7) at 13% and 88%, which reads as 101% of
+// a total, so the half-boundary case is covered by a test.
+//
+// What the card says when there is no split is deliberately narrower than "you have no expenses".
+// Zero on both sides covers two different accounts, a brand-new one and one that is settled up in
+// every group, and only a statement true of both can be shown without lying to the settled one.
 
 export interface SpendingSplit {
   owedToMe: number;

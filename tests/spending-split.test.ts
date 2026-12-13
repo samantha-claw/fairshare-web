@@ -26,6 +26,14 @@ describe("#103 spending breakdown split", () => {
     }
   });
 
+  it("rounds at a half boundary without losing the complement", () => {
+    // 1/8 is 12.5%: the owed share rounds to 13, so the owing share has to be 87. Rounding the two
+    // sides independently gives 13 and 88, which reads as 101% of a total.
+    const split = spendingSplit(1, 7);
+    expect(split).toEqual({ owedToMe: 13, iOwe: 87 });
+    expect(split!.owedToMe + split!.iOwe).toBe(100);
+  });
+
   it("treats junk as nothing rather than producing a share", () => {
     expect(spendingSplit(Number.NaN, Number.NaN)).toBeNull();
     expect(spendingSplit(-5, 0)).toBeNull();

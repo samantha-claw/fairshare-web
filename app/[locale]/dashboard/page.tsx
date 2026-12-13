@@ -214,7 +214,7 @@ export default function DashboardPage() {
                     <PieChart className="h-6 w-6 text-text-tertiary" aria-hidden />
                   </div>
                   <p className="max-w-[16rem] text-sm text-text-secondary">
-                    {t('dashboard.spendingBreakdownEmpty')}
+                    {t('dashboard.spendingBreakdownNone')}
                   </p>
                 </div>
               )}
