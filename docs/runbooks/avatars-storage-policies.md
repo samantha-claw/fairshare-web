@@ -4,12 +4,14 @@
 
 **Where it applies.** The Dev Copy project (`clrkvpzkfjpkphscdidy`) first, applied by the agent account (Administrator on the Dev Copy org). Production needs the same three policies before launch, applied by whoever holds that project, under the same checklist.
 
-**Prerequisites, do not skip. Both, and in this order of reasoning.** This checklist is written to be followed only on a deployment that already carries both fixes:
+**Prerequisites: what `main` must contain, and what the deployment must show.** This checklist is only followed on a deployment that carries both fixes. Each is written as a check rather than a status, because "merged" is not something a later reader can verify, and a merge is not a deployment.
 
-- **#231, merged 2026-12-13.** An avatar *replacement* performs no `remove` call. Before it, replacement uploads and cleanup share one storage path, so a cleanup can delete the image just uploaded.
-- **#237, merged.** Avatar *removal* updates the profile before it deletes the object. Before it, the object is deleted first, so a failed profile update leaves the profile pointing at bytes that are gone - in a public bucket, with nothing left to render.
+- **#231** - `main` contains its merge commit, `818f4050b64fa8eb104f28db1a90f08d50ab87a3`. Check: `git merge-base --is-ancestor 818f4050b64fa8eb104f28db1a90f08d50ab87a3 origin/main` exits 0. What it fixes: an avatar *replacement* performs no `remove` call, so a cleanup cannot delete the image just uploaded.
+- **#237** - `main` contains its merge commit, `be0e294fa06904fc5a8d6eba550ba23290caa8e3`. Same check, same exit code. What it fixes: avatar *removal* updates the profile before it deletes the object, so a failed update cannot leave the profile pointing at bytes that are gone.
 
-Both orderings are harmless today for one reason only: the DELETE is refused for lack of a policy. **Policy 3 below is what ends that protection**, which is why policy 3 stays unapplied until both fixes are live. Policies 1 and 2 are unaffected by either ordering: they only ever allow writes inside the caller's own folder, and an upsert that replaces a picture is what the app already does.
+**Then the deployment check, which is what makes this a gate rather than paperwork.** Before enabling policy 3, confirm the deployed build's SHA is that commit, read from the environment itself. A merge that has not reached the environment cannot be mistaken for one that has; where the environment deploys `main` automatically, the build SHA is still the evidence and the automatic deploy is not proof.
+
+Both orderings are harmless today for one reason only: the DELETE is refused for lack of a policy. **Policy 3 below is what ends that protection**, so policy 3 waits for both fixes and for the deployment check. Policies 1 and 2 are unaffected: they only ever allow writes inside the caller's own folder, and an upsert that replaces a picture is what the app already does.
 
 ## 1. The bucket
 
@@ -76,9 +78,18 @@ where schemaname = 'storage' and tablename = 'objects'
 order by policyname;
 ```
 
-b) As a signed-in user, upload a file to `<their uid>/profile_image`, upload it again (the upsert needs policy 2), then remove it from the client with `supabase.storage.from('avatars').remove(['<uid>/profile_image'])`. It must succeed and the public URL must stop resolving.
+b) As a signed-in user, upload a file to `<their uid>/profile_image`, upload it again (the upsert needs policy 2), then remove it from the client with `supabase.storage.from('avatars').remove(['<uid>/profile_image'])`. It must succeed, and the object row must be gone: `select count(*) from storage.objects where bucket_id = 'avatars' and name = '<uid>/profile_image'` returns 0. Judge this by the row, not by the public URL - the URL can keep resolving for a short while from cache after the bytes are gone.
 
-c) **Negative check.** As the same user, try to remove another user's object, `<other-uid>/profile_image`. **Expect zero rows removed, not an error.** Under row-level security a delete that matches no permitted row returns success with an empty result, so a response that looks like a success is the correct outcome here, and the only thing that matters is that the object still exists. Check it: re-read the object (or its public URL) and confirm the bytes are still there. If the object is gone, the predicate is wrong: stop, drop the policies, and re-apply from the text above.
+c) **Negative check.** As the same user, try to remove another user's object, `<other-uid>/profile_image`. **Expect zero rows removed, not an error** - under row-level security a delete that matches no permitted row returns success with an empty result.
+
+The evidence that it worked is the **storage object row**, not the public URL:
+
+```sql
+select count(*) from storage.objects
+where bucket_id = 'avatars' and name = '<other-uid>/profile_image';
+```
+
+It must still be 1. A public URL can keep resolving for a short while from cache after the bytes are gone, so a URL check can report a failure on a step that actually passed - and a step that behaves differently from its neighbours is how people learn to skip one. If the row is gone, the predicate is wrong: stop, drop the policies, and re-apply from the text above.
 
 ## 4. Rollback
 
