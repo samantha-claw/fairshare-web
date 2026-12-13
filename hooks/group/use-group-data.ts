@@ -73,7 +73,9 @@ const fetchData = useCallback(async () => {
     if (rpcError) throw rpcError;
 
     if (!data || !data.group) {
-      setError("Group not found.");
+      // #160 — a code rather than a sentence. The page translates it, so an /ar visitor is not
+      // shown English here, and this is the only error this hook sets.
+      setError("not-found");
       return;
     }
 
@@ -122,7 +124,12 @@ const fetchData = useCallback(async () => {
       if (version === requestVersion.current) setPlan({ groupId, rows: null });
     }
   } catch (err) {
-    if (version === requestVersion.current) setError(err instanceof Error ? err.message : "Failed to fetch group data.");
+    // #160 — a code, not the thrown message: the page decides what to say, and a network blip or an
+    // expired session must not read as "this group is gone".
+    if (version === requestVersion.current) {
+      console.error("Failed to load group data:", err);
+      setError("load-failed");
+    }
   } finally {
     if (version === requestVersion.current) {
       setLoading(false);
@@ -188,6 +195,5 @@ useEffect(() => {
     allActivities,
 
     refetch: fetchData,
-    goBack: () => router.back(),
   };
 }
