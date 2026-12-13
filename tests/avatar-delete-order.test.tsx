@@ -131,6 +131,10 @@ describe("#230 avatar object deletion", () => {
     expect(h.remove).toHaveBeenCalledWith([`${ME}/profile_image`]);
     // The refusal is on screen, not in the console, and it is a code the page translates.
     expect(result.current.errors.avatar_url).toBe(AVATAR_DELETE_FAILED);
+    // ...and the success notice is not shown alongside it. Both live in this hook's state
+    // (`errors.avatar_url` and `saveSuccess`), which is where the exclusivity is decided, so this
+    // asserts the decision rather than two unrelated renders.
+    expect(result.current.saveSuccess).toBe(false);
     // The profile is still cleared, so the picture is off the profile either way.
     expect(h.update.mock.calls[0][0].avatar_url).toBe("");
   });
@@ -145,7 +149,12 @@ describe("#230 avatar object deletion", () => {
     await waitFor(() => expect(result.current.saving).toBe(false));
 
     expect(h.remove).toHaveBeenCalledWith([`${ME}/profile_image`]);
+    // The success notice may show, and the storage-failure message may not: the other half of the
+    // same exclusivity, asserted from the side that succeeded.
     expect(result.current.errors.avatar_url).toBeUndefined();
     expect(result.current.saveSuccess).toBe(true);
+    expect(
+      Boolean(result.current.saveSuccess && result.current.errors.avatar_url)
+    ).toBe(false);
   });
 });
