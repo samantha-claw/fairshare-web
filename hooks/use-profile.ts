@@ -309,14 +309,24 @@ export function useProfile(options: UseProfileOptions = {}) {
 
     setIsProcessing(true);
     try {
-      const { error } = await supabase
+      // #240 — the update reports no error when it matches no row, so the affected rows are asked for.
+      // An empty result means the request was answered elsewhere or the update was refused; either way
+      // the row is still pending, and showing the two as friends would be a claim the data does not
+      // support.
+      const { data: acceptedRows, error } = await supabase
         .from("friendships")
         .update({ status: "accepted" })
         .eq("requester_id", targetUserId)
         .eq("receiver_id", currentUserId)
-        .eq("status", "pending");
+        .eq("status", "pending")
+        .select("requester_id");
 
       if (error) throw error;
+
+      if (!acceptedRows?.length) {
+        toast.error(t("profile.acceptRefused"));
+        return;
+      }
 
       setFriendStatus("friends");
       setFriendshipDirection(null);
