@@ -172,6 +172,16 @@ function t(locale: string, key: string, vars?: Record<string, string | number>):
     generatedOn: "تم الإنشاء في {date}",
     membersCount_singular: "عضو",
     membersCount_plural: "أعضاء",
+    cat_food: "الطعام والشراب",
+    cat_transport: "المواصلات",
+    cat_housing: "السكن",
+    cat_entertainment: "الترفيه",
+    cat_shopping: "التسوق",
+    cat_health: "الصحة",
+    cat_education: "التعليم",
+    cat_travel: "السفر",
+    cat_utilities: "الفواتير",
+    cat_other: "أخرى",
   };
 
   const dict = locale === "ar" ? ar : en;
@@ -182,6 +192,17 @@ function t(locale: string, key: string, vars?: Record<string, string | number>):
     }
   }
   return text;
+}
+
+/**
+ * The category name the PDF prints for a stored value, in the document's locale.
+ *
+ * Exported so a test can assert the string the document renders rather than the catalog it came
+ * from: the two are different things, and #219 shipped an Arabic PDF that printed `cat_food`
+ * because the Arabic dictionary was missing the entries while the catalogs had them.
+ */
+export function pdfCategoryLabel(locale: string, value: string): string {
+  return t(locale, `cat_${value}`);
 }
 
 function plural(locale: string, count: number, singular: string, pluralStr: string): string {
@@ -312,7 +333,7 @@ export function GroupReportDocument({
                     <Text style={[styles.tableCellMuted, styles.colDate]}>{formatDate(expense.created_at, locale)}</Text>
                     <Text style={[styles.tableCellBold, styles.colDesc]}>{expense.name || t(locale, "unknown")}</Text>
                     <View style={styles.colCategory}>
-                      <Text style={styles.categoryBadge}>{rtl ? "" : `${category.emoji} `}{t(locale, `cat_${category.value}`)}</Text>
+                      <Text style={styles.categoryBadge}>{rtl ? "" : `${category.emoji} `}{pdfCategoryLabel(locale, category.value)}</Text>
                     </View>
                     <Text style={[styles.tableCell, styles.colPaidBy]}>{paidByName}</Text>
                     <Text style={[styles.tableCellBold, styles.colAmount, { direction: "ltr" }]}>{formatPdfLegacyAmount(expense.amount, group.currency || "USD", locale)}</Text>
