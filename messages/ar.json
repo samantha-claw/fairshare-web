@@ -247,6 +247,7 @@
     "last30Days": "آخر 30 يوماً",
     "netBalance": "الرصيد الصافي",
     "spendingBreakdown": "توزيع الإنفاق",
+    "spendingBreakdownNone": "لا يوجد رصيد قائم الآن. يظهر هذا المخطط عند ظهور أرصدة.",
     "owedToYou": "مستحق لك",
     "youOwe": "مستحق عليك",
     "ofTotal": "من الإجمالي",
