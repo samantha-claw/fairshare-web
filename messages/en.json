@@ -247,6 +247,7 @@
     "last30Days": "Last 30 days",
     "netBalance": "net balance",
     "spendingBreakdown": "Spending Breakdown",
+    "spendingBreakdownEmpty": "Nothing to split yet. Add an expense and this chart fills in.",
     "owedToYou": "Owed to you",
     "youOwe": "You owe",
     "ofTotal": "of total",
