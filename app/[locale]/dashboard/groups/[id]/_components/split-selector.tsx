@@ -2,7 +2,7 @@
 
 import { useMemo, useCallback, useEffect } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { formatMoney, toMinorUnits } from "@/lib/money";
+import { currencyExponent, formatMoney } from "@/lib/money";
 import { summarizeShares, type buildSharesDraft } from "@/lib/shares-edit";
 import { Avatar } from "@/components/ui/avatar";
 
@@ -12,9 +12,18 @@ import { Avatar } from "@/components/ui/avatar";
 // concatenation, which hardcoded two decimals, never localised the digits and glued the symbol to the
 // number with no space (#182).
 
-/** An amount as money, with the currency's own precision and the reader's digits. */
+/**
+ * An amount as money, with the currency's own precision and the reader's digits.
+ *
+ * The amount is rounded to the currency's exponent here rather than handed to `toMinorUnits`, because
+ * a computed share is not a decimal the user typed: 100 across three is 33.33333..., and an exact
+ * split of 10.10 and 20.20 sums to 30.299999999999997. `toMinorUnits` rejects both as having more
+ * precision than the currency holds, which threw during render and took the whole selector with it.
+ * Rounding first also gets a zero-decimal currency right without a special case.
+ */
 export function moneyText(amount: number, currency: string, locale: string): string {
-  return formatMoney(toMinorUnits(amount, currency), currency, locale);
+  const scale = 10 ** currencyExponent(currency);
+  return formatMoney(Math.round(amount * scale), currency, locale);
 }
 
 /** The currency's symbol, for the prefix on the numeric inputs the user types into. */

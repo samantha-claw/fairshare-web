@@ -62,3 +62,80 @@ describe("#182 the split selector renders money through the formatter", () => {
     expect(text.split(perMember).length - 1).toBeGreaterThan(1);
   });
 });
+
+// The cases that break arithmetic, not the ones that are convenient to assert. All three of these
+// threw during render before the amount was rounded to the currency's exponent first: a third of 100,
+// a float sum that is not a decimal, and a currency with no minor units.
+describe("#182 amounts that do not divide evenly", () => {
+  it("renders a third of an amount without throwing, and the hint matches the rows", () => {
+    render(
+      <SplitTypeSelector
+        splitType="equal"
+        onSplitTypeChange={() => {}}
+        members={[
+          { id: "u1", username: "a", display_name: "A" },
+          { id: "u2", username: "b", display_name: "B" },
+          { id: "u3", username: "c", display_name: "C" },
+        ]}
+        totalAmount={100}
+        allocations={new Map()}
+        onAllocationChange={() => {}}
+        selectedMembers={new Set(["u1", "u2", "u3"])}
+        onSelectedMembersChange={() => {}}
+        currency="EUR"
+      />
+    );
+
+    const text = document.body.textContent ?? "";
+    // 100/3 is 33.33333..., which the parser refused. The hint and the rows agree on 33.33.
+    expect(text).toContain(formatMoney(3333, "EUR", "ar"));
+    expect(text).not.toContain("33.33333");
+  });
+
+  it("renders a float sum that is not a decimal without throwing", () => {
+    render(
+      <SplitTypeSelector
+        splitType="exact"
+        onSplitTypeChange={() => {}}
+        members={[
+          { id: "u1", username: "a", display_name: "A" },
+          { id: "u2", username: "b", display_name: "B" },
+        ]}
+        totalAmount={30.3}
+        allocations={new Map([["u1", 10.1], ["u2", 20.2]])}
+        onAllocationChange={() => {}}
+        selectedMembers={new Set(["u1", "u2"])}
+        onSelectedMembersChange={() => {}}
+        currency="EUR"
+      />
+    );
+
+    // 10.10 + 20.20 is 30.299999999999997 in binary, and the difference from 30.30 is not a decimal.
+    expect(document.body.textContent ?? "").toContain("€");
+  });
+
+  it("renders a zero-decimal currency with no minor units", () => {
+    render(
+      <SplitTypeSelector
+        splitType="equal"
+        onSplitTypeChange={() => {}}
+        members={[
+          { id: "u1", username: "a", display_name: "A" },
+          { id: "u2", username: "b", display_name: "B" },
+          { id: "u3", username: "c", display_name: "C" },
+        ]}
+        totalAmount={100}
+        allocations={new Map()}
+        onAllocationChange={() => {}}
+        selectedMembers={new Set(["u1", "u2", "u3"])}
+        onSelectedMembersChange={() => {}}
+        currency="JPY"
+      />
+    );
+
+    const text = document.body.textContent ?? "";
+    expect(text).toContain("¥");
+    // No decimals at all, which the old toFixed(2) could not do.
+    expect(text).not.toContain(".00");
+  });
+});
