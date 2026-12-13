@@ -15,7 +15,11 @@ Both orderings are harmless today for one reason only: the DELETE is refused for
 
 ## 1. The bucket
 
-`avatars`, **public**. Public read is what `getPublicUrl()` relies on, so there is deliberately no SELECT policy below - reads go through the public URL and are not policy-gated.
+`avatars`, **public**. Public read is what `getPublicUrl()` relies on, so the bucket's own reads are not policy-gated.
+
+**A SELECT policy is still required, and this file originally said it was not. That was wrong, and execution is what disproved it.** The storage API resolves an object by a SELECT before it deletes it, so with a delete grant and no read visibility the delete is a **silent no-op**: the call returns `200` with an empty array, nothing is removed, and nothing reports a failure. That is the exact failure shape this whole area has been bitten by - success reported for work that did not happen - so it is written down here rather than left to be rediscovered.
+
+The fourth policy is in section 2b, marked as pending the owner's decision because the approval named three policies. Until it is applied, a user's own delete will not work; the delete grant alone is not enough.
 
 On Dev the bucket already exists. On a fresh project create it first:
 
@@ -66,6 +70,29 @@ create policy "avatars_delete_own_folder" on storage.objects
 
 No wildcard, no `LIKE`, no pattern that could reach another folder. If a policy has to differ from the text above, stop and record why before applying it - a silently adapted predicate is how a bucket becomes shared.
 
+## 2b. The fourth policy - pending the owner's decision
+
+This one is not in the approved set: the owner approved three policies, and adding a fourth is his call. It is written here so it can be reviewed and applied in one step when he makes it.
+
+```sql
+-- 4. Read visibility: the storage API looks the object up before it deletes it.
+drop policy if exists "avatars_select_own_folder" on storage.objects;
+create policy "avatars_select_own_folder" on storage.objects
+  for select to authenticated
+  using (
+    bucket_id = 'avatars'
+    and (storage.foldername(name))[1] = (select auth.uid()::text)
+  );
+```
+
+Same shape as the other three: bucket-scoped, `authenticated` only, own folder, no wildcard. It adds no exposure the bucket does not already have, because the bucket is public and the bytes are already readable by URL; what it adds is row visibility inside the API, which is what the delete path needs.
+
+**Measured on the Dev Copy, with two real users and real sessions**, rather than argued:
+
+- With the three policies and no SELECT policy: B could not delete B's own object. `remove` returned `200` with `[]`, the row stayed, and B's list of the bucket was empty while a direct GET of the same object returned the bytes.
+- With this fourth policy added temporarily: B's list showed the object, B's own delete succeeded and the row went, and A's delete of B's object still returned `[]` with B's row intact.
+- The temporary policy was then dropped, leaving exactly the three approved policies.
+
 ## 3. Verification
 
 Three checks. The third is the one that proves the policies are scoped rather than merely present.
@@ -78,7 +105,9 @@ where schemaname = 'storage' and tablename = 'objects'
 order by policyname;
 ```
 
-b) As a signed-in user, upload a file to `<their uid>/profile_image`, upload it again (the upsert needs policy 2), then remove it from the client with `supabase.storage.from('avatars').remove(['<uid>/profile_image'])`. It must succeed, and the object row must be gone: `select count(*) from storage.objects where bucket_id = 'avatars' and name = '<uid>/profile_image'` returns 0. Judge this by the row, not by the public URL - the URL can keep resolving for a short while from cache after the bytes are gone.
+b) **Positive check.** As a signed-in user, upload a file to `<their uid>/profile_image`, upload it again (the upsert needs policy 2), then remove it from the client with `supabase.storage.from('avatars').remove(['<uid>/profile_image'])`. It must succeed, and the object row must be gone: `select count(*) from storage.objects where bucket_id = 'avatars' and name = '<uid>/profile_image'` returns 0. Judge this by the row, not by the public URL - the URL can keep resolving for a short while from cache after the bytes are gone.
+
+**Read the response, not just the status.** A `200` whose body is an empty array means nothing was deleted, which is what a missing SELECT policy looks like from the client. The check is the row count, and a zero-row result is a failure of this step, not a pass.
 
 c) **Negative check.** As the same user, try to remove another user's object, `<other-uid>/profile_image`. **Expect zero rows removed, not an error** - under row-level security a delete that matches no permitted row returns success with an empty result.
 
