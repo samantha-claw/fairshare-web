@@ -264,7 +264,7 @@
     "netBalance": "الرصيد الصافي",
     "spendingBreakdown": "توزيع الإنفاق",
     "spendingBreakdownNone": "لا يوجد رصيد قائم الآن. يظهر هذا المخطط عند ظهور أرصدة.",
-    "spendingBreakdownOtherCurrenciesOnly": "لا يوجد رصيد قائم بعملة هذه المجموعة. الأرصدة بعملات أخرى مذكورة أدناه.",
+    "spendingBreakdownOtherCurrenciesOnly": "لا يوجد رصيد قائم بعملات مجموعاتك. الأرصدة بعملات أخرى مذكورة أدناه.",
     "otherCurrencyExcluded": "مستحق أيضًا بعملات أخرى، غير مشمول أعلاه",
     "owedToYou": "مستحق لك",
     "youOwe": "مستحق عليك",
