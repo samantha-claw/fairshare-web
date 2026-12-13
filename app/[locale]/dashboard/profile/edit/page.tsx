@@ -4,7 +4,11 @@
 // 📦 IMPORTS
 // ==========================================
 import { useTranslations } from "next-intl";
-import { useProfileEdit, USERNAME_TAKEN } from "@/hooks/use-profile-edit";
+import {
+  useProfileEdit,
+  USERNAME_TAKEN,
+  AVATAR_DELETE_FAILED,
+} from "@/hooks/use-profile-edit";
 import { Spinner } from "@/components/ui/spinner";
 import {
   User,
@@ -358,7 +362,9 @@ export default function EditProfilePage() {
           {e.errors.avatar_url && (
             <p className="mt-2 flex items-center gap-1 text-xs font-medium text-rose-600">
               <AlertCircle className="h-3 w-3" />
-              {e.errors.avatar_url}
+              {e.errors.avatar_url === AVATAR_DELETE_FAILED
+                ? t("avatarDeleteFailed")
+                : e.errors.avatar_url}
             </p>
           )}
         </div>

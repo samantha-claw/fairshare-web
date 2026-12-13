@@ -919,6 +919,7 @@
     "subtitle": "Update your personal information",
     "changePhoto": "Change Photo",
     "removePhoto": "Remove Photo",
+    "avatarDeleteFailed": "Your photo is gone from your profile, but the stored file could not be deleted.",
     "displayName": "Display Name",
     "displayNameHint": "This is your public name visible to everyone.",
     "displayNamePlaceholder": "How others see you",
