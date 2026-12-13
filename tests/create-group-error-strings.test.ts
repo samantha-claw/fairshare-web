@@ -1,20 +1,26 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import {
+  createGroupErrorLabel,
+  GROUP_MEMBERS_FAILED,
+  GROUP_CLEANUP_FAILED,
+} from "@/lib/groups/create-group-error";
 
-// #40 review: the two creation failures must not reach the screen as English sentences.
+// #40 review: the two creation failures must not reach the screen as English sentences, and the
+// mapping from code to sentence has to be pinned, not merely present.
 //
 // The create page prints `errors.general` as it comes, so a literal from the hook is English on /ar.
-// The hook therefore returns codes and the page translates them, the same way USERNAME_TAKEN is
-// translated by the profile edit page. This test reads the page and both catalogs together: if the
-// mapping or a message goes missing, the raw code would be printed instead of a sentence.
+// The hook returns a code and the page asks lib/groups/create-group-error.ts for the sentence. These
+// tests hold both halves of that seam: which message each code selects, and the pass-through that
+// keeps provider messages from being swallowed.
 
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 const page = read("app/[locale]/dashboard/groups/new/page.tsx");
 const hook = read("hooks/use-create-group.ts");
+const mapping = read("lib/groups/create-group-error.ts");
 const catalog = (locale: string): unknown => JSON.parse(read(`messages/${locale}.json`));
 
 const KEYS = ["groups.createMembersFailed", "groups.createCleanupFailed"];
-const CODES = ["GROUP_MEMBERS_FAILED", "GROUP_CLEANUP_FAILED"];
 
 function messageAt(tree: unknown, path: string): string | undefined {
   let node: unknown = tree;
@@ -26,21 +32,44 @@ function messageAt(tree: unknown, path: string): string | undefined {
 }
 
 describe("#40 create-group error messages", () => {
-  it("exports both codes from the hook", () => {
-    for (const code of CODES) {
-      expect(hook, `${code} is not exported`).toMatch(
-        new RegExp(`export const ${code} = "[a-z-]+";`)
-      );
+  it("selects its own message for each code", () => {
+    const translate = (key: string) => `T:${key}`;
+
+    expect(createGroupErrorLabel(GROUP_MEMBERS_FAILED, translate)).toBe(
+      "T:groups.createMembersFailed"
+    );
+    expect(createGroupErrorLabel(GROUP_CLEANUP_FAILED, translate)).toBe(
+      "T:groups.createCleanupFailed"
+    );
+  });
+
+  it("keeps the two codes distinct, so neither can stand in for the other", () => {
+    expect(GROUP_MEMBERS_FAILED).not.toBe(GROUP_CLEANUP_FAILED);
+  });
+
+  it("passes an unrecognised value through instead of swallowing it", () => {
+    // The same slot carries provider messages from the group insert. An empty string here would
+    // silently delete them from the screen.
+    const translate = vi.fn((key: string) => `T:${key}`);
+    const providerMessage = "Failed to create group. Please try again.";
+
+    expect(createGroupErrorLabel(providerMessage, translate)).toBe(providerMessage);
+    expect(translate).not.toHaveBeenCalled();
+  });
+
+  it("keeps the codes reachable from the hook", () => {
+    expect(hook).toContain("export { GROUP_MEMBERS_FAILED, GROUP_CLEANUP_FAILED };");
+  });
+
+  it("asks for both catalog keys in the mapping", () => {
+    for (const key of KEYS) {
+      expect(mapping, `the mapping does not ask for ${key}`).toContain(key);
     }
   });
 
-  it("asks the page to translate both codes", () => {
-    for (const code of CODES) {
-      expect(page, `the page does not use ${code}`).toContain(code);
-    }
-    for (const key of KEYS) {
-      expect(page, `the page does not ask for ${key}`).toContain(key);
-    }
+  it("wires the page to the mapping and never prints the raw slot", () => {
+    expect(page).toContain("createGroupErrorLabel(g.errors.general");
+    expect(page).not.toMatch(/>\s*\{g\.errors\.general\}\s*</);
   });
 
   it.each(["en", "ar"])("defines both messages in %s", (locale) => {

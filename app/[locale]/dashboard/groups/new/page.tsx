@@ -3,11 +3,8 @@
 // ==========================================
 // 📦 IMPORTS
 // ==========================================
-import {
-  useCreateGroup,
-  GROUP_MEMBERS_FAILED,
-  GROUP_CLEANUP_FAILED,
-} from "@/hooks/use-create-group";
+import { useCreateGroup } from "@/hooks/use-create-group";
+import { createGroupErrorLabel } from "@/lib/groups/create-group-error";
 import { Spinner } from "@/components/ui/spinner";
 import {
   Users,
@@ -331,12 +328,9 @@ export default function CreateGroupPage() {
 
   // #40 — the hook hands back codes for the two creation failures, so the sentence follows the
   // locale. Anything else on this slot is a provider message and is shown as it came.
-  const generalError =
-    g.errors.general === GROUP_MEMBERS_FAILED
-      ? t("groups.createMembersFailed")
-      : g.errors.general === GROUP_CLEANUP_FAILED
-        ? t("groups.createCleanupFailed")
-        : g.errors.general;
+  const generalError = g.errors.general
+    ? createGroupErrorLabel(g.errors.general, t)
+    : undefined;
 
   if (g.loading) return <CreateGroupSkeleton />;
 

@@ -8,6 +8,10 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { validate } from "@/lib/validate";
 import { createGroupSchema } from "@/lib/validations";
+import {
+  GROUP_MEMBERS_FAILED,
+  GROUP_CLEANUP_FAILED,
+} from "@/lib/groups/create-group-error";
 
 // ==========================================
 // 🧩 TYPES
@@ -62,14 +66,9 @@ const CURRENCIES: Currency[] = [
   { code: "JOD", label: "Jordanian Dinar", symbol: "د.ا", flag: "🇯🇴" },
 ];
 
-// ==========================================
-// 🏷️ ERROR CODES
-// ==========================================
-
-// #40 — codes, not sentences: the create page translates them, the same way USERNAME_TAKEN is
-// translated by the profile edit page. A literal here would reach an Arabic screen in English.
-export const GROUP_MEMBERS_FAILED = "group-members-failed";
-export const GROUP_CLEANUP_FAILED = "group-cleanup-failed";
+// #40 — the two creation failures are reported as codes and the create page translates them. They live
+// in lib/groups/create-group-error.ts so the mapping can be tested without rendering the page.
+export { GROUP_MEMBERS_FAILED, GROUP_CLEANUP_FAILED };
 
 // ==========================================
 // ⚙️ HOOK
