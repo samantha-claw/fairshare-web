@@ -49,6 +49,17 @@ describe("#21 the legal pages", () => {
     expect(name === "privacy" ? document.sections.length : document.sections.length).toBeGreaterThan(0);
   });
 
+  it("gives each route its own title and description, from the approved document name", () => {
+    for (const [name, title] of [["privacy", "Privacy Policy"], ["terms", "Terms of Use"]] as const) {
+      const page = read(`app/[locale]/${name}/page.tsx`);
+      expect(page).toContain("export function generateMetadata");
+      expect(page).toContain("document.title");
+      expect(page).toContain("document.intro[0]");
+      // The approved page name is the source, not a second literal.
+      expect(page).not.toContain(`"${title}"`);
+    }
+  });
+
   it("carries the exact last-updated lines the user specified", () => {
     expect(LAST_UPDATED.en).toBe("Last updated: December 2026");
     expect(LAST_UPDATED.ar).toBe("آخر تحديث: ديسمبر 2026");
@@ -71,8 +82,8 @@ describe("#21 the legal pages", () => {
     const footer = read("components/landing/footer-section.tsx");
     expect(footer).toContain('href: "/privacy"');
     expect(footer).toContain('href: "/terms"');
-    expect(read("app/[locale]/privacy/page.tsx")).toContain("legalContent.privacy[locale]");
-    expect(read("app/[locale]/terms/page.tsx")).toContain("legalContent.terms[locale]");
+    expect(read("app/[locale]/privacy/page.tsx")).toContain('legalContent.privacy[locale === "ar" ? "ar" : "en"]');
+    expect(read("app/[locale]/terms/page.tsx")).toContain('legalContent.terms[locale === "ar" ? "ar" : "en"]');
     const register = read("app/[locale]/(auth)/register/page.tsx");
     expect(register).toMatch(/<Link href="\/terms"[\s\S]{0,200}auth\.register\.footer/);
   });
