@@ -19,18 +19,24 @@ Three separate facts. They are kept apart on purpose, because one of them has al
 
 **1. What is live.** On the Dev Copy project (`clrkvpzkfjpkphscdidy`), all four policies in this file are applied - `avatars_insert_own_folder`, `avatars_update_own_folder`, `avatars_select_own_folder`, `avatars_delete_own_folder` - all `authenticated`, all bucket-scoped, all own-folder. Verified by reading `pg_policies` after applying them, not by reading the editor's success message.
 
-**2. The deployment check, for the record.** The prerequisite above asks for the deployed build's SHA. For the Dev Copy that was satisfied from GitHub's own deployment record: deployment `8520260047`, environment `Production`, SHA `be0e294fa06904fc5a8d6eba550ba23290caa8e3` (#237's merge commit), status `success` at 22:07:40Z.
+**2. The deployment prerequisite is NOT closed.** The prerequisite above requires the deployed build's SHA **read from the environment**, and it says in as many words that an automatic deploy is not proof. That read has not been done, and the live Dev build carrying both fixes is unconfirmed.
 
-**That commit contains both fixes, and the graph is the evidence rather than two separate deployment records.** Both checks pass against that one commit:
+What does exist is a GitHub deployment record, and it is worth keeping as exactly that: deployment `8520260047`, ref and SHA `be0e294fa06904fc5a8d6eba550ba23290caa8e3` (#237's merge commit), creator `vercel[bot]`, environment labelled `Production`, `production_environment: false`, status `success` at 22:07:40Z, deployment URL `https://fairshare-aqfwjzqeh-samantha-claws-projects.vercel.app`.
+
+It says a deployment of that commit was reported successful. It **names a commit, not a backend**: nothing in it says which Supabase project that build was configured against, and its environment is labelled `Production` on a document whose subject is the Dev Copy. It is the automatic-deploy record the prerequisite rules out as proof, so the check is open, not satisfied.
+
+The environment read is not merely undone - it is currently blocked from this lane. Fetching that deployment URL returns a `302` to Vercel SSO: the deployment is behind Vercel Authentication, so confirming the build from the environment needs account access this lane does not have. Whoever holds that account can close the prerequisite by reading the build from it and recording the SHA here.
+
+**The commit does contain both fixes, and the graph is the evidence for that part.** Both checks pass against that one commit:
 
 ```
 git merge-base --is-ancestor 818f4050b64fa8eb104f28db1a90f08d50ab87a3 be0e294fa06904fc5a8d6eba550ba23290caa8e3   # #231 -> exits 0
 git merge-base --is-ancestor be0e294fa06904fc5a8d6eba550ba23290caa8e3 origin/main                              # #237 -> exits 0
 ```
 
-`be0e294f` is the merge of #237, whose first parent is `818f4050`, the merge of #231. So the commit GitHub recorded as a successful deployment is a descendant of both merge commits: one build, containing both fixes. That is a stronger statement than two deployment records, because it is about a single build rather than two.
+`be0e294f` is the merge of #237, whose first parent is `818f4050`, the merge of #231. So the commit the deployment record names is a descendant of both merge commits: one build, containing both fixes. That is a statement about history. It is not a statement about which build the Dev environment is running, which is the open question.
 
-What it establishes: the deployed commit contains both fixes as a matter of history. What it does not establish: what the site serves, or that the app's removal flow was exercised end to end.
+**The consequence, stated rather than left implied.** Policy 3 (the DELETE policy) is live on the Dev Copy while the deployed-build confirmation is open. If the Dev deployment does not carry #237, then a removal deletes the object before the profile update lands, and a failed update leaves the profile pointing at bytes that are gone in a public bucket. That is the state as it stands: a live delete grant on a Dev Copy, over an unconfirmed build. It is a state to hold deliberately and to close, not a gate that was passed in order.
 
 **3. What the removal test exercised, and what it did not.** The removal and the cross-user denial were verified by calling the **Supabase storage API directly**, with real user JWTs against the Dev Copy storage endpoint and two temporary users. That exercises the policies and row-level security, which is what they exist to do. **It does not exercise the deployed app's code path.** Nothing here is evidence that avatar removal works end to end through the app on Dev; that is its own check, against the deployed build, and it is not established by this test.
 
@@ -95,7 +101,7 @@ No wildcard, no `LIKE`, no pattern that could reach another folder. If a policy 
 
 ## 2b. The fourth policy
 
-Approved explicitly by the owner at 00:24 EET, by name, with the same scoping, after the reviewer declined to let it ride on the original three-policy approval - the change waited for the specific approval rather than arriving under a general one. It is part of the set now and is applied on the Dev Copy alongside the other three.
+Approved by the owner explicitly at 00:24 EET, by name, with the same scoping. The approval is his decision and nothing else's. The review asked for three things before it went in: that the policy be stated in this file rather than added silently to a document that said three, that its exposure be analysed, and that the earlier claim that no SELECT policy was needed be corrected rather than left standing. All three are done here. It is part of the set now and is applied on the Dev Copy alongside the other three.
 
 ```sql
 -- 4. Read visibility: the storage API looks the object up before it deletes it.
