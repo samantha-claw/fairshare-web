@@ -373,6 +373,8 @@ setUserId(user.id);
       // Handle avatar upload / removal
       let finalAvatarUrl = normalized.avatar_url;
       let avatarDeleteFailed = false;
+      // A stored object to remove, but only once the profile has stopped pointing at it (#232).
+      let objectToRemove: string | null = null;
 
       if (avatarFile) {
         // Upload new avatar
@@ -383,12 +385,10 @@ setUserId(user.id);
         // remove, and deleting here would remove the picture that was just uploaded. If the stored
         // path ever becomes per-upload, remove the *previous* path here, never the new one.
       } else if (avatarRemoved && originalData.avatar_url.trim()) {
-        // The profile is about to stop pointing at this object, so removing it is right. A refusal
-        // (no storage policy yet) or a throw is reported below, not swallowed.
-        const previousPath = avatarObjectPath(originalData.avatar_url);
-        if (previousPath && !(await removeAvatarObject(previousPath))) {
-          avatarDeleteFailed = true;
-        }
+        // Removal is the mirror case: the object is what the profile currently points at, so it is
+        // removed after the update lands, never before. A failed update then destroys nothing and
+        // cannot leave a broken picture behind.
+        objectToRemove = avatarObjectPath(originalData.avatar_url);
         finalAvatarUrl = "";
       }
 
@@ -406,6 +406,12 @@ setUserId(user.id);
         .eq("id", userId);
 
       if (updateError) throw updateError;
+
+      // The profile no longer points at the object, so removing it is safe now. A refusal (no
+      // storage policy yet) or a throw is reported below, not swallowed.
+      if (objectToRemove && !(await removeAvatarObject(objectToRemove))) {
+        avatarDeleteFailed = true;
+      }
 
       // Update original data reference
       const updatedData: ProfileFormData = {
