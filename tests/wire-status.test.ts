@@ -4,7 +4,8 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { CHECKS, portFor } from "../scripts/wire-status.mjs";
+import { CHECKS, isLoopback, portFor, portInUse, startProblem } from "../scripts/wire-status.mjs";
+import net from "node:net";
 
 
 type ResponseLike = { status: number; headers: { get: (name: string) => string | null } };
@@ -51,7 +52,10 @@ describe("#180 the script's own robustness", () => {
   it("resolves the port a base URL actually points at", () => {
     expect(portFor("http://127.0.0.1:3113")).toBe("3113");
     // The bug: `new URL(base).port` is empty here, so `--start` used to spawn `next start --port `.
-    expect(portFor("http://127.0.0.1")).toBe("80");
+    // #188 — a portless local base means the app's default, not port 80.
+    expect(portFor("http://127.0.0.1")).toBe("3000");
+    expect(portFor("http://localhost")).toBe("3000");
+    expect(portFor("http://localhost:3111")).toBe("3111");
     expect(portFor("https://fairshare.invalid")).toBe("443");
     expect(portFor("http://[::1]:3000")).toBe("3000");
   });
@@ -67,5 +71,53 @@ describe("#180 the script's own robustness", () => {
     expect(scriptSource).toContain('process.on("SIGINT"');
     expect(scriptSource).toContain('process.on("SIGTERM"');
     expect(scriptSource).toContain("stopServer()");
+  });
+});
+
+describe("#188 failing fast instead of waiting out the readiness budget", () => {
+  it("recognises the hosts --start can serve", () => {
+    for (const host of ["localhost", "127.0.0.1", "::1", "[::1]", "app.localhost"]) {
+      expect(isLoopback(host), host).toBe(true);
+    }
+    for (const host of ["fairshare.invalid", "10.0.0.5", "example.com"]) {
+      expect(isLoopback(host), host).toBe(false);
+    }
+  });
+
+  it("refuses a non-local base before spawning anything", async () => {
+    const problem = await startProblem("https://fairshare.invalid");
+    expect(problem).toContain("only serve a local base");
+    expect(problem).toContain("fairshare.invalid");
+  });
+
+  it("names the port that is already in use instead of waiting sixty seconds", async () => {
+    const server = net.createServer();
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const { port } = server.address() as net.AddressInfo;
+    try {
+      expect(await portInUse("127.0.0.1", String(port))).toBe(true);
+      const problem = await startProblem(`http://127.0.0.1:${port}`);
+      expect(problem).toContain(`port ${port} is already in use`);
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+    // Nothing is listening there any more, so the same base is acceptable again.
+    expect(await portInUse("127.0.0.1", String(port))).toBe(false);
+    expect(await startProblem(`http://127.0.0.1:${port}`)).toBeNull();
+  });
+
+  it("stops waiting when the child exits, and says which happened", () => {
+    const wait = scriptSource.match(/async function waitForServer\(([^)]*)\)/);
+    expect(wait, "waitForServer is missing").not.toBeNull();
+    expect(wait![1]).toContain("gone");
+    expect(scriptSource).toContain('server.on("exit"');
+    expect(scriptSource).toContain("exited before answering");
+  });
+
+  it("asks startProblem before it spawns next start", () => {
+    const problem = scriptSource.indexOf("await startProblem(BASE)");
+    const spawnCall = scriptSource.indexOf('spawn("npx", ["next", "start"');
+    expect(problem).toBeGreaterThan(-1);
+    expect(problem).toBeLessThan(spawnCall);
   });
 });
