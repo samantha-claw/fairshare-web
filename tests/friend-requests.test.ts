@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { friendRequestAction, indexIncomingRequests } from "../lib/friend-requests";
+import {
+  declineSucceeded,
+  friendRequestAction,
+  friendRequestActions,
+  indexIncomingRequests,
+} from "../lib/friend-requests";
 
 const sender = "11111111-1111-4111-8111-111111111111";
 const other = "22222222-2222-4222-8222-222222222222";
@@ -34,5 +39,78 @@ describe("#102 friend request notifications", () => {
   it("ignores malformed rows instead of indexing an empty id", () => {
     const index = indexIncomingRequests([request("", sender), request("req-2", "")]);
     expect(index.size).toBe(0);
+  });
+});
+
+describe("#141 a fresh request is not stale before the pending list loads", () => {
+  const index = new Map<string, string>();
+
+  it("says nothing about a request while the pending list has not been read", () => {
+    expect(friendRequestAction({ type: "friend_request", actor_id: sender }, index, false)).toBeNull();
+    expect(friendRequestActions([], index, false).size).toBe(0);
+  });
+
+  it("still reports stale once the pending list has loaded empty", () => {
+    expect(friendRequestAction({ type: "friend_request", actor_id: sender }, index, true)).toEqual({
+      kind: "stale",
+    });
+  });
+});
+
+describe("#141 only the newest notification per sender answers the request", () => {
+  const index = indexIncomingRequests([request("req-2", sender)]);
+  const newestFirst = [
+    { id: "n-2", type: "friend_request", actor_id: sender },
+    { id: "n-1", type: "friend_request", actor_id: sender },
+    { id: "n-3", type: "expense", actor_id: sender },
+  ];
+
+  it("gives the buttons to the newest notification only", () => {
+    const actions = friendRequestActions(newestFirst, index, true);
+    expect(actions.get("n-2")).toEqual({ kind: "respond", requestId: "req-2" });
+    expect(actions.get("n-1")).toEqual({ kind: "stale" });
+  });
+
+  it("leaves other notification types out of the map", () => {
+    const actions = friendRequestActions(newestFirst, index, true);
+    expect(actions.has("n-3")).toBe(false);
+  });
+
+  it("keeps two senders independent", () => {
+    const actions = friendRequestActions(
+      [
+        { id: "n-1", type: "friend_request", actor_id: sender },
+        { id: "n-2", type: "friend_request", actor_id: other },
+      ],
+      index,
+      true
+    );
+    expect(actions.get("n-1")).toEqual({ kind: "respond", requestId: "req-2" });
+    expect(actions.get("n-2")).toEqual({ kind: "stale" });
+  });
+
+  it("reports stale for every notification when no row is left at all", () => {
+    const actions = friendRequestActions(
+      [
+        { id: "n-1", type: "friend_request", actor_id: sender },
+        { id: "n-2", type: "friend_request", actor_id: null },
+      ],
+      new Map(),
+      true
+    );
+    expect(actions.get("n-1")).toEqual({ kind: "stale" });
+    expect(actions.get("n-2")).toEqual({ kind: "stale" });
+  });
+});
+
+describe("#141 a decline only reports success when a row was deleted", () => {
+  it("treats an empty or missing result as nothing declined", () => {
+    expect(declineSucceeded([])).toBe(false);
+    expect(declineSucceeded(null)).toBe(false);
+    expect(declineSucceeded(undefined)).toBe(false);
+  });
+
+  it("treats a returned row as declined", () => {
+    expect(declineSucceeded([{ id: "req-1" }])).toBe(true);
   });
 });

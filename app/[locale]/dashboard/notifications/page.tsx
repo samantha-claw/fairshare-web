@@ -11,7 +11,12 @@ import { EmptyState, AgentSplitIllustration } from "@/components/ui/empty-states
 import { useTranslations } from "next-intl";
 import { useLocale } from "next-intl";
 import { useToast } from "@/hooks/use-toast";
-import { friendRequestAction, indexIncomingRequests, type FriendRequestAction } from "@/lib/friend-requests";
+import {
+  declineSucceeded,
+  friendRequestActions,
+  indexIncomingRequests,
+  type FriendRequestAction,
+} from "@/lib/friend-requests";
 
 interface Notification {
   id: string;
@@ -166,6 +171,9 @@ export default function NotificationsPage() {
   const [userId, setUserId] = useState<string | null>(null);
   // #102 — sender id → pending request id, so a request notification can be answered in place.
   const [incomingRequests, setIncomingRequests] = useState<Map<string, string>>(new Map());
+  // #141 — false until the pending list has actually been read, so an empty index is not read as
+  // "no pending rows" and a request that has just arrived is not called stale.
+  const [requestsLoaded, setRequestsLoaded] = useState(false);
   const [respondingTo, setRespondingTo] = useState<string | null>(null);
 
   // Fetch user and notifications
@@ -204,10 +212,12 @@ export default function NotificationsPage() {
       const pending = await supabase.rpc("get_incoming_friend_requests");
       if (cancelled) return;
       if (pending.error) {
-        // Notifications still render; a failed lookup only removes the inline response buttons.
+        // Notifications still render; a failed lookup only removes the inline response buttons,
+        // and `requestsLoaded` stays false so no card claims a request is gone.
         console.error("Failed to fetch pending friend requests:", pending.error);
       } else {
         setIncomingRequests(indexIncomingRequests(pending.data ?? []));
+        setRequestsLoaded(true);
       }
 
       setLoading(false);
@@ -255,8 +265,10 @@ export default function NotificationsPage() {
         "postgres_changes",
         { event: "*", schema: "public", table: "friendships" },
         async () => {
-          const { data } = await supabase.rpc("get_incoming_friend_requests");
+          const { data, error } = await supabase.rpc("get_incoming_friend_requests");
+          if (error) return;
           setIncomingRequests(indexIncomingRequests(data ?? []));
+          setRequestsLoaded(true);
         }
       )
       .subscribe();
@@ -296,22 +308,33 @@ export default function NotificationsPage() {
         toast.success(tToasts("friends.accepted"));
       } else {
         // Same shape as hooks/use-friends.ts: the receiver removes its own pending row.
-        const { error } = await supabase
+        // #141 — look at what the delete matched. A zero-row delete means the request was
+        // answered on another surface between render and click, so claiming "Request declined."
+        // would contradict the card that is about to correct itself.
+        const { data: deleted, error } = await supabase
           .from("friendships")
           .delete()
           .eq("id", requestId)
           .eq("receiver_id", userId)
-          .eq("status", "pending");
+          .eq("status", "pending")
+          .select("id");
         if (error) {
           toast.error(tToasts("friends.declineFailed"));
           return;
         }
-        toast.success(tToasts("friends.declined"));
+        if (declineSucceeded(deleted)) {
+          toast.success(tToasts("friends.declined"));
+        } else {
+          toast.info(t("notifications.requestNoLongerPending"));
+        }
       }
 
       await markAsRead(notificationId);
-      const { data } = await supabase.rpc("get_incoming_friend_requests");
-      setIncomingRequests(indexIncomingRequests(data ?? []));
+      const { data, error: pendingError } = await supabase.rpc("get_incoming_friend_requests");
+      if (!pendingError) {
+        setIncomingRequests(indexIncomingRequests(data ?? []));
+        setRequestsLoaded(true);
+      }
     } catch (err) {
       console.error("Failed to respond to friend request:", err);
       toast.error(tToasts("friends.unexpectedError"));
@@ -341,6 +364,8 @@ export default function NotificationsPage() {
   if (loading) return <PageSkeleton />;
 
   const unreadCount = notifications.filter((n) => !n.is_read).length;
+  // #141 — newest notification per sender answers the request; the rest are stale.
+  const requestActions = friendRequestActions(notifications, incomingRequests, requestsLoaded);
 
   return (
     <div className="min-h-screen bg-surface md:pb-10">
@@ -408,7 +433,7 @@ export default function NotificationsPage() {
               >
                 <NotificationCard
                   notification={notif}
-                  action={friendRequestAction(notif, incomingRequests)}
+                  action={requestActions.get(notif.id) ?? null}
                   responding={respondingTo === notif.id}
                   onMarkAsRead={markAsRead}
                   onRespond={respondToRequest}

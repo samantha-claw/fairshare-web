@@ -33,9 +33,61 @@ export function indexIncomingRequests(
 
 export function friendRequestAction(
   notification: { type: string; actor_id: string | null },
-  index: ReadonlyMap<string, string>
+  index: ReadonlyMap<string, string>,
+  requestsLoaded = true
 ): FriendRequestAction | null {
   if (notification.type !== "friend_request") return null;
+  // #141 — an empty index means "not loaded yet" as well as "no pending rows". Until the pending
+  // list has actually been read, the card must not claim the request is gone: a live request can
+  // put its notification on screen a beat before the refetch that adds it to the index.
+  if (!requestsLoaded) return null;
   const requestId = notification.actor_id ? index.get(notification.actor_id) : undefined;
   return requestId ? { kind: "respond", requestId } : { kind: "stale" };
+}
+
+export interface FriendRequestNotification {
+  id: string;
+  type: string;
+  actor_id: string | null;
+}
+
+// #141 — one request can carry more than one notification. A request that was declined and then
+// sent again leaves the older notification pointing at the same live row, so both cards offered
+// Accept and Decline for one request. Only the newest notification per sender may answer it; any
+// older one from that sender is stale, because the request it announced is the one already gone.
+//
+// `notifications` must be newest-first, which is the order the page queries and the order a
+// realtime insert prepends in.
+export function friendRequestActions(
+  notifications: readonly FriendRequestNotification[],
+  index: ReadonlyMap<string, string>,
+  requestsLoaded: boolean
+): Map<string, FriendRequestAction> {
+  const actions = new Map<string, FriendRequestAction>();
+  if (!requestsLoaded) return actions;
+
+  const claimed = new Set<string>();
+  for (const notification of notifications) {
+    if (notification.type !== "friend_request") continue;
+    const sender = notification.actor_id;
+
+    if (sender && claimed.has(sender)) {
+      actions.set(notification.id, { kind: "stale" });
+      continue;
+    }
+    if (sender) claimed.add(sender);
+
+    const requestId = sender ? index.get(sender) : undefined;
+    actions.set(notification.id, requestId ? { kind: "respond", requestId } : { kind: "stale" });
+  }
+  return actions;
+}
+
+// #141 — the decline path deleted without looking at what it matched, so a request accepted on
+// another device between render and click produced "Request declined." over a card that then
+// said the request was gone. The receiver can select its own rows
+// (`friendships_select_involved`), so a delete with `.select()` returns the row it removed, and
+// an empty result is the honest "nothing was there to decline".
+export function declineSucceeded(deleted: readonly unknown[] | null | undefined): boolean {
+  return Array.isArray(deleted) && deleted.length > 0;
 }
