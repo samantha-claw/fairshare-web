@@ -67,9 +67,16 @@ describe("#40 create-group error messages", () => {
     }
   });
 
-  it("wires the page to the mapping and never prints the raw slot", () => {
-    expect(page).toContain("createGroupErrorLabel(g.errors.general");
-    expect(page).not.toMatch(/>\s*\{g\.errors\.general\}\s*</);
+  it("renders the mapping's result on the error slot", () => {
+    expect(page).toContain("createGroupErrorLabel(g.errors.general, t)");
+
+    // The render expression itself, not just the call site: a local that shadows the result and gets
+    // printed instead would pass a check on the call alone.
+    const slot = page.match(
+      /<p className="text-sm font-medium text-rose-700">\s*([\s\S]*?)\s*<\/p>/
+    );
+    expect(slot, "the error slot paragraph is missing").not.toBeNull();
+    expect(slot![1].trim()).toBe("{generalError}");
   });
 
   it.each(["en", "ar"])("defines both messages in %s", (locale) => {
