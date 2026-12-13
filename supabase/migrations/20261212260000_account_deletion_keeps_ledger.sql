@@ -141,7 +141,12 @@ BEGIN
   -- token is a row, and a row that survives lets its holder mint new access tokens for as long as it
   -- lives. Deleting both is what makes the deletion mean something past the current hour.
   DELETE FROM auth.sessions WHERE user_id = v_user_id;
-  DELETE FROM auth.refresh_tokens WHERE user_id = v_user_id;
+
+  -- `auth.refresh_tokens.user_id` is `character varying(255)` in Supabase's schema, not uuid, so this
+  -- comparison has to be text-to-text: `varchar = uuid` has no operator and raises 42883, which would
+  -- make the whole function fail for every caller rather than delete anything. [API] caught this at
+  -- 5f942fd, where the local stub had a uuid column and the real schema does not.
+  DELETE FROM auth.refresh_tokens WHERE user_id = v_user_id::text;
 
   -- Every field that identifies the person, not only the ones the app displays. The phone columns are
   -- the ones that were missed: an account that signed up with a number keeps `phone`,

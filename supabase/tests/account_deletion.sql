@@ -84,8 +84,10 @@ SET phone = '+201234567890', phone_confirmed_at = now(), phone_change = '+209999
 WHERE id = (SELECT v FROM t_ids WHERE k='u1');
 
 INSERT INTO auth.sessions (id, user_id) VALUES ('c1212121-1212-1212-1212-121212121212', (SELECT v FROM t_ids WHERE k='u1'));
+-- `refresh_tokens.user_id` is varchar(255) in the real schema, so both this fixture and the assertion
+-- below cast explicitly. A uuid here would only work against a stub.
 INSERT INTO auth.refresh_tokens (token, user_id, session_id)
-VALUES ('refresh-token-1', (SELECT v FROM t_ids WHERE k='u1'), 'c1212121-1212-1212-1212-121212121212');
+VALUES ('refresh-token-1', (SELECT v FROM t_ids WHERE k='u1')::text, 'c1212121-1212-1212-1212-121212121212');
 
 INSERT INTO public.profiles (id, username, display_name, avatar_url, bio, is_public)
 VALUES ((SELECT v FROM t_ids WHERE k='u1'), 'del_one', 'Del One', 'https://example.test/a.png', 'hi', true),
@@ -209,7 +211,7 @@ BEGIN
     NOT EXISTS (SELECT 1 FROM auth.sessions WHERE user_id = v_u1),
     'the sessions are deleted, so no refresh token can be exchanged');
   PERFORM pg_temp.check(
-    NOT EXISTS (SELECT 1 FROM auth.refresh_tokens WHERE user_id = v_u1),
+    NOT EXISTS (SELECT 1 FROM auth.refresh_tokens WHERE user_id = v_u1::text),
     'the refresh tokens are deleted');
 
   PERFORM pg_temp.check(
