@@ -13,13 +13,25 @@
 
 Both orderings are harmless today for one reason only: the DELETE is refused for lack of a policy. **Policy 3 below is what ends that protection**, so policy 3 waits for both fixes and for the deployment check. Policies 1 and 2 are unaffected: they only ever allow writes inside the caller's own folder, and an upsert that replaces a picture is what the app already does.
 
+## Status: what is live, what was tested, and what is not established
+
+Three separate facts. They are kept apart on purpose, because one of them has already been read as if it proved another.
+
+**1. What is live.** On the Dev Copy project (`clrkvpzkfjpkphscdidy`), all four policies in this file are applied - `avatars_insert_own_folder`, `avatars_update_own_folder`, `avatars_select_own_folder`, `avatars_delete_own_folder` - all `authenticated`, all bucket-scoped, all own-folder. Verified by reading `pg_policies` after applying them, not by reading the editor's success message.
+
+**2. The deployment check, for the record.** The prerequisite above asks for the deployed build's SHA. For the Dev Copy that was satisfied from GitHub's own deployment record: deployment `8520260047`, environment `Production`, SHA `be0e294fa06904fc5a8d6eba550ba23290caa8e3` (#237's merge commit), status `success` at 22:07:40Z. That establishes that GitHub was told a deployment for that commit succeeded. It does not establish what the site serves.
+
+**3. What the removal test exercised, and what it did not.** The removal and the cross-user denial were verified by calling the **Supabase storage API directly**, with real user JWTs against the Dev Copy storage endpoint and two temporary users. That exercises the policies and row-level security, which is what they exist to do. **It does not exercise the deployed app's code path.** Nothing here is evidence that avatar removal works end to end through the app on Dev; that is its own check, against the deployed build, and it is not established by this test.
+
+**What must not be inferred.** A policy being live says nothing about which build is deployed. Do not infer a build SHA from the policy state, and do not let a successful removal at the storage API imply the app prerequisite was met.
+
 ## 1. The bucket
 
 `avatars`, **public**. Public read is what `getPublicUrl()` relies on, so the bucket's own reads are not policy-gated.
 
 **A SELECT policy is still required, and this file originally said it was not. That was wrong, and execution is what disproved it.** The storage API resolves an object by a SELECT before it deletes it, so with a delete grant and no read visibility the delete is a **silent no-op**: the call returns `200` with an empty array, nothing is removed, and nothing reports a failure. That is the exact failure shape this whole area has been bitten by - success reported for work that did not happen - so it is written down here rather than left to be rediscovered.
 
-The fourth policy is in section 2b, marked as pending the owner's decision because the approval named three policies. Until it is applied, a user's own delete will not work; the delete grant alone is not enough.
+The fourth policy is in section 2b. The owner approved it by name at 00:24 EET, and it is applied on the Dev Copy with the other three. Without it a user's own delete does not work: the delete grant alone is not enough.
 
 On Dev the bucket already exists. On a fresh project create it first:
 
@@ -72,7 +84,7 @@ No wildcard, no `LIKE`, no pattern that could reach another folder. If a policy 
 
 ## 2b. The fourth policy
 
-Approved by the owner directly, after the test below showed the delete grant alone is not enough. It is part of the set now, and it is applied on the Dev Copy alongside the other three.
+Approved explicitly by the owner at 00:24 EET, by name, with the same scoping, after the reviewer declined to let it ride on the original three-policy approval - the change waited for the specific approval rather than arriving under a general one. It is part of the set now and is applied on the Dev Copy alongside the other three.
 
 ```sql
 -- 4. Read visibility: the storage API looks the object up before it deletes it.
