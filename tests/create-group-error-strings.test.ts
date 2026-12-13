@@ -105,7 +105,10 @@ describe("#40 create-group error messages", () => {
       // The transport failure may have committed the write. Saying the group is empty, was deleted or
       // will not appear would assert something the code cannot establish.
       const value = messageAt(catalog(locale), "groups.createOutcomeUnconfirmed") as string;
-      expect(value).not.toMatch(/empty|deleted|not appear|فارغة|حُذف|حذف|لن تظهر/i);
+      // "not created" is the claim that bit us first, in both languages.
+      expect(value).not.toMatch(
+        /empty|deleted|not appear|not created|فارغة|حُذف|حذف|لن تظهر|لم يتم إنشاء|لم تُنشأ|لم تنشأ/i
+      );
       expect(value).toMatch(/confirm|التأكد/i);
       expect(value).toMatch(/check|تحقّق/i);
     }
