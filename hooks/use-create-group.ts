@@ -11,6 +11,7 @@ import { createGroupSchema } from "@/lib/validations";
 import {
   GROUP_MEMBERS_FAILED,
   GROUP_CLEANUP_FAILED,
+  GROUP_OUTCOME_UNCONFIRMED,
 } from "@/lib/groups/create-group-error";
 
 // ==========================================
@@ -68,7 +69,7 @@ const CURRENCIES: Currency[] = [
 
 // #40 — the two creation failures are reported as codes and the create page translates them. They live
 // in lib/groups/create-group-error.ts so the mapping can be tested without rendering the page.
-export { GROUP_MEMBERS_FAILED, GROUP_CLEANUP_FAILED };
+export { GROUP_MEMBERS_FAILED, GROUP_CLEANUP_FAILED, GROUP_OUTCOME_UNCONFIRMED };
 
 // ==========================================
 // ⚙️ HOOK
@@ -331,7 +332,20 @@ export function useCreateGroup() {
           console.error("Group left behind after a failed creation:", groupId);
         }
 
-        setErrors({ general: groupRemoved ? GROUP_MEMBERS_FAILED : GROUP_CLEANUP_FAILED });
+        // postgrest-js resolves a transport failure as { error, data: null, status: 0 } instead of
+        // rejecting, so a members error can arrive after the write committed on the server and the
+        // connection dropped. A server-answered error carries a Postgres code; a dropped connection
+        // does not. Only the second is an outcome this code cannot establish, so it gets its own
+        // neutral message rather than a claim about what the group is or where it will appear.
+        const answeredByServer = Boolean(membersError.code);
+
+        setErrors({
+          general: groupRemoved
+            ? GROUP_MEMBERS_FAILED
+            : answeredByServer
+              ? GROUP_CLEANUP_FAILED
+              : GROUP_OUTCOME_UNCONFIRMED,
+        });
         isSubmittingRef.current = false;
         return;
       }

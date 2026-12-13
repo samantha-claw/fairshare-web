@@ -4,6 +4,7 @@ import {
   createGroupErrorLabel,
   GROUP_MEMBERS_FAILED,
   GROUP_CLEANUP_FAILED,
+  GROUP_OUTCOME_UNCONFIRMED,
 } from "@/lib/groups/create-group-error";
 
 // #40 review: the two creation failures must not reach the screen as English sentences, and the
@@ -20,7 +21,11 @@ const hook = read("hooks/use-create-group.ts");
 const mapping = read("lib/groups/create-group-error.ts");
 const catalog = (locale: string): unknown => JSON.parse(read(`messages/${locale}.json`));
 
-const KEYS = ["groups.createMembersFailed", "groups.createCleanupFailed"];
+const KEYS = [
+  "groups.createMembersFailed",
+  "groups.createCleanupFailed",
+  "groups.createOutcomeUnconfirmed",
+];
 
 function messageAt(tree: unknown, path: string): string | undefined {
   let node: unknown = tree;
@@ -41,10 +46,14 @@ describe("#40 create-group error messages", () => {
     expect(createGroupErrorLabel(GROUP_CLEANUP_FAILED, translate)).toBe(
       "T:groups.createCleanupFailed"
     );
+    expect(createGroupErrorLabel(GROUP_OUTCOME_UNCONFIRMED, translate)).toBe(
+      "T:groups.createOutcomeUnconfirmed"
+    );
   });
 
-  it("keeps the two codes distinct, so neither can stand in for the other", () => {
-    expect(GROUP_MEMBERS_FAILED).not.toBe(GROUP_CLEANUP_FAILED);
+  it("keeps the three codes distinct, so none can stand in for another", () => {
+    const codes = [GROUP_MEMBERS_FAILED, GROUP_CLEANUP_FAILED, GROUP_OUTCOME_UNCONFIRMED];
+    expect(new Set(codes).size).toBe(3);
   });
 
   it("passes an unrecognised value through instead of swallowing it", () => {
@@ -58,7 +67,9 @@ describe("#40 create-group error messages", () => {
   });
 
   it("keeps the codes reachable from the hook", () => {
-    expect(hook).toContain("export { GROUP_MEMBERS_FAILED, GROUP_CLEANUP_FAILED };");
+    expect(hook).toContain(
+      "export { GROUP_MEMBERS_FAILED, GROUP_CLEANUP_FAILED, GROUP_OUTCOME_UNCONFIRMED };"
+    );
   });
 
   it("asks for both catalog keys in the mapping", () => {
@@ -87,6 +98,18 @@ describe("#40 create-group error messages", () => {
       expect((value as string).trim().length, `${locale}: ${key} is empty`).toBeGreaterThan(10);
     }
   });
+
+  it.each(["en", "ar"])(
+    "makes no claim about the group in the unconfirmed %s message",
+    (locale) => {
+      // The transport failure may have committed the write. Saying the group is empty, was deleted or
+      // will not appear would assert something the code cannot establish.
+      const value = messageAt(catalog(locale), "groups.createOutcomeUnconfirmed") as string;
+      expect(value).not.toMatch(/empty|deleted|not appear|فارغة|حُذف|حذف|لن تظهر/i);
+      expect(value).toMatch(/confirm|التأكد/i);
+      expect(value).toMatch(/check|تحقّق/i);
+    }
+  );
 
   it.each(["en", "ar"])("keeps the id and the jargon out of the %s messages", (locale) => {
     const messages = catalog(locale);

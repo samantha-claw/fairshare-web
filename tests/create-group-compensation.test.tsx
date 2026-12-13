@@ -15,7 +15,7 @@ const h = vi.hoisted(() => ({
   push: vi.fn(),
   replace: vi.fn(),
   from: vi.fn(),
-  membersError: null as null | { message: string },
+  membersError: null as null | { message: string; code?: string },
   deleteResult: { data: [{ id: "99999999-8888-7777-6666-555555555555" }], error: null } as {
     data: unknown;
     error: unknown;
@@ -50,6 +50,7 @@ import {
   useCreateGroup,
   GROUP_MEMBERS_FAILED,
   GROUP_CLEANUP_FAILED,
+  GROUP_OUTCOME_UNCONFIRMED,
 } from "@/hooks/use-create-group";
 
 type Call = { method: string; args: unknown[] };
@@ -130,7 +131,7 @@ afterEach(() => {
 
 describe("#40 group creation", () => {
   it("does not redirect when the members write fails, and discards the group it just created", async () => {
-    h.membersError = { message: "new row violates row-level security policy" };
+    h.membersError = { message: "permission denied for table group_members", code: "42501" };
 
     const result = await submit();
 
@@ -141,7 +142,7 @@ describe("#40 group creation", () => {
   });
 
   it("keeps the form usable after a failed creation, so the user can retry", async () => {
-    h.membersError = { message: "new row violates row-level security policy" };
+    h.membersError = { message: "permission denied for table group_members", code: "42501" };
 
     const result = await submit();
 
@@ -158,7 +159,7 @@ describe("#40 group creation", () => {
     ["the delete errors", { data: null, error: { message: "permission denied for table groups" } }],
     ["the delete matches no row", { data: [], error: null }],
   ])("reports the leftover group when %s", async (_label, deleteResult) => {
-    h.membersError = { message: "permission denied for table groups" };
+    h.membersError = { message: "permission denied for table group_members", code: "42501" };
     h.deleteResult = deleteResult as { data: unknown; error: unknown };
 
     const result = await submit();
@@ -170,7 +171,7 @@ describe("#40 group creation", () => {
   it("reports the leftover group when the delete rejects instead of returning an error", async () => {
     // A rejection skips the response entirely. Without a catch around the delete this path would
     // surface a raw provider error and never tell the user the row was left behind.
-    h.membersError = { message: "Failed to fetch" };
+    h.membersError = { message: "permission denied for table group_members", code: "42501" };
     h.deleteRejects = true;
 
     const result = await submit();
@@ -179,8 +180,33 @@ describe("#40 group creation", () => {
     expect(result.current.errors.general).toBe(GROUP_CLEANUP_FAILED);
   });
 
+  it("reports an unconfirmed outcome when the members write failed without a server answer", async () => {
+    // A transport failure resolves as { error, data: null, status: 0 } and carries no Postgres code,
+    // so the write may have committed before the connection dropped. The message must not claim the
+    // group is empty, that it was deleted, or that it will not appear.
+    h.membersError = { message: "TypeError: Failed to fetch", code: "" };
+    h.deleteResult = { data: null, error: { message: "TypeError: Failed to fetch" } };
+
+    const result = await submit();
+
+    expect(h.push).not.toHaveBeenCalled();
+    expect(result.current.errors.general).toBe(GROUP_OUTCOME_UNCONFIRMED);
+  });
+
+  it("still says the group was not created when the row was verifiably removed", async () => {
+    // The delete returned the row, so no group exists whatever the members write did: the foreign key
+    // from group_members cascades, so a committed membership cannot keep the row alive.
+    h.membersError = { message: "TypeError: Failed to fetch", code: "" };
+    h.deleteResult = { data: [{ id: GROUP_ID }], error: null };
+
+    const result = await submit();
+
+    expect(result.current.errors.general).toBe(GROUP_MEMBERS_FAILED);
+    expect(h.push).not.toHaveBeenCalled();
+  });
+
   it("never shows the group id to the user", async () => {
-    h.membersError = { message: "permission denied for table groups" };
+    h.membersError = { message: "permission denied for table group_members", code: "42501" };
     h.deleteResult = { data: [], error: null };
 
     const result = await submit();
