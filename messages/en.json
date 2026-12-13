@@ -772,14 +772,6 @@
     "friends": "Friends",
     "profile": "Profile"
   },
-  "notificationBell": {
-    "buttonLabel": "Notifications",
-    "title": "Notifications",
-    "markAllRead": "Mark all read",
-    "close": "Close",
-    "emptyTitle": "Inbox Zero. \ud83e\udd0c",
-    "emptyDescription": "No new notifications. Enjoy the moment!"
-  },
   "confirm": {
     "cancel": "Cancel",
     "delete": "Delete",
