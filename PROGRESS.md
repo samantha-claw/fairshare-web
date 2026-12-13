@@ -32,7 +32,7 @@ Went through every item in the cron queue. **All 22 items (A–V) were already d
 | Q | `qr-share-modal.tsx` | ✅ copy/download/share/reset (owner-only) |
 | R | `floating-action-menu.tsx` | ✅ toggleMenu aria-label |
 | S | `toast-container.tsx` | ✅ regionLabel + dismiss aria |
-| T | `notification-bell.tsx` | ✅ buttonLabel, title, markAllRead, empty state |
+| T | `header.tsx` (unread badge) | ✅ exact server-side unread count, `header.viewNotifications` label |
 | U | `LanguageSwitcher.tsx` | ✅ switchTo tooltip |
 | V | **Final `npx next build`** | ✅ **SUCCESS** — all 19 routes compiled |
 
@@ -66,7 +66,7 @@ Verified in the codebase, nothing to add:
 - ✅ **Arabic font**: `IBM_Plex_Sans_Arabic` loaded via `next/font/google` in `app/[locale]/layout.tsx`, variable `--font-arabic`
 - ✅ **dir="rtl" for html**: `app/[locale]/layout.tsx` sets `<html lang={locale} dir={isRtl ? "rtl" : "ltr"}>` based on `params.locale`
 - ✅ **Number locale formatting**: `lib/utils.ts#formatCurrency(amount, currency, locale)` uses `toLocaleString(locale, ...)` for digits; `Intl.NumberFormat` with proper grouping
-- ✅ **Date locale formatting**: All `toLocaleDateString()` calls use `locale === "ar" ? "ar-SA" : "en-US"`; `notification-bell.tsx` uses `date-fns/locale` (`ar` vs `enUS`)
+- ✅ **Date locale formatting**: All `toLocaleDateString()` calls use `locale === "ar" ? "ar-SA" : "en-US"`; the notifications page uses `date-fns/locale` (`ar` vs `enUS`)
 - ✅ **Time formatting**: `formatDistanceToNow` with `addSuffix: true` and proper date-fns locale
 
 ### Health Check — Codebase i18n Coverage
