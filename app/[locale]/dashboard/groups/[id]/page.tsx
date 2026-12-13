@@ -111,15 +111,17 @@ export default function GroupDetailsPage() {
       <div className="flex min-h-screen items-center justify-center bg-surface-2">
         <div className="rounded-2xl bg-surface p-8 text-center shadow-lg">
           <h2 className="text-xl font-semibold text-negative">
-            {t('groups.groupNotFound')}
+            {data.error === "not-found"
+              ? t('groups.groupNotFound')
+              : t('errors.errorLoading', { context: t('groups.title') })}
           </h2>
-          {/* #160 — a link, not a history-back button, so the way out of a dead group URL is a
-              URL a user can share or open in a new tab. */}
+          {/* #160 — a link, not a history-back button, so the way out of a dead group URL is a URL
+              a user can share or open in a new tab, and the label says where it goes. */}
           <Link
             href="/dashboard/groups"
             className="mt-4 inline-block text-text-primary hover:underline"
           >
-            {t('common.goBack')}
+            {t('groups.backToGroups')}
           </Link>
         </div>
       </div>

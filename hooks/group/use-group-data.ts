@@ -124,7 +124,12 @@ const fetchData = useCallback(async () => {
       if (version === requestVersion.current) setPlan({ groupId, rows: null });
     }
   } catch (err) {
-    if (version === requestVersion.current) setError(err instanceof Error ? err.message : "Failed to fetch group data.");
+    // #160 — a code, not the thrown message: the page decides what to say, and a network blip or an
+    // expired session must not read as "this group is gone".
+    if (version === requestVersion.current) {
+      console.error("Failed to load group data:", err);
+      setError("load-failed");
+    }
   } finally {
     if (version === requestVersion.current) {
       setLoading(false);
@@ -190,6 +195,5 @@ useEffect(() => {
     allActivities,
 
     refetch: fetchData,
-    goBack: () => router.back(),
   };
 }
