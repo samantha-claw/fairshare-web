@@ -12,6 +12,7 @@ const h = vi.hoisted(() => ({
   from: vi.fn(),
   replace: vi.fn(),
   tablesRead: [] as string[],
+  chainCalls: [] as { table: string; method: string; args: unknown[] }[],
 }));
 
 vi.mock("next/navigation", () => ({
@@ -36,11 +37,15 @@ vi.mock("@/lib/supabase/client", () => ({
 
 import { useProfile } from "@/hooks/use-profile";
 
-// A query-builder stub: every method returns itself, and the chain settles on await.
-function builder(result: unknown) {
+// A query-builder stub: every method returns itself, the chain settles on await, and each call is
+// recorded so a filter that must be present can be asserted rather than assumed.
+function builder(table: string, result: unknown) {
   const chain: Record<string, unknown> = {};
   for (const method of ["select", "eq", "in", "is", "or", "order", "limit", "single", "maybeSingle"]) {
-    chain[method] = () => chain;
+    chain[method] = (...args: unknown[]) => {
+      h.chainCalls.push({ table, method, args });
+      return chain;
+    };
   }
   (chain as { then?: unknown }).then = (resolve: (value: unknown) => unknown) => resolve(result);
   return chain;
@@ -76,6 +81,7 @@ const DASHBOARD = {
 
 beforeEach(() => {
   h.tablesRead.length = 0;
+  h.chainCalls.length = 0;
   h.rpc.mockReset();
   h.from.mockReset();
   h.replace.mockReset();
@@ -84,7 +90,7 @@ beforeEach(() => {
   h.from.mockImplementation((table: string) => {
     h.tablesRead.push(table);
     if (table === "profiles") {
-      return builder({
+      return builder(table, {
         data: {
           id: ME,
           username: "kli",
@@ -100,9 +106,9 @@ beforeEach(() => {
     }
     if (table === "group_members") {
       // The active-group count. head + count lands in `count`.
-      return builder({ count: 1, error: null });
+      return builder(table, { count: 1, error: null });
     }
-    return builder({ data: [], error: null });
+    return builder(table, { data: [], error: null });
   });
 });
 
@@ -151,6 +157,20 @@ describe("useProfile reads balances from the server (#36)", () => {
     const p = await profile();
     expect(h.tablesRead).toContain("group_members");
     expect(p.stats.totalGroups).toBe(1);
+    // The count is only right because of this filter, so it is asserted on the builder itself: the
+    // stub returns 1 whatever the chain does, which is why this test used to pass without it.
+    expect(h.chainCalls).toContainEqual({
+      table: "group_members",
+      method: "is",
+      args: ["left_at", null],
+    });
+  });
+
+  it("surfaces a failed get_dashboard_data instead of rendering an empty profile", async () => {
+    h.rpc.mockResolvedValue({ data: null, error: { message: "boom" } });
+    const p = await profile();
+    expect(p.error).toBeTruthy();
+    expect(p.groups).toEqual([]);
   });
 
   it("still lists the profile's recent activity from expenses it paid", async () => {

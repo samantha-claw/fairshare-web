@@ -1,11 +1,16 @@
 // #36: the profile's balances come from the server, not from arithmetic in the browser.
 //
 // The hook used to recompute each group's net as `paidExp + paidSet - (owedExp + owedSet)` over raw
-// `expenses`, `expense_splits` and `completed` settlements. That ignores `split_type` (a shares or
-// percentage split is not the stored amount for everyone) and ignores pending settlements entirely, so
-// the same user could read one number on their profile and another inside the group. `get_dashboard_data`
-// already computes the authoritative per-group number through `group_balances`, in the group's own
-// currency, and this module only maps that payload into the shape the profile page renders.
+// `expenses`, `expense_splits` and `completed` settlements, in the browser, with no currency and in
+// floating point. It disagreed with the group page in two visible ways: a group holding more than one
+// currency was summed into one mixed number, and a group the user had left was still counted as theirs.
+// `get_dashboard_data` computes the authoritative per-group number through `group_balances`, in the
+// group's own currency, and this module only maps that payload into the shape the profile page renders.
+//
+// It is worth saying what was NOT a divergence, because #36's text suggests otherwise: `split_type`
+// changes nothing, because `expense_splits.amount` is numeric NOT NULL and already holds the resolved
+// share, and pending settlements are in neither number, because `group_balances` counts only completed
+// ones exactly as the old filter did.
 import type { ProfileGroup } from "@/types/profile";
 
 /** One row of `get_dashboard_data()`'s `groups` array (20261212190000_group_members_soft_leave.sql). */

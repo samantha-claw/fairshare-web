@@ -80,8 +80,9 @@ describe("readProfileGroups: the profile reads the server's balance (#36)", () =
     expect(group.currency).toBe("USD");
   });
 
-  it("takes the server's rounded number rather than a float sum of the rows", () => {
-    // 0.1 + 0.2 in the browser is 0.30000000000000004; numeric arithmetic on the server is 0.30.
+  it("passes a two-decimal balance through unchanged, so the float sum it replaces never reaches the screen", () => {
+    // What this checks is the pass-through, not a recomputation: the mapper never sees the rows, so
+    // it cannot float-sum them. The comparison is here because it is the reason the change matters.
     const [group] = readProfileGroups([
       { group_id: "g-1", group_name: "Coffee", currency: "USD", created_at: "", net_balance: 0.3 },
     ]);

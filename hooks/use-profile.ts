@@ -172,10 +172,10 @@ export function useProfile(options: UseProfileOptions = {}) {
 
         // One server reader (#36). The arithmetic that used to live here
         // (paidExp + paidSet - (owedExp + owedSet) over raw expenses, splits and completed
-        // settlements) ignored split_type and pending settlements, so the profile could show a
-        // different number than the group page for the same group. get_dashboard_data computes it
-        // through group_balances, in the group's own currency, and filters group_members.left_at
-        // itself, which is also the use-profile half of #122.
+        // settlements) had no currency, so a group holding more than one was summed into one mixed
+        // number, and it summed floats in the browser where the server sums numeric. get_dashboard_data
+        // computes the number through group_balances, in the group's own currency, and filters
+        // group_members.left_at itself, which is also the use-profile half of #122.
         const { data: dashboard, error: dashboardError } = await supabase.rpc("get_dashboard_data");
         if (dashboardError) throw dashboardError;
 
