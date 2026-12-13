@@ -116,16 +116,32 @@ BEGIN
 
   -- Anonymise in place. The row stays so `expenses`, `expense_splits` and `settlements` keep a valid
   -- owner, and so every other member's balance still computes.
+  -- NO NAME IS STORED. The account's own name goes to NULL and the label is rendered from
+  -- `deleted_at`, because a stored label is a single language and the app needs two: "Deleted User" and
+  -- "مستخدم محذوف". Storing one of them would make the other impossible without a migration.
+  --
+  -- The username cannot be NULL (NOT NULL, and UNIQUE, and visible wherever a member is listed), so it
+  -- becomes a placeholder derived from the id: unique by construction, impossible to collide with a
+  -- real name, and carrying nothing of the old one. The old value is gone from every table: this row is
+  -- the only place it lived, and `activity_log.metadata` holds ids, not names.
   UPDATE public.profiles
   SET username     = 'deleted_user_' || left(v_user_id::text, 8),
-      full_name    = '[Deleted User]',
-      display_name = '[Deleted User]',
+      full_name    = '',
+      display_name = NULL,
       avatar_url   = NULL,
       bio          = '',
       is_public    = false,
       deleted_at   = now(),
       updated_at   = now()
   WHERE id = v_user_id;
+
+  -- The picture itself, not only the column. The upload path writes to `${uid}/profile_image` in the
+  -- `avatars` bucket, so the row that makes that object reachable goes too; without this the file stays
+  -- readable at its public URL long after the account is gone. What this cannot do is delete the stored
+  -- bytes - that is the storage service's own operation - so the app's delete flow should also remove
+  -- the object it uploaded before calling this function. Deleting the row is the part SQL owns.
+  DELETE FROM storage.objects
+  WHERE bucket_id = 'avatars' AND name LIKE v_user_id::text || '/%';
 
   DELETE FROM public.group_members WHERE user_id = v_user_id AND role <> 'owner';
   DELETE FROM public.friendships WHERE requester_id = v_user_id OR receiver_id = v_user_id;
@@ -237,6 +253,18 @@ BEGIN
       AND prosrc LIKE '%banned_until%'
   ) THEN
     v_missing := array_append(v_missing, 'the function does not revoke sessions or clear the phone fields');
+  END IF;
+
+  -- The identity fields the decision in #3 requires cleared, and the storage row that makes an uploaded
+  -- picture reachable. Asserted as text so a later edit cannot quietly drop one.
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_proc
+    WHERE oid = 'public.delete_my_account()'::regprocedure
+      AND prosrc LIKE '%display_name = NULL%'
+      AND prosrc LIKE '%avatar_url   = NULL%'
+      AND prosrc LIKE '%DELETE FROM storage.objects%'
+  ) THEN
+    v_missing := array_append(v_missing, 'the function does not clear the name, the avatar or the storage row');
   END IF;
 
   IF array_length(v_missing, 1) IS NOT NULL THEN

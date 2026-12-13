@@ -128,6 +128,23 @@ VALUES ((SELECT v FROM t_ids WHERE k='s1'), (SELECT v FROM t_ids WHERE k='g2'),
         (SELECT v FROM t_ids WHERE k='u4'), now())
 ON CONFLICT (id) DO NOTHING;
 
+-- The uploaded picture: the app writes `${uid}/profile_image` into the `avatars` bucket, so this row is
+-- what makes it reachable at its public URL.
+INSERT INTO storage.objects (bucket_id, name, owner)
+VALUES ('avatars', (SELECT v FROM t_ids WHERE k='u1')::text || '/profile_image',
+        (SELECT v FROM t_ids WHERE k='u1'));
+
+-- group_balances() is membership-guarded through auth.uid(), so the snapshot is taken as u2, who is a
+-- member of g1 and stays one.
+SELECT set_config('request.jwt.claims',
+  json_build_object('sub', (SELECT v FROM t_ids WHERE k='u2'), 'role', 'authenticated')::text, true);
+CREATE TEMP TABLE t_balances_before AS
+SELECT user_id, total_paid, total_owed, net_balance
+FROM public.group_balances((SELECT v FROM t_ids WHERE k='g1'));
+SELECT set_config('request.jwt.claims', '', true);
+-- The comparison block below runs as `authenticated`, so it needs to read the snapshot.
+GRANT SELECT ON t_balances_before TO authenticated;
+
 INSERT INTO public.friendships (id, requester_id, receiver_id, status)
 VALUES ((SELECT v FROM t_ids WHERE k='f1'), (SELECT v FROM t_ids WHERE k='u1'),
         (SELECT v FROM t_ids WHERE k='u2'), 'accepted')
@@ -182,7 +199,9 @@ DECLARE
 BEGIN
   SELECT * INTO v_p FROM public.profiles WHERE id = v_u1;
   PERFORM pg_temp.check(v_p.username LIKE 'deleted_user_%', 'the username is anonymised (' || v_p.username || ')');
-  PERFORM pg_temp.check(v_p.display_name = '[Deleted User]', 'the display name is a placeholder');
+  PERFORM pg_temp.check(v_p.display_name IS NULL,
+    'no display name is stored: the label is rendered from deleted_at, in the reader''s language');
+  PERFORM pg_temp.check(v_p.full_name = '', 'the full name is cleared');
   PERFORM pg_temp.check(v_p.avatar_url IS NULL, 'the avatar is cleared');
   PERFORM pg_temp.check(v_p.bio = '', 'the bio is cleared');
   PERFORM pg_temp.check(v_p.is_public = false, 'the profile is not public');
@@ -223,6 +242,52 @@ BEGIN
   PERFORM pg_temp.check(
     NOT EXISTS (SELECT 1 FROM public.notifications WHERE user_id = v_u1),
     'the notifications are gone');
+
+  -- The username is a placeholder, and the old one is not recoverable from anywhere.
+  PERFORM pg_temp.check(v_p.username LIKE 'deleted_user_%', 'the username is a generated placeholder');
+  PERFORM pg_temp.check(
+    NOT EXISTS (SELECT 1 FROM public.profiles WHERE username = 'del_one'),
+    'the old username is not present in profiles');
+  PERFORM pg_temp.check(
+    NOT EXISTS (SELECT 1 FROM public.profiles p WHERE p.username = 'del_one' OR p.display_name = 'Del One' OR p.full_name = 'Del One'),
+    'the old name and display name are not present in any profile row');
+
+  -- The uploaded picture: the column and the storage row that made it reachable.
+  PERFORM pg_temp.check(
+    NOT EXISTS (SELECT 1 FROM storage.objects WHERE name = v_u1::text || '/profile_image'),
+    'the uploaded avatar object row is deleted, so the picture is no longer reachable');
+END $$;
+
+-- 3b. The group's balances are unchanged, which is the whole point of keeping the ledger --------------
+DO $$
+DECLARE
+  v_g1 uuid := (SELECT v FROM t_ids WHERE k='g1');
+  v_u1 uuid := (SELECT v FROM t_ids WHERE k='u1');
+  v_changed integer;
+  v_zero numeric;
+  v_u2 uuid := (SELECT v FROM t_ids WHERE k='u2');
+  v_prev text := current_setting('role');
+BEGIN
+  PERFORM set_config('role', 'authenticated', true);
+  PERFORM set_config('request.jwt.claims',
+    json_build_object('sub', v_u2, 'role', 'authenticated')::text, true);
+  SELECT count(*) INTO v_changed
+  FROM (
+    SELECT user_id, total_paid, total_owed, net_balance FROM public.group_balances(v_g1)
+    EXCEPT
+    SELECT user_id, total_paid, total_owed, net_balance FROM t_balances_before
+  ) d;
+  PERFORM pg_temp.check(v_changed = 0, 'every member''s paid, owed and net balance is unchanged');
+
+  SELECT COALESCE(SUM(net_balance), 0) INTO v_zero FROM public.group_balances(v_g1);
+  PERFORM pg_temp.check(v_zero = 0, 'the group still nets to zero (' || v_zero || ')');
+
+  PERFORM pg_temp.check(
+    EXISTS (SELECT 1 FROM public.group_balances(v_g1) WHERE user_id = v_u1),
+    'the deleted account still appears as a participant, because its money is still in the group');
+
+  PERFORM set_config('role', v_prev, true);
+  PERFORM set_config('request.jwt.claims', '', true);
 END $$;
 
 -- 4. A stray profile deletion now fails loudly instead of taking the ledger with it ----------------
