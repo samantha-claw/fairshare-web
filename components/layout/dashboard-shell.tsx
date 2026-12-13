@@ -8,6 +8,8 @@ import { Sidebar } from "./sidebar";
 import { Header } from "./header";
 import { MobileNav } from "./mobile-nav";
 import { Spinner } from "@/components/ui/spinner";
+import { UsernameNotice } from "./username-notice";
+import { takeSignupUsername } from "@/lib/signup-username";
 
 interface DashboardShellProps {
   children: ReactNode;
@@ -17,6 +19,7 @@ interface UserProfile {
   id: string;
   display_name: string;
   avatar_url: string;
+  username: string;
 }
 
 function ShellSkeleton() {
@@ -45,7 +48,11 @@ export function DashboardShell({ children }: DashboardShellProps) {
     id: "",
     display_name: "",
     avatar_url: "",
+    username: "",
   });
+  // #100: read once on mount. The helper removes the key, so this is a one-shot comparison and the
+  // notice never returns on a later visit.
+  const [signupUsername] = useState<string | null>(() => takeSignupUsername());
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   /* ── Auth + Profile Fetch ────────────────────────── */
@@ -63,7 +70,7 @@ export function DashboardShell({ children }: DashboardShellProps) {
 
       const { data: profileData } = await supabase
         .from("profiles")
-        .select("display_name, avatar_url")
+        .select("display_name, avatar_url, username")
         .eq("id", user.id)
         .single();
 
@@ -72,6 +79,7 @@ export function DashboardShell({ children }: DashboardShellProps) {
           id: user.id,
           display_name: profileData.display_name || tCommon("someone"),
           avatar_url: profileData.avatar_url || "",
+          username: profileData.username || "",
         });
       }
     } catch (err) {
@@ -152,7 +160,10 @@ export function DashboardShell({ children }: DashboardShellProps) {
         {/* #101: reserve the mobile bottom nav once here, so no page has to guess its own offset.
             The bar sits 1rem above the bottom and is about 59px tall, so 6.75rem clears it with a
             little room, plus the iOS home-indicator inset where there is one. */}
-        <div className="flex-1 overflow-y-auto pb-[calc(6.75rem_+_env(safe-area-inset-bottom))] md:pb-0">{children}</div>
+        <div className="flex-1 overflow-y-auto pb-[calc(6.75rem_+_env(safe-area-inset-bottom))] md:pb-0">
+          <UsernameNotice assigned={profile.username} typed={signupUsername} />
+          {children}
+        </div>
       </main>
 
       {/* ── Mobile Bottom Nav ── */}

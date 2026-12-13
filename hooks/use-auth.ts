@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/client";
 import { validate } from "@/lib/validate";
 import { safeNextPath } from "@/lib/auth/safe-next";
 import { signInSchema, signUpSchema } from "@/lib/validations";
+import { rememberSignupUsername } from "@/lib/signup-username";
 
 // ─── Types ────────────────────────────────────────────────────
 interface AuthError {
@@ -300,6 +301,10 @@ export function useAuth() {
           setLoading(false);
           return;
         }
+
+        // #100: the trigger may assign a different username than this one, and the row cannot be
+        // read back until there is a session. Keep what was typed so the dashboard can say so once.
+        rememberSignupUsername(username);
 
         const { data: authData, error: signUpError } =
           await supabase.auth.signUp({
