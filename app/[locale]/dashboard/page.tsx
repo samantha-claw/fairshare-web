@@ -5,6 +5,8 @@ import { useDashboard } from "@/hooks/use-dashboard";
 import { OverviewWidget } from "./_components/overview-widget";
 import { Receipt, HandCoins, PieChart } from "lucide-react";
 import { spendingSplit } from "@/lib/spending-split";
+import { otherCurrencyBuckets } from "@/lib/other-currency";
+import { formatCurrency } from "@/lib/utils";
 import { useState } from "react";
 import { useTranslations, useLocale } from "next-intl";
 
@@ -59,6 +61,10 @@ export default function DashboardPage() {
   // #103: zero on both sides has no split to show, so the card reads as an empty state instead of
   // handing the whole of nothing to "You owe".
   const split = spendingSplit(d.totalOwedToMe, d.totalIOwe);
+  // #144: balances the server reports in a currency other than the group's cannot join the split,
+  // so they are listed on their own rather than dropped.
+  const otherBuckets = otherCurrencyBuckets(d.groups);
+  const hasOtherBuckets = otherBuckets.length > 0;
 
   return (
     <div className="flex-1 bg-background">
@@ -220,8 +226,33 @@ export default function DashboardPage() {
                     <PieChart className="h-6 w-6 text-text-tertiary" aria-hidden />
                   </div>
                   <p className="max-w-[16rem] text-sm text-text-secondary">
-                    {t('dashboard.spendingBreakdownNone')}
+                    {hasOtherBuckets
+                      ? t('dashboard.spendingBreakdownOtherCurrenciesOnly')
+                      : t('dashboard.spendingBreakdownNone')}
                   </p>
+                </div>
+              )}
+
+              {hasOtherBuckets && (
+                <div className={split ? "mt-4 border-t border-border pt-4" : "mt-1"}>
+                  {split && (
+                    <p className="text-xs text-text-secondary">{t('dashboard.otherCurrencyExcluded')}</p>
+                  )}
+                  <ul className="mt-2 space-y-1">
+                    {otherBuckets.map((bucket) => (
+                      <li
+                        key={bucket.currency}
+                        className="flex items-baseline justify-between gap-3 text-sm"
+                      >
+                        <span className="text-text-secondary">
+                          {bucket.netBalance > 0 ? t('dashboard.owedToYou') : t('dashboard.youOwe')}
+                        </span>
+                        <span className="font-bold text-text-primary">
+                          {formatCurrency(Math.abs(bucket.netBalance), bucket.currency, locale)}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
                 </div>
               )}
             </div>
