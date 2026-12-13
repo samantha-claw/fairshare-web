@@ -768,6 +768,18 @@
     "emptyTitle": "Inbox Zero. \ud83e\udd0c",
     "emptyDescription": "No new notifications. Enjoy the moment!"
   },
+  "confirm": {
+    "cancel": "Cancel",
+    "delete": "Delete",
+    "remove": "Remove",
+    "reject": "Reject",
+    "cancelRequest": "Cancel request",
+    "keep": "Keep",
+    "deleteExpenseTitle": "Delete \"{name}\"? This will recalculate all balances.",
+    "removeMemberTitle": "Remove {name} from the group?",
+    "rejectSettlementTitle": "Reject this settlement?",
+    "cancelSettlementTitle": "Cancel this settlement request?"
+  },
   "notifications": {
     "accept": "Accept",
     "decline": "Decline",
