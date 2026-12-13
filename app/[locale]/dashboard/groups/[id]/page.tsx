@@ -149,7 +149,7 @@ export default function GroupDetailsPage() {
 
   /* ── Render ──────────────────────────────────────────── */
   return (
-    <div className="min-h-screen bg-surface-2 pb-24">
+    <div className="min-h-screen bg-surface-2 md:pb-10">
       {/* ── Header ───────────────────────────────────── */}
       <header className="sticky top-0 z-40 border-b border-border bg-surface px-4 py-4">
         <div className="mx-auto flex max-w-4xl items-center justify-between gap-4">
