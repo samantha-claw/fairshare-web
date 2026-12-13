@@ -1,4 +1,16 @@
 {
+  "categories": {
+    "food": "الطعام والشراب",
+    "transport": "المواصلات",
+    "housing": "السكن",
+    "entertainment": "الترفيه",
+    "shopping": "التسوق",
+    "health": "الصحة",
+    "education": "التعليم",
+    "travel": "السفر",
+    "utilities": "الفواتير",
+    "other": "أخرى"
+  },
   "notFound": {
     "title": "الصفحة غير موجودة",
     "description": "هذه الصفحة غير موجودة أو تم نقلها.",

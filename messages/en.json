@@ -1,4 +1,16 @@
 {
+  "categories": {
+    "food": "Food & Drinks",
+    "transport": "Transport",
+    "housing": "Housing",
+    "entertainment": "Entertainment",
+    "shopping": "Shopping",
+    "health": "Health",
+    "education": "Education",
+    "travel": "Travel",
+    "utilities": "Utilities",
+    "other": "Other"
+  },
   "notFound": {
     "title": "Page not found",
     "description": "That page does not exist, or it has moved.",

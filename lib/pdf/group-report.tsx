@@ -129,6 +129,16 @@ function t(locale: string, key: string, vars?: Record<string, string | number>):
     generatedOn: "Generated on {date}",
     membersCount_singular: "member",
     membersCount_plural: "members",
+    cat_food: "Food & Drinks",
+    cat_transport: "Transport",
+    cat_housing: "Housing",
+    cat_entertainment: "Entertainment",
+    cat_shopping: "Shopping",
+    cat_health: "Health",
+    cat_education: "Education",
+    cat_travel: "Travel",
+    cat_utilities: "Utilities",
+    cat_other: "Other",
   };
 
   const ar: Record<string, string> = {
@@ -302,7 +312,7 @@ export function GroupReportDocument({
                     <Text style={[styles.tableCellMuted, styles.colDate]}>{formatDate(expense.created_at, locale)}</Text>
                     <Text style={[styles.tableCellBold, styles.colDesc]}>{expense.name || t(locale, "unknown")}</Text>
                     <View style={styles.colCategory}>
-                      <Text style={styles.categoryBadge}>{rtl ? "" : `${category.emoji} `}{category.label}</Text>
+                      <Text style={styles.categoryBadge}>{rtl ? "" : `${category.emoji} `}{t(locale, `cat_${category.value}`)}</Text>
                     </View>
                     <Text style={[styles.tableCell, styles.colPaidBy]}>{paidByName}</Text>
                     <Text style={[styles.tableCellBold, styles.colAmount, { direction: "ltr" }]}>{formatPdfLegacyAmount(expense.amount, group.currency || "USD", locale)}</Text>
