@@ -15,8 +15,9 @@ BEGIN;
 CREATE FUNCTION pg_temp.call_as(p_role text, p_uid uuid, p_sql text) RETURNS text
 LANGUAGE plpgsql AS $$
 DECLARE
-  v_prev  text := current_setting('role');
-  v_state text;
+  v_prev   text := current_setting('role');
+  v_state  text;
+  v_detail text;
 BEGIN
   PERFORM set_config('role', p_role, true);
   PERFORM set_config('request.jwt.claims',
@@ -25,7 +26,10 @@ BEGIN
     EXECUTE p_sql;
     v_state := 'ok';
   EXCEPTION WHEN OTHERS THEN
-    v_state := SQLSTATE || '|' || SQLERRM;
+    -- The DETAIL carries the payload the app renders from, so the helper returns it too: SQLSTATE,
+    -- message and detail, the three fields PostgREST surfaces to a client.
+    GET STACKED DIAGNOSTICS v_detail = PG_EXCEPTION_DETAIL;
+    v_state := SQLSTATE || '|' || SQLERRM || '|' || coalesce(v_detail, '');
   END;
   PERFORM set_config('role', v_prev, true);
   RETURN v_state;
@@ -141,17 +145,6 @@ INSERT INTO storage.objects (bucket_id, name, owner)
 VALUES ('avatars', (SELECT v FROM t_ids WHERE k='u1')::text || '/profile_image',
         (SELECT v FROM t_ids WHERE k='u1'));
 
--- group_balances() is membership-guarded through auth.uid(), so the snapshot is taken as u2, who is a
--- member of g1 and stays one.
-SELECT set_config('request.jwt.claims',
-  json_build_object('sub', (SELECT v FROM t_ids WHERE k='u2'), 'role', 'authenticated')::text, true);
-CREATE TEMP TABLE t_balances_before AS
-SELECT user_id, total_paid, total_owed, net_balance
-FROM public.group_balances((SELECT v FROM t_ids WHERE k='g1'));
-SELECT set_config('request.jwt.claims', '', true);
--- The comparison block below runs as `authenticated`, so it needs to read the snapshot.
-GRANT SELECT ON t_balances_before TO authenticated;
-
 INSERT INTO public.friendships (id, requester_id, receiver_id, status)
 VALUES ((SELECT v FROM t_ids WHERE k='f1'), (SELECT v FROM t_ids WHERE k='u1'),
         (SELECT v FROM t_ids WHERE k='u2'), 'accepted')
@@ -160,15 +153,51 @@ ON CONFLICT (id) DO NOTHING;
 INSERT INTO public.notifications (user_id, type, title, message)
 VALUES ((SELECT v FROM t_ids WHERE k='u1'), 'friend_request', 'hi', 'there');
 
--- 1. The deletion now succeeds for an account with shared money ------------------------------------
+-- 1. Deletion is refused while a group balance is non-zero, and the refusal names the groups ------
 DO $$
 DECLARE
   v_u1 uuid := (SELECT v FROM t_ids WHERE k='u1');
   v_r  text;
 BEGIN
+  -- u1 paid 100 and owes 60 of it, so u1 is owed 40 and u2 owes 40: two non-zero nets in one group.
+  v_r := pg_temp.call_as('authenticated', v_u1, 'SELECT public.delete_my_account()');
+  PERFORM pg_temp.check(v_r LIKE '23514|%CANNOT_DELETE_HAS_OPEN_BALANCES%',
+    'deleting with a non-zero balance is refused (' || v_r || ')');
+  PERFORM pg_temp.check(v_r LIKE '%Shared%',
+    'and the refusal names the group that needs settling (' || v_r || ')');
+  PERFORM pg_temp.check(v_r LIKE '%40.00%',
+    'and the amount that is outstanding (' || v_r || ')');
+END $$;
+
+-- 1b. After settling, the deletion is allowed ------------------------------------------------------
+DO $$
+DECLARE
+  v_u1 uuid := (SELECT v FROM t_ids WHERE k='u1');
+  v_u2 uuid := (SELECT v FROM t_ids WHERE k='u2');
+  v_g1 uuid := (SELECT v FROM t_ids WHERE k='g1');
+  v_r  text;
+BEGIN
+  -- u2 settles the 40 they owe. Completed settlements are what count towards a net balance.
+  INSERT INTO public.settlements (group_id, from_user, to_user, amount, currency, status, created_by, settled_at)
+  VALUES (v_g1, v_u2, v_u1, 40.00, 'EGP', 'completed', v_u2, now());
+
+  PERFORM pg_temp.check(
+    (SELECT count(*) FROM public.group_balances(v_g1) WHERE net_balance <> 0) = 0,
+    'the group is settled: every net balance is zero');
+
+  -- Snapshot the settled group's balances immediately before the deletion, as the migration role
+  -- reading the same function the app reads.
+  PERFORM set_config('request.jwt.claims',
+    json_build_object('sub', v_u2, 'role', 'authenticated')::text, true);
+  CREATE TEMP TABLE t_balances_before AS
+  SELECT user_id, total_paid, total_owed, net_balance
+  FROM public.group_balances(v_g1);
+  PERFORM set_config('request.jwt.claims', '', true);
+  GRANT SELECT ON t_balances_before TO authenticated;
+
   v_r := pg_temp.call_as('authenticated', v_u1, 'SELECT public.delete_my_account()');
   PERFORM pg_temp.check(v_r = 'ok',
-    'an account with shared money history can delete itself (' || v_r || ')');
+    'once settled, the account can delete itself (' || v_r || ')');
 END $$;
 
 -- 2. The ledger is untouched ----------------------------------------------------------------------
@@ -260,9 +289,12 @@ BEGIN
     'the old name and display name are not present in any profile row');
 
   -- The uploaded picture: the column and the storage row that made it reachable.
+  -- The picture is NOT erased here, by design: Supabase refuses a direct delete on its storage tables,
+  -- so the object removal is the app's (storage.remove) and is tracked as required work on #226. This
+  -- assertion pins that split - if a later change re-adds a direct delete, it fails here and in CI.
   PERFORM pg_temp.check(
-    NOT EXISTS (SELECT 1 FROM storage.objects WHERE name = v_u1::text || '/profile_image'),
-    'the uploaded avatar object row is deleted, so the picture is no longer reachable');
+    EXISTS (SELECT 1 FROM storage.objects WHERE name = v_u1::text || '/profile_image'),
+    'the storage object is left to the app: the migration makes the picture unreachable, not gone');
 END $$;
 
 -- 3b. The group's balances are unchanged, which is the whole point of keeping the ledger --------------
@@ -292,6 +324,12 @@ BEGIN
   PERFORM pg_temp.check(
     EXISTS (SELECT 1 FROM public.group_balances(v_g1) WHERE user_id = v_u1),
     'the deleted account still appears as a participant, because its money is still in the group');
+
+  -- After the decision in #3, no member is left with a claim on the deleted account: every net was
+  -- zero before the deletion and stays zero after it.
+  PERFORM pg_temp.check(
+    (SELECT count(*) FROM public.group_balances(v_g1) WHERE net_balance <> 0) = 0,
+    'and no member is left owing or owed by the deleted account');
 
   PERFORM set_config('role', v_prev, true);
   PERFORM set_config('request.jwt.claims', '', true);

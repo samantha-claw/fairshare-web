@@ -86,6 +86,7 @@ DECLARE
   v_user_id uuid := auth.uid();
   v_debt_amount numeric;
   v_owns_groups boolean;
+  v_open_balances jsonb;
 BEGIN
   IF v_user_id IS NULL THEN
     RAISE EXCEPTION 'Not authenticated';
@@ -112,9 +113,40 @@ BEGIN
     RAISE EXCEPTION 'CANNOT_DELETE_HAS_DEBT';
   END IF;
 
-  -- #124: the CANNOT_DELETE_HAS_SHARED_MONEY wall is gone. It existed because the profile deletion
-  -- cascaded the ledger away; this function no longer deletes the profile, and the RESTRICT foreign
-  -- keys above make a stray deletion fail instead of succeeding.
+  -- #124, refined by Mustafa: the wall moves from "any shared history" to "any money still owed".
+  -- Refusing on a non-zero balance rather than on the existence of history is a real loosening - a
+  -- person who has settled can delete - and a real tightening of the safety property: because every net
+  -- is zero at the moment of deletion, nobody is left with a claim on an account that no longer exists.
+  --
+  -- The balance comes from `group_balances()`, the one definition from RFC #2, not a second
+  -- computation: a second one is how `leave_group` and this function would drift apart. Its own guard
+  -- admits any membership row, so a group the user has left is still covered - which matters, because a
+  -- later edit can recreate a balance for a departed member.
+  SELECT jsonb_agg(
+           jsonb_build_object(
+             'group_id',   x.group_id,
+             'group_name', x.group_name,
+             'currency',   x.currency,
+             'net_balance', x.net_balance
+           ) ORDER BY x.group_name, x.currency
+         )
+    INTO v_open_balances
+  FROM (
+    SELECT g.id AS group_id, g.name AS group_name, b.currency, b.net_balance
+    FROM public.group_members gm
+    JOIN public.groups g ON g.id = gm.group_id
+    CROSS JOIN LATERAL public.group_balances(g.id) b
+    WHERE gm.user_id = v_user_id
+      AND b.user_id = v_user_id
+      AND b.net_balance <> 0
+  ) x;
+
+  IF v_open_balances IS NOT NULL THEN
+    -- The payload is the point: the app has to name the groups that need settling, in both languages.
+    -- ERRCODE 23514 with the list in DETAIL, so PostgREST surfaces message and detail to the client.
+    RAISE EXCEPTION 'CANNOT_DELETE_HAS_OPEN_BALANCES'
+      USING ERRCODE = '23514', DETAIL = v_open_balances::text;
+  END IF;
 
   -- Anonymise in place. The row stays so `expenses`, `expense_splits` and `settlements` keep a valid
   -- owner, and so every other member's balance still computes.
@@ -137,13 +169,12 @@ BEGIN
       updated_at   = now()
   WHERE id = v_user_id;
 
-  -- The picture itself, not only the column. The upload path writes to `${uid}/profile_image` in the
-  -- `avatars` bucket, so the row that makes that object reachable goes too; without this the file stays
-  -- readable at its public URL long after the account is gone. What this cannot do is delete the stored
-  -- bytes - that is the storage service's own operation - so the app's delete flow should also remove
-  -- the object it uploaded before calling this function. Deleting the row is the part SQL owns.
-  DELETE FROM storage.objects
-  WHERE bucket_id = 'avatars' AND name LIKE v_user_id::text || '/%';
+  -- THE PICTURE IS NOT DELETED HERE, AND CANNOT BE. Supabase refuses a direct delete on its storage
+  -- tables - `42501 Direct deletion from storage tables is not allowed. Use the Storage API instead.` -
+  -- which CI found at 7663175, and the same refusal would have hit the Dev apply as a runtime failure
+  -- for every caller. So this function makes the picture unreachable (the column is NULL) and the
+  -- object removal is the app's: `storage.remove` on `<uid>/profile_image`, tracked as required work on
+  -- #226. Nobody should read this migration as erasing the image.
 
   DELETE FROM public.group_members WHERE user_id = v_user_id AND role <> 'owner';
   DELETE FROM public.friendships WHERE requester_id = v_user_id OR receiver_id = v_user_id;
@@ -264,9 +295,11 @@ BEGIN
     WHERE oid = 'public.delete_my_account()'::regprocedure
       AND prosrc LIKE '%display_name = NULL%'
       AND prosrc LIKE '%avatar_url   = NULL%'
-      AND prosrc LIKE '%DELETE FROM storage.objects%'
+      AND prosrc LIKE '%CANNOT_DELETE_HAS_OPEN_BALANCES%'
+      AND prosrc LIKE '%group_balances%'
+      AND prosrc NOT LIKE '%DELETE FROM storage.objects%'
   ) THEN
-    v_missing := array_append(v_missing, 'the function does not clear the name, the avatar or the storage row');
+    v_missing := array_append(v_missing, 'the function does not clear the name, guard on open balances, or still tries to delete storage rows');
   END IF;
 
   IF array_length(v_missing, 1) IS NOT NULL THEN
