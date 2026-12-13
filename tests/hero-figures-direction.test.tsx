@@ -16,14 +16,15 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
 }));
 
-vi.mock("@/i18n/navigation", () => ({
-  Link: ({ children, href, ...rest }: { children: React.ReactNode; href: string; className?: string }) => (
-    <a href={typeof href === "string" ? href : "#"} {...rest}>
-      {children}
-    </a>
-  ),
-  usePathname: () => h.pathname,
-}));
+vi.mock("@/i18n/navigation", async () => {
+  const { forwardRef } = await import("react");
+  return {
+    Link: forwardRef<HTMLAnchorElement, React.ComponentPropsWithoutRef<"a">>((props, ref) =>
+      <a {...props} ref={ref} />
+    ),
+    usePathname: () => h.pathname,
+  };
+});
 
 vi.mock("@/components/pwa/pwa-install", () => ({
   PwaInstallButton: () => null,
@@ -42,6 +43,7 @@ class NoopIntersectionObserver {
   NoopIntersectionObserver;
 
 import { HeroSection } from "@/components/landing/hero-section";
+import { StatsSection } from "@/components/landing/stats-section";
 
 const messagesFor = (locale: string) =>
   JSON.parse(fs.readFileSync(path.join(process.cwd(), `messages/${locale}.json`), "utf8"));
@@ -73,19 +75,22 @@ describe("#26 hero figures keep number then plus", () => {
     });
   }
 
-  it("would catch a figure that lost its isolation", () => {
-    // Guards the selector itself: the three figures must be found by text, not by class, so a
-    // refactor that renames classes does not quietly stop testing anything.
-    h.pathname = "/ar";
+  it("keeps each impact counter number before its suffix inside an LTR group", () => {
     const messages = messagesFor("ar");
-    const { container } = render(
+    const { getByText } = render(
       <NextIntlClientProvider locale="ar" messages={messages}>
-        <HeroSection />
+        <StatsSection />
       </NextIntlClientProvider>
     );
-    const text = container.textContent ?? "";
-    for (const figure of ["10K+", "$2M+", "50+"]) {
-      expect(text).toContain(figure);
+    const stats = messages.landing.stats;
+    const expectations = [
+      [stats.activeUsers, "+"], [stats.expensesTracked, "+"],
+      [stats.countries, "+"], [stats.usdTracked, "M+"],
+    ];
+    for (const [label, suffix] of expectations) {
+      const group = getByText(label).previousElementSibling!;
+      expect(group.getAttribute("dir")).toBe("ltr");
+      expect(Array.from(group.children, (child) => child.textContent)).toEqual(["0", suffix]);
     }
   });
 });

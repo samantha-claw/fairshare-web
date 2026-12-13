@@ -13,17 +13,20 @@ export function HeroSection() {
   const tLanding = useTranslations("landing");
   const [menuState, setMenuState] = React.useState(false);
   const [scrolled, setScrolled] = React.useState(false);
+  const mobileMenuRef = React.useRef<HTMLDivElement>(null);
+  const homeLinkRef = React.useRef<HTMLAnchorElement>(null);
 
-  // #164: an open menu used to outlive the `lg` breakpoint, because the compiled
-  // `group-data-[state=active]:block` rule outranks `lg:hidden`. Widening past the breakpoint with
-  // the menu open left both the desktop row's language switcher and the menu's on screen at once.
-  // Closing the state when the viewport reaches `lg` makes the breakpoint win, which is also what a
-  // resize should do to a menu that only exists below it.
+  // Close the menu at lg. Keep its children visible until this handler runs so the
+  // browser cannot discard focus before we can hand it to the always-visible logo.
   React.useEffect(() => {
     if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
     const wide = window.matchMedia("(min-width: 1024px)");
     const closeWhenWide = (matches: boolean) => {
-      if (matches) setMenuState(false);
+      if (!matches) return;
+      if (mobileMenuRef.current?.contains(document.activeElement)) {
+        homeLinkRef.current?.focus({ preventScroll: true });
+      }
+      setMenuState(false);
     };
     closeWhenWide(wide.matches);
     const onChange = (event: MediaQueryListEvent) => closeWhenWide(event.matches);
@@ -71,6 +74,7 @@ export function HeroSection() {
               {/* Logo */}
               <Link
                 href="/"
+                ref={homeLinkRef}
                 aria-label={tLanding("nav.home")}
                 className="flex items-center gap-2"
               >
@@ -130,8 +134,8 @@ export function HeroSection() {
               </div>
 
               {/* Mobile menu content */}
-              <div id="mobile-menu" className="bg-surface group-data-[state=active]:block mb-6 hidden w-full flex-wrap items-center justify-end space-y-4 rounded-2xl border border-border p-6 shadow-xl lg:hidden">
-                <div className="lg:hidden">
+              <div id="mobile-menu" ref={mobileMenuRef} className="bg-surface group-data-[state=active]:block mb-6 hidden w-full flex-wrap items-center justify-end space-y-4 rounded-2xl border border-border p-6 shadow-xl">
+                <div>
                   <ul className="space-y-4 text-base">
                     {menuItems.map((item, index) => (
                       <li key={index}>
