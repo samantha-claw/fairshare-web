@@ -13,6 +13,7 @@ export default function MyProfilePage() {
   const p = useProfile();
   const t = useTranslations("profile");
   const tCommon = useTranslations("common");
+  const tErrors = useTranslations("errors");
 
   if (p.loading) {
     return (
@@ -30,9 +31,11 @@ export default function MyProfilePage() {
       <div className="flex min-h-[60vh] flex-col items-center justify-center p-4 text-center">
         <div className="rounded-3xl border border-border bg-surface p-8 shadow-sm">
           <h2 className="text-xl font-bold text-text-primary">
-            {t("notFound")}
+            {tErrors("somethingWentWrong")}
           </h2>
-          <p className="mt-2 text-sm text-text-secondary">{p.error}</p>
+          <p className="mt-2 text-sm text-text-secondary">
+            {tErrors("errorLoading", { context: t("title") })}
+          </p>
           <button
             onClick={p.handleBack}
             className="mt-6 rounded-2xl bg-surface-2 px-5 py-2.5 text-sm font-semibold text-text-primary transition-colors hover:bg-gray-200"
