@@ -152,7 +152,13 @@ export default function DashboardPage() {
           <div className="flex flex-col gap-5" style={{ animationDelay: '0.05s' }}>
             {/* Spending Breakdown - Donut chart */}
             <div className="bg-surface rounded-2xl p-6 border border-border flex flex-col">
-              <h2 className="text-lg font-bold mb-6 text-text-primary">{t('dashboard.spendingBreakdown')}</h2>
+              <div className="flex items-baseline justify-between gap-3 mb-6">
+                <h2 className="text-lg font-bold text-text-primary">{t('dashboard.spendingBreakdown')}</h2>
+                {/* #145: the donut is computed from every group, while the Financial view beside it is
+                    filtered by the range selector. Saying which question this card answers keeps the
+                    two halves of the screen from reading as one. */}
+                <span className="text-xs text-text-tertiary">{t('dashboard.spendingBreakdownScope')}</span>
+              </div>
 
               {split ? (
                 <>
