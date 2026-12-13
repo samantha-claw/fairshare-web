@@ -19,6 +19,8 @@ import { setTimeout as sleep } from "node:timers/promises";
 const args = process.argv.slice(2);
 const baseIndex = args.indexOf("--base");
 const BASE = (baseIndex === -1 ? "http://127.0.0.1:3000" : args[baseIndex + 1]).replace(/\/$/, "");
+// The URL the checks actually use: identical to BASE unless `--start` resolves a port for it.
+let target = BASE;
 const START = args.includes("--start");
 
 // #180 — a server that accepts the connection and then stalls used to hang the script until the
@@ -42,6 +44,17 @@ export function portFor(base) {
   if (url.port) return url.port;
   if (isLoopback(url.hostname)) return "3000";
   return url.protocol === "https:" ? "443" : "80";
+}
+
+/**
+ * #188 — the base a `--start` run must actually use: the URL the child listens on, with the port
+ * made explicit. Without this the probe and the checks stay on the URL as typed, so a portless base
+ * is probed on port 80 while `next start` serves 3000.
+ */
+export function withResolvedPort(base) {
+  const url = new URL(base);
+  url.port = portFor(base);
+  return url.toString().replace(/\/$/, "");
 }
 
 /** Whether something already accepts connections on this host and port. */
@@ -120,7 +133,7 @@ export function firstFailure(check, response, body) {
   return null;
 }
 
-async function waitForServer(base, gone = () => false, attempts = 60) {
+export async function waitForServer(base, gone = () => false, attempts = 60) {
   for (let attempt = 0; attempt < attempts; attempt += 1) {
     // #188 — a child that exited is never going to answer, so there is nothing to wait for.
     if (gone()) return false;
@@ -168,7 +181,8 @@ async function main() {
       console.error(`wire-status: ${problem}`);
       process.exit(1);
     }
-    const port = portFor(BASE);
+    target = withResolvedPort(BASE);
+    const port = portFor(target);
     server = spawn("npx", ["next", "start", "--port", port], {
       stdio: "ignore",
       detached: true,
@@ -177,12 +191,12 @@ async function main() {
     server.on("exit", () => {
       childExited = true;
     });
-    if (!(await waitForServer(BASE, () => childExited))) {
+    if (!(await waitForServer(target, () => childExited))) {
       stopServer();
       console.error(
         childExited
-          ? `wire-status: next start exited before answering on ${BASE} (port ${port})`
-          : `wire-status: nothing answered on ${BASE} after starting next start on port ${port}`
+          ? `wire-status: next start exited before answering on ${target} (port ${port})`
+          : `wire-status: nothing answered on ${target} after starting next start on port ${port}`
       );
       process.exit(1);
     }
@@ -193,7 +207,7 @@ async function main() {
     let response;
     let body = "";
     try {
-      response = await fetch(`${BASE}${check.path}`, {
+      response = await fetch(`${target}${check.path}`, {
         redirect: "manual",
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
@@ -217,10 +231,10 @@ async function main() {
 
   stopServer();
   if (failures > 0) {
-    console.log(`\nwire-status: ${failures} of ${CHECKS.length} checks failed against ${BASE}`);
+    console.log(`\nwire-status: ${failures} of ${CHECKS.length} checks failed against ${target}`);
     process.exit(1);
   }
-  console.log(`\nwire-status: all ${CHECKS.length} checks passed against ${BASE}`);
+  console.log(`\nwire-status: all ${CHECKS.length} checks passed against ${target}`);
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
