@@ -758,6 +758,10 @@
     "emptyDescription": "No new notifications. Enjoy the moment!"
   },
   "notifications": {
+    "accept": "Accept",
+    "decline": "Decline",
+    "requestNoLongerPending": "This request is no longer pending.",
+    "viewProfile": "View profile",
     "title": "Notifications",
     "subtitle": "View all your updates",
     "unread": "{count, plural, =0 {No unread notifications} =1 {1 unread notification} other {# unread notifications}}",
