@@ -26,6 +26,7 @@ export function useGroupExpenses(
   const supabase = createClient();
   const toast = useToast();
   const t = useTranslations("toasts");
+  const tc = useTranslations("confirm");
 
   /* ── Modal state ─────────────────────────────────────── */
   const [isExpenseModalOpen, setIsExpenseModalOpen] = useState(false);
@@ -200,8 +201,8 @@ export function useGroupExpenses(
   const handleDeleteExpense = useCallback(
     async (expenseId: string, name: string) => {
       const confirmed = await toast.confirm(
-        `Delete "${name}"? This will recalculate all balances.`,
-        { confirmLabel: "Delete", cancelLabel: "Cancel" }
+        tc("deleteExpenseTitle", { name }),
+        { confirmLabel: tc("delete"), cancelLabel: tc("cancel") }
       );
       if (!confirmed) return;
 
@@ -216,7 +217,7 @@ export function useGroupExpenses(
         refetch();
       }
     },
-    [supabase, refetch, toast]
+    [supabase, refetch, toast, tc]
   );
 
   return {
