@@ -49,7 +49,10 @@ function StatCounter({
       <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-surface-2 text-text-primary group-hover:bg-background transition-colors mb-4">
         <Icon className="h-7 w-7" />
       </div>
-      <div className="flex items-baseline gap-1">
+      {/* #26: same bidi problem as the hero figures, one section down. The number and its suffix
+          are two flex children, so an RTL row puts the suffix on the reading side of the number;
+          isolating the pair keeps "10,000+" in that order in both directions. */}
+      <div dir="ltr" className="flex items-baseline gap-1">
         <motion.span className="text-3xl font-bold text-text-primary">
           {displayValue}
         </motion.span>
