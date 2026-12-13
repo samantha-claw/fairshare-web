@@ -1,0 +1,131 @@
+// @vitest-environment jsdom
+// The two readers that used to gate `?next=` on a leading "/" (#29). These exercise the real hook:
+// sign in or sign up against a stubbed Supabase client, then assert where the router was sent.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, renderHook } from "@testing-library/react";
+
+const h = vi.hoisted(() => ({
+  push: vi.fn(),
+  refresh: vi.fn(),
+  signInWithPassword: vi.fn(),
+  signUp: vi.fn(),
+}));
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: h.push, refresh: h.refresh }),
+}));
+
+vi.mock("@/lib/supabase/client", () => ({
+  createClient: () => ({
+    auth: { signInWithPassword: h.signInWithPassword, signUp: h.signUp },
+    // signUp checks the username is still free before creating the account.
+    from: () => ({
+      select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null, error: null }) }) }),
+    }),
+  }),
+}));
+
+import { useAuth } from "@/hooks/use-auth";
+
+const GROUP = "3f2b1c8e-6a1d-4f7b-9c2e-8d5a4b7c1e90";
+const TOKEN = "9a7c4e21-3b6d-4c8f-a1e2-5d9b8c7f6a30";
+const INVITE = `/join?id=${GROUP}&token=${TOKEN}`;
+
+/** Put the page on /en/login with the given query string, the way a real hop arrives. */
+function arriveAt(search: string) {
+  window.history.replaceState({}, "", `/en/login${search}`);
+}
+
+beforeEach(() => {
+  h.push.mockReset();
+  h.refresh.mockReset();
+  h.signInWithPassword.mockResolvedValue({ data: { session: { access_token: "test" } }, error: null });
+  h.signUp.mockResolvedValue({
+    data: { user: { id: "u-1" }, session: { access_token: "test" } },
+    error: null,
+  });
+});
+
+afterEach(() => {
+  cleanup();
+  window.history.replaceState({}, "", "/");
+});
+
+async function signIn() {
+  const { result } = renderHook(() => useAuth());
+  await act(async () => {
+    await result.current.signIn({ email: "tester@fairshare.test", password: "secret123" });
+  });
+}
+
+async function signUp() {
+  const { result } = renderHook(() => useAuth());
+  await act(async () => {
+    await result.current.signUp({
+      email: "tester@fairshare.test",
+      password: "secret123",
+      confirmPassword: "secret123",
+      username: "tester",
+      fullName: "Test Er",
+    });
+  });
+}
+
+describe("sign-in follows only a same-origin next (#29)", () => {
+  it("goes to the dashboard with no next at all", async () => {
+    arriveAt("");
+    await signIn();
+    expect(h.push).toHaveBeenCalledWith("/dashboard");
+  });
+
+  it.each([
+    ["//evil.example", "?next=%2F%2Fevil.example"],
+    ["/\\evil.example", "?next=%2F%5Cevil.example"],
+    ["https://evil.example", "?next=https%3A%2F%2Fevil.example"],
+    ["javascript:alert(1)", "?next=javascript%3Aalert(1)"],
+    ["/%2F%2Fevil.example", "?next=%2F%252F%252Fevil.example"],
+  ])("refuses %s", async (_label, search) => {
+    arriveAt(search);
+    await signIn();
+    expect(h.push).toHaveBeenCalledWith("/dashboard");
+    expect(h.push).toHaveBeenCalledTimes(1);
+  });
+
+  it("still returns to the invite link from #45, query and all", async () => {
+    arriveAt(`?next=${encodeURIComponent(INVITE)}`);
+    await signIn();
+    expect(h.push).toHaveBeenCalledWith(INVITE);
+  });
+
+  it("still returns to an Arabic invite link", async () => {
+    arriveAt(`?next=${encodeURIComponent(`/ar${INVITE}`)}`);
+    await signIn();
+    expect(h.push).toHaveBeenCalledWith(`/ar${INVITE}`);
+  });
+});
+
+describe("sign-up follows only a same-origin next (#29)", () => {
+  it("refuses a protocol-relative next", async () => {
+    arriveAt("?next=%2F%2Fevil.example");
+    await signUp();
+    expect(h.push).toHaveBeenCalledWith("/dashboard");
+  });
+
+  it("refuses a backslash next", async () => {
+    arriveAt("?next=%2F%5Cevil.example");
+    await signUp();
+    expect(h.push).toHaveBeenCalledWith("/dashboard");
+  });
+
+  it("refuses an absolute next", async () => {
+    arriveAt("?next=https%3A%2F%2Fevil.example");
+    await signUp();
+    expect(h.push).toHaveBeenCalledWith("/dashboard");
+  });
+
+  it("still returns to the invite link", async () => {
+    arriveAt(`?next=${encodeURIComponent(INVITE)}`);
+    await signUp();
+    expect(h.push).toHaveBeenCalledWith(INVITE);
+  });
+});
