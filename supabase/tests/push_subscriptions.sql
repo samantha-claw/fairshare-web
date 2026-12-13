@@ -210,9 +210,13 @@ BEGIN
   -- Two different users may share an endpoint only in the sense the constraint allows: the pair is
   -- what is unique, so this insert is expected to succeed and is asserted so a later change to a
   -- global UNIQUE(endpoint) is caught.
+  -- Asserted, not narrated: the insert above must actually leave a second row, because a global
+  -- UNIQUE(endpoint) would have refused it and this file would otherwise report nothing.
   INSERT INTO public.push_subscriptions (user_id, endpoint, p256dh, auth)
   VALUES (u1, 'https://push.example.test/send/ddd', 'p256dh_key', 'auth_key');
-  PERFORM pg_temp.check(true, 'uniqueness is per (user_id, endpoint), not per endpoint');
+  PERFORM pg_temp.check(
+    (SELECT count(*) FROM public.push_subscriptions WHERE endpoint = 'https://push.example.test/send/ddd') = 2,
+    'uniqueness is per (user_id, endpoint): two users can hold the same endpoint');
 END $$;
 
 ROLLBACK;

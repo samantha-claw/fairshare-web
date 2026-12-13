@@ -88,14 +88,14 @@ DECLARE
   v_missing text[] := ARRAY[]::text[];
 BEGIN
   IF to_regclass('public.push_subscriptions') IS NULL THEN
-    v_missing := v_missing || 'table missing';
+    v_missing := array_append(v_missing, 'table missing');
   END IF;
 
   IF NOT EXISTS (
     SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
     WHERE n.nspname = 'public' AND c.relname = 'push_subscriptions' AND c.relrowsecurity
   ) THEN
-    v_missing := v_missing || 'RLS not enabled';
+    v_missing := array_append(v_missing, 'RLS not enabled');
   END IF;
 
   IF NOT EXISTS (
@@ -103,7 +103,7 @@ BEGIN
     WHERE conrelid = 'public.push_subscriptions'::regclass
       AND conname = 'push_subscriptions_user_endpoint_key'
   ) THEN
-    v_missing := v_missing || 'unique (user_id, endpoint) missing';
+    v_missing := array_append(v_missing, 'unique (user_id, endpoint) missing');
   END IF;
 
   IF NOT EXISTS (
@@ -111,24 +111,29 @@ BEGIN
     WHERE conrelid = 'public.push_subscriptions'::regclass
       AND contype = 'f' AND confdeltype = 'c'
   ) THEN
-    v_missing := v_missing || 'no ON DELETE CASCADE foreign key';
+    v_missing := array_append(v_missing, 'no ON DELETE CASCADE foreign key');
   END IF;
 
   IF (SELECT count(*) FROM pg_policies
       WHERE schemaname = 'public' AND tablename = 'push_subscriptions') <> 4 THEN
-    v_missing := v_missing || 'expected 4 policies';
+    v_missing := array_append(v_missing, 'expected 4 policies');
   END IF;
 
+  -- All four verbs, not the two the client uses: a later migration granting `anon` UPDATE or DELETE
+  -- would otherwise pass this guard, and a guard that only checks the verbs nobody was going to add is
+  -- not a guard.
   IF has_table_privilege('anon', 'public.push_subscriptions', 'SELECT')
-     OR has_table_privilege('anon', 'public.push_subscriptions', 'INSERT') THEN
-    v_missing := v_missing || 'anon holds a table privilege';
+     OR has_table_privilege('anon', 'public.push_subscriptions', 'INSERT')
+     OR has_table_privilege('anon', 'public.push_subscriptions', 'UPDATE')
+     OR has_table_privilege('anon', 'public.push_subscriptions', 'DELETE') THEN
+    v_missing := array_append(v_missing, 'anon holds a table privilege');
   END IF;
 
   IF NOT (has_table_privilege('authenticated', 'public.push_subscriptions', 'SELECT')
       AND has_table_privilege('authenticated', 'public.push_subscriptions', 'INSERT')
       AND has_table_privilege('authenticated', 'public.push_subscriptions', 'UPDATE')
       AND has_table_privilege('authenticated', 'public.push_subscriptions', 'DELETE')) THEN
-    v_missing := v_missing || 'authenticated is missing a verb';
+    v_missing := array_append(v_missing, 'authenticated is missing a verb');
   END IF;
 
   IF array_length(v_missing, 1) IS NOT NULL THEN
