@@ -385,6 +385,7 @@
     "notesPlaceholder": "أضف أي تفاصيل إضافية (حد أقصى 500 حرف)"
   },
   "expensesTab": {
+    "splitBy": "التقسيم حسب",
     "equal": "متساوي",
     "exact": "محدد",
     "percent": "نسبة مئوية",
@@ -613,6 +614,7 @@
       "learnMore": "اعرف المزيد"
     },
     "nav": {
+      "home": "الرئيسية",
       "features": "المزايا",
       "howItWorks": "كيف يعمل",
       "testimonials": "آراء المستخدمين",
@@ -1142,6 +1144,16 @@
     "dismiss": "إخفاء"
   },
   "toasts": {
+    "settings": {
+      "emailRequired": "البريد الإلكتروني مطلوب. أدخل بريدًا إلكترونيًا جديدًا.",
+      "emailAlreadyCurrent": "هذا هو بريدك الإلكتروني الحالي بالفعل.",
+      "emailInvalid": "البريد الإلكتروني غير صالح. أدخل بريدًا إلكترونيًا صحيحًا.",
+      "emailConfirmationSent": "تم إرسال رسالة التأكيد. تحقق من بريدك القديم والجديد لتأكيد التغيير.",
+      "passwordTooShort": "يجب أن تتكون كلمة المرور من 8 أحرف على الأقل.",
+      "passwordsDoNotMatch": "كلمتا المرور غير متطابقتين.",
+      "passwordUpdated": "تم تحديث كلمة المرور بنجاح.",
+      "unexpectedError": "حدث خطأ غير متوقع. حاول مرة أخرى."
+    },
     "friends": {
       "usernameRequired": "اسم المستخدم مطلوب لإرسال طلب.",
       "requestSent": "تم إرسال الطلب إلى @{username}",

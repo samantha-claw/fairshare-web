@@ -71,7 +71,7 @@ export function HeroSection() {
               {/* Logo */}
               <Link
                 href="/"
-                aria-label="home"
+                aria-label={tLanding("nav.home")}
                 className="flex items-center gap-2"
               >
                 <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-text-primary">

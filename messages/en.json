@@ -385,6 +385,7 @@
     "saveChanges": "Save Changes"
   },
   "expensesTab": {
+    "splitBy": "Split by",
     "equal": "Equal",
     "exact": "Exact",
     "percent": "Percent",
@@ -613,6 +614,7 @@
       "learnMore": "Learn More"
     },
     "nav": {
+      "home": "Home",
       "features": "Features",
       "howItWorks": "How It Works",
       "testimonials": "Testimonials",
@@ -1127,6 +1129,16 @@
     "dismiss": "Dismiss"
   },
   "toasts": {
+    "settings": {
+      "emailRequired": "Email required. Please enter a new email address.",
+      "emailAlreadyCurrent": "That is already your current email address.",
+      "emailInvalid": "Invalid email. Please enter a valid email address.",
+      "emailConfirmationSent": "Confirmation sent. Check your old and new email inboxes to confirm the change.",
+      "passwordTooShort": "Password must be at least 8 characters long.",
+      "passwordsDoNotMatch": "Passwords do not match.",
+      "passwordUpdated": "Password updated successfully.",
+      "unexpectedError": "Unexpected error. Please try again."
+    },
     "friends": {
       "usernameRequired": "Username is required to send a request.",
       "requestSent": "Request sent to @{username}",
