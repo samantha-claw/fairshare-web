@@ -3,7 +3,8 @@
 import { Link } from "@/i18n/navigation";
 import { useDashboard } from "@/hooks/use-dashboard";
 import { OverviewWidget } from "./_components/overview-widget";
-import { Receipt, HandCoins } from "lucide-react";
+import { Receipt, HandCoins, PieChart } from "lucide-react";
+import { spendingSplit } from "@/lib/spending-split";
 import { useState } from "react";
 import { useTranslations, useLocale } from "next-intl";
 
@@ -55,9 +56,9 @@ export default function DashboardPage() {
 
   const displayedGroups = getGroupsInRange(selectedRange, d.groups);
   const maxAbsBalance = Math.max(0, ...displayedGroups.map((g) => Math.abs(g.net_balance)));
-  const denom = d.totalOwedToMe + d.totalIOwe || 1;
-  const pctOwedToMe = Math.round((d.totalOwedToMe / denom) * 100);
-  const pctIOwe = 100 - pctOwedToMe;
+  // #103: zero on both sides has no split to show, so the card reads as an empty state instead of
+  // handing the whole of nothing to "You owe".
+  const split = spendingSplit(d.totalOwedToMe, d.totalIOwe);
 
   return (
     <div className="flex-1 bg-background">
@@ -153,57 +154,70 @@ export default function DashboardPage() {
             <div className="bg-surface rounded-2xl p-6 border border-border flex flex-col">
               <h2 className="text-lg font-bold mb-6 text-text-primary">{t('dashboard.spendingBreakdown')}</h2>
 
-              {/* Donut Chart */}
-              <div className="relative w-48 h-48 mx-auto my-4">
-                <svg className="w-full h-full transform -rotate-90" viewBox="0 0 36 36">
-                  <circle
-                    className="stroke-surface-2"
-                    cx="18"
-                    cy="18"
-                    fill="transparent"
-                    r="15.91549430918954"
-                    strokeWidth="3"
-                  />
-                  <circle
-                    className="stroke-positive"
-                    cx="18"
-                    cy="18"
-                    fill="transparent"
-                    r="15.91549430918954"
-                    strokeDasharray={`${pctOwedToMe} 100`}
-                    strokeDashoffset="0"
-                    strokeWidth="3"
-                  />
-                </svg>
-                <div className="absolute inset-0 flex flex-col items-center justify-center">
-                  <span className="text-3xl font-bold text-text-primary">
-                    {pctOwedToMe}%
-                  </span>
-                  <span className="text-xs text-text-secondary mt-1">{t('dashboard.ofTotal')}</span>
-                </div>
-              </div>
+              {split ? (
+                <>
+                  {/* Donut Chart */}
+                  <div className="relative w-48 h-48 mx-auto my-4">
+                    <svg className="w-full h-full transform -rotate-90" viewBox="0 0 36 36">
+                      <circle
+                        className="stroke-surface-2"
+                        cx="18"
+                        cy="18"
+                        fill="transparent"
+                        r="15.91549430918954"
+                        strokeWidth="3"
+                      />
+                      <circle
+                        className="stroke-positive"
+                        cx="18"
+                        cy="18"
+                        fill="transparent"
+                        r="15.91549430918954"
+                        strokeDasharray={`${split.owedToMe} 100`}
+                        strokeDashoffset="0"
+                        strokeWidth="3"
+                      />
+                    </svg>
+                    <div className="absolute inset-0 flex flex-col items-center justify-center">
+                      <span className="text-3xl font-bold text-text-primary">
+                        {split.owedToMe}%
+                      </span>
+                      <span className="text-xs text-text-secondary mt-1">{t('dashboard.ofTotal')}</span>
+                    </div>
+                  </div>
 
-              {/* Legend */}
-              <div className="flex justify-between items-end mt-auto pt-6 border-t border-border">
-                <div className="flex flex-col gap-1">
-                  <div className="flex items-center gap-1.5 text-text-secondary text-xs">
-                    <HandCoins className="h-3.5 w-3.5" />
-                    {t('dashboard.owedToYou')}
+                  {/* Legend */}
+                  <div className="flex justify-between items-end mt-auto pt-6 border-t border-border">
+                    <div className="flex flex-col gap-1">
+                      <div className="flex items-center gap-1.5 text-text-secondary text-xs">
+                        <HandCoins className="h-3.5 w-3.5" />
+                        {t('dashboard.owedToYou')}
+                      </div>
+                      <span className="font-bold text-sm text-text-primary">
+                        {split.owedToMe}%
+                      </span>
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <div className="flex items-center gap-1.5 text-text-secondary text-xs">
+                        <Receipt className="h-3.5 w-3.5" />
+                        {t('dashboard.youOwe')}
+                      </div>
+                      <span className="font-bold text-sm text-text-primary">
+                        {split.iOwe}%
+                      </span>
+                    </div>
                   </div>
-                  <span className="font-bold text-sm text-text-primary">
-                    {pctOwedToMe}%
-                  </span>
-                </div>
-                <div className="flex flex-col gap-1">
-                  <div className="flex items-center gap-1.5 text-text-secondary text-xs">
-                    <Receipt className="h-3.5 w-3.5" />
-                    {t('dashboard.youOwe')}
+                </>
+              ) : (
+                <div className="flex flex-1 flex-col items-center justify-center gap-3 py-10 text-center">
+                  <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-surface-2">
+                    <PieChart className="h-6 w-6 text-text-tertiary" aria-hidden />
                   </div>
-                  <span className="font-bold text-sm text-text-primary">
-                    {pctIOwe}%
-                  </span>
+                  <p className="max-w-[16rem] text-sm text-text-secondary">
+                    {t('dashboard.spendingBreakdownNone')}
+                  </p>
                 </div>
-              </div>
+              )}
             </div>
 
             {/* Popular Groups */}
