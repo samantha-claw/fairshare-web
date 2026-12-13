@@ -3,7 +3,8 @@
 // #100 — signup can assign a different username than the one typed: a taken name gets a suffix from
 // the trigger. The user is told here, once, on the first dashboard load after signup, with a way to
 // change it. Pure props, so the comparison can be tested without a session or a database.
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { takeSignupUsername } from "@/lib/signup-username";
 import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
 import { AtSign, X } from "lucide-react";
@@ -56,4 +57,19 @@ export function UsernameNotice({ assigned, typed }: UsernameNoticeProps) {
       </button>
     </div>
   );
+}
+
+export function AccountUsernameNotice({ userId, assigned }: { userId: string; assigned: string }) {
+  const [typed, setTyped] = useState<string | null>(null);
+  const consumed = useRef(false);
+
+  useEffect(() => {
+    // This component is keyed by user ID. StrictMode replays the effect, but
+    // the ref survives that replay, so the second pass cannot erase the notice.
+    if (consumed.current) return;
+    consumed.current = true;
+    setTyped(takeSignupUsername(userId));
+  }, [userId]);
+
+  return <UsernameNotice assigned={assigned} typed={typed} />;
 }
