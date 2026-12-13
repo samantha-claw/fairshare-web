@@ -5,6 +5,8 @@ import { useDashboard } from "@/hooks/use-dashboard";
 import { OverviewWidget } from "./_components/overview-widget";
 import { Receipt, HandCoins, PieChart } from "lucide-react";
 import { spendingSplit } from "@/lib/spending-split";
+import { otherCurrencyBuckets } from "@/lib/other-currency";
+import { formatCurrency } from "@/lib/utils";
 import { useState } from "react";
 import { useTranslations, useLocale } from "next-intl";
 
@@ -59,6 +61,10 @@ export default function DashboardPage() {
   // #103: zero on both sides has no split to show, so the card reads as an empty state instead of
   // handing the whole of nothing to "You owe".
   const split = spendingSplit(d.totalOwedToMe, d.totalIOwe);
+  // #144: balances the server reports in a currency other than the group's cannot join the split,
+  // so they are listed on their own rather than dropped.
+  const otherBuckets = otherCurrencyBuckets(d.groups);
+  const amountLocale = locale === "ar" ? "ar-SA" : "en-US";
 
   return (
     <div className="flex-1 bg-background">
@@ -216,6 +222,19 @@ export default function DashboardPage() {
                   <p className="max-w-[16rem] text-sm text-text-secondary">
                     {t('dashboard.spendingBreakdownNone')}
                   </p>
+                </div>
+              )}
+
+              {otherBuckets.length > 0 && (
+                <div className="mt-4 border-t border-border pt-4">
+                  <p className="text-xs text-text-secondary">{t('dashboard.otherCurrencyExcluded')}</p>
+                  <ul className="mt-2 space-y-1">
+                    {otherBuckets.map((bucket) => (
+                      <li key={bucket.currency} className="text-sm font-bold text-text-primary">
+                        {formatCurrency(bucket.netBalance, bucket.currency, amountLocale)}
+                      </li>
+                    ))}
+                  </ul>
                 </div>
               )}
             </div>
