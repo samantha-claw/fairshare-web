@@ -772,6 +772,18 @@
     "emptyTitle": "لا توجد إشعارات. 🤌",
     "emptyDescription": "لا توجد إشعارات جديدة. استمتع باللحظة!"
   },
+  "confirm": {
+    "cancel": "إلغاء",
+    "delete": "حذف",
+    "remove": "إزالة",
+    "reject": "رفض",
+    "cancelRequest": "إلغاء الطلب",
+    "keep": "إبقاء",
+    "deleteExpenseTitle": "حذف «{name}»؟ سيُعاد حساب جميع الأرصدة.",
+    "removeMemberTitle": "إزالة {name} من المجموعة؟",
+    "rejectSettlementTitle": "رفض هذه التسوية؟",
+    "cancelSettlementTitle": "إلغاء طلب التسوية هذا؟"
+  },
   "notifications": {
     "accept": "قبول",
     "decline": "رفض",

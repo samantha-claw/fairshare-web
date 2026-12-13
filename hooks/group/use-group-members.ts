@@ -18,6 +18,7 @@ export function useGroupMembers(
   const supabase = createClient();
   const toast = useToast();
   const t = useTranslations("toasts");
+  const tc = useTranslations("confirm");
 
   const [isMemberModalOpen, setIsMemberModalOpen] = useState(false);
   const [invitableFriends, setInvitableFriends] = useState<
@@ -111,16 +112,16 @@ export function useGroupMembers(
         setAddingMember(null);
       }
     },
-    [groupId, supabase, refetch]
+    [groupId, supabase, refetch, tc]
   );
 
   const handleRemoveMember = useCallback(
     async (memberId: string, memberName: string) => {
       const confirmed = await toast.confirm(
-        `Remove ${memberName} from the group?`,
+        tc("removeMemberTitle", { name: memberName }),
         {
-          confirmLabel: "Remove",
-          cancelLabel: "Cancel"
+          confirmLabel: tc("remove"),
+          cancelLabel: tc("cancel")
         }
       );
       if (!confirmed) return;
