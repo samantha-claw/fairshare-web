@@ -73,7 +73,9 @@ const fetchData = useCallback(async () => {
     if (rpcError) throw rpcError;
 
     if (!data || !data.group) {
-      setError("Group not found.");
+      // #160 — a code rather than a sentence. The page translates it, so an /ar visitor is not
+      // shown English here, and this is the only error this hook sets.
+      setError("not-found");
       return;
     }
 

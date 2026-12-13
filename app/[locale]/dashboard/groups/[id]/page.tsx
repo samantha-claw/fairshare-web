@@ -5,6 +5,7 @@
 // ==========================================
 import { useState, useCallback } from "react";
 import { useParams } from "next/navigation";
+import { Link } from "@/i18n/navigation";
 import { useTranslations, useLocale } from "next-intl";
 import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -110,14 +111,16 @@ export default function GroupDetailsPage() {
       <div className="flex min-h-screen items-center justify-center bg-surface-2">
         <div className="rounded-2xl bg-surface p-8 text-center shadow-lg">
           <h2 className="text-xl font-semibold text-negative">
-            {data.error || t('groups.groupNotFound')}
+            {t('groups.groupNotFound')}
           </h2>
-          <button
-            onClick={data.goBack}
-            className="mt-4 text-text-primary hover:underline"
+          {/* #160 — a link, not a history-back button, so the way out of a dead group URL is a
+              URL a user can share or open in a new tab. */}
+          <Link
+            href="/dashboard/groups"
+            className="mt-4 inline-block text-text-primary hover:underline"
           >
             {t('common.goBack')}
-          </button>
+          </Link>
         </div>
       </div>
     );
