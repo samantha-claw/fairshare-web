@@ -130,6 +130,13 @@ ON CONFLICT (id) DO NOTHING;
 
 -- The uploaded picture: the app writes `${uid}/profile_image` into the `avatars` bucket, so this row is
 -- what makes it reachable at its public URL.
+-- The bucket row has to exist first: `storage.objects.bucket_id` is a foreign key to
+-- `storage.buckets(id)` on the real stack, and CI caught exactly that (`objects_bucketId_fkey`), while
+-- my local stand-in has no such constraint. Creating it here keeps the fixture honest on both.
+INSERT INTO storage.buckets (id, name, public)
+VALUES ('avatars', 'avatars', true)
+ON CONFLICT (id) DO NOTHING;
+
 INSERT INTO storage.objects (bucket_id, name, owner)
 VALUES ('avatars', (SELECT v FROM t_ids WHERE k='u1')::text || '/profile_image',
         (SELECT v FROM t_ids WHERE k='u1'));

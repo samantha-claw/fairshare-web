@@ -41,7 +41,9 @@
 -- leaving the gap: the groups affected have already been reconciled by hand where they mattered.
 
 -- 1. The fact a UI can render from ---------------------------------------------------------------
-ALTER TABLE public.profiles ADD COLUMN deleted_at timestamptz;
+-- IF NOT EXISTS so applying this migration twice succeeds, like the rest of the chain. The rollback
+-- drops the column, so a rollback-and-re-apply cycle is also clean.
+ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS deleted_at timestamptz;
 
 COMMENT ON COLUMN public.profiles.deleted_at IS
   '#124: set when the account was deleted. The row is kept so the ledger keeps its owner; NULL means an active account.';
