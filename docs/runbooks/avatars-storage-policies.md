@@ -1,8 +1,8 @@
-# Runbook: the `avatars` storage bucket and its three policies
+# Runbook: the `avatars` storage bucket and its four policies
 
 **What this is.** The `avatars` bucket and its row-level security live in Supabase's own `storage` schema, which the migration role does not own, so they cannot ship as a migration. This file is the checklist that makes the step reproducible: run it once per environment, and re-read it at launch so it is not forgotten.
 
-**Where it applies.** The Dev Copy project (`clrkvpzkfjpkphscdidy`) first, applied by the agent account (Administrator on the Dev Copy org). Production needs the same three policies before launch, applied by whoever holds that project, under the same checklist.
+**Where it applies.** The Dev Copy project (`clrkvpzkfjpkphscdidy`) first, applied by the agent account (Administrator on the Dev Copy org). Production needs the same four policies before launch, applied by whoever holds that project, under the same checklist.
 
 **Prerequisites: what `main` must contain, and what the deployment must show.** This checklist is only followed on a deployment that carries both fixes. Each is written as a check rather than a status, because "merged" is not something a later reader can verify, and a merge is not a deployment.
 
@@ -70,9 +70,9 @@ create policy "avatars_delete_own_folder" on storage.objects
 
 No wildcard, no `LIKE`, no pattern that could reach another folder. If a policy has to differ from the text above, stop and record why before applying it - a silently adapted predicate is how a bucket becomes shared.
 
-## 2b. The fourth policy - pending the owner's decision
+## 2b. The fourth policy
 
-This one is not in the approved set: the owner approved three policies, and adding a fourth is his call. It is written here so it can be reviewed and applied in one step when he makes it.
+Approved by the owner directly, after the test below showed the delete grant alone is not enough. It is part of the set now, and it is applied on the Dev Copy alongside the other three.
 
 ```sql
 -- 4. Read visibility: the storage API looks the object up before it deletes it.
@@ -87,11 +87,11 @@ create policy "avatars_select_own_folder" on storage.objects
 
 Same shape as the other three: bucket-scoped, `authenticated` only, own folder, no wildcard. It adds no exposure the bucket does not already have, because the bucket is public and the bytes are already readable by URL; what it adds is row visibility inside the API, which is what the delete path needs.
 
-**Measured on the Dev Copy, with two real users and real sessions**, rather than argued:
+**Measured on the Dev Copy, with two real users and real sessions**, rather than argued, and re-measured with this fourth policy live:
 
 - With the three policies and no SELECT policy: B could not delete B's own object. `remove` returned `200` with `[]`, the row stayed, and B's list of the bucket was empty while a direct GET of the same object returned the bytes.
 - With this fourth policy added temporarily: B's list showed the object, B's own delete succeeded and the row went, and A's delete of B's object still returned `[]` with B's row intact.
-- The temporary policy was then dropped, leaving exactly the three approved policies.
+- With the fourth policy applied as part of the set: D's own delete returned `200` with the object and the row was gone; C's delete of D's object returned `[]` and D's row survived. Both halves hold together.
 
 ## 3. Verification
 
