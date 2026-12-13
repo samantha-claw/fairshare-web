@@ -881,8 +881,8 @@
     "stats": "Statistics",
     "notProvided": "Not provided",
     "loading": "Loading Profile\u2026",
-    "userNotFound": "User Not Found",
-    "notFoundDesc": "This profile does not exist or is private.",
+    "profileUnavailable": "This profile isn't available",
+    "profileUnavailableDesc": "It may be private, or the account may no longer exist. A private profile opens once you are friends.",
     "myQRCode": "My QR Code",
     "fullName": "Full Name",
     "usernameLabel": "Username",
@@ -904,8 +904,7 @@
     "removeFriend": "Remove Friend",
     "user": "User",
     "username": "Username",
-    "usernameHint": "Lowercase letters, numbers, and underscores only.",
-    "notFound": "Profile Not Found"
+    "usernameHint": "Lowercase letters, numbers, and underscores only."
   },
   "profileEdit": {
     "backToProfile": "Back to Profile",

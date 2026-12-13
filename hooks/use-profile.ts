@@ -119,7 +119,16 @@ export function useProfile(options: UseProfileOptions = {}) {
         .eq("id", fetchId)
         .single();
 
-      if (profileError) throw profileError;
+      // A row the viewer may not read and a row that does not exist both come back as no row:
+      // the `profiles` SELECT policy decides, and nothing in the response says which happened.
+      // The code below says "unavailable" for that case and "load-failed" for everything else,
+      // so the page can stay honest without the hook putting English copy on screen (#110).
+      if (profileError) {
+        const code = (profileError as { code?: string }).code;
+        throw Object.assign(new Error(profileError.message), {
+          profileCode: code === "PGRST116" ? "unavailable" : "load-failed",
+        });
+      }
       setProfile(profileData as UserProfile);
 
       if (!targetUserId || targetUserId === user.id) {
@@ -238,7 +247,8 @@ export function useProfile(options: UseProfileOptions = {}) {
       }
     } catch (err) {
       console.error(err);
-      setError("User not found or profile is private.");
+      const code = (err as { profileCode?: string }).profileCode;
+      setError(code === "unavailable" ? "unavailable" : "load-failed");
     } finally {
       setLoading(false);
     }
