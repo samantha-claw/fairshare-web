@@ -163,7 +163,7 @@ export default function DashboardPage() {
                 {/* #145: the donut is computed from every group, while the Financial view beside it is
                     filtered by the range selector. Saying which question this card answers keeps the
                     two halves of the screen from reading as one. */}
-                <span className="text-xs text-text-tertiary">{t('dashboard.spendingBreakdownScope')}</span>
+                <span className="text-xs text-text-tertiary">{t('dashboard.allGroups')}</span>
               </div>
 
               {split ? (
