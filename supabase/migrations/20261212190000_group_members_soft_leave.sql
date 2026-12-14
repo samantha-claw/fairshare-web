@@ -55,10 +55,18 @@
 --   - create_settlement and respond_to_settlement test membership by asking whether a row exists. That
 --     was an active-member test when rows were deleted; it is a was-member test now. That is the answer
 --     the money path wants, and it changed by side effect rather than by anyone writing was_member_of.
---   - members_update_owner_roles still lets a group owner UPDATE any membership row from the client,
---     which now includes left_at. An owner can therefore undo a leave by hand, without the invite
---     token. Re-adding a member is not a money write, so this is left alone rather than replaced with
---     an RPC in this PR.
+--   - members_update_owner_roles carries an UPDATE policy for a group owner, and since this migration
+--     it would cover left_at too, but `authenticated` holds no UPDATE privilege on group_members: the
+--     grant matrix gives it SELECT and INSERT only, so the policy is inert and a direct table UPDATE
+--     from the client is impossible. Measured 2026-12-14 on a fresh chain from main and on the Dev
+--     copy: has_table_privilege('authenticated','public.group_members','UPDATE') is false, and an
+--     authenticated PATCH of a membership row returns 42501 (#250).
+--   - an owner can still undo a leave, by RPC rather than by the policy: add_member_to_group is
+--     SECURITY DEFINER, owner-only, granted to authenticated, and clears left_at when the owner
+--     re-adds a departed friend, while join_group_securely does the same for the caller holding a
+--     valid invite token. Nothing in this chain is FORCE ROW LEVEL SECURITY, so the definer body is
+--     not stopped by the policy above. Re-adding a member is not a money write, so neither path is
+--     changed here; whether a departed member should be re-addable at all is #250's remaining question.
 --
 -- The zero-balance rule on leaving is unchanged: it is a guard at the moment of leaving, not a
 -- permanent invariant. A departed member can still end up with a balance if a pre-leave expense is
