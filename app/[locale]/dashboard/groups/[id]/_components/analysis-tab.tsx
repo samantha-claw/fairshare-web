@@ -276,6 +276,7 @@ export function AnalysisTab({
 }: AnalysisTabProps) {
   const t = useTranslations("analysisTab");
   const tCommon = useTranslations("common");
+  const tCategory = useTranslations("categories");
 
   // Replace the ALL_LABEL placeholder with translated text
   const TIME_RANGES_LOCAL = TIME_RANGES.map((r) => (r.value === "all" ? { ...r, label: t("all") } : r));
@@ -336,11 +337,11 @@ export function AnalysisTab({
       .sort((a, b) => (map.get(b.value) || 0) - (map.get(a.value) || 0))
       .map((c) => ({
         name: c.value,
-        label: `${c.emoji} ${c.label}`,
+        label: `${c.emoji} ${tCategory(c.value)}`,
         value: map.get(c.value) || 0,
         color: CATEGORY_COLORS[c.value],
       }));
-  }, [filteredExpenses]);
+  }, [filteredExpenses, tCategory]);
 
   // ── Top Spenders ──
   const topSpenders = useMemo(() => {
@@ -619,7 +620,7 @@ export function AnalysisTab({
         <StatCard
           icon={<TrendingDown className="h-4 w-4" />}
           label={t("topCategory")}
-          value={`${stats.topCat.emoji} ${stats.topCat.label}`}
+          value={`${stats.topCat.emoji} ${tCategory(stats.topCat.value)}`}
           subValue={formatCurrency(stats.topCatAmount, currency, locale)}
           color={CATEGORY_COLORS[stats.topCat.value]}
           delay={0.15}

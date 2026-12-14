@@ -1,4 +1,16 @@
 {
+  "categories": {
+    "food": "الطعام والشراب",
+    "transport": "المواصلات",
+    "housing": "السكن",
+    "entertainment": "الترفيه",
+    "shopping": "التسوق",
+    "health": "الصحة",
+    "education": "التعليم",
+    "travel": "السفر",
+    "utilities": "الفواتير",
+    "other": "أخرى"
+  },
   "notFound": {
     "title": "الصفحة غير موجودة",
     "description": "هذه الصفحة غير موجودة أو تم نقلها.",
@@ -263,9 +275,8 @@
     "last30Days": "آخر 30 يوماً",
     "netBalance": "الرصيد الصافي",
     "spendingBreakdown": "توزيع الإنفاق",
-    "spendingBreakdownScope": "كل المجموعات",
     "spendingBreakdownNone": "لا يوجد رصيد قائم الآن. يظهر هذا المخطط عند ظهور أرصدة.",
-    "spendingBreakdownOtherCurrenciesOnly": "لا يوجد رصيد قائم بعملة هذه المجموعة. الأرصدة بعملات أخرى مذكورة أدناه.",
+    "spendingBreakdownOtherCurrenciesOnly": "لا يوجد رصيد قائم بعملات مجموعاتك. الأرصدة بعملات أخرى مذكورة أدناه.",
     "otherCurrencyExcluded": "مستحق أيضًا بعملات أخرى، غير مشمول أعلاه",
     "owedToYou": "مستحق لك",
     "youOwe": "مستحق عليك",
@@ -526,6 +537,9 @@
     "shareTitle": "مشاركة المجموعة عبر QR",
     "createTitle": "إنشاء مجموعة",
     "createSubtitle": "قسّم النفقات مع أصدقائك",
+    "createMembersFailed": "تعذّر إضافة الأشخاص الذين اخترتهم، لذلك لم يتم إنشاء المجموعة. حاول مرة أخرى.",
+    "createCleanupFailed": "تعذّر إضافة الأشخاص الذين اخترتهم، وتعذّر حذف المجموعة الفارغة، لذا لن تظهر في قائمتك. حاول مرة أخرى.",
+    "createOutcomeUnconfirmed": "تعذّر التأكد من إنشاء المجموعة. تحقّق من مجموعاتك قبل المحاولة مرة أخرى حتى لا تنشئ مجموعة ثانية.",
     "groupNameLabel": "اسم المجموعة",
     "groupNamePlaceholder": "مثلاً \"رحلة أوروبا 2025\"",
     "descriptionLabel": "الوصف",
@@ -855,8 +869,8 @@
     "recentActivity": "النشاط الأخير",
     "recentActivitySubtitle": "أحدث مصاريفك",
     "justNow": "الآن",
-    "hoursAgo": "منذ {hours} ساعة",
-    "daysAgo": "منذ {days} يوم",
+    "hoursAgo": "{hours, plural, =0 {الآن} one {منذ ساعة} two {منذ ساعتين} few {منذ {hours} ساعات} many {منذ {hours} ساعة} other {منذ {hours} ساعة}}",
+    "daysAgo": "{days, plural, =0 {الآن} one {منذ يوم} two {منذ يومين} few {منذ {days} أيام} many {منذ {days} يومًا} other {منذ {days} يوم}}",
     "hideAmount": "إخفاء المبلغ",
     "showAmount": "إظهار المبلغ",
     "emptyStateTitle": "لا توجد مصاريف بعد",
@@ -870,24 +884,9 @@
     "accept": "قبول",
     "cancel": "إلغاء",
     "justNow": "الآن",
-    "minutesAgo": "منذ {m} دقيقة",
-    "minutesAgo_one": "منذ دقيقة",
-    "minutesAgo_two": "منذ دقيقتين",
-    "minutesAgo_few": "منذ {m} دقائق",
-    "minutesAgo_many": "منذ {m} دقيقة",
-    "minutesAgo_other": "منذ {m} دقيقة",
-    "hoursAgo": "منذ {h} ساعة",
-    "hoursAgo_one": "منذ ساعة",
-    "hoursAgo_two": "منذ ساعتين",
-    "hoursAgo_few": "منذ {h} ساعات",
-    "hoursAgo_many": "منذ {h} ساعة",
-    "hoursAgo_other": "منذ {h} ساعة",
-    "daysAgo": "منذ {d} يوم",
-    "daysAgo_one": "منذ يوم",
-    "daysAgo_two": "منذ يومين",
-    "daysAgo_few": "منذ {d} أيام",
-    "daysAgo_many": "منذ {d} يومًا",
-    "daysAgo_other": "منذ {d} يوم",
+    "minutesAgo": "{m, plural, =0 {الآن} one {منذ دقيقة} two {منذ دقيقتين} few {منذ {m} دقائق} many {منذ {m} دقيقة} other {منذ {m} دقيقة}}",
+    "hoursAgo": "{h, plural, =0 {الآن} one {منذ ساعة} two {منذ ساعتين} few {منذ {h} ساعات} many {منذ {h} ساعة} other {منذ {h} ساعة}}",
+    "daysAgo": "{d, plural, =0 {الآن} one {منذ يوم} two {منذ يومين} few {منذ {d} أيام} many {منذ {d} يومًا} other {منذ {d} يوم}}",
     "sentPrefix": "أُرسل"
   },
   "pendingSettlements": {
@@ -936,6 +935,7 @@
     "subtitle": "حدّث معلوماتك الشخصية",
     "changePhoto": "تغيير الصورة",
     "removePhoto": "إزالة الصورة",
+    "avatarDeleteFailed": "أُزيلت صورتك من ملفك الشخصي، لكن تعذّر حذف الملف المخزّن.",
     "displayName": "اسم العرض",
     "displayNameHint": "هذا هو اسمك العام الذي يراه الجميع.",
     "displayNamePlaceholder": "كيف يراك الآخرون",
@@ -1109,6 +1109,7 @@
     "hundredPercentAllocated": "100% مُخصص",
     "enterAtLeastOneShare": "أدخل سهماً واحداً على الأقل",
     "perPerson": "للشخص",
+    "unevenSplitRange": "{min} إلى {max} للشخص",
     "share": "سهم",
     "allocated": "مُخصص",
     "total": "الإجمالي",
@@ -1136,9 +1137,9 @@
   },
   "time": {
     "justNow": "الآن",
-    "minutesAgo": "منذ {minutes} د",
-    "hoursAgo": "منذ {hours} س",
-    "daysAgo": "منذ {days} ي"
+    "minutesAgo": "{minutes, plural, =0 {الآن} one {منذ دقيقة} two {منذ دقيقتين} few {منذ {minutes} دقائق} many {منذ {minutes} دقيقة} other {منذ {minutes} دقيقة}}",
+    "hoursAgo": "{hours, plural, =0 {الآن} one {منذ ساعة} two {منذ ساعتين} few {منذ {hours} ساعات} many {منذ {hours} ساعة} other {منذ {hours} ساعة}}",
+    "daysAgo": "{days, plural, =0 {الآن} one {منذ يوم} two {منذ يومين} few {منذ {days} أيام} many {منذ {days} يومًا} other {منذ {days} يوم}}"
   },
   "toastContainer": {
     "regionLabel": "الإشعارات",
@@ -1182,6 +1183,7 @@
     "groupSettings": {
       "nameMismatch": "يرجى كتابة اسم المجموعة بالضبط للتأكيد.",
       "deleteFailed": "فشل حذف المجموعة.",
+    "deleteRefused": "تعذّر حذف المجموعة. حدّث الصفحة لمعرفة حالتها الحالية.",
       "leaveFailed": "فشل مغادرة المجموعة.",
       "mustSettle": "يجب تسوية أرصدتك قبل مغادرة المجموعة.",
       "stillOwed": "لا يزال لك {amount}.",
@@ -1203,7 +1205,8 @@
     "profile": {
       "sendRequestFailed": "فشل إرسال طلب الصداقة.",
       "cancelRequestFailed": "فشل إلغاء الطلب.",
-      "acceptFailed": "فشل قبول الطلب."
+      "acceptFailed": "فشل قبول الطلب.",
+      "acceptRefused": "تعذّر قبول الطلب. حدّث الصفحة لمعرفة حالته الحالية."
     }
   },
   "export": {

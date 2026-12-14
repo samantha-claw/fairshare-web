@@ -174,6 +174,7 @@ function DashboardCategoryChart({
   currency: string;
 }) {
   const t = useTranslations("overviewWidget");
+  const tCategory = useTranslations("categories");
   const locale = useLocale();
 
   const categoryData = useMemo(() => {
@@ -188,7 +189,7 @@ function DashboardCategoryChart({
         const info = getCategoryInfo(cat);
         return {
           name: cat,
-          label: info.label,
+          label: tCategory(info.value),
           value,
           color: CATEGORY_COLORS[cat as keyof typeof CATEGORY_COLORS] || CATEGORY_COLORS.other,
         };
@@ -312,7 +313,7 @@ function RecentActivityList({
           className="text-xs font-medium text-text-secondary hover:text-text-primary transition-colors flex items-center gap-1"
         >
           {t("viewAll")}
-          <ArrowRight className="h-3 w-3" />
+          <ArrowRight className="h-3 w-3 rtl:rotate-180" />
         </Link>
       </div>
 
@@ -411,7 +412,7 @@ function ActiveGroupsRow({ groups }: { groups: GroupBalance[] }) {
           className="text-xs font-medium text-text-secondary hover:text-text-primary transition-colors flex items-center gap-1"
         >
           {t("viewAll")}
-          <ArrowRight className="h-3 w-3" />
+          <ArrowRight className="h-3 w-3 rtl:rotate-180" />
         </Link>
       </div>
 
@@ -572,7 +573,7 @@ function DashboardEmptyState() {
         >
           <Plus className="h-4 w-4" />
           {t("createFirstGroup")}
-          <ArrowRight className="h-3.5 w-3.5" />
+          <ArrowRight className="h-3.5 w-3.5 rtl:rotate-180" />
         </Link>
       </div>
     </motion.div>
