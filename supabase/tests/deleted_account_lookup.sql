@@ -61,13 +61,17 @@ ON CONFLICT (id) DO UPDATE
       is_public    = EXCLUDED.is_public,
       deleted_at   = NULL;
 
--- The deleted account, anonymised exactly as delete_my_account() leaves it.
+-- The deleted account, anonymised as delete_my_account() leaves it, with one deliberate difference:
+-- `is_public` stays TRUE. That is the case the migration's own comment describes - a tombstone whose
+-- `is_public` was not cleared - and it is the only way the prefix-search predicate can be tested at
+-- all, because with `is_public = false` that function already returns nothing before this migration.
+-- Written this way, removing `AND p.deleted_at IS NULL` from search_users_by_username fails the file.
 UPDATE public.profiles
    SET username     = 'deleted_user_' || left((SELECT v FROM t_ids WHERE k='u3')::text, 8),
        display_name = NULL,
        avatar_url   = NULL,
        bio          = '',
-       is_public    = false,
+       is_public    = true,
        deleted_at   = now(),
        updated_at   = now()
  WHERE id = (SELECT v FROM t_ids WHERE k='u3');
