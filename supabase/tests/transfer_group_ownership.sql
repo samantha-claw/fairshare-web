@@ -282,9 +282,15 @@ BEGIN
    WHERE group_id = v_g1 AND action = 'ownership_transferred';
   PERFORM pg_temp.check(v_log.user_id = v_u1,
     'the activity row names the old owner as the actor');
+  -- Both sides by name, not only by id: a renderer must be able to say "from <old owner>" without a
+  -- lookup that fails once they leave the group.
   PERFORM pg_temp.check(v_log.metadata->>'new_owner_id' = v_u2::text
-                        AND v_log.metadata->>'old_owner_id' = v_u1::text,
-    'the activity row names both sides: ' || v_log.metadata::text);
+                        AND v_log.metadata->>'old_owner_id' = v_u1::text
+                        AND v_log.metadata->>'new_owner_username' = 'own_u2'
+                        AND v_log.metadata->>'new_owner_display_name' = 'Member Two'
+                        AND v_log.metadata->>'old_owner_username' = 'own_u1'
+                        AND v_log.metadata->>'old_owner_display_name' = 'Owner One',
+    'the activity row names both sides, ids and names: ' || v_log.metadata::text);
 
   PERFORM pg_temp.check(
     (SELECT count(*) FROM public.notifications) = v_notifications_before,

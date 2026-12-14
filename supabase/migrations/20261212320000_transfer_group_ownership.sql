@@ -59,6 +59,8 @@ AS $function$
 DECLARE
   v_caller      uuid := auth.uid();
   v_old_owner   uuid;
+  v_old_username text;
+  v_old_display  text;
   v_new_username text;
   v_new_display  text;
 BEGIN
@@ -115,6 +117,13 @@ BEGIN
     FROM public.profiles p
    WHERE p.id = p_new_owner_id;
 
+  -- The old owner's identity is read here, before the demotion, so the row names both sides without a
+  -- later lookup: once they leave the group their profile may not be readable to the remaining members,
+  -- and a row that only carries an id cannot say "from <name>".
+  SELECT p.username, p.display_name INTO v_old_username, v_old_display
+    FROM public.profiles p
+   WHERE p.id = v_caller;
+
   -- 5. The transfer itself. All three writes commit or none do.
   UPDATE public.groups
      SET owner_id = p_new_owner_id
@@ -145,6 +154,8 @@ BEGIN
     'ownership_transferred',
     jsonb_build_object(
       'old_owner_id', v_caller,
+      'old_owner_username', v_old_username,
+      'old_owner_display_name', v_old_display,
       'new_owner_id', p_new_owner_id,
       'new_owner_username', v_new_username,
       'new_owner_display_name', v_new_display
