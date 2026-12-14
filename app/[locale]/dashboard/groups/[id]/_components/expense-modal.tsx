@@ -60,6 +60,7 @@ export function ExpenseModal({
 }: ExpenseModalProps) {
   const t = useTranslations("expenseModal");
   const tCommon = useTranslations("common");
+  const tCategory = useTranslations("categories");
 
   const title = editingExpenseId ? t("editTitle") : t("addTitle");
 
@@ -256,7 +257,7 @@ export function ExpenseModal({
                       }`}
                     >
                       <CategoryIcon category={cat.value} className="h-3.5 w-3.5" />
-                      <span>{cat.label}</span>
+                      <span>{tCategory(cat.value)}</span>
                     </button>
                   ))}
                 </div>
@@ -329,7 +330,7 @@ export function ExpenseModal({
                 onSelectedMembersChange={setSelectedMembers}
                 onComputedSplitsChange={onComputedSplitsChange}
                 sharesDraft={sharesDraft}
-                currency={currency === "USD" ? "$" : `${currency} `}
+                currency={currency}
               />
             </div>
           </div>

@@ -3,9 +3,23 @@
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useRouter } from "@/i18n/navigation";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { createClient } from "@/lib/supabase/client";
 import { useToast } from "@/providers/toast-provider";
+import {
+  groupBlockerLines,
+  isHasDebtRefusal,
+  isOpenBalancesRefusal,
+  parseDeletionBlockers,
+  type DeletionBlocker,
+} from "@/lib/deletion-blockers";
+import { markAvatarLeftAfterDeletion } from "@/lib/deletion-notice";
+import {
+  AVATAR_BUCKET,
+  isAlreadyGone,
+  resolveAvatarPath,
+  runDeletionFlow,
+} from "@/lib/delete-account-flow";
 import { Modal } from "@/components/ui/modal";
 import {
   AlertTriangle,
@@ -26,7 +40,10 @@ interface DeleteAccountDialogProps {
 // ── Component ───────────────────────────────────────────
 export function DeleteAccountDialog({ username }: DeleteAccountDialogProps) {
   const t = useTranslations();
+  const locale = useLocale();
   const [isOpen, setIsOpen] = useState(false);
+  // The groups the database named in its refusal, if it named any (#215).
+  const [blockers, setBlockers] = useState<DeletionBlocker[]>([]);
   const [confirmationText, setConfirmationText] = useState("");
   const [isDeleting, setIsDeleting] = useState(false);
   const router = useRouter();
@@ -38,6 +55,7 @@ export function DeleteAccountDialog({ username }: DeleteAccountDialogProps) {
     if (!isOpen) {
       setConfirmationText("");
       setIsDeleting(false);
+      setBlockers([]);
     }
     abortRef.current = false;
 
@@ -53,28 +71,112 @@ export function DeleteAccountDialog({ username }: DeleteAccountDialogProps) {
     if (!isConfirmed || isDeleting) return;
 
     setIsDeleting(true);
+    setBlockers([]);
     const supabase = createClient();
 
     try {
-      const { error } = await supabase.rpc("delete_my_account");
+      // #226: the avatar reference is read BEFORE the deletion, inside the flow, because the deletion
+      // anonymises the profile and clears it, and because a read that fails has to stop the flow before
+      // anything is deleted rather than be mistaken for "there is no photo".
+      const outcome = await runDeletionFlow({
+        readAvatarPath: async () => {
+          const { data: userData, error: userError } = await supabase.auth.getUser();
+          const userId = userData?.user?.id ?? null;
+          if (userError || !userId) {
+            return { path: null, error: userError ?? new Error("No authenticated user") };
+          }
+
+          const { data: profile, error: profileError } = await supabase
+            .from("profiles")
+            .select("avatar_url")
+            .eq("id", userId)
+            .maybeSingle();
+          if (profileError) return { path: null, error: profileError };
+
+          return { path: resolveAvatarPath(userId, profile?.avatar_url ?? null), error: null };
+        },
+        deleteAccount: () => supabase.rpc("delete_my_account"),
+        removeAvatar: async (path) => {
+          const removal = await supabase.storage.from(AVATAR_BUCKET).remove([path]);
+          if (removal.error) {
+            // An object-scoped NoSuchKey means the object is already gone, not that removal failed.
+            return isAlreadyGone(removal.error)
+              ? { error: null, removed: true }
+              : { error: removal.error, removed: false };
+          }
+          // An answer with no error and no list of removed objects is not evidence of a removal.
+          return { error: null, removed: Array.isArray(removal.data) };
+        },
+      });
 
       if (abortRef.current) return;
 
-      if (error) {
-        // Check for the specific debt-prevention error
-        if (
-          error.message?.includes("CANNOT_DELETE_HAS_DEBT") ||
-          error.code === "P0001" // Postgres RAISE EXCEPTION code
-        ) {
-          console.error("deleteAccount failed: has debt", error);
-          toast.error(
-            t("deleteAccount.errors.hasDebt")
+      if (outcome.status === "refused") {
+        const error = outcome.error as {
+          code?: string | null;
+          message?: string | null;
+          details?: unknown;
+        };
+        // Open balances: the database names the groups in `details`, and the user needs them. Both the
+        // identifier and the payload are required - `23514` on its own also covers the deleted-account
+        // guard and ordinary constraint failures (refusal contract, #215).
+        if (isOpenBalancesRefusal(error)) {
+          const entries = parseDeletionBlockers(
+            (error as { details?: unknown }).details
           );
-        } else {
-          console.error("deleteAccount failed", error);
-          toast.error(t("deleteAccount.errors.failed"));
+          if (entries.length > 0) {
+            setBlockers(entries);
+            setIsDeleting(false);
+            return;
+          }
+        } else if (isHasDebtRefusal(error)) {
+          console.error("deleteAccount failed: has debt", error);
+          toast.error(t("deleteAccount.errors.hasDebt"));
+          setIsDeleting(false);
+          return;
         }
+
+        // Everything else says the generic thing rather than naming groups that may not be the reason:
+        // a balances refusal with no usable payload, the deleted-account guard, an ordinary constraint
+        // failure, or another identifier carrying a group-shaped payload. The identifier itself is
+        // never shown to the user.
+        console.error("deleteAccount failed", error);
+        toast.error(t("deleteAccount.errors.failed"));
         setIsDeleting(false);
+        return;
+      }
+
+      if (outcome.status === "not-started") {
+        // The request was never sent, so this is a known failure rather than an unknown one: the
+        // account is untouched and saying "we could not confirm" would imply otherwise.
+        console.error("deleteAccount: stopped before the request", outcome.error);
+        toast.error(t("deleteAccount.errors.failed"));
+        setIsDeleting(false);
+        return;
+      }
+
+      if (outcome.status === "unconfirmed") {
+        // No usable answer: the request may have reached the server and committed. Neither "your
+        // account is intact" nor "it was deleted" is true here, and nothing is touched.
+        console.error("deleteAccount: could not confirm the deletion", outcome.error);
+        toast.error(t("deleteAccount.errors.unconfirmed"));
+        setIsDeleting(false);
+        return;
+      }
+
+      if (outcome.status === "deleted-avatar-left") {
+        // The account is gone and the picture is not, so this must never read like a clean deletion.
+        // The session ends either way - an anonymised account's session is no use to anyone - and the
+        // warning travels to the signed-out view, where it is still readable.
+        console.error("deleteAccount: account deleted, avatar not removed", outcome.error);
+        markAvatarLeftAfterDeletion();
+        setIsDeleting(false);
+        await supabase.auth.signOut();
+        setTimeout(() => {
+          if (!abortRef.current) {
+            router.replace("/login");
+          }
+        }, 500);
         return;
       }
 
@@ -169,6 +271,24 @@ export function DeleteAccountDialog({ username }: DeleteAccountDialogProps) {
                 {t("deleteAccount.warning")}
               </p>
             </div>
+
+            {/* Groups blocking the deletion, named by the database (#215) */}
+            {blockers.length > 0 && (
+              <div className="rounded-xl border border-red-200 bg-red-50 p-4">
+                <p className="text-sm font-semibold text-red-800">
+                  {t("deleteAccount.blockersTitle")}
+                </p>
+                <ul className="mt-2 space-y-1">
+                  {groupBlockerLines(blockers, locale).map((line) => (
+                    <li key={line.key} className="text-sm text-red-700">
+                      <span className="font-medium">{line.name}</span>
+                      <span className="mx-1">:</span>
+                      <span>{line.amounts}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
 
             {/* Confirmation input */}
             <div className="space-y-2 pt-1">

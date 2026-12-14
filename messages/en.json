@@ -1,4 +1,16 @@
 {
+  "categories": {
+    "food": "Food & Drinks",
+    "transport": "Transport",
+    "housing": "Housing",
+    "entertainment": "Entertainment",
+    "shopping": "Shopping",
+    "health": "Health",
+    "education": "Education",
+    "travel": "Travel",
+    "utilities": "Utilities",
+    "other": "Other"
+  },
   "notFound": {
     "title": "Page not found",
     "description": "That page does not exist, or it has moved.",
@@ -149,7 +161,7 @@
       "creatingAccount": "Creating account\u2026",
       "hasAccount": "Already have an account?",
       "signIn": "Sign in",
-      "footer": "By creating an account, you agree to our Terms of Service",
+      "footer": "By creating an account, you agree to our Terms of Use",
       "checkEmailTitle": "Check your email",
       "checkEmailDesc": "We've sent a confirmation link to {email}. Click the link to activate your account."
     },
@@ -296,6 +308,7 @@
     "description": "This will permanently delete your account. This action cannot be undone.",
     "typeUsername": "Type {username} to confirm",
     "confirmHint": "This ensures you do not accidentally delete your account.",
+    "blockersTitle": "Your account wasn't deleted. Settle these balances first:",
     "cancel": "Cancel",
     "confirmDelete": "Delete My Account",
     "permanentlyDelete": "Permanently Delete Account",
@@ -304,7 +317,9 @@
       "hasDebt": "Cannot delete account: You have outstanding debts. Please settle all balances first.",
       "failed": "Deletion failed",
       "unexpected": "Unexpected error. Please try again later.",
-      "success": "Account deleted. Your profile has been anonymized and removed."
+      "success": "Account deleted. Your profile has been anonymized and removed.",
+      "avatarNotRemoved": "Your account was deleted, but your profile picture could not be removed and may still be visible.",
+      "unconfirmed": "We couldn't confirm whether your account was deleted. Check your account before trying again."
     }
   },
   "emptyStates": {
@@ -1096,6 +1111,7 @@
     "hundredPercentAllocated": "100% allocated",
     "enterAtLeastOneShare": "Enter at least one share",
     "perPerson": "person",
+    "unevenSplitRange": "{min} – {max} each",
     "share": "share",
     "allocated": "Allocated",
     "total": "Total",

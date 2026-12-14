@@ -558,7 +558,10 @@ export default function RegisterPage() {
         transition={{ delay: 0.5 }}
         className="mt-8 text-center text-xs text-text-tertiary"
       >
-        {t('auth.register.footer')}
+        {/* #21 — the sentence says the account is bound by the terms, so it links to them. */}
+        <Link href="/terms" className="underline underline-offset-2 hover:text-text-secondary">
+          {t('auth.register.footer')}
+        </Link>
       </motion.p>
     </motion.div>
   );
