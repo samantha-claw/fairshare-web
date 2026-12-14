@@ -57,7 +57,17 @@ describe("#142 confirm dialog labels", () => {
 
   it("passes no literal confirm or cancel label", () => {
     for (const { file, text } of sources) {
-      expect(text, `${file} passes a literal label`).not.toMatch(/\b(confirmLabel|cancelLabel):\s*"/);
+      // #150: the first version only caught double quotes, so a single-quoted label slipped past.
+      expect(text, `${file} passes a literal label`).not.toMatch(
+        /\b(confirmLabel|cancelLabel):\s*["'`]/
+      );
+    }
+  });
+
+  it("asks only for keys that could resolve, with no whitespace in them", () => {
+    // #150: a key with a space in it is never a catalog path, so it would render as text.
+    for (const key of requestedKeys) {
+      expect(key, `confirm.${key} is not a key`).toMatch(/^[A-Za-z0-9_.]+$/);
     }
   });
 

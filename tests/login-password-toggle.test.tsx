@@ -59,7 +59,15 @@ describe("#24 sign-in password toggle", () => {
       expect(toggle.getAttribute("aria-pressed")).toBe("false");
       expect(toggle.getAttribute("type")).toBe("button");
 
+      // #158: the name and the pressed state are not the effect. If the input were pinned to
+      // type="password", every assertion above would still pass while the toggle did nothing.
+      const passwordInput = document.getElementById("password") as HTMLInputElement | null;
+      expect(passwordInput).not.toBeNull();
+      expect(passwordInput!.type).toBe("password");
+
       fireEvent.click(toggle);
+
+      expect(passwordInput!.type).toBe("text");
 
       const toggled = screen.getByRole("button", { name: hide });
       expect(toggled).toBe(toggle);

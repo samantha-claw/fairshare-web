@@ -20,7 +20,6 @@ export function LanguageSwitcher({ className }: { className?: string }) {
   const fullPathname = usePathname();
   const t = useTranslations("languageSwitcher");
 
-  const currentLocale = LOCALES.find((l) => l.code === locale) ?? LOCALES[0];
   const otherLocale = LOCALES.find((l) => l.code !== locale) ?? LOCALES[1];
   const colorClass = localeColors[locale] ?? "text-text-secondary";
 
@@ -36,7 +35,10 @@ export function LanguageSwitcher({ className }: { className?: string }) {
       aria-label={t("switchTo", { language: otherLocale.label })}
     >
       <Globe className="h-3.5 w-3.5" />
-      <span>{currentLocale.label}</span>
+      {/* #165: the visible text is the language this control switches *to*, so it agrees with the
+          accessible name. Showing the current language made a voice-control user say "English"
+          on /en and get no match, because the name said "Switch to العربية". */}
+      <span>{otherLocale.label}</span>
     </a>
   );
 }

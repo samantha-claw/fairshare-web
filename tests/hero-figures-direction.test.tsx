@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import fs from "node:fs";
 import path from "node:path";
@@ -55,14 +55,17 @@ describe("#26 hero figures keep number then plus", () => {
     it(`isolates every hero figure in ${locale}`, () => {
       h.pathname = `/${locale}`;
       const messages = messagesFor(locale);
-      const { container } = render(
+      render(
         <NextIntlClientProvider locale={locale} messages={messages}>
           <HeroSection />
         </NextIntlClientProvider>
       );
 
-      const figures = Array.from(container.querySelectorAll("div")).filter((el) =>
-        /^(\$)?[\d.]+[KM]?\+$/.test((el.textContent ?? "").trim())
+      // #184: the three figures are catalog entries, so the expected text comes from the catalog
+      // rather than from a digit-shaped regex, which would only ever match the English ones.
+      const hero = messages.landing.heroSection;
+      const figures = [hero.statUsersValue, hero.statTrackedValue, hero.statCountriesValue].map(
+        (value) => screen.getByText(value)
       );
       expect(figures).toHaveLength(3);
 
@@ -71,6 +74,14 @@ describe("#26 hero figures keep number then plus", () => {
         // the reading side of the number.
         expect(figure.getAttribute("dir")).toBe("ltr");
         expect((figure.textContent ?? "").trim().endsWith("+")).toBe(true);
+      }
+
+      if (locale === "ar") {
+        // #184: K and M are English abbreviations and must not survive into the Arabic hero.
+        for (const value of [hero.statUsersValue, hero.statTrackedValue, hero.statCountriesValue]) {
+          expect(value).not.toMatch(/[KM]/);
+        }
+        expect(hero.statTrackedValue).not.toContain("$");
       }
     });
   }
