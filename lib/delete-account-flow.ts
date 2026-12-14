@@ -1,0 +1,121 @@
+// #226 — deleting an account also has to remove the uploaded avatar object, and the two steps have a
+// fixed order: the storage call needs the caller's session, and once the account is gone that session
+// can no longer delete anything. The database cannot do this itself (Supabase refuses a direct delete
+// on its storage tables), so the removal is the app's.
+//
+// Everything that decides what happened lives here, in one function, so the flow reads top to bottom
+// and the ordering can be changed in one place.
+
+export const AVATAR_BUCKET = "avatars";
+
+/** The object name `use-profile-edit` uploads to: one constant path per user, upserted in place. */
+export function avatarObjectPath(userId: string): string {
+  return `${userId}/profile_image`;
+}
+
+/** The object path inside the bucket, from a public URL: `.../storage/v1/object/public/avatars/<path>`. */
+export function avatarPathFromPublicUrl(avatarUrl: string | null | undefined): string | null {
+  if (!avatarUrl || !avatarUrl.trim()) return null;
+  try {
+    const url = new URL(avatarUrl);
+    const marker = "/avatars/";
+    const at = url.pathname.indexOf(marker);
+    if (at === -1) return null;
+    const path = decodeURIComponent(url.pathname.slice(at + marker.length));
+    return path.length > 0 ? path : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The single object to ask storage to remove, from the reference read **before** the deletion runs.
+ *
+ * The deletion anonymises the profile and clears `avatar_url`, so this value only exists beforehand.
+ * The reference is the only evidence of what was actually uploaded, so it is the only thing we remove:
+ * no computed key, no enumeration, no guessing at older conventions. A reference that does not resolve
+ * to an object in the `avatars` bucket, or that resolves to a path outside the caller's own folder, is
+ * not something this code will touch, so it returns null and nothing is removed.
+ */
+export function resolveAvatarPath(
+  userId: string,
+  avatarUrl: string | null | undefined
+): string | null {
+  if (!avatarUrl || !avatarUrl.trim()) return null;
+  const path = avatarPathFromPublicUrl(avatarUrl);
+  if (!path) return null;
+  if (!path.startsWith(`${userId}/`)) return null;
+  return path;
+}
+
+/**
+ * Storage answers a removal of a key that is not there with NoSuchKey. The key here always comes from
+ * the profile's own reference and is verified to be the caller's, so NoSuchKey means the object really
+ * is gone.
+ */
+export function isAlreadyGone(error: unknown): boolean {
+  if (typeof error !== "object" || error === null) return false;
+  const message = (error as { message?: unknown }).message;
+  return typeof message === "string" && /NoSuchKey|not found/i.test(message);
+}
+
+export type DeletionOutcome =
+  | { status: "refused"; error: unknown }
+  | { status: "unconfirmed"; error: unknown }
+  | { status: "deleted"; avatarRemoved: true }
+  | { status: "deleted-avatar-left"; error: unknown };
+
+export interface DeletionSteps {
+  /** `delete_my_account`: rechecks eligibility and anonymises the profile in place. */
+  deleteAccount: () => Promise<{ error?: unknown; status?: number }>;
+  /** `storage.remove` for the caller's own avatar object, if there is one to remove. */
+  removeAvatar: () => Promise<{ error: unknown | null }>;
+}
+
+/**
+ * A refusal is a Postgres error the server actually returned, which is why it carries a SQLSTATE in
+ * `code`. Anything without one — a lost response, a timeout, a 5xx with no body — is not a refusal:
+ * nothing proves the transaction did not commit, so it must not be reported as "your account is
+ * intact".
+ */
+function isRefusal(error: unknown): boolean {
+  if (typeof error !== "object" || error === null) return false;
+  const code = (error as { code?: unknown }).code;
+  return typeof code === "string" && code.length > 0;
+}
+
+/**
+ * refused:             the server said no. Nothing was deleted, so nothing else runs.
+ * unconfirmed:         no usable answer. The deletion may or may not have committed, so neither the
+ *                      refusal copy nor the success path is true.
+ * deleted:             the RPC answered 204, so the transaction committed, and the object went with it.
+ * deleted-avatar-left: committed, but the picture is still there. A distinct outcome because it must
+ *                      never be reported as a clean deletion.
+ */
+export async function runDeletionFlow(steps: DeletionSteps): Promise<DeletionOutcome> {
+  let response: { error?: unknown; status?: number };
+
+  try {
+    response = await steps.deleteAccount();
+  } catch (error) {
+    // A throw is exactly the ambiguous case: the request may have reached the server and committed.
+    return { status: "unconfirmed", error };
+  }
+
+  if (response?.error) {
+    return isRefusal(response.error)
+      ? { status: "refused", error: response.error }
+      : { status: "unconfirmed", error: response.error };
+  }
+
+  // PostgREST answers a successful void RPC with 204 and no body. Anything else is not proof that the
+  // deletion committed, however clean it looks.
+  if (response?.status !== 204) {
+    return { status: "unconfirmed", error: null };
+  }
+
+  const removal = await steps.removeAvatar();
+  if (removal.error) return { status: "deleted-avatar-left", error: removal.error };
+
+  return { status: "deleted", avatarRemoved: true };
+}

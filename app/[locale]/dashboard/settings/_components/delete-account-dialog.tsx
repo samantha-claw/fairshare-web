@@ -13,6 +13,12 @@ import {
   parseDeletionBlockers,
   type DeletionBlocker,
 } from "@/lib/deletion-blockers";
+import {
+  AVATAR_BUCKET,
+  isAlreadyGone,
+  resolveAvatarPath,
+  runDeletionFlow,
+} from "@/lib/delete-account-flow";
 import { Modal } from "@/components/ui/modal";
 import {
   AlertTriangle,
@@ -68,11 +74,52 @@ export function DeleteAccountDialog({ username }: DeleteAccountDialogProps) {
     const supabase = createClient();
 
     try {
-      const { error } = await supabase.rpc("delete_my_account");
+      // The avatar object is addressed by a path derived from the user id, and the storage call has to
+      // run on the caller's own session, so the id is read while the account still exists.
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      const userId = user?.id ?? null;
+
+      // #226: the avatar reference is read BEFORE the deletion, because the deletion anonymises the
+      // profile and clears it. Read afterwards it would always be null and the derived key would never
+      // be used.
+      let avatarPath: string | null = null;
+      if (userId) {
+        const { data: profile } = await supabase
+          .from("profiles")
+          .select("avatar_url")
+          .eq("id", userId)
+          .maybeSingle();
+        avatarPath = resolveAvatarPath(userId, profile?.avatar_url ?? null);
+      }
 
       if (abortRef.current) return;
 
-      if (error) {
+      // #226: the order of the two steps lives in `runDeletionFlow`, not here.
+      const outcome = await runDeletionFlow({
+        deleteAccount: () => supabase.rpc("delete_my_account"),
+        removeAvatar: async () => {
+          // No reference to an object means nothing to remove. It is not a claim that no object exists.
+          if (!avatarPath) return { error: null };
+          const removal = await supabase.storage
+            .from(AVATAR_BUCKET)
+            .remove([avatarPath]);
+          if (removal.error && isAlreadyGone(removal.error)) {
+            return { error: null };
+          }
+          return removal;
+        },
+      });
+
+      if (abortRef.current) return;
+
+      if (outcome.status === "refused") {
+        const error = outcome.error as {
+          code?: string | null;
+          message?: string | null;
+          details?: unknown;
+        };
         // Open balances: the database names the groups in `details`, and the user needs them. Both the
         // identifier and the payload are required - `23514` on its own also covers the deleted-account
         // guard and ordinary constraint failures (refusal contract, #215).
@@ -98,6 +145,24 @@ export function DeleteAccountDialog({ username }: DeleteAccountDialogProps) {
         // never shown to the user.
         console.error("deleteAccount failed", error);
         toast.error(t("deleteAccount.errors.failed"));
+        setIsDeleting(false);
+        return;
+      }
+
+      if (outcome.status === "unconfirmed") {
+        // No usable answer: the request may have reached the server and committed. Neither "your
+        // account is intact" nor "it was deleted" is true here, and nothing is touched.
+        console.error("deleteAccount: could not confirm the deletion", outcome.error);
+        toast.error(t("deleteAccount.errors.unconfirmed"));
+        setIsDeleting(false);
+        return;
+      }
+
+      if (outcome.status === "deleted-avatar-left") {
+        // The account is gone and the picture is not. This must never read like a clean deletion: the
+        // success message would claim the removal the storage call did not deliver.
+        console.error("deleteAccount: account deleted, avatar not removed", outcome.error);
+        toast.error(t("deleteAccount.errors.avatarNotRemoved"));
         setIsDeleting(false);
         return;
       }

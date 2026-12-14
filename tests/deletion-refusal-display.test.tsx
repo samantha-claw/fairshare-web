@@ -45,7 +45,18 @@ vi.mock("@/components/ui/modal", () => ({
 vi.mock("@/lib/supabase/client", () => ({
   createClient: () => ({
     rpc: state.rpc,
-    auth: { signOut: async () => ({ error: null }) },
+    auth: {
+      getUser: async () => ({ data: { user: { id: "u-1" } }, error: null }),
+      signOut: async () => ({ error: null }),
+    },
+    // #226 added a profile read and a storage client to the same handler; these refusals never reach
+    // either of them past the read.
+    from: () => ({
+      select: () => ({
+        eq: () => ({ maybeSingle: async () => ({ data: { avatar_url: null }, error: null }) }),
+      }),
+    }),
+    storage: { from: () => ({ remove: async () => ({ data: [], error: null }) }) },
   }),
 }));
 
