@@ -1161,6 +1161,8 @@
       "passwordTooShort": "يجب أن تتكون كلمة المرور من 8 أحرف على الأقل.",
       "passwordsDoNotMatch": "كلمتا المرور غير متطابقتين.",
       "passwordUpdated": "تم تحديث كلمة المرور بنجاح.",
+      "emailUpdateFailed": "تعذّر تحديث بريدك الإلكتروني. حاول مرة أخرى.",
+      "passwordUpdateFailed": "تعذّر تحديث كلمة المرور. حاول مرة أخرى.",
       "unexpectedError": "حدث خطأ غير متوقع. حاول مرة أخرى."
     },
     "friends": {
