@@ -943,6 +943,7 @@
     "changePhoto": "Change Photo",
     "removePhoto": "Remove Photo",
     "avatarDeleteFailed": "Your photo is gone from your profile, but the stored file could not be deleted.",
+    "profileUpdateFailed": "Your changes were not saved: the profile could not be found. Nothing was deleted.",
     "displayName": "Display Name",
     "displayNameHint": "This is your public name visible to everyone.",
     "displayNamePlaceholder": "How others see you",

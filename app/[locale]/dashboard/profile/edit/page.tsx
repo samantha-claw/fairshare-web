@@ -8,6 +8,7 @@ import {
   useProfileEdit,
   USERNAME_TAKEN,
   AVATAR_DELETE_FAILED,
+  PROFILE_UPDATE_FAILED,
 } from "@/hooks/use-profile-edit";
 import { Spinner } from "@/components/ui/spinner";
 import { Avatar } from "@/components/ui/avatar";
@@ -361,7 +362,9 @@ export default function EditProfilePage() {
             <div className="mb-6 flex items-center gap-2 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3">
               <AlertCircle className="h-4 w-4 flex-shrink-0 text-rose-500" />
               <p className="text-sm font-medium text-rose-700">
-                {e.errors.general}
+                {e.errors.general === PROFILE_UPDATE_FAILED
+                  ? t("profileUpdateFailed")
+                  : e.errors.general}
               </p>
             </div>
           )}
