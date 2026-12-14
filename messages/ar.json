@@ -186,7 +186,9 @@
       "checkEmailTitle": "تحقق من بريدك الإلكتروني",
       "checkEmailDesc": "أرسلنا رابط إعادة تعيين كلمة المرور إلى {email}.",
       "showPassword": "إظهار كلمة المرور",
-      "hidePassword": "إخفاء كلمة المرور"
+      "hidePassword": "إخفاء كلمة المرور",
+      "showConfirmPassword": "إظهار تأكيد كلمة المرور",
+      "hideConfirmPassword": "إخفاء تأكيد كلمة المرور"
     }
   },
   "balances": {
@@ -648,7 +650,10 @@
       "ctaSecondary": "شاهد كيف يعمل",
       "statUsers": "مستخدمين",
       "statTracked": "مُتتبّع",
-      "statCountries": "دول"
+      "statCountries": "دول",
+      "statUsersValue": "10 آلاف+",
+      "statTrackedValue": "2 مليون+",
+      "statCountriesValue": "50+"
     },
     "features": {
       "sectionLabel": "المزايا",
@@ -1169,7 +1174,7 @@
       "accepted": "تم قبول طلب الصداقة!",
       "declined": "تم رفض الطلب.",
       "declineFailed": "فشل رفض الطلب.",
-      "removeConfirmTitle": "هل أنت متأكد من إزالة هذا الصديق؟",
+      "removeConfirmTitle": "إزالة هذا الصديق؟",
       "removed": "تمت إزالة الصديق.",
       "removeFailed": "فشل إزالة الصديق.",
       "sendRequestFailed": "فشل إرسال طلب الصداقة.",
