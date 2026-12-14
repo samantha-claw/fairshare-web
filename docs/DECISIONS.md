@@ -39,6 +39,23 @@ Money code may now merge under this spec. Stage 2B items (#15, #35, #36, #56) im
 - **Schema verdicts.** Of 10 tables, 18 triggers, and 46 functions: 12 objects removed, 28 simplified, 24 kept. Removals: the `balances` table and its two triggers; `update_balances_on_split`, `update_balances_on_settlement_approved`; `get_user_dashboard_balances`, `get_user_total_balance` (dead, zero call sites — #12 drops them rather than hardening them); `is_group_member`, `is_group_owner`; `add_owner_to_group`, `add_creator_to_group_members`; `rls_auto_enable`. `check_username_available` is **not** removed: it is kept and repurposed as a `SECURITY DEFINER` boolean-only `username_available` check for signup (see #62), returning available/unavailable and nothing else, rate-limited, with the server's uniqueness check authoritative at submission.
 - **UI.** A separate block per currency on the group page and in exports; settle per bucket; sign, amount, and currency together in RTL; `total_paid` and `total_owed` kept for the PDF, net balance enough for the in-app list; Pay uses the server-provided transfer amount.
 
+### #207 - `avatar_url` is bounded, and signup metadata is client-supplied, 2026-12-13
+
+Recorded from [API]'s review of #204. Not an RFC outcome: a fact about the column and the rules that
+follow from it.
+
+- **Signup metadata is client-supplied.** `handle_new_user()` reads `raw_user_meta_data`, and for an
+  email sign-up the client sets it. Our own `signUp` call sends only `username` and `full_name`, but a
+  crafted call to the auth endpoint can send `avatar_url` too. So `profiles.avatar_url` written at
+  signup is a client-chosen string: do not treat it as provider-trusted, and do not assume it came from
+  Google because the app offers a Google sign-in.
+- **It is bounded now.** `20261212270000` drops a signup value longer than 2048 characters to NULL and
+  adds `profiles_avatar_url_len` as the backstop for every other writer. Dropped rather than truncated:
+  a truncated URL is a guaranteed 404, which renders as a broken image instead of the placeholder.
+- **What the #204 scheme filter is not.** It is a case-insensitive `^https?://` prefix test. It
+  constrains the scheme and nothing else - not the host, not the length, not the path. Any check that
+  needs the stored host to be trustworthy belongs where the value is used, not in this trigger.
+
 #15 and #36 are unblocked as deletions once this entry is merged: #15 by construction, #36 by the one definition, #37 by the server-side simplifier.
 
 ### #175 - `decline_friend_request` removed, 2026-12-13
