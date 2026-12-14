@@ -57,11 +57,16 @@
 --     the money path wants, and it changed by side effect rather than by anyone writing was_member_of.
 --   - members_update_owner_roles carries an UPDATE policy for a group owner, and since this migration
 --     it would cover left_at too, but `authenticated` holds no UPDATE privilege on group_members: the
---     grant matrix gives it SELECT and INSERT only, so the policy is inert and no client, owner
---     included, can rewrite left_at. Re-adding a member is not a money write, so the policy stays as
---     it is rather than being replaced with an RPC in this PR. Measured 2026-12-14 on a fresh chain
---     from main and on the Dev copy: has_table_privilege('authenticated','public.group_members',
---     'UPDATE') is false, and an authenticated PATCH of a membership row returns 42501 (#250).
+--     grant matrix gives it SELECT and INSERT only, so the policy is inert and a direct table UPDATE
+--     from the client is impossible. Measured 2026-12-14 on a fresh chain from main and on the Dev
+--     copy: has_table_privilege('authenticated','public.group_members','UPDATE') is false, and an
+--     authenticated PATCH of a membership row returns 42501 (#250).
+--   - an owner can still undo a leave, by RPC rather than by the policy: add_member_to_group is
+--     SECURITY DEFINER, owner-only, granted to authenticated, and clears left_at when the owner
+--     re-adds a departed friend, while join_group_securely does the same for the caller holding a
+--     valid invite token. Nothing in this chain is FORCE ROW LEVEL SECURITY, so the definer body is
+--     not stopped by the policy above. Re-adding a member is not a money write, so neither path is
+--     changed here; whether a departed member should be re-addable at all is #250's remaining question.
 --
 -- The zero-balance rule on leaving is unchanged: it is a guard at the moment of leaving, not a
 -- permanent invariant. A departed member can still end up with a balance if a pre-leave expense is
