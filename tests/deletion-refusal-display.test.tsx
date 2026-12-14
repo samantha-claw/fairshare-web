@@ -63,6 +63,14 @@ const BLOCKERS = [
   { group_id: "g-2", group_name: "Beit Sitti", currency: "EUR", net_balance: -12.5 },
 ];
 
+// The identifiers from the refusal contract on #215 (comment 7685421518, measured at `386ad84`).
+const OPEN_BALANCES = "CANNOT_DELETE_HAS_OPEN_BALANCES";
+const ADD_DELETED_ACCOUNT = "CANNOT_ADD_DELETED_ACCOUNT";
+const HAS_DEBT = "CANNOT_DELETE_HAS_DEBT";
+const OWNS_GROUPS = "CANNOT_DELETE_OWNS_GROUPS";
+const CHECK_VIOLATION =
+  'new row for relation "expenses" violates check constraint "positive_amount"';
+
 async function submitDeletion(locale: Locale) {
   state.locale = locale;
   render(<DeleteAccountDialog username="kli" />);
@@ -80,66 +88,119 @@ afterEach(() => {
   state.toastError.mockReset();
 });
 
+const LOCALES = ["en", "ar"] as Locale[];
+
 describe("#215 the deletion refusal names the groups that block it", () => {
-  it.each(["en", "ar"] as Locale[])(
-    "shows each group once with its amounts, in %s",
-    async (locale) => {
-      state.rpc.mockResolvedValue({
-        error: {
-          code: "23514",
-          message: "open balances",
-          details: JSON.stringify(BLOCKERS),
-        },
-      });
+  it.each(LOCALES)("shows each group once with its amounts, in %s", async (locale) => {
+    state.rpc.mockResolvedValue({
+      error: { code: "23514", message: OPEN_BALANCES, details: JSON.stringify(BLOCKERS) },
+    });
 
-      await submitDeletion(locale);
-      await waitFor(() => expect(screen.getByText(CATALOGS[locale].deleteAccount.blockersTitle)).toBeTruthy());
+    await submitDeletion(locale);
+    await waitFor(() => expect(screen.getByText(CATALOGS[locale].deleteAccount.blockersTitle)).toBeTruthy());
 
-      const text = document.body.textContent ?? "";
-      expect(text).toContain("Al Noor");
-      expect(text).toContain("Beit Sitti");
-      // Each amount formatted with its own currency.
-      expect(text).toContain(formatCurrency(40, "EUR", locale));
-      expect(text).toContain(formatCurrency(120, "EGP", locale));
-      expect(text).toContain(formatCurrency(-12.5, "EUR", locale));
-      // Named once even though it carries two currency buckets.
-      expect(text.split("Al Noor").length - 1).toBe(1);
-    }
-  );
+    const text = document.body.textContent ?? "";
+    expect(text).toContain("Al Noor");
+    expect(text).toContain("Beit Sitti");
+    // Each amount formatted with its own currency.
+    expect(text).toContain(formatCurrency(40, "EUR", locale));
+    expect(text).toContain(formatCurrency(120, "EGP", locale));
+    expect(text).toContain(formatCurrency(-12.5, "EUR", locale));
+    // Named once even though it carries two currency buckets.
+    expect(text.split("Al Noor").length - 1).toBe(1);
+    // The machine identifier is never shown to a person.
+    expect(text).not.toContain(OPEN_BALANCES);
+  });
 });
 
-// `23514` is not unique to open balances any more: the deleted-account guard raises it too. So the
-// payload is what decides whether this is "settle these balances" or "something else refused you".
-// Each of these is a 23514 that must fall through to the plain failure message with no group names.
-describe("#215 a 23514 without a blockers payload is not shown as a balance refusal", () => {
-  const unusable: [string, unknown][] = [
-    ["no details at all", null],
-    ["empty details", ""],
-    ["the deleted-account refusal's own message", "CANNOT_ADD_DELETED_ACCOUNT"],
-    ["JSON that parses to an object, not an array", JSON.stringify({ code: "CANNOT_ADD_DELETED_ACCOUNT" })],
-    ["an empty blockers array", "[]"],
+// `23514` is a class, not a refusal: the deleted-account guard and ordinary CHECK violations share it.
+// Only the balances identifier with a parsable, non-empty array may name groups. Everything else,
+// including another identifier carrying a group-shaped payload, says the generic thing.
+describe("#215 only the balances identifier with a usable payload names groups", () => {
+  const unusable: { label: string; code: string; message: string; details: unknown }[] = [
+    {
+      label: "the deleted-account guard with its own object payload",
+      code: "23514",
+      message: ADD_DELETED_ACCOUNT,
+      details: JSON.stringify({ user_id: "u-1", path: "group_members" }),
+    },
+    {
+      label: "the deleted-account guard refusing an expense payer",
+      code: "23514",
+      message: ADD_DELETED_ACCOUNT,
+      details: JSON.stringify({ user_id: "u-1", path: "expenses.paid_by" }),
+    },
+    {
+      label: "a different identifier carrying a valid group array",
+      code: "23514",
+      message: ADD_DELETED_ACCOUNT,
+      details: JSON.stringify(BLOCKERS),
+    },
+    {
+      label: "an empty message carrying a valid group array",
+      code: "23514",
+      message: "",
+      details: JSON.stringify(BLOCKERS),
+    },
+    {
+      label: "an ordinary check-constraint failure",
+      code: "23514",
+      message: CHECK_VIOLATION,
+      details: null,
+    },
+    { label: "open balances with no details", code: "23514", message: OPEN_BALANCES, details: null },
+    { label: "open balances with an empty string", code: "23514", message: OPEN_BALANCES, details: "" },
+    {
+      label: "open balances with an object instead of an array",
+      code: "23514",
+      message: OPEN_BALANCES,
+      details: JSON.stringify({ user_id: "u-1", path: "group_members" }),
+    },
+    { label: "open balances with an empty array", code: "23514", message: OPEN_BALANCES, details: "[]" },
   ];
 
-  const cases = unusable.flatMap(([label, details]) =>
-    (["en", "ar"] as Locale[]).map((locale) => ({ label, details, locale }))
-  );
+  const cases = unusable.flatMap((entry) => LOCALES.map((locale) => ({ ...entry, locale })));
 
-  it.each(cases)(
-    "shows the failure message and no group names for $label, in $locale",
-    async ({ details, locale }) => {
-      state.rpc.mockResolvedValue({
-        error: { code: "23514", message: "CANNOT_ADD_DELETED_ACCOUNT", details },
-      });
+  it.each(cases)("shows the failure message and no group names for $label, in $locale", async ({
+    code,
+    message,
+    details,
+    locale,
+  }) => {
+    state.rpc.mockResolvedValue({ error: { code, message, details } });
 
-      await submitDeletion(locale);
+    await submitDeletion(locale);
 
-      await waitFor(() =>
-        expect(state.toastError).toHaveBeenCalledWith(CATALOGS[locale].deleteAccount.errors.failed)
-      );
-      expect(screen.queryByText(CATALOGS[locale].deleteAccount.blockersTitle)).toBeNull();
-      const text = document.body.textContent ?? "";
-      expect(text).not.toContain("Al Noor");
-      expect(text).not.toContain("Beit Sitti");
-    }
-  );
+    await waitFor(() =>
+      expect(state.toastError).toHaveBeenCalledWith(CATALOGS[locale].deleteAccount.errors.failed)
+    );
+    expect(screen.queryByText(CATALOGS[locale].deleteAccount.blockersTitle)).toBeNull();
+    const text = document.body.textContent ?? "";
+    expect(text).not.toContain("Al Noor");
+    expect(text).not.toContain("Beit Sitti");
+  });
+});
+
+describe("#215 the two P0001 raises are told apart by their identifier", () => {
+  it.each(LOCALES)("shows the debt message for %s", async (locale) => {
+    state.rpc.mockResolvedValue({ error: { code: "P0001", message: HAS_DEBT, details: null } });
+
+    await submitDeletion(locale);
+
+    await waitFor(() =>
+      expect(state.toastError).toHaveBeenCalledWith(CATALOGS[locale].deleteAccount.errors.hasDebt)
+    );
+    expect(state.toastError).not.toHaveBeenCalledWith(CATALOGS[locale].deleteAccount.errors.failed);
+  });
+
+  it.each(LOCALES)("does not call owning a group a debt, in %s", async (locale) => {
+    state.rpc.mockResolvedValue({ error: { code: "P0001", message: OWNS_GROUPS, details: null } });
+
+    await submitDeletion(locale);
+
+    await waitFor(() =>
+      expect(state.toastError).toHaveBeenCalledWith(CATALOGS[locale].deleteAccount.errors.failed)
+    );
+    expect(state.toastError).not.toHaveBeenCalledWith(CATALOGS[locale].deleteAccount.errors.hasDebt);
+  });
 });

@@ -1,7 +1,8 @@
 // #215 — the deletion refusal carries the groups that block it, in `error.details`. These helpers read
 // that payload and turn it into the lines the dialog shows, so the dialog does not parse a payload
-// inline. The shape is JSON text (the documented PostgREST contract, answered on #215) and that is the
-// path these helpers take; anything else is handled defensively, not as an alternative contract.
+// inline. The shape was measured in Postgres (`GET STACKED DIAGNOSTICS`, refusal contract on #215) and
+// has not been observed through an authenticated PostgREST response, so parsing stays defensive: JSON
+// text is the expected form, an already-parsed value is accepted rather than thrown away.
 
 import { formatCurrency } from "@/lib/utils";
 
@@ -13,26 +14,37 @@ export interface DeletionBlocker {
 }
 
 /**
- * The SQLSTATE the database raises for open balances. The message text is for humans and can change, so
- * the code is what is matched; the older debt codes are handled separately.
- *
- * `23514` is not unique to this refusal: the deleted-account guard raises it too
- * (`CANNOT_ADD_DELETED_ACCOUNT`). So the code alone only says "the database refused this write". What
- * makes it a balance refusal is the payload, and the dialog renders the group list only when that
- * payload parses into a non-empty blockers array; anything else falls back to the generic message.
+ * The machine identifiers the database raises, from the refusal contract on #215 (comment 7685421518,
+ * measured at `386ad84`). Matched by exact equality: they are the only field that tells the two `23514`
+ * refusals apart, and none of them is ever shown to a person.
  */
-const OPEN_BALANCES_SQLSTATE = "23514";
+export const CANNOT_DELETE_HAS_OPEN_BALANCES = "CANNOT_DELETE_HAS_OPEN_BALANCES";
+export const CANNOT_DELETE_HAS_DEBT = "CANNOT_DELETE_HAS_DEBT";
 
-export function isOpenBalancesRefusal(
-  error: { code?: string | null } | null | undefined
-): boolean {
-  return error?.code === OPEN_BALANCES_SQLSTATE;
+/**
+ * The message is the discriminator, not the SQLSTATE: `23514` covers open balances, the deleted-account
+ * guard and ordinary CHECK violations alike, so branching on the code would conflate three different
+ * refusals. Nothing here reads `code`, and nothing here shows an identifier to a person.
+ */
+interface RefusalError {
+  code?: string | null;
+  message?: string | null;
+}
+
+/** Open balances: the balances identifier, and then `details` carries the groups as a JSON array. */
+export function isOpenBalancesRefusal(error: RefusalError | null | undefined): boolean {
+  return error?.message === CANNOT_DELETE_HAS_OPEN_BALANCES;
+}
+
+/** Owes a pending settlement: the debt identifier, with no `details`. */
+export function isHasDebtRefusal(error: RefusalError | null | undefined): boolean {
+  return error?.message === CANNOT_DELETE_HAS_DEBT;
 }
 
 /**
- * `details` arrives as JSON text: the documented PostgREST contract delivers it that way (answered on
- * #215), so parsing text is the primary path. Anything that is not a usable entry is dropped rather
- * than rendered as `undefined`.
+ * `details` is expected as JSON text, the form the database raises and the one measured on #215; the
+ * HTTP form is unverified, so an already-parsed value is accepted too. Anything that is not a usable
+ * entry is dropped rather than rendered as `undefined`.
  */
 export function parseDeletionBlockers(details: unknown): DeletionBlocker[] {
   const value = readDetails(details);
@@ -53,10 +65,10 @@ export function parseDeletionBlockers(details: unknown): DeletionBlocker[] {
 }
 
 /**
- * The documented payload: one entry per group per currency bucket, serialised as JSON text.
+ * The payload: one entry per group per currency bucket, raised as JSON text.
  *
- * The array branch is defensive handling only, for a client that hands us an already-parsed value. It
- * is not an alternative contract and nothing in the app relies on it; the contract says text.
+ * The array branch is defensive handling for a client that hands us an already-parsed value. It is not
+ * an alternative contract, and nothing in the app relies on it.
  */
 function readDetails(details: unknown): unknown {
   if (typeof details === "string") {

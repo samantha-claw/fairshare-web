@@ -8,6 +8,7 @@ import { createClient } from "@/lib/supabase/client";
 import { useToast } from "@/providers/toast-provider";
 import {
   groupBlockerLines,
+  isHasDebtRefusal,
   isOpenBalancesRefusal,
   parseDeletionBlockers,
   type DeletionBlocker,
@@ -72,7 +73,9 @@ export function DeleteAccountDialog({ username }: DeleteAccountDialogProps) {
       if (abortRef.current) return;
 
       if (error) {
-        // Open balances: the database names the groups in `details`, and the user needs them.
+        // Open balances: the database names the groups in `details`, and the user needs them. Both the
+        // identifier and the payload are required - `23514` on its own also covers the deleted-account
+        // guard and ordinary constraint failures (refusal contract, #215).
         if (isOpenBalancesRefusal(error)) {
           const entries = parseDeletionBlockers(
             (error as { details?: unknown }).details
@@ -82,25 +85,19 @@ export function DeleteAccountDialog({ username }: DeleteAccountDialogProps) {
             setIsDeleting(false);
             return;
           }
-          // A refusal with no usable payload still says something true.
-          toast.error(t("deleteAccount.errors.failed"));
+        } else if (isHasDebtRefusal(error)) {
+          console.error("deleteAccount failed: has debt", error);
+          toast.error(t("deleteAccount.errors.hasDebt"));
           setIsDeleting(false);
           return;
         }
 
-        // Check for the specific debt-prevention error
-        if (
-          error.message?.includes("CANNOT_DELETE_HAS_DEBT") ||
-          error.code === "P0001" // Postgres RAISE EXCEPTION code
-        ) {
-          console.error("deleteAccount failed: has debt", error);
-          toast.error(
-            t("deleteAccount.errors.hasDebt")
-          );
-        } else {
-          console.error("deleteAccount failed", error);
-          toast.error(t("deleteAccount.errors.failed"));
-        }
+        // Everything else says the generic thing rather than naming groups that may not be the reason:
+        // a balances refusal with no usable payload, the deleted-account guard, an ordinary constraint
+        // failure, or another identifier carrying a group-shaped payload. The identifier itself is
+        // never shown to the user.
+        console.error("deleteAccount failed", error);
+        toast.error(t("deleteAccount.errors.failed"));
         setIsDeleting(false);
         return;
       }
