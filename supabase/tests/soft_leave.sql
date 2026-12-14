@@ -437,21 +437,30 @@ BEGIN
     '5i a departed member who is not the recipient cannot approve it (' || v_r || ')');
 END $$;
 
--- 5j. account deletion is refused while the account still appears in a shared ledger ---------------
+-- 5j. account deletion no longer depends on the ledger --------------------------------------------
+-- This block used to assert the opposite: that a user with shared money history was refused with
+-- CANNOT_DELETE_HAS_SHARED_MONEY, because deleting the profile cascaded the ledger away. #124 removed
+-- that wall by keeping the profile and the money rows, so the assertion here is gone rather than
+-- weakened, and the replacement rule - the account deletes and the ledger is unchanged - is covered in
+-- `supabase/tests/account_deletion.sql`, including the RESTRICT foreign keys that make a stray profile
+-- deletion fail loudly.
+--
+-- u3 keeps its account on purpose: the member-list block below asserts its display name, and u3 is the
+-- fixture with the shared history, so deleting it here would test the new rule by breaking a later
+-- block. The user with no money history still deletes, which is the half of the old assertion that did
+-- not change.
 DO $$
 DECLARE
-  v_u3 uuid := (SELECT v FROM t_ids WHERE k='u3');
   v_u5 uuid := (SELECT v FROM t_ids WHERE k='u5');
   v_r  text;
 BEGIN
-  v_r := pg_temp.call_as('authenticated', v_u3, 'SELECT public.delete_my_account()');
-  PERFORM pg_temp.check(v_r LIKE '23514|%CANNOT_DELETE_HAS_SHARED_MONEY%',
-    '5j deleting an account with shared money history is refused (' || v_r || ')');
-
-  -- and it is not a blanket refusal: a user with no group money history can still delete theirs
   v_r := pg_temp.call_as('authenticated', v_u5, 'SELECT public.delete_my_account()');
   PERFORM pg_temp.check(v_r = 'ok',
-    '5j while a user with no group money history can still delete theirs (' || v_r || ')');
+    '5j a user with no group money history can still delete their account (' || v_r || ')');
+
+  PERFORM pg_temp.check(
+    (SELECT deleted_at FROM public.profiles WHERE id = v_u5) IS NOT NULL,
+    '5j and the deletion is recorded on the profile rather than by removing the row');
 END $$;
 
 -- 6. the member list separates active from departed -----------------------------------------------

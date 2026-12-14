@@ -7,6 +7,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { createClient } from "@/lib/supabase/client";
 import { motion } from "framer-motion";
 import { useTranslations } from "next-intl";
+import { DeletionNoticeBanner } from "@/components/auth/deletion-notice-banner";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -44,6 +45,9 @@ export default function LoginPage() {
       animate={{ opacity: 1, y: 0 }}
       className="w-full max-w-md"
     >
+      {/* #226: a deletion whose picture cleanup failed leaves a one-shot warning here. */}
+      <DeletionNoticeBanner />
+
       {/* ── Logo / Header ── */}
       <div className="mb-8 text-center">
         <motion.div
