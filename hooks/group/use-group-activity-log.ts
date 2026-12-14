@@ -18,8 +18,9 @@ import type { ActivityLogRow } from "@/types/group";
 export const GROUP_ACTIVITY_LIMIT = 20;
 
 /**
- * Reads `activity_log` for one group, newest first. Nothing in the app read this table before #265,
- * so there is no cache or realtime path to reuse; the caller refetches when the group data does.
+ * Reads `activity_log` for one group, newest first. Nothing in the app read this table before #265.
+ * The page wires `refetch` into the group's realtime subscription, so a row written while the tab is
+ * open (a transfer, a member change) appears without a reload.
  */
 export function useGroupActivityLog(groupId: string | undefined) {
   const supabase = createClient();

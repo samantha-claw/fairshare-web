@@ -70,7 +70,13 @@ export default function GroupDetailsPage() {
     data.currentUser,
     data.balances
   );
-  useGroupRealtime(groupId, data.refetch);
+  // The activity list is fed by its own query, so a realtime event has to refresh both: the group
+  // data and the rows this tab renders. Without this the transfer that #252 records would only appear
+  // after a reload.
+  useGroupRealtime(groupId, () => {
+    data.refetch();
+    activityLog.refetch();
+  });
 
   /* ── Page-local UI state ─────────────────────────────── */
   const [activeTab, setActiveTab] = useState("overview");

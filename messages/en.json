@@ -522,7 +522,7 @@
     "expenseDeleted": "An expense was deleted",
     "settlementRecorded": "A settlement was recorded",
     "memberAdded": "A member joined",
-    "memberRemoved": "A member left",
+    "memberRemoved": "A member was removed from the group",
     "groupCreated": "The group was created",
     "groupUpdated": "The group was updated",
     "settlementInitiated": "A settlement was started",

@@ -142,6 +142,29 @@ describe("#265 the group activity list renders what the row says", () => {
     expect(container.textContent).toContain("Someone transferred ownership of the group to Someone");
   });
 
+  it("does not clip the sentence it renders", () => {
+    // jsdom has no layout, so this cannot measure pixels; what it can do is refuse the two utilities
+    // that made the transfer row clip before the new owner's name at phone width (#265 review). The
+    // rendered evidence for the fix is a screenshot at 390px in both locales, not this assertion.
+    const { container } = renderFeed([
+      row("ownership_transferred", {
+        old_owner_display_name: "Dana Ruiz",
+        new_owner_display_name: "Kli Mixico",
+      }),
+    ]);
+
+    const sentence = Array.from(container.querySelectorAll("p")).find((p) =>
+      p.textContent?.includes("transferred ownership")
+    );
+    expect(sentence).toBeDefined();
+    expect(sentence?.className).not.toContain("truncate");
+    expect(sentence?.className).not.toContain("whitespace-nowrap");
+    // The full sentence is present in one node, so wrapping is the only thing layout has to decide.
+    expect(sentence?.textContent).toBe(
+      "Dana Ruiz transferred ownership of the group to Kli Mixico"
+    );
+  });
+
   it("says the group has no activity rather than showing an empty box", () => {
     const { container } = renderFeed([]);
 
@@ -172,6 +195,22 @@ describe("#265 the read itself", () => {
     expect(byMethod("select")[0].args[0]).toBe("id, action, metadata, created_at, user_id");
     expect(result.current.rows).toHaveLength(1);
     expect(result.current.failed).toBe(false);
+  });
+
+  it("can be asked to read again, which is what the realtime subscription does", async () => {
+    // The page wires this into useGroupRealtime: without it a transfer written while the tab is open
+    // would only appear after a reload (#265 review).
+    const { result } = renderHook(() => useGroupActivityLog(GROUP));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(h.calls.filter((c) => c.method === "select")).toHaveLength(1);
+
+    h.rows = [row("ownership_transferred", { new_owner_display_name: "Sam" })];
+    await result.current.refetch();
+
+    await waitFor(() =>
+      expect(h.calls.filter((c) => c.method === "select")).toHaveLength(2)
+    );
+    await waitFor(() => expect(result.current.rows).toHaveLength(1));
   });
 
   it("reports a refused read as a failure rather than as an empty group", async () => {

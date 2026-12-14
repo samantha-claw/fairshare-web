@@ -130,17 +130,17 @@ export function GroupActivityFeed({
         </div>
       ) : (
         <ul className="space-y-1">
+          {/* The sentence wraps and the date sits under it. Side by side, a 12px sentence in a ~196px
+              column clipped before the new owner's name at phone width, which is the one thing this
+              list exists to show (#265 review). */}
           {rows.map((row) => (
-            <li
-              key={row.id}
-              className="flex items-start justify-between gap-3 rounded-xl px-3 py-2 hover:bg-surface-2/80"
-            >
-              <span className="min-w-0 truncate text-xs font-medium text-text-primary">
+            <li key={row.id} className="rounded-xl px-3 py-2 hover:bg-surface-2/80">
+              <p className="break-words text-xs font-medium leading-snug text-text-primary">
                 {rowText(row)}
-              </span>
-              <span className="whitespace-nowrap text-[10px] text-text-tertiary">
+              </p>
+              <p className="mt-0.5 text-[10px] text-text-tertiary">
                 {rowDate(row.created_at)}
-              </span>
+              </p>
             </li>
           ))}
         </ul>
