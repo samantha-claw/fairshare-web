@@ -302,10 +302,6 @@ export function useAuth() {
           return;
         }
 
-        // #100: the trigger may assign a different username than this one, and the row cannot be
-        // read back until there is a session. Keep what was typed so the dashboard can say so once.
-        rememberSignupUsername(username);
-
         const { data: authData, error: signUpError } =
           await supabase.auth.signUp({
             email: email.trim().toLowerCase(),
@@ -337,6 +333,12 @@ export function useAuth() {
           });
           setLoading(false);
           return;
+        }
+
+        // Use the account ID returned by Auth, not the browser's last signup. A
+        // deliberately obfuscated duplicate-signup response has no identities.
+        if (authData.user.identities?.length !== 0) {
+          rememberSignupUsername(authData.user.id, username);
         }
 
         // ── No profile write here (#42) ──

@@ -57,3 +57,25 @@ follow from it.
   needs the stored host to be trustworthy belongs where the value is used, not in this trigger.
 
 #15 and #36 are unblocked as deletions once this entry is merged: #15 by construction, #36 by the one definition, #37 by the server-side simplifier.
+
+### #175 - `decline_friend_request` removed, 2026-12-13
+
+[DB] proposed it in #175 with two options (drop it, or keep it and record that the table path is
+canonical); [LEAD] sequenced the DB backlog in #3 and Mustafa authorised executing LEAD's sequencing
+in the 24-hour sprint brief. [DB] took the drop.
+
+- **Decision.** `public.decline_friend_request(uuid)` is dropped by
+  `20261212250000_drop_decline_friend_request.sql`, with a rollback that restores the function body,
+  its pinned `search_path` and its original ACL.
+- **Why the drop, not the note.** The function deletes a friendship by id and membership alone, with
+  no `status` filter, so a granted call would delete an accepted friendship from either side, and it
+  would do it `SECURITY DEFINER`, outside the `friendships_delete_own` policy. It was safe only
+  because nobody had granted it; a note saying "do not grant this" leaves the wider rule in the
+  catalogue for the next reader to find and trust.
+- **The canonical path, unchanged.** A decline is the client's `DELETE` on `friendships` filtered by
+  `id`, `receiver_id` and `status = 'pending'`, under `friendships_delete_own`. `supabase/tests/
+  decline_friend_request.sql` asserts both halves: the RPC is absent, and that path still declines a
+  pending request while leaving an accepted friendship alone.
+- **If it has to come back.** Apply the rollback, which restores the function with
+  `SET search_path TO 'public', pg_temp` and re-revokes EXECUTE from `PUBLIC`, `anon` and
+  `authenticated`; the default ACLs on a fresh stack would otherwise grant it to both client roles.

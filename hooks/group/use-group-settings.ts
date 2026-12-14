@@ -34,14 +34,23 @@ export function useGroupSettings(
 
     setDeletingGroup(true);
     try {
-      const { error: deleteError } = await supabase
+      // #240 — a delete that matches no row comes back with no error, so the affected rows are asked
+      // for and an empty result is treated as a refusal. Without this the hook navigated to the
+      // dashboard as though the group were gone, while the row was still there.
+      const { data: deletedGroups, error: deleteError } = await supabase
         .from("groups")
         .delete()
         .eq("id", groupId)
-        .eq("owner_id", currentUser!);
+        .eq("owner_id", currentUser!)
+        .select("id");
 
       if (deleteError) {
-      toast.error(t("groupSettings.deleteFailed"));
+        toast.error(t("groupSettings.deleteFailed"));
+        return;
+      }
+
+      if (!deletedGroups?.length) {
+        toast.error(t("groupSettings.deleteRefused"));
         return;
       }
 
