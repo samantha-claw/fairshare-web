@@ -28,6 +28,10 @@ END $$;
 GRANT EXECUTE ON FUNCTION pg_temp.check(boolean, text) TO authenticated, anon;
 
 -- 1. The matrix, per role per table ---------------------------------------------------------------
+-- One entry changed deliberately: `activity_log` was `[]` until #265. The table gained a SELECT policy
+-- in `20261212190000` and no grant to fire it, so nothing could read it; `20261212330000` grants SELECT
+-- and that policy narrows the rows to `was_member_of`. Writes stay ungranted, and the behavioural block
+-- further down still asserts that.
 DO $$
 DECLARE
   v_expected jsonb := '{
@@ -40,7 +44,7 @@ DECLARE
     "expense_splits": ["SELECT"],
     "settlements":    ["SELECT"],
     "balances":       [],
-    "activity_log":   [],
+    "activity_log":   ["SELECT"],
     "push_subscriptions": ["SELECT","INSERT","UPDATE","DELETE"]
   }'::jsonb;
   v_tbl  record;
