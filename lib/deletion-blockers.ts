@@ -1,6 +1,7 @@
 // #215 — the deletion refusal carries the groups that block it, in `error.details`. These helpers read
 // that payload and turn it into the lines the dialog shows, so the dialog does not parse a payload
-// inline and the shape question (array or JSON string) is answered in one place.
+// inline. The shape is JSON text (the documented PostgREST contract, answered on #215) and that is the
+// path these helpers take; anything else is handled defensively, not as an alternative contract.
 
 import { formatCurrency } from "@/lib/utils";
 
@@ -24,23 +25,12 @@ export function isOpenBalancesRefusal(
 }
 
 /**
- * The payload is one entry per group per currency bucket. Whether the client receives `details` as a
- * parsed array or as a JSON string is still open on #215, so this accepts either and normalises to an
- * array; anything that is not a usable entry is dropped rather than rendered as `undefined`.
+ * `details` arrives as JSON text: the documented PostgREST contract delivers it that way (answered on
+ * #215), so parsing text is the primary path. Anything that is not a usable entry is dropped rather
+ * than rendered as `undefined`.
  */
 export function parseDeletionBlockers(details: unknown): DeletionBlocker[] {
-  let value: unknown = details;
-
-  if (typeof details === "string") {
-    const text = details.trim();
-    if (!text) return [];
-    try {
-      value = JSON.parse(text);
-    } catch {
-      return [];
-    }
-  }
-
+  const value = readDetails(details);
   if (!Array.isArray(value)) return [];
 
   const blockers: DeletionBlocker[] = [];
@@ -55,6 +45,26 @@ export function parseDeletionBlockers(details: unknown): DeletionBlocker[] {
     blockers.push({ group_id: groupId, group_name: groupName, currency, net_balance: net });
   }
   return blockers;
+}
+
+/**
+ * The documented payload: one entry per group per currency bucket, serialised as JSON text.
+ *
+ * The array branch is defensive handling only, for a client that hands us an already-parsed value. It
+ * is not an alternative contract and nothing in the app relies on it; the contract says text.
+ */
+function readDetails(details: unknown): unknown {
+  if (typeof details === "string") {
+    const text = details.trim();
+    if (!text) return null;
+    try {
+      return JSON.parse(text);
+    } catch {
+      return null;
+    }
+  }
+
+  return Array.isArray(details) ? details : null;
 }
 
 /**
