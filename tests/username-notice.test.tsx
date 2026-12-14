@@ -3,6 +3,7 @@
 // could surface the raw unique-violation text. These pin the three halves that can be checked
 // without a server: the typed name is remembered exactly once, the notice speaks only when the two
 // names differ, and a 23505 on save lands on the username field instead of the general error.
+import { StrictMode } from "react";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -75,7 +76,7 @@ vi.mock("@/lib/supabase/client", () => {
 
 vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast: vi.fn() }) }));
 
-import { UsernameNotice } from "@/components/layout/username-notice";
+import { AccountUsernameNotice, UsernameNotice } from "@/components/layout/username-notice";
 import { rememberSignupUsername, takeSignupUsername } from "@/lib/signup-username";
 import { useProfileEdit, USERNAME_TAKEN } from "@/hooks/use-profile-edit";
 
@@ -88,24 +89,38 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-describe("#100 remembering what was typed", () => {
-  it("hands the typed username back once, then forgets it", () => {
-    rememberSignupUsername("  Ali_92  ");
-    expect(takeSignupUsername()).toBe("ali_92");
-    expect(takeSignupUsername()).toBeNull();
+describe("#196 remembering the requested username", () => {
+  it("scopes each signup to its account and consumes each notice once", () => {
+    rememberSignupUsername("alice-id", "  Ali_92  ");
+    rememberSignupUsername("bob-id", "Bob");
+    expect(takeSignupUsername("someone-else")).toBeNull();
+    expect(takeSignupUsername("alice-id")).toBe("ali_92");
+    expect(takeSignupUsername("alice-id")).toBeNull();
+    expect(takeSignupUsername("bob-id")).toBe("bob");
   });
 
-  it("is wired into signup before the row exists, and read by the shell", () => {
-    const auth = read("hooks/use-auth.ts");
-    expect(auth).toContain("rememberSignupUsername(username)");
-    // Remembered before signUp, since the trigger runs inside that call.
-    expect(auth.indexOf("rememberSignupUsername(username)")).toBeLessThan(
-      auth.indexOf("await supabase.auth.signUp(")
-    );
+  it("ignores the legacy unscoped value rather than revealing it to another account", () => {
+    window.localStorage.setItem("fairshare:signup-username", "somebody_else");
+    expect(takeSignupUsername("new-user")).toBeNull();
+    expect(window.localStorage.getItem("fairshare:signup-username")).toBeNull();
+  });
 
-    const shell = read("components/layout/dashboard-shell.tsx");
-    expect(shell).toContain("takeSignupUsername()");
-    expect(shell).toContain("username: profileData.username");
+  it("consumes the notice once and shows it after StrictMode replays the effect", () => {
+    rememberSignupUsername("alice-id", "alice");
+    rememberSignupUsername("bob-id", "bob");
+    render(<StrictMode><AccountUsernameNotice userId="alice-id" assigned="alice_1" /></StrictMode>);
+    expect(screen.getByRole("status").textContent).toContain('"typed":"alice"');
+    expect(screen.getByRole("status").textContent).not.toContain("bob");
+    expect(takeSignupUsername("alice-id")).toBeNull();
+    expect(takeSignupUsername("bob-id")).toBe("bob");
+  });
+
+  it("writes under the Auth response ID after checking success, and reads on the matched shell", () => {
+    const auth = read("hooks/use-auth.ts");
+    const stash = auth.indexOf("rememberSignupUsername(authData.user.id, username)");
+    expect(stash).toBeGreaterThan(auth.indexOf("if (!authData.user)"));
+    expect(stash).toBeLessThan(auth.indexOf("if (authData.session)"));
+    expect(read("components/layout/dashboard-shell.tsx")).toContain("key={profile.id} userId={profile.id}");
   });
 });
 

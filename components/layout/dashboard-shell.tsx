@@ -8,8 +8,7 @@ import { Sidebar } from "./sidebar";
 import { Header } from "./header";
 import { MobileNav } from "./mobile-nav";
 import { Spinner } from "@/components/ui/spinner";
-import { UsernameNotice } from "./username-notice";
-import { takeSignupUsername } from "@/lib/signup-username";
+import { AccountUsernameNotice } from "./username-notice";
 
 interface DashboardShellProps {
   children: ReactNode;
@@ -50,9 +49,6 @@ export function DashboardShell({ children }: DashboardShellProps) {
     avatar_url: "",
     username: "",
   });
-  // #100: read once on mount. The helper removes the key, so this is a one-shot comparison and the
-  // notice never returns on a later visit.
-  const [signupUsername] = useState<string | null>(() => takeSignupUsername());
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   /* ── Auth + Profile Fetch ────────────────────────── */
@@ -161,7 +157,9 @@ export function DashboardShell({ children }: DashboardShellProps) {
             The bar sits 1rem above the bottom and is about 59px tall, so 6.75rem clears it with a
             little room, plus the iOS home-indicator inset where there is one. */}
         <div className="flex-1 overflow-y-auto pb-[calc(6.75rem_+_env(safe-area-inset-bottom))] md:pb-0">
-          <UsernameNotice assigned={profile.username} typed={signupUsername} />
+          {profile.id && profile.username && (
+            <AccountUsernameNotice key={profile.id} userId={profile.id} assigned={profile.username} />
+          )}
           {children}
         </div>
       </main>
