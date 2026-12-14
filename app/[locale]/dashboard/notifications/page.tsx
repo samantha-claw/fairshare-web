@@ -427,7 +427,11 @@ export default function NotificationsPage() {
 
   if (loading) return <PageSkeleton />;
 
-  const hasUnread = unreadCount === null ? notifications.some((n) => !n.is_read) : unreadCount > 0;
+  // #213: when the count query failed we do not know what is unread, so the control stays. Hiding it
+  // then removed the only bulk path to an unread row outside the 50-row window, while the action
+  // itself would still have reached it. The subtitle stays neutral in that case, so nothing on
+  // screen claims a count we could not fetch.
+  const hasUnread = unreadCount === null ? true : unreadCount > 0;
   // #141 — newest notification per sender answers the request; the rest are stale.
   const requestActions = friendRequestActions(notifications, incomingRequests, requestsLoaded);
 

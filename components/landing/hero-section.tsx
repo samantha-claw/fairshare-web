@@ -14,7 +14,19 @@ export function HeroSection() {
   const [menuState, setMenuState] = React.useState(false);
   const [scrolled, setScrolled] = React.useState(false);
   const mobileMenuRef = React.useRef<HTMLDivElement>(null);
+  const menuButtonRef = React.useRef<HTMLButtonElement>(null);
   const homeLinkRef = React.useRef<HTMLAnchorElement>(null);
+
+  // #211: Safari does not move focus to a button on a pointer click, so an ordinary close with focus
+  // inside the menu dropped focus to the body and the next Tab restarted at the top of the page.
+  // Hand focus to the toggle, which stays visible at this width, but only when it would otherwise be
+  // lost inside the closing menu: never steal it from somewhere else, and never scroll.
+  const toggleMenu = () => {
+    if (menuState && mobileMenuRef.current?.contains(document.activeElement)) {
+      menuButtonRef.current?.focus({ preventScroll: true });
+    }
+    setMenuState(!menuState);
+  };
 
   // Close the menu at lg. Keep its children visible until this handler runs so the
   // browser cannot discard focus before we can hand it to the always-visible logo.
@@ -88,7 +100,8 @@ export function HeroSection() {
 
               {/* Mobile menu button */}
               <button
-                onClick={() => setMenuState(!menuState)}
+                ref={menuButtonRef}
+                onClick={toggleMenu}
                 aria-label={menuState ? tLanding("nav.closeMenu") : tLanding("nav.openMenu")}
                 aria-expanded={menuState}
                 aria-controls="mobile-menu"
