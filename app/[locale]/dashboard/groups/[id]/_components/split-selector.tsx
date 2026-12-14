@@ -2,7 +2,13 @@
 
 import { useMemo, useCallback, useEffect } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { currencyExponent, formatMoney } from "@/lib/money";
+import {
+  allocate,
+  allocateEqually,
+  currencyExponent,
+  formatMoney,
+  fromMinorUnits,
+} from "@/lib/money";
 import { summarizeShares, type buildSharesDraft } from "@/lib/shares-edit";
 import { Avatar } from "@/components/ui/avatar";
 
@@ -123,17 +129,21 @@ export function SplitTypeSelector({
   const computed = useMemo(() => {
     const results: Map<string, number> = new Map();
 
+    // #243: allocate in the currency's minor units through the same functions the server uses
+    // (`expense-actions.ts` -> `planSplit` -> `allocateEqually`). Re-deriving the split here is how
+    // the preview came to round in hundredths whatever the currency, and to give the leftover unit to
+    // the first member selected while the server gave it to the lowest user id.
+    const scale = 10 ** currencyExponent(currency);
+    const totalMinor = Math.round(totalAmount * scale);
+    const asAmount = (minor: number) => Number(fromMinorUnits(minor, currency));
+
     switch (splitType) {
       case "equal": {
         const selected = [...selectedMembers];
         if (selected.length === 0) break;
-        const perPerson = totalAmount / selected.length;
-        // Handle penny rounding: remainder goes to first person
-        const rounded = Math.floor(perPerson * 100) / 100;
-        const remainder = +(totalAmount - rounded * selected.length).toFixed(2);
-        selected.forEach((id, i) => {
-          results.set(id, i === 0 ? rounded + remainder : rounded);
-        });
+        for (const share of allocateEqually(totalMinor, selected)) {
+          results.set(share.userId, asAmount(share.amountMinor));
+        }
         break;
       }
       case "exact": {
@@ -143,10 +153,16 @@ export function SplitTypeSelector({
         break;
       }
       case "percentage": {
-        members.forEach((m) => {
-          const pct = allocations.get(m.id) ?? 0;
-          results.set(m.id, +((pct / 100) * totalAmount).toFixed(2));
-        });
+        // Basis points, so the weights are integers and the allocator decides the remainder. A
+        // partial entry allocates in proportion to what is entered, as it did before.
+        const parts = members
+          .map((m) => ({ userId: m.id, weight: Math.round((allocations.get(m.id) ?? 0) * 100) }))
+          .filter((part) => part.weight > 0);
+        if (parts.length > 0) {
+          for (const share of allocate(totalMinor, parts)) {
+            results.set(share.userId, asAmount(share.amountMinor));
+          }
+        }
         break;
       }
       case "shares":
@@ -154,7 +170,7 @@ export function SplitTypeSelector({
         break;
     }
     return results;
-  }, [splitType, totalAmount, selectedMembers, allocations, members, sharesDraft]);
+  }, [splitType, totalAmount, selectedMembers, allocations, members, sharesDraft, currency]);
 
   // ─── 2) Validation state ───
   const validation = useMemo(() => {
