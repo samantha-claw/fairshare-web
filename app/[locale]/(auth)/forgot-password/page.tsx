@@ -244,7 +244,7 @@ export default function ForgotPasswordPage() {
                 <button
                   type="button"
                   onClick={() => setShowConfirmPassword((prev) => !prev)}
-                  aria-label={showConfirmPassword ? t('auth.forgotPassword.hidePassword') : t('auth.forgotPassword.showPassword')}
+                  aria-label={showConfirmPassword ? t('auth.forgotPassword.hideConfirmPassword') : t('auth.forgotPassword.showConfirmPassword')}
                   aria-pressed={showConfirmPassword}
                   className="absolute end-4 top-1/2 -translate-y-1/2 text-text-tertiary transition-colors hover:text-text-primary"
                 >

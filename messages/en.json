@@ -186,7 +186,9 @@
       "checkEmailTitle": "Check your email",
       "checkEmailDesc": "We've sent a password reset link to {email}.",
       "showPassword": "Show password",
-      "hidePassword": "Hide password"
+      "hidePassword": "Hide password",
+      "showConfirmPassword": "Show confirm password",
+      "hideConfirmPassword": "Hide confirm password"
     }
   },
   "balances": {
@@ -648,7 +650,10 @@
       "ctaSecondary": "See how it works",
       "statUsers": "Users",
       "statTracked": "Tracked",
-      "statCountries": "Countries"
+      "statCountries": "Countries",
+      "statUsersValue": "10K+",
+      "statTrackedValue": "2M+",
+      "statCountriesValue": "50+"
     },
     "features": {
       "sectionLabel": "Features",
@@ -1169,7 +1174,7 @@
       "accepted": "Friend request accepted!",
       "declined": "Request declined.",
       "declineFailed": "Failed to decline request.",
-      "removeConfirmTitle": "Are you sure you want to remove this friend?",
+      "removeConfirmTitle": "Remove this friend?",
       "removed": "Friend removed.",
       "removeFailed": "Failed to remove friend.",
       "acceptFailed2": "Failed to accept request.",

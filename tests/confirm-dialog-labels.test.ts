@@ -32,7 +32,18 @@ function messageAt(tree: unknown, path: string): string | undefined {
 
 describe("#142 confirm dialog labels", () => {
   const sources = hookFiles.map((file) => ({ file, text: read(file) }));
-  const requestedKeys = [...new Set(sources.flatMap(({ text }) => [...text.matchAll(/\btc\("([a-zA-Z0-9_.]+)"/g)].map((m) => m[1])))];
+  // #150, second pass: the extractor has to be as wide as the thing it is guarding. Matching only
+  // double-quoted plain paths meant a single-quoted `tc('...')` was never captured, so its key was
+  // never checked for resolution, and it made the plain-path assertion below unfalsifiable — the
+  // capture group could not contain a space or a quote. Any quote style now, and anything between
+  // them, so a key with a space reaches the assertion and fails it.
+  const requestedKeys = [
+    ...new Set(
+      sources.flatMap(({ text }) =>
+        [...text.matchAll(/\btc\(\s*["'`]([^"'`]+)["'`]/g)].map((m) => m[1])
+      )
+    ),
+  ];
 
   it("finds the keys the dialogs ask for", () => {
     expect(requestedKeys.length).toBeGreaterThanOrEqual(6);
@@ -57,7 +68,18 @@ describe("#142 confirm dialog labels", () => {
 
   it("passes no literal confirm or cancel label", () => {
     for (const { file, text } of sources) {
-      expect(text, `${file} passes a literal label`).not.toMatch(/\b(confirmLabel|cancelLabel):\s*"/);
+      // #150: the first version only caught double quotes, so a single-quoted label slipped past.
+      expect(text, `${file} passes a literal label`).not.toMatch(
+        /\b(confirmLabel|cancelLabel):\s*["'`]/
+      );
+    }
+  });
+
+  it("asks only for keys that could resolve, with no whitespace in them", () => {
+    // #150: a key with a space in it is never a catalog path, so it would render as text. This is a
+    // real guard only because the extractor above can now produce such a key.
+    for (const key of requestedKeys) {
+      expect(key, `confirm.${key} is not a key`).toMatch(/^[A-Za-z0-9_.]+$/);
     }
   });
 

@@ -155,7 +155,7 @@ export function useGroupSettlements(
         setProcessingSettlementId(null);
       }
     },
-    [currentUser, supabase, refetch]
+    [currentUser, supabase, refetch, tc]
   );
 
   const handleDeleteSettlement = useCallback(
