@@ -9,10 +9,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
+const h = vi.hoisted(() => ({ locale: "en" }));
+
 vi.mock("next-intl", () => ({
   useTranslations: () => (key: string, values?: Record<string, unknown>) =>
     values?.date ? `${key}:${String(values.date)}` : key,
-  useLocale: () => "en",
+  useLocale: () => h.locale,
 }));
 
 import { QRShareModal } from "@/components/modals/qr/qr-share-modal";
@@ -38,6 +40,7 @@ function open(props: Partial<React.ComponentProps<typeof QRShareModal>> = {}) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  h.locale = "en";
 });
 
 afterEach(cleanup);
@@ -94,5 +97,15 @@ describe("#34 share modal resting state", () => {
     // a copyable URL, so the sheet looked normal and the link could not join.
     const { container } = open({ isOwner: true, value: "" });
     expect(container.querySelector("svg rect")).toBeNull();
+  });
+  it("formats the expiry in the app's Arabic locale, so the digits match the rest of the app", () => {
+    h.locale = "ar";
+    open({ isOwner: true, invite: { active: true, expires_at: "2026-12-21T20:45:00+00:00" } });
+
+    const line = screen.getByText(/^activeLinkUntil:/).textContent ?? "";
+    // ar-SA gives Arabic-Indic digits, which is what the rest of the app shows; plain "ar" would
+    // print 2026 next to Arabic month names.
+    expect(line).toContain("٢٠٢٦");
+    expect(line).not.toContain("2026");
   });
 });

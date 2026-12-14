@@ -20,6 +20,7 @@ import { useRouter } from "@/i18n/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { JoinGroupConfirmModal } from "@/components/modals/join-group-confirm-modal";
 import { JOIN_PATH, buildLoginHref, readInvite, type JoinInvite } from "@/lib/join/invite-link";
+import { recallInvite, rememberInvite } from "@/lib/join/invite-store";
 
 type PageState = "checking" | "invitee" | "signing_in" | "incomplete" | "invalid";
 
@@ -43,7 +44,15 @@ export function JoinInvitePage() {
   const searchParams = useSearchParams();
   const query = searchParams.toString();
 
-  const invite = useMemo(() => readInvite(new URLSearchParams(query)), [query]);
+  // #34: once the token has left the URL, a reload lands on `?id=<group>` with no token. This tab
+  // kept the invite when it stripped the token, so the confirm screen comes back instead of a dead
+  // end. The tree renders on the client (useSearchParams bails out of static rendering), so reading
+  // the tab's storage here cannot disagree with server markup.
+  const invite = useMemo(() => {
+    const read = readInvite(new URLSearchParams(query));
+    if (read.token || !read.groupId) return read;
+    return recallInvite(read.groupId) ?? read;
+  }, [query]);
   const groupId = invite.groupId;
   const token = invite.token;
   const usable = invite.problem === null && Boolean(groupId) && Boolean(token);
@@ -113,6 +122,8 @@ export function JoinInvitePage() {
     if (!held?.groupId) return;
 
     stripped.current = true;
+    // Before the token leaves the URL: this tab can still finish the join after a reload.
+    rememberInvite(held);
     router.replace(`${JOIN_PATH}?id=${held.groupId}`);
   }, [state, router]);
 

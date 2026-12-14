@@ -40,6 +40,7 @@ vi.mock("@/components/modals/join-group-confirm-modal", () => ({
 }));
 
 import { JoinRoute } from "@/components/join/join-invite-page";
+import { recallInvite, rememberInvite } from "@/lib/join/invite-store";
 
 const GROUP = "3f2b1c8e-6a1d-4f7b-9c2e-8d5a4b7c1e90";
 const TOKEN = "9a7c4e21-3b6d-4c8f-a1e2-5d9b8c7f6a30";
@@ -47,7 +48,10 @@ const TOKEN = "9a7c4e21-3b6d-4c8f-a1e2-5d9b8c7f6a30";
 const signedIn = () => h.getSession.mockResolvedValue({ data: { session: { access_token: "test" } } });
 const signedOut = () => h.getSession.mockResolvedValue({ data: { session: null } });
 
+const OTHER_GROUP = "b1d4a7f2-5c8e-4a3b-9f6d-2e1c0b9a8d70";
+
 beforeEach(() => {
+  sessionStorage.clear();
   h.search.value = "";
   h.replace.mockReset();
   h.push.mockReset();
@@ -160,5 +164,44 @@ describe("/join page states (#45)", () => {
     const button = await screen.findByRole("button", { name: "joinPage.backToGroups" });
     button.click();
     expect(h.push).toHaveBeenCalledWith("/dashboard/groups");
+  });
+});
+
+describe("/join page survives losing the token from the URL (#34)", () => {
+  it("restores the invite this tab already took when the URL has an id but no token", async () => {
+    // The reload case: the page stripped the token, the visitor reloaded, and the address bar now
+    // carries only the group id. Before the store this was a dead end with no way back into the join.
+    rememberInvite({ groupId: GROUP, token: TOKEN, problem: null });
+    h.search.value = `?id=${GROUP}`;
+    signedIn();
+
+    render(<JoinRoute />);
+
+    const modal = await screen.findByTestId("join-modal");
+    expect(modal.getAttribute("data-group")).toBe(GROUP);
+    expect(modal.getAttribute("data-token")).toBe(TOKEN);
+    expect(screen.queryByText("joinPage.incompleteTitle")).toBeNull();
+  });
+
+  it("keeps the invite for this tab when it strips the token from the URL", async () => {
+    h.search.value = `?id=${GROUP}&token=${TOKEN}`;
+    signedIn();
+
+    render(<JoinRoute />);
+
+    await waitFor(() => expect(h.replace).toHaveBeenCalledWith(`/join?id=${GROUP}`));
+    expect(recallInvite(GROUP)?.token).toBe(TOKEN);
+  });
+
+  it("does not borrow another group's stored invite", async () => {
+    rememberInvite({ groupId: OTHER_GROUP, token: TOKEN, problem: null });
+    h.search.value = `?id=${GROUP}`;
+    signedIn();
+
+    render(<JoinRoute />);
+
+    expect(await screen.findByText("joinPage.incompleteTitle")).toBeTruthy();
+    expect(screen.queryByTestId("join-modal")).toBeNull();
+    expect(h.getSession).not.toHaveBeenCalled();
   });
 });

@@ -164,7 +164,7 @@ export function QRShareModal({
   const gradientTo = type === "group" ? "to-blue-600" : "to-pink-600";
   const showResetButton = isOwner && type === "group" && onResetToken && hasLink;
   const expiryLabel = invite?.expires_at
-    ? new Date(invite.expires_at).toLocaleDateString(locale, {
+    ? new Date(invite.expires_at).toLocaleDateString(locale === "ar" ? "ar-SA" : "en-US", {
         month: "long",
         day: "numeric",
         year: "numeric",

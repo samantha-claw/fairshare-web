@@ -7,6 +7,7 @@ import {
   toSimplifiedTransfers,
   type SimplifiedTransfer,
 } from "@/lib/settle-plan";
+import { parseGroupInvite } from "@/lib/group/invite";
 import type {
   Group,
   GroupInvite,
@@ -84,7 +85,9 @@ const fetchData = useCallback(async () => {
 
     // 3. Hydrate state
     setGroup(data.group as Group);
-    setInvite((data.invite as GroupInvite | null) ?? null);
+    // #268: owner gets {active, expires_at}, everyone else null. Parsed rather than cast, so a
+    // renamed field fails here instead of rendering "no link is active" with nothing failing.
+    setInvite(parseGroupInvite(data.invite));
 
     setMembers(
       (data.members || []).map((m: any) => ({
