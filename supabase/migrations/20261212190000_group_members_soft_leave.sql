@@ -55,10 +55,13 @@
 --   - create_settlement and respond_to_settlement test membership by asking whether a row exists. That
 --     was an active-member test when rows were deleted; it is a was-member test now. That is the answer
 --     the money path wants, and it changed by side effect rather than by anyone writing was_member_of.
---   - members_update_owner_roles still lets a group owner UPDATE any membership row from the client,
---     which now includes left_at. An owner can therefore undo a leave by hand, without the invite
---     token. Re-adding a member is not a money write, so this is left alone rather than replaced with
---     an RPC in this PR.
+--   - members_update_owner_roles carries an UPDATE policy for a group owner, and since this migration
+--     it would cover left_at too, but `authenticated` holds no UPDATE privilege on group_members: the
+--     grant matrix gives it SELECT and INSERT only, so the policy is inert and no client, owner
+--     included, can rewrite left_at. Re-adding a member is not a money write, so the policy stays as
+--     it is rather than being replaced with an RPC in this PR. Measured 2026-12-14 on a fresh chain
+--     from main and on the Dev copy: has_table_privilege('authenticated','public.group_members',
+--     'UPDATE') is false, and an authenticated PATCH of a membership row returns 42501 (#250).
 --
 -- The zero-balance rule on leaving is unchanged: it is a guard at the moment of leaving, not a
 -- permanent invariant. A departed member can still end up with a balance if a pre-leave expense is
