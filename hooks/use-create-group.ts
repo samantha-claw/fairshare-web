@@ -8,6 +8,11 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { validate } from "@/lib/validate";
 import { createGroupSchema } from "@/lib/validations";
+import {
+  GROUP_MEMBERS_FAILED,
+  GROUP_CLEANUP_FAILED,
+  GROUP_OUTCOME_UNCONFIRMED,
+} from "@/lib/groups/create-group-error";
 
 // ==========================================
 // 🧩 TYPES
@@ -61,6 +66,10 @@ const CURRENCIES: Currency[] = [
   { code: "BHD", label: "Bahraini Dinar", symbol: "د.ب", flag: "🇧🇭" },
   { code: "JOD", label: "Jordanian Dinar", symbol: "د.ا", flag: "🇯🇴" },
 ];
+
+// #40 — the two creation failures are reported as codes and the create page translates them. They live
+// in lib/groups/create-group-error.ts so the mapping can be tested without rendering the page.
+export { GROUP_MEMBERS_FAILED, GROUP_CLEANUP_FAILED, GROUP_OUTCOME_UNCONFIRMED };
 
 // ==========================================
 // ⚙️ HOOK
@@ -291,8 +300,54 @@ export function useCreateGroup() {
         .from("group_members")
         .upsert(memberInserts, { onConflict: "group_id,user_id", ignoreDuplicates: true });
 
+      // #40 — the members write is part of creation, not a follow-up. A group row with no membership
+      // row cannot be reached by the app: get_group_details raises "Not a member of this group" and the
+      // dashboard lists groups by joining group_members, so the owner would be left with a group that
+      // exists in the table and nowhere in the UI. Discard the row and report a failed creation.
+      // The realistic failures here are a dropped connection, a database error, or the foreign key to a
+      // friend who was removed meanwhile; the RLS silent-refusal case belongs to the delete below.
       if (membersError) {
         console.error("Members insert error:", membersError);
+
+        // The delete can fail three ways: an error response, a refusal that matches no row (RLS
+        // refuses a row without an error), or a rejection that never returns a response at all. All
+        // three leave the row behind, so all three take the same path.
+        let groupRemoved = false;
+        try {
+          const { data: deletedGroups, error: deleteError } = await supabase
+            .from("groups")
+            .delete()
+            .eq("id", groupId)
+            .select("id");
+
+          groupRemoved =
+            !deleteError && Array.isArray(deletedGroups) && deletedGroups.length > 0;
+        } catch (cleanupError) {
+          console.error("Group cleanup error:", cleanupError);
+        }
+
+        if (!groupRemoved) {
+          // The id is the only handle on a row the app cannot show, and no user-facing flow consumes
+          // it, so it belongs in the log rather than in the form.
+          console.error("Group left behind after a failed creation:", groupId);
+        }
+
+        // postgrest-js resolves a transport failure as { error, data: null, status: 0 } instead of
+        // rejecting, so a members error can arrive after the write committed on the server and the
+        // connection dropped. A server-answered error carries a Postgres code; a dropped connection
+        // does not. Only the second is an outcome this code cannot establish, so it gets its own
+        // neutral message rather than a claim about what the group is or where it will appear.
+        const answeredByServer = Boolean(membersError.code);
+
+        setErrors({
+          general: groupRemoved
+            ? GROUP_MEMBERS_FAILED
+            : answeredByServer
+              ? GROUP_CLEANUP_FAILED
+              : GROUP_OUTCOME_UNCONFIRMED,
+        });
+        isSubmittingRef.current = false;
+        return;
       }
 
       // 4. Redirect to the new group
