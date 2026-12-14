@@ -387,9 +387,10 @@ describe("decideSave", () => {
     ).toEqual({ kind: "write", splits: "replan" });
   });
 
-  it("refuses the legacy shares row the old write path actually left behind", () => {
-    // Stored 3.34/6.66 with no weight. The form seeds 1 per person, so the preview is 5.00/5.00 and
-    // the amounts never match. The missing weight is therefore decided first, on the weights alone.
+  it("writes the legacy shares row when the user asks for one share each", () => {
+    // #129: stored 3.34/6.66 with no weight. Typing 1 for everyone is the only way to say "split
+    // this equally", and it used to be refused because 1 was also the form's seed. It is a choice
+    // now: the row writes as an equal split, so the money moves to 5.00/5.00 as asked.
     const decision = decideSave(
       {
         ...stored,
@@ -407,12 +408,7 @@ describe("decideSave", () => {
       }
     );
 
-    expect(decision.kind).toBe("refused");
-    if (decision.kind === "refused") {
-      expect(decision.code).toBe("missing_weight");
-      expect(decision.message).toContain("$3.34 and $6.66");
-      expect(decision.message).not.toContain("restore");
-    }
+    expect(decision).toEqual({ kind: "write", splits: "replan" });
   });
 
   it("writes an even legacy row, because one share each reproduces its money exactly", () => {
@@ -470,9 +466,10 @@ describe("decideSave", () => {
       {
         ...intent,
         totalMinor: 1235,
+        // #129: an untouched legacy row carries no weight at all, which is still refused.
         splits: [
-          { userId: "a", amountMinor: 618, weight: 1 },
-          { userId: "b", amountMinor: 617, weight: 1 },
+          { userId: "a", amountMinor: 618 },
+          { userId: "b", amountMinor: 617 },
         ],
       }
     );
@@ -484,7 +481,7 @@ describe("decideSave", () => {
     }
   });
 
-  it("refuses a changed legacy row whose weights are still only the seed", () => {
+  it("writes a changed legacy row whose weights are one share each", () => {
     const decision = decideSave(
       {
         ...stored,
@@ -503,7 +500,7 @@ describe("decideSave", () => {
       }
     );
 
-    expect(decision.kind).toBe("refused");
+    expect(decision).toEqual({ kind: "write", splits: "replan" });
   });
 
 
