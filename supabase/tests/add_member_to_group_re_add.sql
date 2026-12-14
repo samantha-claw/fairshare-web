@@ -1,4 +1,4 @@
--- [DB] Behavioural tests for add_member_to_group's re-add path, as it behaves today.
+-- [DB] Behavioural tests for add_member_to_group's re-add path, which #250 decided and this pins.
 --
 -- What this pins, and why it exists:
 --
@@ -14,9 +14,14 @@
 --   Nothing pinned that before this file. A behaviour with no test changes silently, and this one is
 --   load-bearing for a comment that a future reader will trust.
 --
--- This file records what happens now. It is NOT an endorsement: whether a departed member should be
--- re-addable at all is an open product question under #250, and if the answer changes, this test is
--- expected to change with it, on purpose and with its own failing sentence to say so.
+-- Re-addability is decided, not open. The owner's decision on #250: a departed member can come back if
+-- they are added or invited again, on the condition that their account is not deleted or anonymised,
+-- and their membership reactivates on the same row with `left_at = NULL` so their expense history
+-- stays intact. This file pins the allowed half of that; the condition is a guard added by
+-- `20261212310000_rejoin_requires_live_account.sql` and pinned by
+-- `supabase/tests/rejoin_requires_live_account.sql`, which is where a deleted account is refused by
+-- both doors. The two files are a pair: this one would still pass if the condition were dropped, and
+-- that one would still pass if re-adds were refused outright.
 --
 -- Every assertion runs as a real role with a real JWT claim, in both directions: the owner path that
 -- is allowed, and the guards that must still refuse. The whole file runs inside one transaction and
