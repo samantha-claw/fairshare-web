@@ -297,6 +297,7 @@
     "description": "سيتم حذف حسابك نهائياً. هذا الإجراء لا يمكن التراجع عنه.",
     "typeUsername": "اكتب {username} للتأكيد",
     "confirmHint": "هذا يضمن عدم حذف حسابك بالخطأ.",
+    "blockersTitle": "لم يُحذف حسابك. سوِّ هذه الأرصدة أولًا:",
     "cancel": "إلغاء",
     "confirmDelete": "حذف حسابي",
     "permanentlyDelete": "حذف الحساب نهائياً",

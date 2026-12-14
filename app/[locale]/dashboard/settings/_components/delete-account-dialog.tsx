@@ -3,9 +3,16 @@
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useRouter } from "@/i18n/navigation";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { createClient } from "@/lib/supabase/client";
 import { useToast } from "@/providers/toast-provider";
+import {
+  groupBlockerLines,
+  isHasDebtRefusal,
+  isOpenBalancesRefusal,
+  parseDeletionBlockers,
+  type DeletionBlocker,
+} from "@/lib/deletion-blockers";
 import { Modal } from "@/components/ui/modal";
 import {
   AlertTriangle,
@@ -26,7 +33,10 @@ interface DeleteAccountDialogProps {
 // ── Component ───────────────────────────────────────────
 export function DeleteAccountDialog({ username }: DeleteAccountDialogProps) {
   const t = useTranslations();
+  const locale = useLocale();
   const [isOpen, setIsOpen] = useState(false);
+  // The groups the database named in its refusal, if it named any (#215).
+  const [blockers, setBlockers] = useState<DeletionBlocker[]>([]);
   const [confirmationText, setConfirmationText] = useState("");
   const [isDeleting, setIsDeleting] = useState(false);
   const router = useRouter();
@@ -38,6 +48,7 @@ export function DeleteAccountDialog({ username }: DeleteAccountDialogProps) {
     if (!isOpen) {
       setConfirmationText("");
       setIsDeleting(false);
+      setBlockers([]);
     }
     abortRef.current = false;
 
@@ -53,6 +64,7 @@ export function DeleteAccountDialog({ username }: DeleteAccountDialogProps) {
     if (!isConfirmed || isDeleting) return;
 
     setIsDeleting(true);
+    setBlockers([]);
     const supabase = createClient();
 
     try {
@@ -61,19 +73,31 @@ export function DeleteAccountDialog({ username }: DeleteAccountDialogProps) {
       if (abortRef.current) return;
 
       if (error) {
-        // Check for the specific debt-prevention error
-        if (
-          error.message?.includes("CANNOT_DELETE_HAS_DEBT") ||
-          error.code === "P0001" // Postgres RAISE EXCEPTION code
-        ) {
-          console.error("deleteAccount failed: has debt", error);
-          toast.error(
-            t("deleteAccount.errors.hasDebt")
+        // Open balances: the database names the groups in `details`, and the user needs them. Both the
+        // identifier and the payload are required - `23514` on its own also covers the deleted-account
+        // guard and ordinary constraint failures (refusal contract, #215).
+        if (isOpenBalancesRefusal(error)) {
+          const entries = parseDeletionBlockers(
+            (error as { details?: unknown }).details
           );
-        } else {
-          console.error("deleteAccount failed", error);
-          toast.error(t("deleteAccount.errors.failed"));
+          if (entries.length > 0) {
+            setBlockers(entries);
+            setIsDeleting(false);
+            return;
+          }
+        } else if (isHasDebtRefusal(error)) {
+          console.error("deleteAccount failed: has debt", error);
+          toast.error(t("deleteAccount.errors.hasDebt"));
+          setIsDeleting(false);
+          return;
         }
+
+        // Everything else says the generic thing rather than naming groups that may not be the reason:
+        // a balances refusal with no usable payload, the deleted-account guard, an ordinary constraint
+        // failure, or another identifier carrying a group-shaped payload. The identifier itself is
+        // never shown to the user.
+        console.error("deleteAccount failed", error);
+        toast.error(t("deleteAccount.errors.failed"));
         setIsDeleting(false);
         return;
       }
@@ -169,6 +193,24 @@ export function DeleteAccountDialog({ username }: DeleteAccountDialogProps) {
                 {t("deleteAccount.warning")}
               </p>
             </div>
+
+            {/* Groups blocking the deletion, named by the database (#215) */}
+            {blockers.length > 0 && (
+              <div className="rounded-xl border border-red-200 bg-red-50 p-4">
+                <p className="text-sm font-semibold text-red-800">
+                  {t("deleteAccount.blockersTitle")}
+                </p>
+                <ul className="mt-2 space-y-1">
+                  {groupBlockerLines(blockers, locale).map((line) => (
+                    <li key={line.key} className="text-sm text-red-700">
+                      <span className="font-medium">{line.name}</span>
+                      <span className="mx-1">:</span>
+                      <span>{line.amounts}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
 
             {/* Confirmation input */}
             <div className="space-y-2 pt-1">
