@@ -23,6 +23,7 @@ import {
   useGroupMembers,
   useGroupSettings,
   useGroupRealtime,
+  useGroupActivityLog,
 } from "@/hooks/group";
 
 // ── Tab Components ─────────────────────────────────
@@ -34,6 +35,7 @@ import { MembersTab } from "./_components/members-tab";
 // ── Existing Components ────────────────────────────
 import { ExpensesTab } from "./_components/expenses-tab";
 import { ActivityTab } from "./_components/activity-tab";
+import { GroupActivityFeed } from "./_components/activity-log-feed";
 import { AddMemberModal } from "./_components/add-member-modal";
 import { ExpenseModal } from "./_components/expense-modal";
 import { SettleModal } from "./_components/settle-modal";
@@ -53,6 +55,7 @@ export default function GroupDetailsPage() {
 
   /* ── Compose focused hooks ───────────────────────────── */
   const data = useGroupData(groupId);
+  const activityLog = useGroupActivityLog(groupId);
   const expenseCtl = useGroupExpenses(
     groupId,
     data.members,
@@ -67,7 +70,13 @@ export default function GroupDetailsPage() {
     data.currentUser,
     data.balances
   );
-  useGroupRealtime(groupId, data.refetch);
+  // The activity list is fed by its own query, so a realtime event has to refresh both: the group
+  // data and the rows this tab renders. Without this the transfer that #252 records would only appear
+  // after a reload.
+  useGroupRealtime(groupId, () => {
+    data.refetch();
+    activityLog.refetch();
+  });
 
   /* ── Page-local UI state ─────────────────────────────── */
   const [activeTab, setActiveTab] = useState("overview");
@@ -264,7 +273,14 @@ export default function GroupDetailsPage() {
           </TabsContent>
 
           <TabsContent value="activity">
-            <div className="rounded-2xl border border-border bg-surface p-6">
+            <div className="space-y-6 rounded-2xl border border-border bg-surface p-6">
+              <GroupActivityFeed
+                rows={activityLog.rows}
+                members={data.members}
+                formerMembers={data.formerMembers}
+                loading={activityLog.loading}
+                failed={activityLog.failed}
+              />
               <ActivityTab allActivities={data.allActivities} currency={currency} />
             </div>
           </TabsContent>
