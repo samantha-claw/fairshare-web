@@ -39,7 +39,7 @@ vi.mock("@/lib/supabase/client", () => {
     };
     (chain as { then?: unknown }).then = (resolveFn: (value: unknown) => unknown) =>
       updated
-        ? resolveFn({ data: null, error: h.updateError })
+        ? resolveFn({ data: h.updateError ? null : { id: ME }, error: h.updateError })
         : resolveFn({
             data: {
               display_name: "Kli",
@@ -86,6 +86,7 @@ beforeEach(() => {
   h.update.mockReset();
   h.order.length = 0;
   h.updateError = null;
+  window.localStorage.clear();
   URL.createObjectURL = vi.fn(() => "blob:preview");
   URL.revokeObjectURL = vi.fn();
 });
