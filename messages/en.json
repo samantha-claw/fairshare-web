@@ -511,6 +511,26 @@
     "leaving": "Leaving\u2026",
     "ownerCannotLeave": "The group owner cannot leave. Delete the group instead."
   },
+  "groupActivity": {
+    "title": "Group activity",
+    "loading": "Loading activity…",
+    "empty": "Nothing has been recorded in this group yet.",
+    "unavailable": "This group's activity could not be loaded.",
+    "fallback": "Group activity was recorded",
+    "someone": "Someone",
+    "expenseAdded": "An expense was added",
+    "expenseDeleted": "An expense was deleted",
+    "settlementRecorded": "A settlement was recorded",
+    "memberAdded": "A member joined",
+    "memberRemoved": "A member left",
+    "groupCreated": "The group was created",
+    "groupUpdated": "The group was updated",
+    "settlementInitiated": "A settlement was started",
+    "settlementApproved": "A settlement was approved",
+    "settlementRejected": "A settlement was rejected",
+    "settlementDeleted": "A settlement was deleted",
+    "ownershipTransferred": "{from} transferred ownership of the group to {to}"
+  },
   "groupTabs": {
     "overview": "Overview",
     "expenses": "Expenses",

@@ -1,0 +1,186 @@
+// @vitest-environment jsdom
+// #265 — the group surface renders `activity_log`, a table nothing in the app read before. These pin
+// the two ways that can go wrong quietly: an unknown action reaching the screen as raw enum text, and
+// a transfer row that cannot name the people it is about. The copy comes from the real English
+// catalog, so a missing key fails here rather than shipping as a bare key on the page.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, render, renderHook, waitFor } from "@testing-library/react";
+import type { ActivityLogRow, Member } from "@/types/group";
+
+const GROUP = "22222222-3333-4444-5555-666666666666";
+
+const h = vi.hoisted(() => ({
+  rows: [] as ActivityLogRow[],
+  error: null as null | { message?: string },
+  calls: [] as { method: string; args: unknown[] }[],
+}));
+
+vi.mock("next-intl", async () => {
+  const messages = (await import("../messages/en.json")).default as unknown as Record<
+    string,
+    Record<string, string>
+  >;
+  return {
+    useLocale: () => "en",
+    useTranslations: (namespace?: string) => {
+      const table = namespace ? messages[namespace] : messages;
+      return (key: string, values?: Record<string, string>) => {
+        const raw = table?.[key];
+        // A missing key is a bug in the catalog, not a rendering detail.
+        if (typeof raw !== "string") throw new Error(`missing message ${namespace}.${key}`);
+        return values
+          ? raw.replace(/\{(\w+)\}/g, (whole, name: string) => values[name] ?? whole)
+          : raw;
+      };
+    },
+  };
+});
+
+vi.mock("@/lib/supabase/client", () => {
+  const chain: Record<string, unknown> = {};
+  for (const method of ["select", "eq", "order", "limit"]) {
+    chain[method] = (...args: unknown[]) => {
+      h.calls.push({ method, args });
+      return chain;
+    };
+  }
+  (chain as { then?: unknown }).then = (resolve: (value: unknown) => unknown) =>
+    resolve(h.error ? { data: null, error: h.error } : { data: h.rows, error: null });
+  // One stable client, like the real singleton: a new object per call would change the hook's
+  // callback identity on every render and refetch forever.
+  const client = { from: () => chain };
+  return { createClient: () => client };
+});
+
+import { GroupActivityFeed } from "@/app/[locale]/dashboard/groups/[id]/_components/activity-log-feed";
+import {
+  useGroupActivityLog,
+  GROUP_ACTIVITY_LIMIT,
+} from "@/hooks/group/use-group-activity-log";
+const member = (id: string, name: string): Member => ({
+  id,
+  username: name.toLowerCase(),
+  full_name: name,
+  display_name: name,
+  avatar_url: "",
+  profiles: { username: name.toLowerCase(), full_name: name, display_name: name, avatar_url: "" },
+});
+
+const row = (action: string, metadata: Record<string, unknown> | null = {}, id = action): ActivityLogRow => ({
+  id,
+  action,
+  metadata,
+  created_at: "2026-12-14T10:00:00Z",
+  user_id: "u-1",
+});
+
+function renderFeed(rows: ActivityLogRow[], extra: Partial<Parameters<typeof GroupActivityFeed>[0]> = {}) {
+  return render(
+    <GroupActivityFeed
+      rows={rows}
+      members={[member("u-1", "Kli"), member("u-2", "Sam")]}
+      formerMembers={[member("u-3", "Dana")]}
+      loading={false}
+      failed={false}
+      {...extra}
+    />
+  );
+}
+
+beforeEach(() => {
+  h.rows = [];
+  h.error = null;
+  h.calls.length = 0;
+});
+
+afterEach(cleanup);
+
+describe("#265 the group activity list renders what the row says", () => {
+  it("renders a known action with its own sentence", () => {
+    const { container } = renderFeed([row("expense_added")]);
+
+    expect(container.textContent).toContain("An expense was added");
+  });
+
+  it("renders an action the app does not know as a generic line, never as the raw value", () => {
+    const { container } = renderFeed([row("some_future_action")]);
+
+    expect(container.textContent).toContain("Group activity was recorded");
+    // The assertion that matters: the enum member itself must never reach the screen.
+    expect(container.textContent).not.toContain("some_future_action");
+  });
+
+  it("names both owners on a transfer, from the row's own metadata", () => {
+    const { container } = renderFeed([
+      row("ownership_transferred", {
+        old_owner_id: "u-1",
+        old_owner_username: "kli",
+        old_owner_display_name: "Kli",
+        new_owner_id: "u-2",
+        new_owner_username: "sam",
+        new_owner_display_name: "Sam",
+      }),
+    ]);
+
+    expect(container.textContent).toContain("Kli transferred ownership of the group to Sam");
+  });
+
+  it("still names both owners on a row written before the names were in metadata", () => {
+    // The shape #264 had at first: ids only. The member lists are the fallback, not the main path.
+    const { container } = renderFeed([
+      row("ownership_transferred", { old_owner_id: "u-3", new_owner_id: "u-2" }),
+    ]);
+
+    expect(container.textContent).toContain("Dana transferred ownership of the group to Sam");
+  });
+
+  it("does not invent a name it does not have", () => {
+    const { container } = renderFeed([
+      row("ownership_transferred", { old_owner_id: "gone", new_owner_id: "also-gone" }),
+    ]);
+
+    expect(container.textContent).toContain("Someone transferred ownership of the group to Someone");
+  });
+
+  it("says the group has no activity rather than showing an empty box", () => {
+    const { container } = renderFeed([]);
+
+    expect(container.textContent).toContain("Nothing has been recorded in this group yet.");
+  });
+
+  it("says the activity could not be loaded when the read is refused", () => {
+    // The state every environment is in until #266's grant is applied: the query fails, and that has
+    // to read as a sentence rather than as a blank list.
+    const { container } = renderFeed([], { failed: true });
+
+    expect(container.textContent).toContain("This group's activity could not be loaded.");
+  });
+});
+
+describe("#265 the read itself", () => {
+  it("asks for this group's rows, newest first, capped", async () => {
+    h.rows = [row("group_created")];
+    const { result } = renderHook(() => useGroupActivityLog(GROUP));
+
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    const byMethod = (m: string) => h.calls.filter((c) => c.method === m);
+    expect(byMethod("eq")[0].args).toEqual(["group_id", GROUP]);
+    expect(byMethod("order")[0].args).toEqual(["created_at", { ascending: false }]);
+    expect(byMethod("limit")[0].args).toEqual([GROUP_ACTIVITY_LIMIT]);
+    // The columns the renderer needs, and nothing wider.
+    expect(byMethod("select")[0].args[0]).toBe("id, action, metadata, created_at, user_id");
+    expect(result.current.rows).toHaveLength(1);
+    expect(result.current.failed).toBe(false);
+  });
+
+  it("reports a refused read as a failure rather than as an empty group", async () => {
+    h.error = { message: "permission denied for table activity_log" };
+    const { result } = renderHook(() => useGroupActivityLog(GROUP));
+
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    expect(result.current.failed).toBe(true);
+    expect(result.current.rows).toEqual([]);
+  });
+});
