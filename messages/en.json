@@ -308,6 +308,7 @@
     "description": "This will permanently delete your account. This action cannot be undone.",
     "typeUsername": "Type {username} to confirm",
     "confirmHint": "This ensures you do not accidentally delete your account.",
+    "blockersTitle": "Your account wasn't deleted. Settle these balances first:",
     "cancel": "Cancel",
     "confirmDelete": "Delete My Account",
     "permanentlyDelete": "Permanently Delete Account",
@@ -316,7 +317,9 @@
       "hasDebt": "Cannot delete account: You have outstanding debts. Please settle all balances first.",
       "failed": "Deletion failed",
       "unexpected": "Unexpected error. Please try again later.",
-      "success": "Account deleted. Your profile has been anonymized and removed."
+      "success": "Account deleted. Your profile has been anonymized and removed.",
+      "avatarNotRemoved": "Your account was deleted, but your profile picture could not be removed and may still be visible.",
+      "unconfirmed": "We couldn't confirm whether your account was deleted. Check your account before trying again."
     }
   },
   "emptyStates": {
