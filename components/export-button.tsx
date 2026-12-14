@@ -18,6 +18,7 @@ interface ExportButtonProps {
 export function ExportButton({ data, className = "" }: ExportButtonProps) {
   const t = useTranslations("groupDetail.export");
   const locale = useLocale();
+  const tCategory = useTranslations("categories");
   const [isOpen, setIsOpen] = useState(false);
   const [exportingPDF, setExportingPDF] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -51,18 +52,18 @@ export function ExportButton({ data, className = "" }: ExportButtonProps) {
     setExportingPDF(true);
     setIsOpen(false);
     try {
-      await exportGroupPDF({ ...data, locale });
+      await exportGroupPDF({ ...data, locale, categoryLabel: (value) => tCategory(value) });
     } catch (err) {
       console.error("PDF export failed:", err);
     } finally {
       setExportingPDF(false);
     }
-  }, [data, locale]);
+  }, [data, locale, tCategory]);
 
   const handleExpensesCSV = useCallback(() => {
-    exportGroupExpensesCSV(data);
+    exportGroupExpensesCSV({ ...data, categoryLabel: (value) => tCategory(value) });
     setIsOpen(false);
-  }, [data]);
+  }, [data, tCategory]);
 
   const handleBalancesCSV = useCallback(() => {
     exportGroupBalancesCSV(data);
