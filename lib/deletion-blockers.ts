@@ -13,8 +13,13 @@ export interface DeletionBlocker {
 }
 
 /**
- * The SQLSTATE the database raises for open balances. Matched on the code alone: the message text is
- * for humans and can change, and the older debt codes are handled separately.
+ * The SQLSTATE the database raises for open balances. The message text is for humans and can change, so
+ * the code is what is matched; the older debt codes are handled separately.
+ *
+ * `23514` is not unique to this refusal: the deleted-account guard raises it too
+ * (`CANNOT_ADD_DELETED_ACCOUNT`). So the code alone only says "the database refused this write". What
+ * makes it a balance refusal is the payload, and the dialog renders the group list only when that
+ * payload parses into a non-empty blockers array; anything else falls back to the generic message.
  */
 const OPEN_BALANCES_SQLSTATE = "23514";
 

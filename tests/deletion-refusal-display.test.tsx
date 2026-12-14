@@ -106,15 +106,40 @@ describe("#215 the deletion refusal names the groups that block it", () => {
       expect(text.split("Al Noor").length - 1).toBe(1);
     }
   );
+});
 
-  it("shows the failure message, not a blank block, when the refusal carries no details", async () => {
-    state.rpc.mockResolvedValue({ error: { code: "23514", message: "open balances", details: null } });
+// `23514` is not unique to open balances any more: the deleted-account guard raises it too. So the
+// payload is what decides whether this is "settle these balances" or "something else refused you".
+// Each of these is a 23514 that must fall through to the plain failure message with no group names.
+describe("#215 a 23514 without a blockers payload is not shown as a balance refusal", () => {
+  const unusable: [string, unknown][] = [
+    ["no details at all", null],
+    ["empty details", ""],
+    ["the deleted-account refusal's own message", "CANNOT_ADD_DELETED_ACCOUNT"],
+    ["JSON that parses to an object, not an array", JSON.stringify({ code: "CANNOT_ADD_DELETED_ACCOUNT" })],
+    ["an empty blockers array", "[]"],
+  ];
 
-    await submitDeletion("en");
+  const cases = unusable.flatMap(([label, details]) =>
+    (["en", "ar"] as Locale[]).map((locale) => ({ label, details, locale }))
+  );
 
-    await waitFor(() =>
-      expect(state.toastError).toHaveBeenCalledWith(en.deleteAccount.errors.failed)
-    );
-    expect(screen.queryByText(en.deleteAccount.blockersTitle)).toBeNull();
-  });
+  it.each(cases)(
+    "shows the failure message and no group names for $label, in $locale",
+    async ({ details, locale }) => {
+      state.rpc.mockResolvedValue({
+        error: { code: "23514", message: "CANNOT_ADD_DELETED_ACCOUNT", details },
+      });
+
+      await submitDeletion(locale);
+
+      await waitFor(() =>
+        expect(state.toastError).toHaveBeenCalledWith(CATALOGS[locale].deleteAccount.errors.failed)
+      );
+      expect(screen.queryByText(CATALOGS[locale].deleteAccount.blockersTitle)).toBeNull();
+      const text = document.body.textContent ?? "";
+      expect(text).not.toContain("Al Noor");
+      expect(text).not.toContain("Beit Sitti");
+    }
+  );
 });
