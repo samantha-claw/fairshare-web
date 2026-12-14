@@ -172,6 +172,9 @@ export default function NotificationsPage() {
   const [userId, setUserId] = useState<string | null>(null);
   const [unreadCount, setUnreadCount] = useState<number | null>(null);
   const refreshUnread = useRef<(() => Promise<void>) | null>(null);
+  // #176 — the realtime notification handler is defined above `refreshPending`, so it reaches it
+  // through this ref, the same way it reaches the unread counter.
+  const refreshPendingRef = useRef<(() => Promise<Map<string, string> | null>) | null>(null);
   // #102 — sender id → pending request id, so a request notification can be answered in place.
   const [incomingRequests, setIncomingRequests] = useState<Map<string, string>>(new Map());
   // #141 — false until the pending list has actually been read, so an empty index is not read as
@@ -274,6 +277,11 @@ export default function NotificationsPage() {
         (payload: { new: Notification }) => {
           setNotifications((prev) => [payload.new, ...prev.filter((n) => n.id !== payload.new.id)].slice(0, 50));
           scheduleUnread();
+          // #176: a friend request that arrives while this list is open must reach the pending
+          // index, or its card renders as "no longer pending" until something else refetches. LEAD
+          // ruled option 1: one refetch per friend-request notification, accepted as a per-user
+          // request cost. Nothing else is refetched here.
+          if (payload.new.type === "friend_request") void refreshPendingRef.current?.();
         }
       )
       .on(
@@ -344,6 +352,12 @@ export default function NotificationsPage() {
     setRequestsLoaded(true);
     return index;
   };
+
+  // #176: keep the ref pointing at the current closure, so the realtime handler above always calls
+  // the live version rather than a stale one.
+  useEffect(() => {
+    refreshPendingRef.current = refreshPending;
+  });
 
   // Accept or decline an incoming request from its notification (#102)
   const respondToRequest = async (
