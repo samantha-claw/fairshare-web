@@ -29,6 +29,13 @@
 -- uuid assumption in lib/join/invite-link.ts. What changes is that only the hash is stored.
 --
 -- LIFETIME: 7 days from mint, set once in reset_group_invite_token below.
+--
+-- THE HASH is pg_catalog's built-in sha256(), available since PG 14. It needs no extension and no
+-- `extensions` schema in the pinned search_path - do not "fix" that by adding one.
+--
+-- THE COMPARISON is ordinary bytea equality against a unique index, not constant-time. With a 122-bit
+-- random token that is not a practical attack: the comparison is over a hash of the secret, not the
+-- secret, and a timing signal would have to survive the index probe.
 
 -- The invites --------------------------------------------------------------------------------------
 
@@ -76,14 +83,18 @@ BEGIN
     RAISE EXCEPTION 'Not authenticated' USING ERRCODE = '42501';
   END IF;
 
-  SELECT owner_id INTO v_owner_id FROM public.groups WHERE id = p_group_id;
+  -- FOR UPDATE, not a plain read: the revoke-then-insert below is only one invite per group if two
+  -- callers cannot both pass this line at once. Without the lock, two overlapping mints each see no
+  -- live row to revoke and both insert, leaving two live invites and a token that stays valid for its
+  -- full 7 days after the owner was told it was replaced. Same shape as the transfer in #264.
+  SELECT owner_id INTO v_owner_id FROM public.groups WHERE id = p_group_id FOR UPDATE;
 
   IF v_owner_id IS NULL THEN
-    RAISE EXCEPTION 'Group not found';
+    RAISE EXCEPTION 'Group not found' USING ERRCODE = '42501';
   END IF;
 
   IF v_owner_id <> v_uid THEN
-    RAISE EXCEPTION 'Only the group owner can reset the invite token';
+    RAISE EXCEPTION 'Only the group owner can reset the invite token' USING ERRCODE = '42501';
   END IF;
 
   -- One live invite per group: minting replaces whatever was live, so a link handed out earlier dies
@@ -116,14 +127,16 @@ BEGIN
     RAISE EXCEPTION 'Not authenticated' USING ERRCODE = '42501';
   END IF;
 
-  SELECT owner_id INTO v_owner_id FROM public.groups WHERE id = p_group_id;
+  -- The same lock as the mint, for the other half of the same race: a revoke that runs beside a mint
+  -- must not report success while the mint's row is still live.
+  SELECT owner_id INTO v_owner_id FROM public.groups WHERE id = p_group_id FOR UPDATE;
 
   IF v_owner_id IS NULL THEN
-    RAISE EXCEPTION 'Group not found';
+    RAISE EXCEPTION 'Group not found' USING ERRCODE = '42501';
   END IF;
 
   IF v_owner_id <> v_uid THEN
-    RAISE EXCEPTION 'Only the group owner can revoke the invite link';
+    RAISE EXCEPTION 'Only the group owner can revoke the invite link' USING ERRCODE = '42501';
   END IF;
 
   UPDATE public.group_invites

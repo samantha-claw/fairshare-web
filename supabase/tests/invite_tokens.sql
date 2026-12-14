@@ -19,7 +19,17 @@
 --   7. the two doors that accept a token - the preview and the join - refuse a dead one.
 --
 -- Proven able to bite: against the schema before 20261212340000 the first two assertions fail, because
--- `groups.invite_token` still exists and a member can read it straight out of the table.
+-- `groups.invite_token` still exists and a member can read it straight out of the table. Three further
+-- mutations were tried and each fails this file with its own sentence: granting `authenticated` SELECT
+-- on `group_invites`, re-adding `groups.invite_token`, and dropping the expiry check from
+-- `join_group_securely`.
+--
+-- WHAT THIS FILE CANNOT DO: run two callers at once. It is one psql session, so it cannot reproduce the
+-- mint-against-mint or revoke-against-mint race that `FOR UPDATE` exists to close. Rather than write a
+-- test that looks like it proves serialisation, this file pins the two things it can: the observable
+-- invariant after any sequence of mint and revoke calls (section 6), and the lock itself in both
+-- function bodies (section 7). The race itself was demonstrated out of band, in two sessions on a real
+-- Postgres, with and without the lock.
 --
 --   psql "postgresql://postgres:postgres@localhost:54322/postgres" -v ON_ERROR_STOP=1 \
 --     -f supabase/tests/invite_tokens.sql
@@ -357,6 +367,94 @@ BEGIN
     'a group with no live invite reports active false to its owner');
   PERFORM pg_temp.check(v_det->'invite'->>'expires_at' IS NULL,
     'and no expiry');
+END $$;
+
+-- 6. the invariant after any sequence of mint and revoke calls -------------------------------------
+-- One caller at a time, which is all a single session can do. Section 7 pins the lock that carries
+-- this same invariant across two callers.
+DO $$
+DECLARE
+  v_u1 uuid := (SELECT v FROM t_ids WHERE k='u1');
+  v_u2 uuid := (SELECT v FROM t_ids WHERE k='u2');
+  v_g1 uuid := (SELECT v FROM t_ids WHERE k='g1');
+  v_mint json;
+  v_live integer;
+  v_tok  uuid;
+  v_prev uuid;
+  v_r    text;
+BEGIN
+  -- start from nothing live
+  PERFORM pg_temp.call_json(v_u1, format('SELECT public.revoke_group_invite(%L)', v_g1));
+  SELECT count(*) INTO v_live FROM public.group_invites
+   WHERE group_id = v_g1 AND revoked_at IS NULL AND expires_at > now();
+  PERFORM pg_temp.check(v_live = 0, 'no live invite to start the sequence');
+
+  -- mint, then mint again
+  v_mint := pg_temp.call_json(v_u1, format('SELECT public.reset_group_invite_token(%L)', v_g1));
+  v_prev := (v_mint->>'token')::uuid;
+  v_mint := pg_temp.call_json(v_u1, format('SELECT public.reset_group_invite_token(%L)', v_g1));
+  v_tok  := (v_mint->>'token')::uuid;
+
+  SELECT count(*) INTO v_live FROM public.group_invites
+   WHERE group_id = v_g1 AND revoked_at IS NULL AND expires_at > now();
+  PERFORM pg_temp.check(v_live = 1, 'after two mints, exactly one live invite (got ' || v_live || ')');
+
+  -- the newer token works, the older one does not
+  v_r := pg_temp.call_as(v_u2, format('SELECT * FROM public.get_group_preview_with_token(%L, %L)', v_g1, v_tok));
+  PERFORM pg_temp.check(v_r = 'ok', 'the newest token previews the group (' || v_r || ')');
+  v_r := pg_temp.call_as(v_u2, format('SELECT * FROM public.get_group_preview_with_token(%L, %L)', v_g1, v_prev));
+  PERFORM pg_temp.check(v_r LIKE '%Invalid or expired invite token%',
+    'the token it replaced does not (' || v_r || ')');
+
+  -- revoke, then mint, then revoke twice
+  PERFORM pg_temp.call_json(v_u1, format('SELECT public.revoke_group_invite(%L)', v_g1));
+  SELECT count(*) INTO v_live FROM public.group_invites
+   WHERE group_id = v_g1 AND revoked_at IS NULL AND expires_at > now();
+  PERFORM pg_temp.check(v_live = 0, 'after a revoke, no live invite (got ' || v_live || ')');
+  v_r := pg_temp.call_as(v_u2, format('SELECT public.join_group_securely(%L, %L)', v_g1, v_tok));
+  PERFORM pg_temp.check(v_r = 'P0001|Invalid or expired invite link.',
+    'and the revoked token cannot be joined (' || v_r || ')');
+
+  v_mint := pg_temp.call_json(v_u1, format('SELECT public.reset_group_invite_token(%L)', v_g1));
+  v_tok  := (v_mint->>'token')::uuid;
+  PERFORM pg_temp.call_json(v_u1, format('SELECT public.revoke_group_invite(%L)', v_g1));
+  v_mint := pg_temp.call_json(v_u1, format('SELECT public.revoke_group_invite(%L)', v_g1));
+
+  SELECT count(*) INTO v_live FROM public.group_invites
+   WHERE group_id = v_g1 AND revoked_at IS NULL AND expires_at > now();
+  PERFORM pg_temp.check(v_live = 0, 'after mint-then-revoke-twice, still no live invite');
+  PERFORM pg_temp.check((v_mint->>'revoked')::int = 0,
+    'and the second revoke reports that it revoked nothing');
+END $$;
+
+-- 7. the lock that carries that invariant across two callers --------------------------------------
+-- This pins the mechanism, not the behaviour: a single session cannot make two callers overlap. The
+-- bodies are read from the catalogue, so a later rewrite that drops the lock fails here.
+DO $$
+DECLARE
+  v_reset  text;
+  v_revoke text;
+BEGIN
+  SELECT pg_get_functiondef('public.reset_group_invite_token(uuid)'::regprocedure) INTO v_reset;
+  SELECT pg_get_functiondef('public.revoke_group_invite(uuid)'::regprocedure) INTO v_revoke;
+
+  PERFORM pg_temp.check(v_reset ~* 'from public\.groups\s+where\s+id\s*=\s*p_group_id\s+for\s+update',
+    'reset_group_invite_token locks the group row before it revokes and inserts');
+  PERFORM pg_temp.check(v_revoke ~* 'from public\.groups\s+where\s+id\s*=\s*p_group_id\s+for\s+update',
+    'revoke_group_invite locks the group row too');
+
+  -- Both refusals are 42501 like every other refusal in this migration, so the app half can match on
+  -- the code rather than the sentence.
+  PERFORM pg_temp.check(
+    pg_temp.call_as((SELECT v FROM t_ids WHERE k='u2'),
+      format('SELECT public.reset_group_invite_token(%L)', (SELECT v FROM t_ids WHERE k='g1')))
+      LIKE '42501|%',
+    'a non-owner mint is refused with 42501');
+  PERFORM pg_temp.check(
+    pg_temp.call_as((SELECT v FROM t_ids WHERE k='u2'),
+      format('SELECT public.revoke_group_invite(%L)', (SELECT v FROM t_ids WHERE k='g1')))
+      LIKE '42501|%',
+    'a non-owner revoke is refused with 42501');
 END $$;
 
 ROLLBACK;
