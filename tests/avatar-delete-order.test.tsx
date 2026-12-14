@@ -42,7 +42,7 @@ vi.mock("@/lib/supabase/client", () => {
     };
     (chain as { then?: unknown }).then = (resolveFn: (value: unknown) => unknown) =>
       updated
-        ? resolveFn({ data: null, error: null })
+        ? resolveFn({ data: { id: ME }, error: null })
         : resolveFn({
             data: {
               display_name: "Kli",
@@ -92,6 +92,7 @@ beforeEach(() => {
   h.update.mockReset();
   h.row.avatar_url = PUBLIC_URL;
   // jsdom has no object URLs; the hook only needs a stable string for the preview.
+  window.localStorage.clear();
   URL.createObjectURL = vi.fn(() => "blob:preview");
   URL.revokeObjectURL = vi.fn();
 });

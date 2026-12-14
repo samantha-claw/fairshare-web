@@ -56,7 +56,7 @@ vi.mock("@/lib/supabase/client", () => {
     };
     (chain as { then?: unknown }).then = (resolveFn: (value: unknown) => unknown) =>
       updated
-        ? resolveFn({ data: null, error: h.updateError })
+        ? resolveFn({ data: h.updateError ? null : { id: "11111111-2222-3333-4444-555555555555" }, error: h.updateError })
         : resolveFn({ data: ROW, error: null });
     return chain;
   };
