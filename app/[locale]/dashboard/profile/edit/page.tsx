@@ -10,6 +10,7 @@ import {
   AVATAR_DELETE_FAILED,
 } from "@/hooks/use-profile-edit";
 import { Spinner } from "@/components/ui/spinner";
+import { Avatar } from "@/components/ui/avatar";
 import {
   User,
   AtSign,
@@ -227,16 +228,6 @@ function EditSkeleton() {
 }
 
 // ==========================================
-// 🔧 HELPER — Fallback avatar URL
-// ==========================================
-
-function getFallbackAvatar(name: string): string {
-  return `https://ui-avatars.com/api/?name=${encodeURIComponent(
-    name
-  )}&background=e0e7ff&color=4338ca&bold=true&size=256`;
-}
-
-// ==========================================
 // 🎨 UI RENDER — PAGE
 // ==========================================
 
@@ -252,12 +243,9 @@ export default function EditProfilePage() {
   const displayName =
     e.formData.display_name || e.formData.full_name || e.formData.username || "User";
 
-  // Resolve the avatar source: local preview > saved URL > fallback
-  const resolvedAvatarSrc = e.avatarPreviewUrl
-    ? e.avatarPreviewUrl
-    : e.formData.avatar_url.trim().length > 0
-      ? e.formData.avatar_url
-      : getFallbackAvatar(displayName);
+  // Resolve the avatar source: local preview, else the saved URL. A missing photo is drawn locally
+  // by <Avatar> as initials, so no name is ever put into a third-party image URL.
+  const resolvedAvatarSrc = e.avatarPreviewUrl || e.formData.avatar_url.trim();
 
   // Determine if user has a photo (either a pending file or a saved URL)
   const hasPhoto =
@@ -320,14 +308,11 @@ export default function EditProfilePage() {
             className="group -mt-16 relative rounded-full bg-surface p-2 shadow-xl transition-all duration-200 hover:shadow-2xl focus:outline-none focus:ring-4 focus:ring-border-border"
             aria-label={t("changeProfilePhoto")}
           >
-            <img
-              src={resolvedAvatarSrc}
-              alt={displayName}
-              className="h-32 w-32 rounded-full object-cover transition-all duration-200 group-hover:brightness-75"
-              onError={(ev) => {
-                (ev.target as HTMLImageElement).src =
-                  getFallbackAvatar(displayName);
-              }}
+            <Avatar
+              src={resolvedAvatarSrc || undefined}
+              name={displayName}
+              size="3xl"
+              className="transition-all duration-200 group-hover:brightness-75"
             />
             {/* Camera overlay */}
             <div className="absolute inset-2 flex items-center justify-center rounded-full bg-black/0 transition-all duration-200 group-hover:bg-black/20">
@@ -530,38 +515,29 @@ export default function EditProfilePage() {
               {/* Multiple Sizes */}
               <div className="flex items-end gap-3">
                 <div className="text-center">
-                  <img
-                    src={resolvedAvatarSrc}
-                    alt={t('previewAlt')}
-                    className="h-16 w-16 rounded-full object-cover ring-2 ring-white shadow-md"
-                    onError={(ev) => {
-                      (ev.target as HTMLImageElement).src =
-                        getFallbackAvatar(displayName);
-                    }}
+                  <Avatar
+                    src={resolvedAvatarSrc || undefined}
+                    name={displayName}
+                    size="2xl"
+                    className="ring-2 ring-white shadow-md"
                   />
                   <p className="mt-1 text-[10px] text-text-tertiary">{t("large")}</p>
                 </div>
                 <div className="text-center">
-                  <img
-                    src={resolvedAvatarSrc}
-                    alt={t('previewAlt')}
-                    className="h-10 w-10 rounded-full object-cover ring-2 ring-white shadow-sm"
-                    onError={(ev) => {
-                      (ev.target as HTMLImageElement).src =
-                        getFallbackAvatar(displayName);
-                    }}
+                  <Avatar
+                    src={resolvedAvatarSrc || undefined}
+                    name={displayName}
+                    size="md"
+                    className="ring-2 ring-white shadow-sm"
                   />
                   <p className="mt-1 text-[10px] text-text-tertiary">{t("med")}</p>
                 </div>
                 <div className="text-center">
-                  <img
-                    src={resolvedAvatarSrc}
-                    alt={t('previewAlt')}
-                    className="h-8 w-8 rounded-full object-cover ring-1 ring-white shadow-sm"
-                    onError={(ev) => {
-                      (ev.target as HTMLImageElement).src =
-                        getFallbackAvatar(displayName);
-                    }}
+                  <Avatar
+                    src={resolvedAvatarSrc || undefined}
+                    name={displayName}
+                    size="sm"
+                    className="ring-1 ring-white shadow-sm"
                   />
                   <p className="mt-1 text-[10px] text-text-tertiary">{t("sm")}</p>
                 </div>
@@ -570,14 +546,10 @@ export default function EditProfilePage() {
               {/* Profile Preview */}
               <div className="ml-auto rounded-2xl border border-border bg-surface p-3">
                 <div className="flex items-center gap-2.5">
-                  <img
-                    src={resolvedAvatarSrc}
-                    alt={t('previewAlt')}
-                    className="h-10 w-10 rounded-full object-cover ring-1 ring-gray-200"
-                    onError={(ev) => {
-                      (ev.target as HTMLImageElement).src =
-                        getFallbackAvatar(displayName);
-                    }}
+                  <Avatar
+                    src={resolvedAvatarSrc || undefined}
+                    name={displayName}
+                    size="md"
                   />
                   <div>
                     <p className="text-sm font-bold text-text-primary">

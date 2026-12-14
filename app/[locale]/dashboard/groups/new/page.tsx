@@ -6,6 +6,7 @@
 import { useCreateGroup } from "@/hooks/use-create-group";
 import { createGroupErrorLabel } from "@/lib/groups/create-group-error";
 import { Spinner } from "@/components/ui/spinner";
+import { Avatar } from "@/components/ui/avatar";
 import {
   Users,
   Type,
@@ -27,12 +28,6 @@ import { useTranslations } from "next-intl";
 // ==========================================
 // 🔧 HELPERS
 // ==========================================
-
-function getFallbackAvatar(name: string): string {
-  return `https://ui-avatars.com/api/?name=${encodeURIComponent(
-    name
-  )}&background=e0e7ff&color=4338ca&bold=true&size=128`;
-}
 
 // ==========================================
 // 🎨 SKELETON
@@ -251,11 +246,6 @@ interface FriendCardProps {
 }
 
 function FriendCard({ friend, isSelected, onToggle }: FriendCardProps) {
-  const avatarSrc =
-    friend.avatar_url.trim().length > 0
-      ? friend.avatar_url
-      : getFallbackAvatar(friend.display_name);
-
   return (
     <button
       type="button"
@@ -285,15 +275,10 @@ function FriendCard({ friend, isSelected, onToggle }: FriendCardProps) {
             : "ring-2 ring-transparent group-hover:ring-gray-200 group-hover:ring-offset-1"
         }`}
       >
-        <img
-          src={avatarSrc}
-          alt={friend.display_name}
-          className="h-14 w-14 rounded-full object-cover"
-          onError={(ev) => {
-            (ev.target as HTMLImageElement).src = getFallbackAvatar(
-              friend.display_name
-            );
-          }}
+        <Avatar
+          src={friend.avatar_url.trim() || undefined}
+          name={friend.display_name}
+          size="xl"
         />
       </div>
 
@@ -555,19 +540,15 @@ export default function CreateGroupPage() {
                           disabled={g.saving}
                           className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 py-1 ps-1 pe-2.5 text-xs font-medium text-emerald-700 transition-all hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50"
                         >
-                          <img
-                            src={
-                              friend.avatar_url.trim().length > 0
-                                ? friend.avatar_url
-                                : getFallbackAvatar(friend.display_name)
-                            }
-                            alt=""
-                            className="h-5 w-5 rounded-full object-cover"
-                            onError={(ev) => {
-                              (ev.target as HTMLImageElement).src =
-                                getFallbackAvatar(friend.display_name);
-                            }}
-                          />
+                          {/* Decorative: the friend's name is the next node in this chip, so the
+                              avatar is hidden from screen readers to avoid announcing it twice. */}
+                          <span aria-hidden="true">
+                            <Avatar
+                              src={friend.avatar_url.trim() || undefined}
+                              name={friend.display_name}
+                              size="xs"
+                            />
+                          </span>
                           {friend.display_name}
                           <X className="h-3 w-3 text-emerald-500" />
                         </button>

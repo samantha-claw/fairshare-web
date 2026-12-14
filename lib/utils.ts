@@ -20,20 +20,24 @@ export function formatCurrency(amount: number, currency = "USD", locale = "en-US
   }).format(amount);
 }
 
-export function getAvatarFallback(name: string): string {
-  return `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=e0e7ff&color=4338ca&bold=true`;
-}
-
-// 
-
-// ...  ...
-
-/** Extract initials from a name */
+/**
+ * Extract up to two initials from a name, by code point rather than UTF-16 unit, so an emoji or an
+ * Arabic letter is one glyph instead of half a surrogate pair.
+ *
+ * One word keeps its first two code points ("Mustafa" -> "MU"); more than one word takes the first
+ * code point of the first and of the last word ("Sara bint Ahmad" -> "SA"). Whitespace-only names
+ * give the placeholder rather than an invisible avatar.
+ */
 export function getInitials(name: string): string {
-  if (!name) return "?";
-  const parts = name.trim().split(/\s+/);
-  if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
-  return name.slice(0, 2).toUpperCase();
+  const clean = (name ?? "").trim();
+  if (!clean) return "?";
+  const words = clean.split(/\s+/).filter(Boolean);
+  const first = Array.from(words[0])[0] ?? "";
+  const second =
+    words.length > 1
+      ? Array.from(words[words.length - 1])[0] ?? ""
+      : Array.from(words[0])[1] ?? "";
+  return Array.from((first + second).toUpperCase()).slice(0, 2).join("") || "?";
 }
 
 /** Deterministic gradient class from a string */
