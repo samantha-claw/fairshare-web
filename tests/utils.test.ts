@@ -26,6 +26,31 @@ describe("getInitials", () => {
   it("returns a placeholder for an empty name", () => {
     expect(getInitials("")).toBe("?");
   });
+
+  it("returns a placeholder for a whitespace-only name", () => {
+    // #206: these used to return two spaces, because the slice ran on the untrimmed string.
+    expect(getInitials("   ")).toBe("?");
+    expect(getInitials("  Mustafa  ")).toBe("MU");
+  });
+
+  it("takes the last word, not the second, in a long name", () => {
+    expect(getInitials("Sara bint Ahmad")).toBe("SA");
+  });
+
+  it("keeps an Arabic name in Arabic", () => {
+    expect(getInitials("محمد علي")).toBe("مع");
+  });
+
+  it("takes whole code points, so an emoji is never split into surrogates", () => {
+    expect(getInitials("😀 😀")).toBe("😀😀");
+    expect(getInitials("🙂 Sara")).toBe("🙂S");
+    expect(getInitials("😀 😀")).not.toContain("\uFFFD");
+    expect(getInitials("🙂 Sara")).not.toContain("\uFFFD");
+  });
+
+  it("caps the result at two code points when uppercasing expands it", () => {
+    expect(getInitials("ß straße")).toBe("SS");
+  });
 });
 
 describe("getAvatarGradient", () => {
