@@ -13,6 +13,7 @@ import {
   parseDeletionBlockers,
   type DeletionBlocker,
 } from "@/lib/deletion-blockers";
+import { markAvatarLeftAfterDeletion } from "@/lib/deletion-notice";
 import {
   AVATAR_BUCKET,
   isAlreadyGone,
@@ -74,41 +75,37 @@ export function DeleteAccountDialog({ username }: DeleteAccountDialogProps) {
     const supabase = createClient();
 
     try {
-      // The avatar object is addressed by a path derived from the user id, and the storage call has to
-      // run on the caller's own session, so the id is read while the account still exists.
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      const userId = user?.id ?? null;
-
-      // #226: the avatar reference is read BEFORE the deletion, because the deletion anonymises the
-      // profile and clears it. Read afterwards it would always be null and the derived key would never
-      // be used.
-      let avatarPath: string | null = null;
-      if (userId) {
-        const { data: profile } = await supabase
-          .from("profiles")
-          .select("avatar_url")
-          .eq("id", userId)
-          .maybeSingle();
-        avatarPath = resolveAvatarPath(userId, profile?.avatar_url ?? null);
-      }
-
-      if (abortRef.current) return;
-
-      // #226: the order of the two steps lives in `runDeletionFlow`, not here.
+      // #226: the avatar reference is read BEFORE the deletion, inside the flow, because the deletion
+      // anonymises the profile and clears it, and because a read that fails has to stop the flow before
+      // anything is deleted rather than be mistaken for "there is no photo".
       const outcome = await runDeletionFlow({
-        deleteAccount: () => supabase.rpc("delete_my_account"),
-        removeAvatar: async () => {
-          // No reference to an object means nothing to remove. It is not a claim that no object exists.
-          if (!avatarPath) return { error: null };
-          const removal = await supabase.storage
-            .from(AVATAR_BUCKET)
-            .remove([avatarPath]);
-          if (removal.error && isAlreadyGone(removal.error)) {
-            return { error: null };
+        readAvatarPath: async () => {
+          const { data: userData, error: userError } = await supabase.auth.getUser();
+          const userId = userData?.user?.id ?? null;
+          if (userError || !userId) {
+            return { path: null, error: userError ?? new Error("No authenticated user") };
           }
-          return removal;
+
+          const { data: profile, error: profileError } = await supabase
+            .from("profiles")
+            .select("avatar_url")
+            .eq("id", userId)
+            .maybeSingle();
+          if (profileError) return { path: null, error: profileError };
+
+          return { path: resolveAvatarPath(userId, profile?.avatar_url ?? null), error: null };
+        },
+        deleteAccount: () => supabase.rpc("delete_my_account"),
+        removeAvatar: async (path) => {
+          const removal = await supabase.storage.from(AVATAR_BUCKET).remove([path]);
+          if (removal.error) {
+            // An object-scoped NoSuchKey means the object is already gone, not that removal failed.
+            return isAlreadyGone(removal.error)
+              ? { error: null, removed: true }
+              : { error: removal.error, removed: false };
+          }
+          // An answer with no error and no list of removed objects is not evidence of a removal.
+          return { error: null, removed: Array.isArray(removal.data) };
         },
       });
 
@@ -159,11 +156,18 @@ export function DeleteAccountDialog({ username }: DeleteAccountDialogProps) {
       }
 
       if (outcome.status === "deleted-avatar-left") {
-        // The account is gone and the picture is not. This must never read like a clean deletion: the
-        // success message would claim the removal the storage call did not deliver.
+        // The account is gone and the picture is not, so this must never read like a clean deletion.
+        // The session ends either way - an anonymised account's session is no use to anyone - and the
+        // warning travels to the signed-out view, where it is still readable.
         console.error("deleteAccount: account deleted, avatar not removed", outcome.error);
-        toast.error(t("deleteAccount.errors.avatarNotRemoved"));
+        markAvatarLeftAfterDeletion();
         setIsDeleting(false);
+        await supabase.auth.signOut();
+        setTimeout(() => {
+          if (!abortRef.current) {
+            router.replace("/login");
+          }
+        }, 500);
         return;
       }
 

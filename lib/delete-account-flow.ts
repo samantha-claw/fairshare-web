@@ -49,27 +49,39 @@ export function resolveAvatarPath(
 }
 
 /**
- * Storage answers a removal of a key that is not there with NoSuchKey. The key here always comes from
- * the profile's own reference and is verified to be the caller's, so NoSuchKey means the object really
- * is gone.
+ * Storage answers a removal of a key that is not there with NoSuchKey. That means "already gone" only
+ * for an object-scoped answer: a bucket-level failure ("Bucket not found") also reads like a 404 but
+ * says nothing about the object, and swallowing it would report a total removal failure as a clean
+ * deletion.
  */
 export function isAlreadyGone(error: unknown): boolean {
   if (typeof error !== "object" || error === null) return false;
   const message = (error as { message?: unknown }).message;
-  return typeof message === "string" && /NoSuchKey|not found/i.test(message);
+  if (typeof message !== "string") return false;
+  if (/bucket/i.test(message)) return false;
+  return /NoSuchKey/i.test(message) || /specified key does not exist/i.test(message);
 }
 
 export type DeletionOutcome =
   | { status: "refused"; error: unknown }
   | { status: "unconfirmed"; error: unknown }
-  | { status: "deleted"; avatarRemoved: true }
+  | { status: "deleted"; avatarRemoved: boolean }
   | { status: "deleted-avatar-left"; error: unknown };
 
 export interface DeletionSteps {
+  /**
+   * Reads the avatar reference while the account still exists. `error` means "could not read", which
+   * is not the same as "there is no photo": once the account is deleted the key is unrecoverable, so a
+   * failed read stops the flow before anything is deleted.
+   */
+  readAvatarPath: () => Promise<{ path: string | null; error: unknown | null }>;
   /** `delete_my_account`: rechecks eligibility and anonymises the profile in place. */
   deleteAccount: () => Promise<{ error?: unknown; status?: number }>;
-  /** `storage.remove` for the caller's own avatar object, if there is one to remove. */
-  removeAvatar: () => Promise<{ error: unknown | null }>;
+  /**
+   * `storage.remove` for the caller's own avatar object. `removed` is true only when the answer shows
+   * the object is not there any more; an answer we do not recognise is not a removal.
+   */
+  removeAvatar: (path: string) => Promise<{ error: unknown | null; removed: boolean }>;
 }
 
 /**
@@ -86,15 +98,25 @@ function isRefusal(error: unknown): boolean {
 
 /**
  * refused:             the server said no. Nothing was deleted, so nothing else runs.
- * unconfirmed:         no usable answer. The deletion may or may not have committed, so neither the
- *                      refusal copy nor the success path is true.
- * deleted:             the RPC answered 204, so the transaction committed, and the object went with it.
- * deleted-avatar-left: committed, but the picture is still there. A distinct outcome because it must
- *                      never be reported as a clean deletion.
+ * unconfirmed:         no usable answer, including "we could not read the avatar reference". The
+ *                      deletion may or may not have committed, so neither the refusal copy nor the
+ *                      success path is true.
+ * deleted:             the RPC answered 204, so the transaction committed; the object is gone if there
+ *                      was one to remove.
+ * deleted-avatar-left: committed, but the picture is still there or its state is unknown. A distinct
+ *                      outcome because it must never be reported as a clean deletion.
  */
 export async function runDeletionFlow(steps: DeletionSteps): Promise<DeletionOutcome> {
-  let response: { error?: unknown; status?: number };
+  // Before anything is deleted: if the reference cannot be read now, it can never be read.
+  let reference: { path: string | null; error: unknown | null };
+  try {
+    reference = await steps.readAvatarPath();
+  } catch (error) {
+    return { status: "unconfirmed", error };
+  }
+  if (reference.error) return { status: "unconfirmed", error: reference.error };
 
+  let response: { error?: unknown; status?: number };
   try {
     response = await steps.deleteAccount();
   } catch (error) {
@@ -114,8 +136,12 @@ export async function runDeletionFlow(steps: DeletionSteps): Promise<DeletionOut
     return { status: "unconfirmed", error: null };
   }
 
-  const removal = await steps.removeAvatar();
+  // No reference means there is no current photo to remove. It is not a claim that no object exists.
+  if (!reference.path) return { status: "deleted", avatarRemoved: false };
+
+  const removal = await steps.removeAvatar(reference.path);
   if (removal.error) return { status: "deleted-avatar-left", error: removal.error };
+  if (!removal.removed) return { status: "deleted-avatar-left", error: null };
 
   return { status: "deleted", avatarRemoved: true };
 }
