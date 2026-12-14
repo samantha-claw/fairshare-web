@@ -297,6 +297,7 @@
     "description": "This will permanently delete your account. This action cannot be undone.",
     "typeUsername": "Type {username} to confirm",
     "confirmHint": "This ensures you do not accidentally delete your account.",
+    "blockersTitle": "Your account wasn't deleted. Settle these balances first:",
     "cancel": "Cancel",
     "confirmDelete": "Delete My Account",
     "permanentlyDelete": "Permanently Delete Account",
