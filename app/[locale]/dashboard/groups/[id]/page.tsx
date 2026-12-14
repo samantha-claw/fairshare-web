@@ -39,6 +39,7 @@ import { ExpenseModal } from "./_components/expense-modal";
 import { SettleModal } from "./_components/settle-modal";
 import { SettingsModal } from "./_components/settings-modal";
 import { QRShareModal } from "@/components/modals/qr/qr-share-modal";
+import { buildJoinUrl } from "@/lib/join/invite-link";
 import { AllExpensesModal } from "./_components/all-expenses-modal";
 
 // ==========================================
@@ -130,12 +131,13 @@ export default function GroupDetailsPage() {
 
   /* ── Derived constants ───────────────────────────────── */
   const currency = data.group.currency || "USD";
-  const activeToken = localToken || (data.group as any).invite_token || null;
+  // #34/#268: get_group_details no longer returns a token to anyone. A shareable link exists only
+  // after the owner mints one in this session, and it is built only from that token, so a tokenless
+  // link can never be produced or handed out.
+  const activeToken = localToken;
   const shareUrl =
     typeof window !== "undefined"
-      ? activeToken
-        ? `${window.location.origin}/join?id=${data.group.id}&token=${activeToken}`
-        : `${window.location.origin}/join?id=${data.group.id}`
+      ? buildJoinUrl(window.location.origin, data.group.id, activeToken)
       : "";
 
   /* ── FAB Options ─────────────────────────────────────── */
@@ -370,6 +372,7 @@ export default function GroupDetailsPage() {
         subtitle={`${data.members.length} ${data.members.length !== 1 ? t('common.members') : t('common.member')} · ${currency}`}
         type="group"
         isOwner={data.isOwner}
+        invite={data.invite}
         onResetToken={handleResetToken}
       />
 

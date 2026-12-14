@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 
 // The page's job is one decision: is this invite usable, and is the visitor signed in. These tests
 // hold it to that, with the modal stubbed so the assertions are about what the page passes it, and
@@ -65,9 +65,14 @@ describe("/join page states (#45)", () => {
 
     const modal = await screen.findByTestId("join-modal");
     expect(modal.getAttribute("data-group")).toBe(GROUP);
+    // The token still reaches the modal: stripping the URL must not break the join.
     expect(modal.getAttribute("data-token")).toBe(TOKEN);
     expect(modal.getAttribute("data-open")).toBe("true");
-    expect(h.replace).not.toHaveBeenCalled();
+
+    // #34: once the page has taken the invite, the token leaves the URL. The modal above is the proof
+    // that the page still holds it; this is the proof that the address bar no longer does.
+    await waitFor(() => expect(h.replace).toHaveBeenCalledWith(`/join?id=${GROUP}`));
+    expect(h.replace.mock.calls.flat().join(" ")).not.toContain(TOKEN);
   });
 
   it("sends a signed-out visitor to login with this invite as next, and mounts nothing", async () => {

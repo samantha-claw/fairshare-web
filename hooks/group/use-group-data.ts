@@ -9,6 +9,7 @@ import {
 } from "@/lib/settle-plan";
 import type {
   Group,
+  GroupInvite,
   Member,
   Expense,
   Balance,
@@ -28,6 +29,8 @@ export function useGroupData(groupId: string) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [group, setGroup] = useState<Group | null>(null);
+  // #34/#268: the owner gets {active, expires_at}; everyone else gets null. Never a token.
+  const [invite, setInvite] = useState<GroupInvite | null>(null);
   const [members, setMembers] = useState<Member[]>([]);
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [currentUser, setCurrentUser] = useState<string | null>(null);
@@ -81,6 +84,7 @@ const fetchData = useCallback(async () => {
 
     // 3. Hydrate state
     setGroup(data.group as Group);
+    setInvite((data.invite as GroupInvite | null) ?? null);
 
     setMembers(
       (data.members || []).map((m: any) => ({
@@ -176,6 +180,7 @@ useEffect(() => {
     loading,
     error,
     group,
+    invite,
     members,
     formerMembers,
     expenses,

@@ -996,6 +996,7 @@
     "close": "Close",
     "detected": "QR Code detected!",
     "notFairShareLink": "This QR code is not a FairShare link.",
+    "inviteNeedsToken": "This invite link has no token, so it cannot be used. Ask the group owner for a new link.",
     "unrecognized": "Unrecognized QR code format.",
     "failedCamera": "Failed to start camera. Please try again.",
     "footer": "Scan a FairShare group invite or profile QR code"
@@ -1005,6 +1006,10 @@
     "shareText": "Join {name} on FairShare",
     "shareTextFallback": "Join {name} on FairShare",
     "resetSuccess": "Invite link reset! Old links are now invalid.",
+    "noActiveLink": "No invite link is active right now. Create one to share it.",
+    "activeLinkUntil": "A link is active until {date}. Create a new one to share it now.",
+    "managedByOwner": "The invite link is managed by the group owner.",
+    "createLink": "Create Invite Link",
     "resetButton": "Reset Invite Link",
     "resetConfirmTitle": "Reset invite link?",
     "resetConfirmBody": "This will invalidate all previously shared QR codes and links. Anyone who hasn't joined yet will need the new link.",

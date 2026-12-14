@@ -6,6 +6,7 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useRouter } from "@/i18n/navigation";
 import { useTranslations } from "next-intl";
+import { scannedJoinTarget } from "@/lib/join/invite-link";
 import { Modal } from "@/components/ui/modal";
 import {
   X,
@@ -54,6 +55,7 @@ export function QRScannerModal({
   const unrecognized = t("unrecognized");
   const permissionMsg = t("permissionMsg");
   const failedCamera = t("failedCamera");
+  const inviteNeedsToken = t("inviteNeedsToken");
 
   // ── Cleanup scanner ──────────────────────────────────
   const stopScanner = useCallback(async () => {
@@ -80,23 +82,25 @@ export function QRScannerModal({
       try {
         const parsed = new URL(url);
         const pathname = parsed.pathname;
-        const searchParams = parsed.searchParams;
 
-        // Group join link
-        if (pathname === "/join" && searchParams.has("id")) {
-          const groupId = searchParams.get("id")!;
-          const token = searchParams.get("token");
+        // Group join link. #34: a link without a usable token cannot join, so it is reported as a bad
+        // scan rather than opened as a tokenless invite.
+        const scannedJoin = scannedJoinTarget(url);
+        if (scannedJoin) {
+          if ("problem" in scannedJoin) {
+            setErrorMessage(inviteNeedsToken);
+            setState("error");
+            setTimeout(() => setState("scanning"), 2500);
+            return;
+          }
 
           stopScanner();
           setTimeout(() => {
             onClose();
             if (onGroupScanned) {
-              onGroupScanned(groupId, token);
+              onGroupScanned(scannedJoin.groupId, scannedJoin.token);
             } else {
-              const joinUrl = token
-                ? `/join?id=${groupId}&token=${token}`
-                : `/join?id=${groupId}`;
-              router.push(joinUrl);
+              router.push(scannedJoin.href);
             }
           }, 800);
           return;
@@ -135,7 +139,7 @@ export function QRScannerModal({
         setTimeout(() => setState("scanning"), 2500);
       }
     },
-    [onClose, onGroupScanned, router, stopScanner, notFairShareLink, unrecognized]
+    [onClose, onGroupScanned, router, stopScanner, notFairShareLink, unrecognized, inviteNeedsToken]
   );
 
   // ── Start scanner when modal opens ───────────────────
