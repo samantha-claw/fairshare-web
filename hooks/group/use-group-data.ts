@@ -30,6 +30,10 @@ export function useGroupData(groupId: string) {
   const [group, setGroup] = useState<Group | null>(null);
   const [members, setMembers] = useState<Member[]>([]);
   const [expenses, setExpenses] = useState<Expense[]>([]);
+  // #65: the group total, read separately from the expense list. `get_group_details` returns the 50
+  // newest rows, so summing that list showed the total of a window that also changed between reloads
+  // when rows shared a timestamp.
+  const [totalExpenses, setTotalExpenses] = useState(0);
   const [currentUser, setCurrentUser] = useState<string | null>(null);
   const [balances, setBalances] = useState<Balance[]>([]);
   const [currencyBalances, setCurrencyBalances] = useState<CurrencyBalance[] | null>(null);
@@ -76,6 +80,7 @@ const fetchData = useCallback(async () => {
       // #160 — a code rather than a sentence. The page translates it, so an /ar visitor is not
       // shown English here, and this is the only error this hook sets.
       setError("not-found");
+      setTotalExpenses(0);
       return;
     }
 
@@ -96,6 +101,21 @@ const fetchData = useCallback(async () => {
 
     setFormerMembers((data.former_members as Member[]) || []);
     setExpenses((data.expenses as Expense[]) || []);
+
+    // #65: every amount in the group, not the RPC's 50-row window. A sum over the window was both
+    // incomplete and unstable: `ORDER BY created_at DESC LIMIT 50` has no tie-breaker, so rows that
+    // share a timestamp came back in a different order per query and a different 50 were summed.
+    const { data: amountRows } = await supabase
+      .from("expenses")
+      .select("amount")
+      .eq("group_id", groupId);
+    if (version !== requestVersion.current) return;
+    setTotalExpenses(
+      ((amountRows ?? []) as { amount: number | string }[]).reduce(
+        (sum, row) => sum + Number(row.amount),
+        0
+      )
+    );
     setBalances((data.balances as Balance[]) || []);
     setCurrencyBalances(Array.isArray(data.balances_by_currency) ? data.balances_by_currency : null);
 
@@ -154,10 +174,8 @@ useEffect(() => {
   const myNetBalance = myBalance?.net_balance ?? 0;
   const canLeave = myNetBalance === 0;
 
-  const totalGroupExpenses = useMemo(
-    () => expenses.reduce((sum, e) => sum + Number(e.amount), 0),
-    [expenses]
-  );
+  // #65: the state above, not a sum over `expenses`, which is only the newest 50 rows.
+  const totalGroupExpenses = totalExpenses;
 
   const allActivities: ActivityItem[] = useMemo(
     () =>

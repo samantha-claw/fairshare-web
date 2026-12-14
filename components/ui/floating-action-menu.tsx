@@ -27,7 +27,10 @@ export function FloatingActionMenu({
   };
 
   return (
-    <div className={cn("fixed bottom-24 right-4 md:bottom-8 md:right-8 z-[60]", className)}>
+    // #73: `end-*` rather than `right-*`, because the sidebar is the first flex child and so sits on the
+    // right in Arabic; `bottom-28` clears the mobile tab bar, whose pill tops out about 100px from the
+    // bottom (`fixed bottom-4` plus an 84px pill).
+    <div className={cn("fixed bottom-28 end-4 md:bottom-8 md:end-8 z-[60]", className)}>
       <button
         onClick={toggleMenu}
         aria-label={t("toggleMenu")}
