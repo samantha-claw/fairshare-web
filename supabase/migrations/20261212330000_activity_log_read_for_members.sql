@@ -1,0 +1,33 @@
+-- [DB] #265: a group member can read the group's activity log.
+--
+-- WHY THIS EXISTS. `activity_log` carries a SELECT policy, `activity_log_select_members`
+-- (`20261212190000:1107`): `FOR SELECT TO authenticated USING (public.was_member_of(group_id,
+-- auth.uid()))`. The policy is correct and `was_member_of` is SECURITY DEFINER with EXECUTE for
+-- `authenticated`, so the predicate works.
+--
+-- It has never fired, because `authenticated` holds no privilege on the table at all. Measured on the
+-- Dev Copy before this migration: `has_table_privilege('authenticated','public.activity_log','SELECT')`
+-- is false, and INSERT, UPDATE and DELETE are false too; only `postgres` and `service_role` hold
+-- anything. A policy without a grant is inert.
+--
+-- That was deliberate when it was written. `20261211210000_grant_matrix.sql:37` records why: "activity_log
+-- the client's two INSERTs moved into the RPCs in #28 and nothing reads the table". #265 changes the
+-- second half of that sentence - something does read the table now - so the grant follows, and the
+-- policy that was always there does the narrowing.
+--
+-- WHAT THIS DOES. One statement: SELECT for `authenticated`. It does not add a policy, does not change
+-- any other table, and does not give the client any way to write: INSERT, UPDATE and DELETE stay
+-- ungranted, so every row is still written by a SECURITY DEFINER function.
+--
+-- WHO CAN READ WHAT, which the test pins:
+--
+--   a group member reads that group's rows                    `was_member_of(group_id, auth.uid())`
+--   a member of one group cannot read another group's rows     the same predicate, per row
+--   a former member still reads the group's rows               `was_member_of` is a was-member test by
+--                                                              design (#90), so a departed member keeps
+--                                                              the record of a ledger their money is in
+--   anon reads nothing                                         no grant, and RLS is enabled
+--
+-- The rollback revokes the grant and returns the table to readable-by-nobody.
+
+GRANT SELECT ON public.activity_log TO authenticated;
