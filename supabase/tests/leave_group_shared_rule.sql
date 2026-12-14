@@ -260,6 +260,14 @@ BEGIN
         LIKE '23514|% EUR',
       'repeat ' || i || ': the same currency is named again');
   END LOOP;
+
+  -- The repetitions above are a sanity check, not the pin: on a fixture this small the planner returns
+  -- EUR first whether or not the ORDER BY is there, so they pass either way. What actually pins the
+  -- determinism is the source assertion, and it is the one that turns red when the ORDER BY is removed.
+  PERFORM pg_temp.check(
+    position('ORDER BY gb.currency' in
+             pg_get_functiondef('public.leave_group(uuid)'::regprocedure)) > 0,
+    'the currency is chosen by an explicit ORDER BY, so the named bucket cannot vary between calls');
 END $$;
 
 -- 5. The owner cannot leave, and the refusal is not the balance rule --------------------------------
