@@ -264,11 +264,12 @@ describe("#226 deleting an account removes the current avatar object", () => {
   });
 });
 
-describe("#226 every path that cannot know the outcome says so", () => {
+describe("#226 a failure before the request is not reported as an unknown outcome", () => {
   const cases: {
     label: string;
     prime: () => void;
-    expected: "unconfirmed" | "avatarNotRemoved";
+    /** The catalog key the screen must show. */
+    expected: "failed" | "unconfirmed";
     /** True when the flow stops before the RPC, so the RPC must not have been called. */
     beforeRpc: boolean;
   }[] = [
@@ -279,7 +280,7 @@ describe("#226 every path that cannot know the outcome says so", () => {
         prime({ avatarUrl: `${BUCKET_URL}/${ME}/profile_image` });
         h.userError = { message: "Failed to fetch" };
       },
-      expected: "unconfirmed",
+      expected: "failed",
     },
     {
       label: "the user lookup returns no user",
@@ -288,7 +289,7 @@ describe("#226 every path that cannot know the outcome says so", () => {
         prime({ avatarUrl: `${BUCKET_URL}/${ME}/profile_image` });
         h.noUser = true;
       },
-      expected: "unconfirmed",
+      expected: "failed",
     },
     {
       label: "the profile read fails",
@@ -297,7 +298,7 @@ describe("#226 every path that cannot know the outcome says so", () => {
         prime({ avatarUrl: `${BUCKET_URL}/${ME}/profile_image` });
         h.profileError = { message: "permission denied for table profiles", code: "42501" };
       },
-      expected: "unconfirmed",
+      expected: "failed",
     },
     {
       label: "the RPC fails with no SQLSTATE",

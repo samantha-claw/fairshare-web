@@ -146,6 +146,15 @@ export function DeleteAccountDialog({ username }: DeleteAccountDialogProps) {
         return;
       }
 
+      if (outcome.status === "not-started") {
+        // The request was never sent, so this is a known failure rather than an unknown one: the
+        // account is untouched and saying "we could not confirm" would imply otherwise.
+        console.error("deleteAccount: stopped before the request", outcome.error);
+        toast.error(t("deleteAccount.errors.failed"));
+        setIsDeleting(false);
+        return;
+      }
+
       if (outcome.status === "unconfirmed") {
         // No usable answer: the request may have reached the server and committed. Neither "your
         // account is intact" nor "it was deleted" is true here, and nothing is touched.
