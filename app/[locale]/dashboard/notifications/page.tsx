@@ -170,6 +170,8 @@ export default function NotificationsPage() {
   const [loading, setLoading] = useState(true);
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [userId, setUserId] = useState<string | null>(null);
+  const [unreadCount, setUnreadCount] = useState<number | null>(null);
+  const refreshUnread = useRef<(() => Promise<void>) | null>(null);
   // #102 — sender id → pending request id, so a request notification can be answered in place.
   const [incomingRequests, setIncomingRequests] = useState<Map<string, string>>(new Map());
   // #141 — false until the pending list has actually been read, so an empty index is not read as
@@ -238,6 +240,27 @@ export default function NotificationsPage() {
   useEffect(() => {
     if (!userId) return;
 
+    let active = true;
+    let sequence = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const fetchUnread = async () => {
+      const request = ++sequence;
+      const { count, error } = await supabase.from("notifications")
+        .select("id", { count: "exact", head: true })
+        .eq("user_id", userId)
+        .eq("is_read", false);
+      if (active && request === sequence) {
+        setUnreadCount(!error && typeof count === "number" ? count : null);
+      }
+    };
+    const scheduleUnread = () => {
+      ++sequence; // Reject counts that were requested before the newest event.
+      clearTimeout(timer);
+      timer = setTimeout(() => { void fetchUnread(); }, 250);
+    };
+    refreshUnread.current = fetchUnread;
+    void fetchUnread();
+
     const channel = supabase
       .channel("realtime-notifications-page")
       .on(
@@ -249,12 +272,28 @@ export default function NotificationsPage() {
           filter: `user_id=eq.${userId}`,
         },
         (payload: { new: Notification }) => {
-          setNotifications((prev) => [payload.new, ...prev]);
+          setNotifications((prev) => [payload.new, ...prev.filter((n) => n.id !== payload.new.id)].slice(0, 50));
+          scheduleUnread();
         }
       )
-      .subscribe();
+      .on(
+        "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "notifications", filter: `user_id=eq.${userId}` },
+        (payload: { new: Notification }) => {
+          setNotifications((prev) => prev.map((n) =>
+            n.id === payload.new.id ? { ...n, is_read: payload.new.is_read } : n
+          ));
+          scheduleUnread();
+        }
+      )
+      .subscribe((status: string) => {
+        if (status === "SUBSCRIBED") scheduleUnread();
+      });
 
     return () => {
+      active = false;
+      clearTimeout(timer);
+      refreshUnread.current = null;
       supabase.removeChannel(channel);
     };
   }, [userId, supabase]);
@@ -289,6 +328,7 @@ export default function NotificationsPage() {
       setNotifications((prev) =>
         prev.map((n) => (n.id === id ? { ...n, is_read: true } : n))
       );
+      void refreshUnread.current?.();
     } else {
       console.error("Failed to mark notification as read:", error);
     }
@@ -367,8 +407,7 @@ export default function NotificationsPage() {
   // Mark all as read
   const markAllAsRead = async () => {
     if (!userId) return;
-    const previous = notifications;
-    setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
+    const visibleIds = new Set(notifications.map((n) => n.id));
 
     const { error } = await supabase
       .from("notifications")
@@ -377,14 +416,18 @@ export default function NotificationsPage() {
       .eq("is_read", false);
 
     if (error) {
-      setNotifications(previous);
       console.error("Failed to mark all notifications as read:", error);
+    } else {
+      setNotifications((prev) => prev.map((n) =>
+        visibleIds.has(n.id) ? { ...n, is_read: true } : n
+      ));
+      void refreshUnread.current?.();
     }
   };
 
   if (loading) return <PageSkeleton />;
 
-  const unreadCount = notifications.filter((n) => !n.is_read).length;
+  const hasUnread = unreadCount === null ? notifications.some((n) => !n.is_read) : unreadCount > 0;
   // #141 — newest notification per sender answers the request; the rest are stale.
   const requestActions = friendRequestActions(notifications, incomingRequests, requestsLoaded);
 
@@ -408,15 +451,17 @@ export default function NotificationsPage() {
                   {t('notifications.title')}
                 </h1>
                 <p className="text-sm text-text-secondary">
-                  {unreadCount > 0
-                    ? t('notifications.unread', { count: unreadCount })
-                    : t('notifications.allCaughtUp')}
+                  {unreadCount === null
+                    ? t('notifications.subtitle')
+                    : unreadCount > 0
+                      ? t('notifications.unread', { count: unreadCount })
+                      : t('notifications.allCaughtUp')}
                 </p>
               </div>
             </div>
 
             {/* Mark All Read Button */}
-            {unreadCount > 0 && (
+            {hasUnread && (
               <button
                 onClick={markAllAsRead}
                 className="flex items-center gap-2 rounded-xl border border-border bg-surface px-4 py-2 text-sm font-medium text-text-secondary transition-all hover:bg-surface-2 hover:text-text-primary"

@@ -263,9 +263,8 @@
     "last30Days": "Last 30 days",
     "netBalance": "net balance",
     "spendingBreakdown": "Spending Breakdown",
-    "spendingBreakdownScope": "All groups",
     "spendingBreakdownNone": "No outstanding balance right now. This chart fills in as balances appear.",
-    "spendingBreakdownOtherCurrenciesOnly": "No outstanding balance in this group's currency. Balances in other currencies are listed below.",
+    "spendingBreakdownOtherCurrenciesOnly": "No outstanding balance in any of your groups' currencies. Balances in other currencies are listed below.",
     "otherCurrencyExcluded": "Also outstanding in other currencies, not included above",
     "owedToYou": "Owed to you",
     "youOwe": "You owe",
@@ -525,6 +524,9 @@
     "shareTitle": "Share Group via QR",
     "createTitle": "Create New Group",
     "createSubtitle": "Split expenses with your friends",
+    "createMembersFailed": "We could not add the people you chose, so the group was not created. Please try again.",
+    "createCleanupFailed": "We could not add the people you chose, and the empty group could not be deleted, so it will not appear in your list. Please try again.",
+    "createOutcomeUnconfirmed": "We could not confirm whether the group was created. Check your groups before trying again, so you do not make a second one.",
     "groupNameLabel": "Group Name",
     "groupNamePlaceholder": "e.g. \"Europe Trip 2025\"",
     "descriptionLabel": "Description",
@@ -920,6 +922,7 @@
     "subtitle": "Update your personal information",
     "changePhoto": "Change Photo",
     "removePhoto": "Remove Photo",
+    "avatarDeleteFailed": "Your photo is gone from your profile, but the stored file could not be deleted.",
     "displayName": "Display Name",
     "displayNameHint": "This is your public name visible to everyone.",
     "displayNamePlaceholder": "How others see you",
@@ -1166,6 +1169,7 @@
     "groupSettings": {
       "nameMismatch": "Please type the group name exactly to confirm deletion.",
       "deleteFailed": "Failed to delete group.",
+    "deleteRefused": "The group could not be deleted. Refresh the page to see its current state.",
       "leaveFailed": "Failed to leave group.",
       "mustSettle": "You must settle your balances before leaving the group.",
       "stillOwed": "You are still owed {amount}.",
@@ -1187,7 +1191,8 @@
     "profile": {
       "sendRequestFailed": "Failed to send friend request.",
       "cancelRequestFailed": "Failed to cancel request.",
-      "acceptFailed": "Failed to accept request."
+      "acceptFailed": "Failed to accept request.",
+      "acceptRefused": "The request could not be accepted. Refresh the page to see its current state."
     }
   },
   "export": {

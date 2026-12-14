@@ -16,14 +16,15 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
 }));
 
-vi.mock("@/i18n/navigation", () => ({
-  Link: ({ children, href, ...rest }: { children: React.ReactNode; href: string; className?: string }) => (
-    <a href={typeof href === "string" ? href : "#"} {...rest}>
-      {children}
-    </a>
-  ),
-  usePathname: () => h.pathname,
-}));
+vi.mock("@/i18n/navigation", async () => {
+  const { forwardRef } = await import("react");
+  return {
+    Link: forwardRef<HTMLAnchorElement, React.ComponentPropsWithoutRef<"a">>((props, ref) =>
+      <a {...props} ref={ref} />
+    ),
+    usePathname: () => h.pathname,
+  };
+});
 
 vi.mock("@/components/pwa/pwa-install", () => ({
   PwaInstallButton: () => null,
@@ -113,6 +114,34 @@ describe("#164 the landing menu and the lg breakpoint", () => {
 
     expect(isOpen(container)).toBe(false);
     expect(openButton().getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("moves focus from a mobile menu link to the visible home link on a forced close", () => {
+    const { container } = renderHero();
+    fireEvent.click(openButton());
+    const menuLink = container.querySelector<HTMLAnchorElement>("#mobile-menu a")!;
+    menuLink.focus();
+    expect(document.activeElement).toBe(menuLink);
+
+    act(() => media.set(true));
+
+    expect(document.activeElement).toBe(screen.getByRole("link", { name: "Home" }));
+    expect(isOpen(container)).toBe(false);
+  });
+
+  it("does not move focus outside the menu on resize or on ordinary toggle close", () => {
+    renderHero();
+    const toggle = openButton();
+    fireEvent.click(toggle);
+    toggle.focus();
+    fireEvent.click(toggle);
+    expect(document.activeElement).toBe(toggle);
+
+    fireEvent.click(toggle);
+    const firstDesktopLink = screen.getAllByRole("link", { name: "Features" })[0];
+    firstDesktopLink.focus();
+    act(() => media.set(true));
+    expect(document.activeElement).toBe(firstDesktopLink);
   });
 
   it("stays closed on a wide viewport, and does not reopen on a narrow one", () => {
