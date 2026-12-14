@@ -42,26 +42,29 @@ export type ExpenseCategory =
   | "utilities"
   | "other";
 
+/**
+ * The stored value and its icon. The label is not here on purpose: it is a translated string, so it
+ * lives in the `categories` namespace of each catalog, keyed by the value (#219). A label in this
+ * file is how ten English strings ended up in an Arabic UI.
+ */
 export const EXPENSE_CATEGORIES: {
   value: ExpenseCategory;
-  label: string;
   emoji: string;
 }[] = [
-  { value: "food", label: "Food & Drinks", emoji: "🍽️" },
-  { value: "transport", label: "Transport", emoji: "🚗" },
-  { value: "housing", label: "Housing", emoji: "🏠" },
-  { value: "entertainment", label: "Entertainment", emoji: "🎬" },
-  { value: "shopping", label: "Shopping", emoji: "🛒" },
-  { value: "health", label: "Health", emoji: "💊" },
-  { value: "education", label: "Education", emoji: "📚" },
-  { value: "travel", label: "Travel", emoji: "✈️" },
-  { value: "utilities", label: "Utilities", emoji: "💡" },
-  { value: "other", label: "Other", emoji: "📦" },
+  { value: "food", emoji: "🍽️" },
+  { value: "transport", emoji: "🚗" },
+  { value: "housing", emoji: "🏠" },
+  { value: "entertainment", emoji: "🎬" },
+  { value: "shopping", emoji: "🛒" },
+  { value: "health", emoji: "💊" },
+  { value: "education", emoji: "📚" },
+  { value: "travel", emoji: "✈️" },
+  { value: "utilities", emoji: "💡" },
+  { value: "other", emoji: "📦" },
 ];
 
 export function getCategoryInfo(category: string | undefined | null): {
   value: ExpenseCategory;
-  label: string;
   emoji: string;
 } {
   const found = EXPENSE_CATEGORIES.find((c) => c.value === category);

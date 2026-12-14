@@ -25,6 +25,8 @@ export interface GroupExportData {
   totalGroupExpenses: number;
   currentUserId?: string | null;
   locale?: string;
+  /** Translated category name for a stored value; the caller owns the locale (#219). */
+  categoryLabel?: (value: string) => string;
 }
 
 // ==========================================
@@ -76,7 +78,7 @@ export function exportGroupExpensesCSV(data: GroupExportData): void {
     return [
       new Date(expense.created_at).toISOString().split("T")[0],
       escapeCSVField(expense.name || "Untitled"),
-      `${category.emoji} ${category.label}`,
+      `${category.emoji} ${data.categoryLabel ? data.categoryLabel(category.value) : category.value}`,
       escapeCSVField(paidByName),
       expense.amount.toFixed(2),
       group.currency || "USD",

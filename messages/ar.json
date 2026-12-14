@@ -1,4 +1,16 @@
 {
+  "categories": {
+    "food": "الطعام والشراب",
+    "transport": "المواصلات",
+    "housing": "السكن",
+    "entertainment": "الترفيه",
+    "shopping": "التسوق",
+    "health": "الصحة",
+    "education": "التعليم",
+    "travel": "السفر",
+    "utilities": "الفواتير",
+    "other": "أخرى"
+  },
   "notFound": {
     "title": "الصفحة غير موجودة",
     "description": "هذه الصفحة غير موجودة أو تم نقلها.",
@@ -264,7 +276,7 @@
     "netBalance": "الرصيد الصافي",
     "spendingBreakdown": "توزيع الإنفاق",
     "spendingBreakdownNone": "لا يوجد رصيد قائم الآن. يظهر هذا المخطط عند ظهور أرصدة.",
-    "spendingBreakdownOtherCurrenciesOnly": "لا يوجد رصيد قائم بعملة هذه المجموعة. الأرصدة بعملات أخرى مذكورة أدناه.",
+    "spendingBreakdownOtherCurrenciesOnly": "لا يوجد رصيد قائم بعملات مجموعاتك. الأرصدة بعملات أخرى مذكورة أدناه.",
     "otherCurrencyExcluded": "مستحق أيضًا بعملات أخرى، غير مشمول أعلاه",
     "owedToYou": "مستحق لك",
     "youOwe": "مستحق عليك",
@@ -524,6 +536,9 @@
     "shareTitle": "مشاركة المجموعة عبر QR",
     "createTitle": "إنشاء مجموعة",
     "createSubtitle": "قسّم النفقات مع أصدقائك",
+    "createMembersFailed": "تعذّر إضافة الأشخاص الذين اخترتهم، لذلك لم يتم إنشاء المجموعة. حاول مرة أخرى.",
+    "createCleanupFailed": "تعذّر إضافة الأشخاص الذين اخترتهم، وتعذّر حذف المجموعة الفارغة، لذا لن تظهر في قائمتك. حاول مرة أخرى.",
+    "createOutcomeUnconfirmed": "تعذّر التأكد من إنشاء المجموعة. تحقّق من مجموعاتك قبل المحاولة مرة أخرى حتى لا تنشئ مجموعة ثانية.",
     "groupNameLabel": "اسم المجموعة",
     "groupNamePlaceholder": "مثلاً \"رحلة أوروبا 2025\"",
     "descriptionLabel": "الوصف",
@@ -919,6 +934,7 @@
     "subtitle": "حدّث معلوماتك الشخصية",
     "changePhoto": "تغيير الصورة",
     "removePhoto": "إزالة الصورة",
+    "avatarDeleteFailed": "أُزيلت صورتك من ملفك الشخصي، لكن تعذّر حذف الملف المخزّن.",
     "displayName": "اسم العرض",
     "displayNameHint": "هذا هو اسمك العام الذي يراه الجميع.",
     "displayNamePlaceholder": "كيف يراك الآخرون",
@@ -1092,6 +1108,7 @@
     "hundredPercentAllocated": "100% مُخصص",
     "enterAtLeastOneShare": "أدخل سهماً واحداً على الأقل",
     "perPerson": "للشخص",
+    "unevenSplitRange": "{min} إلى {max} للشخص",
     "share": "سهم",
     "allocated": "مُخصص",
     "total": "الإجمالي",
@@ -1165,6 +1182,7 @@
     "groupSettings": {
       "nameMismatch": "يرجى كتابة اسم المجموعة بالضبط للتأكيد.",
       "deleteFailed": "فشل حذف المجموعة.",
+    "deleteRefused": "تعذّر حذف المجموعة. حدّث الصفحة لمعرفة حالتها الحالية.",
       "leaveFailed": "فشل مغادرة المجموعة.",
       "mustSettle": "يجب تسوية أرصدتك قبل مغادرة المجموعة.",
       "stillOwed": "لا يزال لك {amount}.",
@@ -1186,7 +1204,8 @@
     "profile": {
       "sendRequestFailed": "فشل إرسال طلب الصداقة.",
       "cancelRequestFailed": "فشل إلغاء الطلب.",
-      "acceptFailed": "فشل قبول الطلب."
+      "acceptFailed": "فشل قبول الطلب.",
+      "acceptRefused": "تعذّر قبول الطلب. حدّث الصفحة لمعرفة حالته الحالية."
     }
   },
   "export": {

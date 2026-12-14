@@ -13,22 +13,80 @@
 // script. `--start` is here so one command can do the whole thing locally.
 
 import { spawn } from "node:child_process";
+import net from "node:net";
 import { setTimeout as sleep } from "node:timers/promises";
 
 const args = process.argv.slice(2);
 const baseIndex = args.indexOf("--base");
 const BASE = (baseIndex === -1 ? "http://127.0.0.1:3000" : args[baseIndex + 1]).replace(/\/$/, "");
+// The URL the checks actually use: identical to BASE unless `--start` resolves a port for it.
+let target = BASE;
 const START = args.includes("--start");
 
 // #180 — a server that accepts the connection and then stalls used to hang the script until the
 // runner's own timeout, with nothing saying which check was in flight.
 const REQUEST_TIMEOUT_MS = 10_000;
 
-/** The port a base URL actually points at, so `--start` binds where the checks will look. */
+/** Whether a host names this machine, which is the only place `--start` can serve. */
+export function isLoopback(hostname) {
+  const host = hostname.replace(/^\[|\]$/g, "");
+  return host === "localhost" || host === "127.0.0.1" || host === "::1" || host.endsWith(".localhost");
+}
+
+/**
+ * The port a base URL actually points at, so `--start` binds where the checks will look.
+ *
+ * #188 — a portless local base is the app's own default, not port 80. Returning 80 here spawned
+ * `next start --port 80` and then waited out the whole readiness budget before saying so.
+ */
 export function portFor(base) {
   const url = new URL(base);
   if (url.port) return url.port;
+  if (isLoopback(url.hostname)) return "3000";
   return url.protocol === "https:" ? "443" : "80";
+}
+
+/**
+ * #188 — the base a `--start` run must actually use: the URL the child listens on, with the port
+ * made explicit. Without this the probe and the checks stay on the URL as typed, so a portless base
+ * is probed on port 80 while `next start` serves 3000.
+ */
+export function withResolvedPort(base) {
+  const url = new URL(base);
+  url.port = portFor(base);
+  return url.toString().replace(/\/$/, "");
+}
+
+/** Whether something already accepts connections on this host and port. */
+export function portInUse(hostname, port, timeoutMs = 500) {
+  const host = hostname.replace(/^\[|\]$/g, "");
+  return new Promise((resolve) => {
+    const socket = net.connect({ host, port: Number(port) });
+    const settle = (inUse) => {
+      socket.removeAllListeners();
+      socket.destroy();
+      resolve(inUse);
+    };
+    socket.setTimeout(timeoutMs, () => settle(false));
+    socket.once("connect", () => settle(true));
+    socket.once("error", () => settle(false));
+  });
+}
+
+/**
+ * #188 — the reasons `--start` cannot work, decided before anything is spawned. A failure that is
+ * predictable at parse time should not be reported sixty seconds later as "nothing answered".
+ */
+export async function startProblem(base) {
+  const url = new URL(base);
+  if (!isLoopback(url.hostname)) {
+    return `--start can only serve a local base, and ${base} points at ${url.hostname}`;
+  }
+  const port = portFor(base);
+  if (await portInUse(url.hostname, port)) {
+    return `port ${port} is already in use on ${url.hostname}; stop what is holding it, or pass --base with another port`;
+  }
+  return null;
 }
 
 /** The facts, each one something the vitest suite cannot see without a server. */
@@ -75,8 +133,10 @@ export function firstFailure(check, response, body) {
   return null;
 }
 
-async function waitForServer(base, attempts = 60) {
+export async function waitForServer(base, gone = () => false, attempts = 60) {
   for (let attempt = 0; attempt < attempts; attempt += 1) {
+    // #188 — a child that exited is never going to answer, so there is nothing to wait for.
+    if (gone()) return false;
     try {
       await fetch(base, { redirect: "manual", signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
       return true;
@@ -116,14 +176,28 @@ async function main() {
   });
 
   if (START) {
-    const port = portFor(BASE);
+    const problem = await startProblem(BASE);
+    if (problem) {
+      console.error(`wire-status: ${problem}`);
+      process.exit(1);
+    }
+    target = withResolvedPort(BASE);
+    const port = portFor(target);
     server = spawn("npx", ["next", "start", "--port", port], {
       stdio: "ignore",
       detached: true,
     });
-    if (!(await waitForServer(BASE))) {
+    let childExited = false;
+    server.on("exit", () => {
+      childExited = true;
+    });
+    if (!(await waitForServer(target, () => childExited))) {
       stopServer();
-      console.error(`wire-status: nothing answered on ${BASE} after starting next start on port ${port}`);
+      console.error(
+        childExited
+          ? `wire-status: next start exited before answering on ${target} (port ${port})`
+          : `wire-status: nothing answered on ${target} after starting next start on port ${port}`
+      );
       process.exit(1);
     }
   }
@@ -133,7 +207,7 @@ async function main() {
     let response;
     let body = "";
     try {
-      response = await fetch(`${BASE}${check.path}`, {
+      response = await fetch(`${target}${check.path}`, {
         redirect: "manual",
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
@@ -157,10 +231,10 @@ async function main() {
 
   stopServer();
   if (failures > 0) {
-    console.log(`\nwire-status: ${failures} of ${CHECKS.length} checks failed against ${BASE}`);
+    console.log(`\nwire-status: ${failures} of ${CHECKS.length} checks failed against ${target}`);
     process.exit(1);
   }
-  console.log(`\nwire-status: all ${CHECKS.length} checks passed against ${BASE}`);
+  console.log(`\nwire-status: all ${CHECKS.length} checks passed against ${target}`);
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
