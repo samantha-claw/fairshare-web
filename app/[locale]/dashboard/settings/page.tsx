@@ -151,7 +151,11 @@ export default function SettingsPage() {
           email: trimmed,
         });
         if (error) {
-          toast.error(`Email update failed: ${error.message}`);
+          // #203: the provider's own wording is not written for our users and can change without
+          // us noticing, so the screen shows a sentence the app owns and the raw message goes to the
+          // console for whoever debugs it.
+          console.error("Email update failed:", error);
+          toast.error(tToast("emailUpdateFailed"));
         } else {
           toast.success(tToast("emailConfirmationSent"));
           setNewEmail("");
@@ -183,7 +187,9 @@ export default function SettingsPage() {
           password: newPassword,
         });
         if (error) {
-          toast.error(`Password update failed: ${error.message}`);
+          // #203: same rule as the email handler above.
+          console.error("Password update failed:", error);
+          toast.error(tToast("passwordUpdateFailed"));
         } else {
           toast.success(tToast("passwordUpdated"));
           setNewPassword("");

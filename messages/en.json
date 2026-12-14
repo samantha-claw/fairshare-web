@@ -1160,6 +1160,8 @@
       "passwordTooShort": "Password must be at least 8 characters long.",
       "passwordsDoNotMatch": "Passwords do not match.",
       "passwordUpdated": "Password updated successfully.",
+      "emailUpdateFailed": "We could not update your email. Please try again.",
+      "passwordUpdateFailed": "We could not update your password. Please try again.",
       "unexpectedError": "Unexpected error. Please try again."
     },
     "friends": {

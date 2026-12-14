@@ -31,8 +31,8 @@ describe("#183 strings that never reached the catalogs", () => {
       expect(source).not.toContain(literal);
     }
 
-    // Nine call sites: eight distinct sentences, with "Unexpected error." used twice.
-    expect(source.match(/toast\.(error|success)\(tToast\(/g)).toHaveLength(9);
+    // Eleven call sites: ten distinct sentences, with "Unexpected error." used twice.
+    expect(source.match(/toast\.(error|success)\(tToast\(/g)).toHaveLength(11);
     expect(source).toContain('useTranslations("toasts.settings")');
   });
 
@@ -49,7 +49,7 @@ describe("#183 strings that never reached the catalogs", () => {
     const arabic = ar();
 
     const keys = Object.keys(english.toasts.settings);
-    expect(keys).toHaveLength(8);
+    expect(keys).toHaveLength(10);
     expect(Object.keys(arabic.toasts.settings)).toEqual(keys);
 
     for (const key of keys) {
@@ -61,11 +61,16 @@ describe("#183 strings that never reached the catalogs", () => {
     expect(arabic.landing.nav.home).not.toBe(english.landing.nav.home);
   });
 
-  it("leaves the two provider-message toasts alone, on purpose", () => {
-    // These interpolate a Supabase error message, so translating the frame while the message stays
-    // English is only half a fix. Whether to show provider text at all is a separate decision.
+  it("settles the two provider-message toasts the way #203 decided", () => {
+    // #183 left these alone on purpose: they interpolated a Supabase message, so translating the
+    // frame while the message stayed English was only half a fix, and whether to show provider text
+    // at all was a separate decision. #203 took that decision: the screen shows a sentence the app
+    // owns and the provider message goes to the console.
     const source = read(SETTINGS);
-    expect(source).toContain("Email update failed: ${error.message}");
-    expect(source).toContain("Password update failed: ${error.message}");
+    expect(source).not.toContain("update failed: ${error.message}");
+    expect(source).toContain('tToast("emailUpdateFailed")');
+    expect(source).toContain('tToast("passwordUpdateFailed")');
+    expect(source).toContain('console.error("Email update failed:", error)');
+    expect(source).toContain('console.error("Password update failed:", error)');
   });
 });
