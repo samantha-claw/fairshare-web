@@ -12,12 +12,19 @@ const h = vi.hoisted(() => ({
   rpc: vi.fn(),
   amountRows: [] as { amount: number | string }[],
   fromTable: [] as string[],
-  amountQuery: { groupId: null as string | null },
+  amountQuery: {
+    groupId: null as string | null,
+    order: null as string | null,
+    ranges: [] as [number, number][],
+  },
 }));
 
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }),
-}));
+vi.mock("next/navigation", () => {
+  // One stable router: a new object per render rebuilds the hook's fetch callback every pass, and the
+  // effect then refetches forever. The app's useRouter is stable, so the stub has to be too.
+  const router = { replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), back: vi.fn() };
+  return { useRouter: () => router, usePathname: () => "/dashboard/groups/g" };
+});
 
 vi.mock("next-intl", () => ({
   useTranslations: () => (key: string) => key,
@@ -32,12 +39,34 @@ vi.mock("@/lib/supabase/client", () => {
       h.fromTable.push(table);
       const chain: Record<string, unknown> = {};
       chain.select = () => chain;
+      // PostgREST caps a response at `max-rows` (1000 by default). The stub models that cap, so a
+      // read that forgets to page returns 1000 rows and the total is visibly short.
+      let from = 0;
+      let to = Math.min(h.amountRows.length - 1, 999);
       chain.eq = (column: string, value: string) => {
         if (column === "group_id") h.amountQuery.groupId = value;
         return chain;
       };
-      (chain as { then?: unknown }).then = (resolve: (value: unknown) => unknown) =>
-        resolve({ data: h.amountRows, error: null });
+      chain.order = (column: string) => {
+        h.amountQuery.order = column;
+        return chain;
+      };
+      // PostgREST applies the range server-side, so the stub has to as well: a paging test against a
+      // stub that ignored .range() would pass whatever the code did.
+      chain.range = (start: number, end: number) => {
+        h.amountQuery.ranges.push([start, end]);
+        from = start;
+        to = end;
+        return chain;
+      };
+      // The slice is taken at await time from the last range the chain was given, so the stub cannot
+      // disagree with itself about which window the query asked for.
+      (chain as { then?: unknown }).then = (resolve: (value: unknown) => unknown) => {
+        const last = h.amountQuery.ranges[h.amountQuery.ranges.length - 1];
+        const start = last ? last[0] : from;
+        const end = last ? last[1] : to;
+        resolve({ data: h.amountRows.slice(start, end + 1), error: null });
+      };
       return chain;
     },
   };
@@ -82,6 +111,8 @@ beforeEach(() => {
   h.amountRows = f.allAmounts;
   h.fromTable.length = 0;
   h.amountQuery.groupId = null;
+  h.amountQuery.order = null;
+  h.amountQuery.ranges = [];
   h.rpc.mockReset().mockResolvedValue({
     data: {
       group: { id: GROUP, name: "Trip", currency: "USD", owner_id: ME },
@@ -115,6 +146,35 @@ describe("#65 the group total is the group's total", () => {
 
     expect(h.fromTable).toContain("expenses");
     expect(h.amountQuery.groupId).toBe(GROUP);
+  });
+
+  it("pages past the response cap instead of summing the first 1000 rows", async () => {
+    // The review's point: PostgREST caps a response at max-rows, so one select sums the first 1000
+    // rows and calls it the total. 1000 rows of 1 plus 40 rows of 5 must read as 1200, and the stub
+    // applies the range, so a single unpaged read cannot pass this.
+    h.amountRows = [
+      ...Array.from({ length: 1000 }, () => ({ amount: 1 })),
+      ...Array.from({ length: 40 }, () => ({ amount: 5 })),
+    ];
+
+    const { result } = renderHook(() => useGroupData(GROUP));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    expect(result.current.totalGroupExpenses).toBe(1200);
+    expect(h.amountQuery.ranges).toEqual([
+      [0, 999],
+      [1000, 1999],
+    ]);
+  });
+
+  it("pages over a stable order, so no row is counted twice or skipped", async () => {
+    h.amountRows = Array.from({ length: 1001 }, () => ({ amount: 1 }));
+
+    const { result } = renderHook(() => useGroupData(GROUP));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    expect(h.amountQuery.order).toBe("id");
+    expect(result.current.totalGroupExpenses).toBe(1001);
   });
 
   it("does not depend on the order the window came back in", async () => {

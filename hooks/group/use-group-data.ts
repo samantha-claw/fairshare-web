@@ -20,6 +20,14 @@ import type {
 /**
  * Owns a single copy of the group details and server settlement plan per page.
  */
+/**
+ * #65: how the group total is read. PostgREST caps a response at `max-rows` (1000 by default), so the
+ * sum pages at that size; the page cap is a stop, not a limit, and hitting it fails loudly rather
+ * than returning a figure that is short.
+ */
+export const EXPENSE_AMOUNT_PAGE = 1000;
+export const EXPENSE_AMOUNT_MAX_PAGES = 100;
+
 export function useGroupData(groupId: string) {
   const router = useRouter();
   const supabase = createClient();
@@ -34,6 +42,7 @@ export function useGroupData(groupId: string) {
   // newest rows, so summing that list showed the total of a window that also changed between reloads
   // when rows shared a timestamp.
   const [totalExpenses, setTotalExpenses] = useState(0);
+
   const [currentUser, setCurrentUser] = useState<string | null>(null);
   const [balances, setBalances] = useState<Balance[]>([]);
   const [currencyBalances, setCurrencyBalances] = useState<CurrencyBalance[] | null>(null);
@@ -105,17 +114,33 @@ const fetchData = useCallback(async () => {
     // #65: every amount in the group, not the RPC's 50-row window. A sum over the window was both
     // incomplete and unstable: `ORDER BY created_at DESC LIMIT 50` has no tie-breaker, so rows that
     // share a timestamp came back in a different order per query and a different 50 were summed.
-    const { data: amountRows } = await supabase
-      .from("expenses")
-      .select("amount")
-      .eq("group_id", groupId);
-    if (version !== requestVersion.current) return;
-    setTotalExpenses(
-      ((amountRows ?? []) as { amount: number | string }[]).reduce(
-        (sum, row) => sum + Number(row.amount),
-        0
-      )
-    );
+    //
+    // #65 review: a single read is capped too. PostgREST caps every response at `max-rows` (1000 by
+    // default, and nothing in this repo pins it), so one unbounded-looking select silently sums the
+    // first 1000 rows - the same bug at a higher ceiling. So it pages until a short page arrives, and
+    // orders by id because paging over an unordered set can repeat or skip rows.
+    let amountTotal = 0;
+    for (let page = 0; page < EXPENSE_AMOUNT_MAX_PAGES; page++) {
+      const { data: amountRows, error: amountError } = await supabase
+        .from("expenses")
+        .select("amount")
+        .eq("group_id", groupId)
+        .order("id", { ascending: true })
+        .range(page * EXPENSE_AMOUNT_PAGE, page * EXPENSE_AMOUNT_PAGE + EXPENSE_AMOUNT_PAGE - 1);
+
+      if (amountError) throw amountError;
+      if (version !== requestVersion.current) return;
+
+      const rows = (amountRows ?? []) as { amount: number | string }[];
+      amountTotal += rows.reduce((sum, row) => sum + Number(row.amount), 0);
+      if (rows.length < EXPENSE_AMOUNT_PAGE) break;
+      // A full last page means there may be more; anything shorter is the end. If the cap is ever hit
+      // the total would be wrong, so it fails loudly instead of showing a number that is short.
+      if (page === EXPENSE_AMOUNT_MAX_PAGES - 1) {
+        throw new Error("group total: too many expenses to sum in one pass");
+      }
+    }
+    setTotalExpenses(amountTotal);
     setBalances((data.balances as Balance[]) || []);
     setCurrencyBalances(Array.isArray(data.balances_by_currency) ? data.balances_by_currency : null);
 
