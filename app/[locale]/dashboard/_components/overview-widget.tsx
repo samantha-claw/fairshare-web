@@ -174,6 +174,7 @@ function DashboardCategoryChart({
   currency: string;
 }) {
   const t = useTranslations("overviewWidget");
+  const tCategory = useTranslations("categories");
   const locale = useLocale();
 
   const categoryData = useMemo(() => {
@@ -188,7 +189,7 @@ function DashboardCategoryChart({
         const info = getCategoryInfo(cat);
         return {
           name: cat,
-          label: info.label,
+          label: tCategory(info.value),
           value,
           color: CATEGORY_COLORS[cat as keyof typeof CATEGORY_COLORS] || CATEGORY_COLORS.other,
         };
