@@ -317,7 +317,9 @@
       "hasDebt": "Cannot delete account: You have outstanding debts. Please settle all balances first.",
       "failed": "Deletion failed",
       "unexpected": "Unexpected error. Please try again later.",
-      "success": "Account deleted. Your profile has been anonymized and removed."
+      "success": "Account deleted. Your profile has been anonymized and removed.",
+      "avatarNotRemoved": "Your account was deleted, but your profile picture could not be removed and may still be visible.",
+      "unconfirmed": "We couldn't confirm whether your account was deleted. Check your account before trying again."
     }
   },
   "emptyStates": {
