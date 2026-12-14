@@ -37,6 +37,12 @@ interface FormErrors {
 /** The field error the page translates. Nothing user-facing is written in this hook. */
 export const USERNAME_TAKEN = "username-taken";
 
+/**
+ * #230: the picture left the profile but the stored object could not be deleted. The page translates
+ * this code, so the residue is on screen instead of in a console line nobody reads.
+ */
+export const AVATAR_DELETE_FAILED = "avatar-delete-failed";
+
 export function useProfileEdit() {
   const router = useRouter();
   const supabase = createClient();
@@ -288,31 +294,45 @@ setUserId(user.id);
     return `${publicUrl}?t=${Date.now()}`;
   }
 
-  /* ── Delete Old Avatar from Storage ──────────────── */
+  /* ── Stored Avatar Object ────────────────────────── */
 
-  async function deleteOldAvatar(avatarUrl: string, uid: string) {
+  /**
+   * The stored path behind a Supabase avatar URL, or null when the picture is not ours (a Google or
+   * Gravatar URL) or the URL carries no path.
+   */
+  function avatarObjectPath(avatarUrl: string): string | null {
+    if (!avatarUrl.includes("supabase.co")) return null;
+
     try {
-      // Skip external avatars (e.g. Google OAuth profile pictures)
-      if (!avatarUrl.includes("supabase.co")) return;
-
-      // Extract the file path from the URL
-      // The URL format is typically: .../storage/v1/object/public/avatars/{uid}/filename
       const url = new URL(avatarUrl);
       const pathParts = url.pathname.split("/avatars/");
-      if (pathParts.length > 1) {
-        // Decode any URI-encoded characters (e.g. %20 → space)
-        const filePath = decodeURIComponent(pathParts[1]);
-        const { error: removeError } = await supabase.storage
-          .from("avatars")
-          .remove([filePath]);
+      if (pathParts.length < 2 || !pathParts[1]) return null;
+      // Decode any URI-encoded characters (e.g. %20 -> space)
+      return decodeURIComponent(pathParts[1]);
+    } catch {
+      return null;
+    }
+  }
 
-        if (removeError) {
-          console.error("Failed to remove old avatar:", removeError);
-        }
+  /**
+   * Removes the stored object at `filePath`. Returns false when storage refused or the call threw, so
+   * the caller can put the failure on screen. It never throws and never hides the reason.
+   */
+  async function removeAvatarObject(filePath: string): Promise<boolean> {
+    try {
+      const { error: removeError } = await supabase.storage
+        .from("avatars")
+        .remove([filePath]);
+
+      if (removeError) {
+        console.error("Failed to remove avatar object:", removeError);
+        return false;
       }
+
+      return true;
     } catch (err) {
-      // Silently fail — old avatar cleanup is best-effort
-      console.warn("Could not delete old avatar file:", err);
+      console.error("Could not delete avatar object:", err);
+      return false;
     }
   }
 
@@ -352,18 +372,23 @@ setUserId(user.id);
 
       // Handle avatar upload / removal
       let finalAvatarUrl = normalized.avatar_url;
+      let avatarDeleteFailed = false;
+      // A stored object to remove, but only once the profile has stopped pointing at it (#232).
+      let objectToRemove: string | null = null;
 
       if (avatarFile) {
         // Upload new avatar
         finalAvatarUrl = await uploadAvatar(avatarFile, userId);
 
-        // Delete old avatar if it existed
-        if (originalData.avatar_url.trim()) {
-          await deleteOldAvatar(originalData.avatar_url, userId);
-        }
+        // #230: the upload path is a constant per user (`${uid}/profile_image`, upsert: true), so a
+        // replacement overwrites the previous object in place. There is no separate old file to
+        // remove, and deleting here would remove the picture that was just uploaded. If the stored
+        // path ever becomes per-upload, remove the *previous* path here, never the new one.
       } else if (avatarRemoved && originalData.avatar_url.trim()) {
-        // User removed their avatar — delete old file
-        await deleteOldAvatar(originalData.avatar_url, userId);
+        // Removal is the mirror case: the object is what the profile currently points at, so it is
+        // removed after the update lands, never before. A failed update then destroys nothing and
+        // cannot leave a broken picture behind.
+        objectToRemove = avatarObjectPath(originalData.avatar_url);
         finalAvatarUrl = "";
       }
 
@@ -381,6 +406,12 @@ setUserId(user.id);
         .eq("id", userId);
 
       if (updateError) throw updateError;
+
+      // The profile no longer points at the object, so removing it is safe now. A refusal (no
+      // storage policy yet) or a throw is reported below, not swallowed.
+      if (objectToRemove && !(await removeAvatarObject(objectToRemove))) {
+        avatarDeleteFailed = true;
+      }
 
       // Update original data reference
       const updatedData: ProfileFormData = {
@@ -404,10 +435,15 @@ setUserId(user.id);
         fileInputRef.current.value = "";
       }
 
-      setSaveSuccess(true);
+      if (avatarDeleteFailed) {
+        // The profile is clear, the stored object is not. Say so rather than logging it (#230).
+        setErrors({ avatar_url: AVATAR_DELETE_FAILED });
+      } else {
+        setSaveSuccess(true);
 
-      // Auto-clear success after delay
-      setTimeout(() => setSaveSuccess(false), 4000);
+        // Auto-clear success after delay
+        setTimeout(() => setSaveSuccess(false), 4000);
+      }
     } catch (err: any) {
       console.error("Save error:", err);
       // #100: the uniqueness check above cannot see a row the SELECT policy hides, so a name that is
