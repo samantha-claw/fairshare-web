@@ -26,7 +26,12 @@ describe("shares edit preview", () => {
     expect(buildSharesDraft({ ...base, weights: new Map(), stored })).toEqual({ rows, valid: false, saved: true });
     expect(buildSharesDraft({ ...base, weights: new Map([["a", 1]]), stored }).valid).toBe(false);
     expect(buildSharesDraft({ ...base, stored }).valid).toBe(true);
-    expect(buildSharesDraft({ ...base, weights: new Map([["a", 1], ["b", 1]]), stored }).legacyEqualRefused).toBe(true);
+    // #129: one share each is a choice the user made here, not the seed, so it is savable.
+    expect(buildSharesDraft({ ...base, weights: new Map([["a", 1], ["b", 1]]), stored })).toEqual({
+      rows: [{ userId: "a", amount: 5, shares: 1 }, { userId: "b", amount: 5, shares: 1 }],
+      valid: true,
+      saved: false,
+    });
     expect(buildSharesDraft({ ...base, weights: new Map([["a", 2], ["b", 0]]), stored }).valid).toBe(false);
     const equal = buildSharesDraft({ ...base, weights: new Map(), stored: { amount: "10", rows: rows.map((row) => ({ ...row, amount: 5 })) } });
     expect(equal.rows.map((row) => row.shares)).toEqual([1, 1]);

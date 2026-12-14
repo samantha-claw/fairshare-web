@@ -238,7 +238,6 @@ export function SplitTypeSelector({
         isValid = summary !== null;
         message = summary
           ? `${summary.totalShares} ${t("shares")} · ${moneyText(summary.perShare, currency, locale)}/${t("share")}`
-          : sharesDraft?.legacyEqualRefused ? t("legacyEqualRefused")
           : sharesDraft?.saved ? t("savedSharesMissing") : t("validSharesRequired");
         status = isValid ? "ok" : "warn";
         break;

@@ -19,7 +19,7 @@ export function buildSharesDraft({ currency, amount, memberIds, weights, stored 
   memberIds: readonly string[];
   weights: ReadonlyMap<string, number>;
   stored?: { amount: string; rows: readonly SharesDraftRow[] };
-}): { rows: SharesDraftRow[]; valid: boolean; saved: boolean; legacyEqualRefused?: boolean } {
+}): { rows: SharesDraftRow[]; valid: boolean; saved: boolean } {
   if (stored?.rows.some((row) => !Number.isFinite(row.amount) || row.amount < 0)) {
     return { rows: [], valid: false, saved: false };
   }
@@ -68,14 +68,11 @@ export function buildSharesDraft({ currency, amount, memberIds, weights, stored 
   const plan = planSplit({ splitType: "shares", currency, amount, participants });
   if (!plan.ok) return { rows: [], valid: false, saved: false };
   const rows = plan.splits.map((row) => ({ userId: row.userId, amount: Number(row.amount), shares: row.shares }));
-  const legacy = stored?.rows.some((row) => row.shares === undefined);
-  const allOnes = rows.every((row) => row.shares === 1);
-  // #129 remains a server limitation. Do not present a preview as savable when that path refuses it.
-  const allOnesMatches = rows.length === stored?.rows.length && rows.every((row) =>
-    stored.rows.some((saved) => saved.userId === row.userId && saved.amount === row.amount));
-  return legacy && allOnes && !allOnesMatches
-    ? { rows, valid: false, saved: false, legacyEqualRefused: true }
-    : { rows, valid: true, saved: false };
+  // #129: reaching this point means every missing-weight row already carries a weight the user
+  // supplied — the guard above refuses otherwise, and an untouched row returns earlier. So one share
+  // each here is a choice the user made, not the seed, and it is savable. Refusing it was the dead
+  // end: the only way to say "split this equally" was to leave shares mode.
+  return { rows, valid: true, saved: false };
 }
 
 /** Keep the displayed share count tied to the same draft the form will submit. */

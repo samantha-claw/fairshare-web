@@ -261,9 +261,10 @@ export function decideSave(stored: StoredExpense, submitted: SubmittedIntent): S
     );
 
     if (weightsMissing) {
-      const userSuppliedWeight = submitted.splits.some(
-        (split) => split.weight !== undefined && split.weight !== SEEDED_SHARES
-      );
+      // #129: any weight the form carries is one the user supplied. The form no longer seeds a 1 for
+      // a row nobody touched (an untouched legacy row returns from `buildSharesDraft` with no
+      // shares at all), so a submitted 1 is a choice — "one share each" — and it writes.
+      const userSuppliedWeight = submitted.splits.some((split) => split.weight !== undefined);
       if (userSuppliedWeight) return { kind: "write", splits: "replan" };
 
       const seeded = allocateEqually(
@@ -390,5 +391,3 @@ function describeStoredSplits(stored: StoredExpense): string {
   return `${amounts.slice(0, -1).join(", ")} and ${amounts[amounts.length - 1]}`;
 }
 
-/** What the form puts in a weight field it had nothing to seed, which is not a user's choice. */
-const SEEDED_SHARES = 1;
