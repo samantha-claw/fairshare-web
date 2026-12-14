@@ -1,4 +1,16 @@
 {
+  "categories": {
+    "food": "الطعام والشراب",
+    "transport": "المواصلات",
+    "housing": "السكن",
+    "entertainment": "الترفيه",
+    "shopping": "التسوق",
+    "health": "الصحة",
+    "education": "التعليم",
+    "travel": "السفر",
+    "utilities": "الفواتير",
+    "other": "أخرى"
+  },
   "notFound": {
     "title": "الصفحة غير موجودة",
     "description": "هذه الصفحة غير موجودة أو تم نقلها.",
@@ -524,6 +536,9 @@
     "shareTitle": "مشاركة المجموعة عبر QR",
     "createTitle": "إنشاء مجموعة",
     "createSubtitle": "قسّم النفقات مع أصدقائك",
+    "createMembersFailed": "تعذّر إضافة الأشخاص الذين اخترتهم، لذلك لم يتم إنشاء المجموعة. حاول مرة أخرى.",
+    "createCleanupFailed": "تعذّر إضافة الأشخاص الذين اخترتهم، وتعذّر حذف المجموعة الفارغة، لذا لن تظهر في قائمتك. حاول مرة أخرى.",
+    "createOutcomeUnconfirmed": "تعذّر التأكد من إنشاء المجموعة. تحقّق من مجموعاتك قبل المحاولة مرة أخرى حتى لا تنشئ مجموعة ثانية.",
     "groupNameLabel": "اسم المجموعة",
     "groupNamePlaceholder": "مثلاً \"رحلة أوروبا 2025\"",
     "descriptionLabel": "الوصف",
@@ -1167,6 +1182,7 @@
     "groupSettings": {
       "nameMismatch": "يرجى كتابة اسم المجموعة بالضبط للتأكيد.",
       "deleteFailed": "فشل حذف المجموعة.",
+    "deleteRefused": "تعذّر حذف المجموعة. حدّث الصفحة لمعرفة حالتها الحالية.",
       "leaveFailed": "فشل مغادرة المجموعة.",
       "mustSettle": "يجب تسوية أرصدتك قبل مغادرة المجموعة.",
       "stillOwed": "لا يزال لك {amount}.",
@@ -1188,7 +1204,8 @@
     "profile": {
       "sendRequestFailed": "فشل إرسال طلب الصداقة.",
       "cancelRequestFailed": "فشل إلغاء الطلب.",
-      "acceptFailed": "فشل قبول الطلب."
+      "acceptFailed": "فشل قبول الطلب.",
+      "acceptRefused": "تعذّر قبول الطلب. حدّث الصفحة لمعرفة حالته الحالية."
     }
   },
   "export": {

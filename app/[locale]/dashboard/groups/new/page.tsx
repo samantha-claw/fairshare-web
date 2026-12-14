@@ -4,6 +4,7 @@
 // 📦 IMPORTS
 // ==========================================
 import { useCreateGroup } from "@/hooks/use-create-group";
+import { createGroupErrorLabel } from "@/lib/groups/create-group-error";
 import { Spinner } from "@/components/ui/spinner";
 import {
   Users,
@@ -325,6 +326,12 @@ export default function CreateGroupPage() {
   const t = useTranslations();
   const g = useCreateGroup();
 
+  // #40 — the hook hands back codes for the two creation failures, so the sentence follows the
+  // locale. Anything else on this slot is a provider message and is shown as it came.
+  const generalError = g.errors.general
+    ? createGroupErrorLabel(g.errors.general, t)
+    : undefined;
+
   if (g.loading) return <CreateGroupSkeleton />;
 
   return (
@@ -366,7 +373,7 @@ export default function CreateGroupPage() {
               <div className="mb-6 flex items-center gap-2 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3">
                 <AlertCircle className="h-4 w-4 flex-shrink-0 text-rose-500" />
                 <p className="text-sm font-medium text-rose-700">
-                  {g.errors.general}
+                  {generalError}
                 </p>
               </div>
             )}
