@@ -25,6 +25,14 @@
 -- invite link stops working when this file applies. Owners mint fresh links. The column is dropped, so
 -- the old values are gone rather than merely unused.
 --
+-- WHAT AN OWNER SEES DIFFERENTLY. Until now the group page showed a working invite link as soon as it
+-- loaded, because the token was a column value every member could read. After this migration the page
+-- cannot show a live link on load: the plaintext is returned exactly once, by the mint. So an owner
+-- opens the page and finds an option to CREATE a link rather than a link already waiting, and creating
+-- one invalidates the previous link - a second create, or a create after a revoke, is what makes an old
+-- link stop working. That is a change in what the owner experiences, not an implementation detail, and
+-- the app half (#270) is what presents it.
+--
 -- TOKEN FORMAT is unchanged: a uuid. `p_token uuid` signatures stay as they are, and so does the app's
 -- uuid assumption in lib/join/invite-link.ts. What changes is that only the hash is stored.
 --
