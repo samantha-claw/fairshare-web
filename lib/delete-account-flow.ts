@@ -63,6 +63,7 @@ export function isAlreadyGone(error: unknown): boolean {
 }
 
 export type DeletionOutcome =
+  | { status: "not-started"; error: unknown }
   | { status: "refused"; error: unknown }
   | { status: "unconfirmed"; error: unknown }
   | { status: "deleted"; avatarRemoved: boolean }
@@ -97,6 +98,8 @@ function isRefusal(error: unknown): boolean {
 }
 
 /**
+ * not-started:         the reference could not be read, so the request was never sent. That is a
+ *                      known failure, not an unknown one: the account is untouched.
  * refused:             the server said no. Nothing was deleted, so nothing else runs.
  * unconfirmed:         no usable answer, including "we could not read the avatar reference". The
  *                      deletion may or may not have committed, so neither the refusal copy nor the
@@ -112,9 +115,9 @@ export async function runDeletionFlow(steps: DeletionSteps): Promise<DeletionOut
   try {
     reference = await steps.readAvatarPath();
   } catch (error) {
-    return { status: "unconfirmed", error };
+    return { status: "not-started", error };
   }
-  if (reference.error) return { status: "unconfirmed", error: reference.error };
+  if (reference.error) return { status: "not-started", error: reference.error };
 
   let response: { error?: unknown; status?: number };
   try {
