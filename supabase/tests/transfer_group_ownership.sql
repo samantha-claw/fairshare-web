@@ -66,11 +66,11 @@ VALUES ((SELECT v FROM t_ids WHERE k='u1'), 'own_u1', 'Owner One'),
        ((SELECT v FROM t_ids WHERE k='u6'), 'own_u6', 'Other Six')
 ON CONFLICT (id) DO UPDATE SET display_name = EXCLUDED.display_name, deleted_at = NULL;
 
-INSERT INTO public.groups (id, name, owner_id, currency, invite_token)
+INSERT INTO public.groups (id, name, owner_id, currency)
 VALUES ((SELECT v FROM t_ids WHERE k='g1'), 'Transfer group', (SELECT v FROM t_ids WHERE k='u1'),
-        'EGP', gen_random_uuid()),
+        'EGP'),
        ((SELECT v FROM t_ids WHERE k='g2'), 'Other group', (SELECT v FROM t_ids WHERE k='u6'),
-        'EGP', gen_random_uuid());
+        'EGP');
 
 INSERT INTO public.group_members (group_id, user_id, role, joined_at, left_at)
 VALUES ((SELECT v FROM t_ids WHERE k='g1'), (SELECT v FROM t_ids WHERE k='u1'), 'owner',

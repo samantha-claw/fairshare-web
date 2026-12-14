@@ -35,9 +35,9 @@ SELECT v, 'scg_' || k, 'Settlement currency ' || k FROM t_ids WHERE k IN ('u1', 
 ON CONFLICT (id) DO NOTHING;
 
 -- Two groups: one that keeps its currency, one that changes it mid-suite.
-INSERT INTO public.groups (id, name, owner_id, currency, invite_token)
-VALUES ((SELECT v FROM t_ids WHERE k='ge'), 'Guard EGP', (SELECT v FROM t_ids WHERE k='u1'), 'EGP', gen_random_uuid()),
-       ((SELECT v FROM t_ids WHERE k='gj'), 'Guard JPY', (SELECT v FROM t_ids WHERE k='u1'), 'JPY', gen_random_uuid());
+INSERT INTO public.groups (id, name, owner_id, currency)
+VALUES ((SELECT v FROM t_ids WHERE k='ge'), 'Guard EGP', (SELECT v FROM t_ids WHERE k='u1'), 'EGP'),
+       ((SELECT v FROM t_ids WHERE k='gj'), 'Guard JPY', (SELECT v FROM t_ids WHERE k='u1'), 'JPY');
 
 INSERT INTO public.group_members (group_id, user_id, role)
 VALUES ((SELECT v FROM t_ids WHERE k='ge'), (SELECT v FROM t_ids WHERE k='u1'), 'owner'),

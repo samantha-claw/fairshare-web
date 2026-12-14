@@ -60,10 +60,16 @@ ON CONFLICT (id) DO UPDATE SET is_public = EXCLUDED.is_public,
                                username = EXCLUDED.username,
                                display_name = EXCLUDED.display_name;
 
-INSERT INTO public.groups (id, name, owner_id, currency, invite_token)
-VALUES ((SELECT v FROM t_ids WHERE k='g'), 'Test group', (SELECT v FROM t_ids WHERE k='u1'), 'EGP',
-        (SELECT v FROM t_ids WHERE k='tok'))
+INSERT INTO public.groups (id, name, owner_id, currency)
+VALUES ((SELECT v FROM t_ids WHERE k='g'), 'Test group', (SELECT v FROM t_ids WHERE k='u1'), 'EGP')
 ON CONFLICT (id) DO NOTHING;
+
+-- #34: the invite preview accepts only a live row in public.group_invites now, so the invite this file
+-- presents is minted here with the token it holds.
+INSERT INTO public.group_invites (group_id, token_hash, created_by, expires_at)
+VALUES ((SELECT v FROM t_ids WHERE k='g'),
+        sha256(convert_to((SELECT v FROM t_ids WHERE k='tok')::text, 'utf8')),
+        (SELECT v FROM t_ids WHERE k='u1'), now() + interval '7 days');
 
 INSERT INTO public.group_members (group_id, user_id, role)
 VALUES ((SELECT v FROM t_ids WHERE k='g'), (SELECT v FROM t_ids WHERE k='u1'), 'owner'),
