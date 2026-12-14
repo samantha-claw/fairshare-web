@@ -19,6 +19,7 @@ interface ExpenseFiltersProps {
 export function ExpenseFilters({ expenses, currentUserId, onFilteredChange }: ExpenseFiltersProps) {
   const t = useTranslations("expensesTab");
   const tCommon = useTranslations("common");
+  const tCategory = useTranslations("categories");
 
   const [searchQuery, setSearchQuery] = useState("");
   const [showFilters, setShowFilters] = useState(false);
@@ -149,7 +150,7 @@ export function ExpenseFilters({ expenses, currentUserId, onFilteredChange }: Ex
                 <option value="all">{tCommon("allCategories")}</option>
                 {EXPENSE_CATEGORIES.map((cat) => (
                   <option key={cat.value} value={cat.value}>
-                    {cat.emoji} {cat.label}
+                    {cat.emoji} {tCategory(cat.value)}
                   </option>
                 ))}
               </select>

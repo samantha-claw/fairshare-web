@@ -171,9 +171,13 @@ BEGIN
   SELECT string_agg(column_name, ',' ORDER BY column_name) INTO v_cols
   FROM information_schema.columns
   WHERE table_schema='public' AND table_name='profiles';
+  -- `deleted_at` joins the list with #124: an account deletion keeps the profile row so the ledger keeps
+  -- its owner, and this column is the fact a UI can render from. It reveals only that the account was
+  -- deleted, which the placeholder display name already shows, so it belongs in the exposed set - and
+  -- listing it here is what stops the next column from arriving unexamined.
   PERFORM pg_temp.check(
-    v_cols = 'avatar_url,bio,created_at,display_name,full_name,id,is_public,updated_at,username',
-    format('profiles carries exactly the nine public columns, found: %s', v_cols));
+    v_cols = 'avatar_url,bio,created_at,deleted_at,display_name,full_name,id,is_public,updated_at,username',
+    format('profiles carries exactly the ten public columns, found: %s', v_cols));
   PERFORM pg_temp.check(
     NOT EXISTS (SELECT 1 FROM information_schema.columns
                  WHERE table_schema='public' AND table_name='profiles'
