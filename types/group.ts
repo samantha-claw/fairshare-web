@@ -138,3 +138,16 @@ export interface Settlement {
 export type ActivityItem =
   | (Expense & { type: "expense" })
   | (Settlement & { type: "settlement" });
+
+/**
+ * #265: one row of the group's `activity_log`, read directly. `action` is a string rather than the
+ * enum, deliberately: the enum lives in Postgres, the app has no generated types for it, and a value
+ * the app does not know yet has to be renderable as a generic line instead of a type error.
+ */
+export interface ActivityLogRow {
+  id: string;
+  action: string;
+  metadata: Record<string, unknown> | null;
+  created_at: string;
+  user_id: string;
+}

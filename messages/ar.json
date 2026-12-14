@@ -511,6 +511,26 @@
     "leaving": "جاري المغادرة…",
     "ownerCannotLeave": "لا يمكن لمالك المجموعة المغادرة. احذف المجموعة بدلاً من ذلك."
   },
+  "groupActivity": {
+    "title": "نشاط المجموعة",
+    "loading": "جارٍ تحميل النشاط…",
+    "empty": "لم يُسجَّل أي نشاط في هذه المجموعة بعد.",
+    "unavailable": "تعذّر تحميل نشاط هذه المجموعة.",
+    "fallback": "سُجِّل نشاط في المجموعة",
+    "someone": "أحد الأعضاء",
+    "expenseAdded": "أُضيف مصروف",
+    "expenseDeleted": "حُذف مصروف",
+    "settlementRecorded": "سُجِّلت تسوية",
+    "memberAdded": "انضم عضو",
+    "memberRemoved": "أُزيل عضو من المجموعة",
+    "groupCreated": "أُنشئت المجموعة",
+    "groupUpdated": "حُدِّثت المجموعة",
+    "settlementInitiated": "بدأت تسوية",
+    "settlementApproved": "تمت الموافقة على تسوية",
+    "settlementRejected": "رُفضت تسوية",
+    "settlementDeleted": "حُذفت تسوية",
+    "ownershipTransferred": "نقل {from} ملكية المجموعة إلى {to}"
+  },
   "groupTabs": {
     "overview": "نظرة عامة",
     "expenses": "المصاريف",
