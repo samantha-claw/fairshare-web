@@ -1108,6 +1108,7 @@
     "hundredPercentAllocated": "100% allocated",
     "enterAtLeastOneShare": "Enter at least one share",
     "perPerson": "person",
+    "unevenSplitRange": "{min} – {max} each",
     "share": "share",
     "allocated": "Allocated",
     "total": "Total",

@@ -1108,6 +1108,7 @@
     "hundredPercentAllocated": "100% مُخصص",
     "enterAtLeastOneShare": "أدخل سهماً واحداً على الأقل",
     "perPerson": "للشخص",
+    "unevenSplitRange": "{min} إلى {max} للشخص",
     "share": "سهم",
     "allocated": "مُخصص",
     "total": "الإجمالي",

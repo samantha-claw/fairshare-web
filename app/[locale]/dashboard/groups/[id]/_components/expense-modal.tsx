@@ -330,7 +330,7 @@ export function ExpenseModal({
                 onSelectedMembersChange={setSelectedMembers}
                 onComputedSplitsChange={onComputedSplitsChange}
                 sharesDraft={sharesDraft}
-                currency={currency === "USD" ? "$" : `${currency} `}
+                currency={currency}
               />
             </div>
           </div>
