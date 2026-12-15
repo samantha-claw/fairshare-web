@@ -7,8 +7,10 @@ import {
   toSimplifiedTransfers,
   type SimplifiedTransfer,
 } from "@/lib/settle-plan";
+import { parseGroupInvite } from "@/lib/group/invite";
 import type {
   Group,
+  GroupInvite,
   Member,
   Expense,
   Balance,
@@ -36,6 +38,8 @@ export function useGroupData(groupId: string) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [group, setGroup] = useState<Group | null>(null);
+  // #34/#268: the owner gets {active, expires_at}; everyone else gets null. Never a token.
+  const [invite, setInvite] = useState<GroupInvite | null>(null);
   const [members, setMembers] = useState<Member[]>([]);
   const [expenses, setExpenses] = useState<Expense[]>([]);
   // #65: the group total, read separately from the expense list. `get_group_details` returns the 50
@@ -95,6 +99,9 @@ const fetchData = useCallback(async () => {
 
     // 3. Hydrate state
     setGroup(data.group as Group);
+    // #268: owner gets {active, expires_at}, everyone else null. Parsed rather than cast, so a
+    // renamed field fails here instead of rendering "no link is active" with nothing failing.
+    setInvite(parseGroupInvite(data.invite));
 
     setMembers(
       (data.members || []).map((m: any) => ({
@@ -219,6 +226,7 @@ useEffect(() => {
     loading,
     error,
     group,
+    invite,
     members,
     formerMembers,
     expenses,

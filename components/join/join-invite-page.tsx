@@ -19,7 +19,8 @@ import { AlertTriangle, Loader2, Users } from "lucide-react";
 import { useRouter } from "@/i18n/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { JoinGroupConfirmModal } from "@/components/modals/join-group-confirm-modal";
-import { buildLoginHref, readInvite } from "@/lib/join/invite-link";
+import { JOIN_PATH, buildLoginHref, readInvite, type JoinInvite } from "@/lib/join/invite-link";
+import { recallInvite, rememberInvite } from "@/lib/join/invite-store";
 
 type PageState = "checking" | "invitee" | "signing_in" | "incomplete" | "invalid";
 
@@ -43,7 +44,15 @@ export function JoinInvitePage() {
   const searchParams = useSearchParams();
   const query = searchParams.toString();
 
-  const invite = useMemo(() => readInvite(new URLSearchParams(query)), [query]);
+  // #34: once the token has left the URL, a reload lands on `?id=<group>` with no token. This tab
+  // kept the invite when it stripped the token, so the confirm screen comes back instead of a dead
+  // end. The tree renders on the client (useSearchParams bails out of static rendering), so reading
+  // the tab's storage here cannot disagree with server markup.
+  const invite = useMemo(() => {
+    const read = readInvite(new URLSearchParams(query));
+    if (read.token || !read.groupId) return read;
+    return recallInvite(read.groupId) ?? read;
+  }, [query]);
   const groupId = invite.groupId;
   const token = invite.token;
   const usable = invite.problem === null && Boolean(groupId) && Boolean(token);
@@ -56,6 +65,12 @@ export function JoinInvitePage() {
 
   // The href this page has already navigated to, so a re-render cannot hop twice.
   const hoppedTo = useRef<string | null>(null);
+
+  // #34: the token comes out of the URL as soon as the page has taken the invite, so it stops
+  // travelling in browser history and in any referrer. The invite is kept here, because the confirm
+  // modal still needs the token to preview and join; stripping the URL must not break the join.
+  const consumed = useRef<JoinInvite | null>(null);
+  const stripped = useRef(false);
 
   // Session is read locally (getSession, not getUser): this is a routing decision, not an
   // authorization one. The modal re-checks the user before the join RPC, and the RPCs enforce
@@ -78,6 +93,7 @@ export function JoinInvitePage() {
       if (cancelled) return;
 
       if (session) {
+        consumed.current = invite;
         setState("invitee");
         return;
       }
@@ -100,13 +116,26 @@ export function JoinInvitePage() {
     };
   }, [usable, invite, router]);
 
+  useEffect(() => {
+    if (state !== "invitee" || stripped.current) return;
+    const held = consumed.current;
+    if (!held?.groupId) return;
+
+    stripped.current = true;
+    // Before the token leaves the URL: this tab can still finish the join after a reload.
+    rememberInvite(held);
+    router.replace(`${JOIN_PATH}?id=${held.groupId}`);
+  }, [state, router]);
+
   const goToGroups = () => router.push(GROUPS_PATH);
 
   if (state === "checking" || state === "signing_in") {
     return <JoinPageStatus message={t(state === "signing_in" ? "signingIn" : "checking")} />;
   }
 
-  if (state === "invitee" && groupId && token) {
+  const shown = consumed.current ?? invite;
+
+  if (state === "invitee" && shown?.groupId && shown.token) {
     return (
       // The modal is a bottom sheet on mobile and a centered dialog on desktop, and it blurs the page
       // behind its scrim, so this state keeps a plain surface rather than putting content behind it.
@@ -120,8 +149,8 @@ export function JoinInvitePage() {
         <JoinGroupConfirmModal
           isOpen
           onClose={goToGroups}
-          groupId={groupId}
-          token={token}
+          groupId={shown.groupId}
+          token={shown.token}
         />
       </div>
     );

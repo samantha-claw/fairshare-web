@@ -7,6 +7,15 @@
 // 🧩 TYPES
 // ==========================================
 
+/**
+ * #34/#268: what `get_group_details` returns for the owner instead of the token itself. `null` for
+ * everyone else, because the plaintext token only ever comes back from a mint.
+ */
+export interface GroupInvite {
+  active: boolean;
+  expires_at: string | null;
+}
+
 export interface Group {
   id: string;
   name: string;
