@@ -52,9 +52,9 @@ VALUES ((SELECT v FROM t_ids WHERE k='u1'), 'user_one', 'User One'),
        ((SELECT v FROM t_ids WHERE k='u3'), 'user_three', 'User Three')
 ON CONFLICT (id) DO NOTHING;
 
-INSERT INTO public.groups (id, name, owner_id, currency, invite_token)
-VALUES ((SELECT v FROM t_ids WHERE k='g1'), 'Group one', (SELECT v FROM t_ids WHERE k='u1'), 'EGP', gen_random_uuid()),
-       ((SELECT v FROM t_ids WHERE k='g2'), 'Group two', (SELECT v FROM t_ids WHERE k='u3'), 'EGP', gen_random_uuid())
+INSERT INTO public.groups (id, name, owner_id, currency)
+VALUES ((SELECT v FROM t_ids WHERE k='g1'), 'Group one', (SELECT v FROM t_ids WHERE k='u1'), 'EGP'),
+       ((SELECT v FROM t_ids WHERE k='g2'), 'Group two', (SELECT v FROM t_ids WHERE k='u3'), 'EGP')
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO public.group_members (group_id, user_id, role)

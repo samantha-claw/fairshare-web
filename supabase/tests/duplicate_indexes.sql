@@ -35,9 +35,9 @@ VALUES ((SELECT v FROM t_ids WHERE k='u1'), 'dup_one', 'Dup One'),
        ((SELECT v FROM t_ids WHERE k='u2'), 'dup_two', 'Dup Two')
 ON CONFLICT (id) DO NOTHING;
 
-INSERT INTO public.groups (id, name, owner_id, currency, invite_token)
+INSERT INTO public.groups (id, name, owner_id, currency)
 VALUES ((SELECT v FROM t_ids WHERE k='g1'), 'Duplicate index check',
-        (SELECT v FROM t_ids WHERE k='u1'), 'EGP', gen_random_uuid());
+        (SELECT v FROM t_ids WHERE k='u1'), 'EGP');
 
 INSERT INTO public.group_members (group_id, user_id, role)
 VALUES ((SELECT v FROM t_ids WHERE k='g1'), (SELECT v FROM t_ids WHERE k='u1'), 'owner');

@@ -58,8 +58,8 @@ VALUES ((SELECT v FROM t_ids WHERE k='u1'), 'leave_u1', 'Leave U1'),
        ((SELECT v FROM t_ids WHERE k='u6'), 'leave_u6', 'Leave U6')
 ON CONFLICT (id) DO NOTHING;
 
-INSERT INTO public.groups (id, name, owner_id, currency, invite_token)
-VALUES ((SELECT v FROM t_ids WHERE k='g1'), 'Leave group', (SELECT v FROM t_ids WHERE k='u1'), 'EGP', gen_random_uuid())
+INSERT INTO public.groups (id, name, owner_id, currency)
+VALUES ((SELECT v FROM t_ids WHERE k='g1'), 'Leave group', (SELECT v FROM t_ids WHERE k='u1'), 'EGP')
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO public.group_members (group_id, user_id, role)

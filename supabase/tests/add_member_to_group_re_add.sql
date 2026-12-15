@@ -72,9 +72,9 @@ VALUES ((SELECT v FROM t_ids WHERE k='u1'), 'readd_u1', 'Readd U1'),
        ((SELECT v FROM t_ids WHERE k='u4'), 'readd_u4', 'Readd U4')
 ON CONFLICT (id) DO NOTHING;
 
-INSERT INTO public.groups (id, name, owner_id, currency, invite_token)
+INSERT INTO public.groups (id, name, owner_id, currency)
 VALUES ((SELECT v FROM t_ids WHERE k='g1'), 'Re-add group', (SELECT v FROM t_ids WHERE k='u1'),
-        'EGP', gen_random_uuid())
+        'EGP')
 ON CONFLICT (id) DO NOTHING;
 
 -- u1 owns the group. u2's row is the one this file is about: a member who left ten days ago.

@@ -200,8 +200,8 @@ BEGIN
   VALUES (v_u1, 'matrix@example.test', '{"username":"matrix_user"}') ON CONFLICT (id) DO NOTHING;
   INSERT INTO public.profiles (id, username, display_name)
   VALUES (v_u1, 'matrix_user', 'Matrix User') ON CONFLICT (id) DO NOTHING;
-  INSERT INTO public.groups (id, name, owner_id, currency, invite_token)
-  VALUES (v_g1, 'Matrix group', v_u1, 'EGP', gen_random_uuid()) ON CONFLICT (id) DO NOTHING;
+  INSERT INTO public.groups (id, name, owner_id, currency)
+  VALUES (v_g1, 'Matrix group', v_u1, 'EGP') ON CONFLICT (id) DO NOTHING;
   INSERT INTO public.group_members (group_id, user_id, role)
   VALUES (v_g1, v_u1, 'owner') ON CONFLICT DO NOTHING;
 

@@ -41,10 +41,16 @@ VALUES ((SELECT v FROM t_ids WHERE k='u1'), 'user_one', 'User One'),
        ((SELECT v FROM t_ids WHERE k='u2'), 'user_two', 'User Two')
 ON CONFLICT (id) DO NOTHING;
 
-INSERT INTO public.groups (id, name, owner_id, currency, invite_token)
-VALUES ((SELECT v FROM t_ids WHERE k='g1'), 'Group one', (SELECT v FROM t_ids WHERE k='u1'), 'EGP',
-        (SELECT v FROM t_ids WHERE k='tok'))
+INSERT INTO public.groups (id, name, owner_id, currency)
+VALUES ((SELECT v FROM t_ids WHERE k='g1'), 'Group one', (SELECT v FROM t_ids WHERE k='u1'), 'EGP')
 ON CONFLICT (id) DO NOTHING;
+
+-- #34: the invite link is a live row in public.group_invites now, and its plaintext is never readable
+-- back out, so this file mints the invite it will present.
+INSERT INTO public.group_invites (group_id, token_hash, created_by, expires_at)
+VALUES ((SELECT v FROM t_ids WHERE k='g1'),
+        sha256(convert_to((SELECT v FROM t_ids WHERE k='tok')::text, 'utf8')),
+        (SELECT v FROM t_ids WHERE k='u1'), now() + interval '7 days');
 
 INSERT INTO public.group_members (group_id, user_id, role)
 VALUES ((SELECT v FROM t_ids WHERE k='g1'), (SELECT v FROM t_ids WHERE k='u1'), 'owner'),
@@ -83,10 +89,13 @@ BEGIN
   RETURN v_state;
 END $$;
 
--- Reads public.groups as the migration role, so the assertion does not depend on table grants.
-CREATE FUNCTION pg_temp.group_token(p_group uuid) RETURNS text
+-- Reads the live invite's stored hash as the migration role, so the assertion does not depend on
+-- table grants. #34: the plaintext is not readable back out of the table by anyone.
+CREATE FUNCTION pg_temp.live_invite(p_group uuid) RETURNS text
 LANGUAGE sql SECURITY DEFINER SET search_path TO 'public', pg_temp AS $$
-  SELECT invite_token::text FROM public.groups WHERE id = p_group;
+  SELECT encode(token_hash, 'hex') FROM public.group_invites
+  WHERE group_id = p_group AND revoked_at IS NULL AND expires_at > now()
+  ORDER BY created_at DESC LIMIT 1;
 $$;
 
 CREATE FUNCTION pg_temp.group_name(p_group uuid) RETURNS text
@@ -96,7 +105,7 @@ $$;
 
 GRANT EXECUTE ON FUNCTION pg_temp.check(boolean, text) TO authenticated;
 GRANT EXECUTE ON FUNCTION pg_temp.call_as(uuid, text) TO authenticated;
-GRANT EXECUTE ON FUNCTION pg_temp.group_token(uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION pg_temp.live_invite(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION pg_temp.group_name(uuid) TO authenticated;
 
 -- 1. The inventory: nothing may be left in either unsafe state ------------------------------------
@@ -148,11 +157,23 @@ END $$;
 -- before this migration, so this is the behaviour the pin exists to guarantee, not a property of the
 -- functions themselves.
 CREATE TEMPORARY TABLE groups (
-  id uuid, name text, currency text, owner_id uuid, invite_token uuid
+  id uuid, name text, currency text, owner_id uuid
 );
 INSERT INTO groups
 VALUES ((SELECT v FROM t_ids WHERE k='g1'), 'SHADOW', 'XXX',
-        (SELECT v FROM t_ids WHERE k='u1'), (SELECT v FROM t_ids WHERE k='tok'));
+        (SELECT v FROM t_ids WHERE k='u1'));
+
+-- #34: the invite lookup reads public.group_invites, so a temporary table of that name must not be
+-- what it finds either. This one holds an invite for the same group and the same token, with a name
+-- that would answer if the lookup were unqualified.
+CREATE TEMPORARY TABLE group_invites (
+  id uuid, group_id uuid, token_hash bytea, created_by uuid,
+  created_at timestamptz, expires_at timestamptz, revoked_at timestamptz
+);
+INSERT INTO group_invites
+VALUES (gen_random_uuid(), (SELECT v FROM t_ids WHERE k='g1'),
+        sha256(convert_to((SELECT v FROM t_ids WHERE k='tok')::text, 'utf8')),
+        (SELECT v FROM t_ids WHERE k='u1'), now(), now() + interval '7 days', NULL);
 
 -- Both functions have already run in this session, so their cached plans may still resolve `groups`
 -- the way the earlier calls did. Discarding the plans makes the next call plan fresh against the
@@ -181,16 +202,25 @@ BEGIN
     'the invite preview reads public.groups, not a temporary table named groups (got ' ||
     coalesce(v_name, 'nothing') || ')');
 
-  -- reset_group_invite_token had no pin at all before this migration.
-  v_before := pg_temp.group_token(v_g1);
+  -- reset_group_invite_token had no pin at all before this migration. #34: it mints into
+  -- public.group_invites and returns json, so the proof it wrote the real table is that the real
+  -- table's live invite changed while the shadow table above was untouched.
+  v_before := pg_temp.live_invite(v_g1);
   v_r := pg_temp.call_as(v_u1, format('SELECT public.reset_group_invite_token(%L)', v_g1));
-  v_after := pg_temp.group_token(v_g1);
+  v_after := pg_temp.live_invite(v_g1);
 
   PERFORM pg_temp.check(v_r = 'ok', 'the owner can still reset the invite token (' || v_r || ')');
-  PERFORM pg_temp.check(v_after <> v_before,
-    'the reset changed the real public.groups row, not a temporary table named groups');
+  PERFORM pg_temp.check(v_after IS NOT NULL AND v_after <> v_before,
+    'the reset wrote a new live invite into public.group_invites, not a temporary table of that name');
+
+  -- And the token minted before the reset is dead: minting revokes what was live.
+  v_r := pg_temp.call_as(v_u2, format('SELECT * FROM public.get_group_preview_with_token(%L, %L)',
+                                      v_g1, v_tok));
+  PERFORM pg_temp.check(v_r LIKE '%Invalid or expired invite token%',
+    'the replaced invite no longer previews the group (' || v_r || ')');
 END $$;
 
+DROP TABLE group_invites;
 DROP TABLE groups;
 
 ROLLBACK;
