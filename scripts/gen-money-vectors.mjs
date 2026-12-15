@@ -79,9 +79,10 @@ export function generateVectorsSql(fixture) {
 
   currencies.forEach((currency, index) => {
     push(`-- group for ${currency}`);
-    push("INSERT INTO public.groups (id, name, owner_id, currency, invite_token)");
+    // #34: groups.invite_token is gone; invite links are rows in public.group_invites now.
+    push("INSERT INTO public.groups (id, name, owner_id, currency)");
     push(
-      `VALUES ('${groupId(index + 1)}', 'Money vectors ${currency}', (SELECT v FROM t_users WHERE k = 'u1'), '${currency}', gen_random_uuid());`
+      `VALUES ('${groupId(index + 1)}', 'Money vectors ${currency}', (SELECT v FROM t_users WHERE k = 'u1'), '${currency}');`
     );
     push("INSERT INTO public.group_members (group_id, user_id, role)");
     push("SELECT");

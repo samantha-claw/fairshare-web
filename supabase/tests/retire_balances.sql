@@ -65,8 +65,8 @@ BEGIN
   VALUES (v_uid, 'rb_user@example.test', '{"username":"rb_user"}')
   ON CONFLICT (id) DO NOTHING;
 
-  INSERT INTO public.groups (id, name, owner_id, currency, invite_token)
-  VALUES (v_gid, 'Retired balances group', v_uid, 'USD', 'b4000000-0000-4000-8000-0000000000f1')
+  INSERT INTO public.groups (id, name, owner_id, currency)
+  VALUES (v_gid, 'Retired balances group', v_uid, 'USD')
   ON CONFLICT (id) DO NOTHING;
 
   INSERT INTO public.group_members (group_id, user_id, role)

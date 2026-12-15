@@ -64,9 +64,9 @@ VALUES ((SELECT v FROM t_ids WHERE k='u1'), 'soft_u1', 'Soft U1'),
        ((SELECT v FROM t_ids WHERE k='u5'), 'soft_u5', 'Soft U5')
 ON CONFLICT (id) DO NOTHING;
 
-INSERT INTO public.groups (id, name, owner_id, currency, invite_token)
+INSERT INTO public.groups (id, name, owner_id, currency)
 VALUES ((SELECT v FROM t_ids WHERE k='g1'), 'Soft leave group', (SELECT v FROM t_ids WHERE k='u1'),
-        'EGP', gen_random_uuid())
+        'EGP')
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO public.group_members (group_id, user_id, role)
@@ -499,7 +499,12 @@ DECLARE
   v_left  timestamptz;
   v_r     text;
 BEGIN
-  SELECT invite_token INTO v_token FROM public.groups WHERE id = v_g1;
+  -- #34: the invite link is a live row in public.group_invites now, minted here with a token this
+  -- file holds, because the plaintext is never readable back out of the table.
+  v_token := gen_random_uuid();
+  INSERT INTO public.group_invites (group_id, token_hash, created_by, expires_at)
+  SELECT v_g1, sha256(convert_to(v_token::text, 'utf8')), g.owner_id, now() + interval '7 days'
+  FROM public.groups g WHERE g.id = v_g1;
 
   v_r := pg_temp.call_as('authenticated', v_u2, format('SELECT public.join_group_securely(%L, %L)', v_g1, v_token));
   PERFORM pg_temp.check(v_r = 'ok', 'a departed member can rejoin with the invite token (' || v_r || ')');

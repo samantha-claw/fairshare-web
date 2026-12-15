@@ -59,9 +59,18 @@ VALUES ((SELECT v FROM t_ids WHERE k='u1'), 'rejoin_u1', 'Rejoin U1'),
        ((SELECT v FROM t_ids WHERE k='u5'), 'rejoin_u5', 'Rejoin U5')
 ON CONFLICT (id) DO UPDATE SET deleted_at = NULL;
 
-INSERT INTO public.groups (id, name, owner_id, currency, invite_token)
+INSERT INTO public.groups (id, name, owner_id, currency)
 VALUES ((SELECT v FROM t_ids WHERE k='g1'), 'Rejoin group', (SELECT v FROM t_ids WHERE k='u1'),
-        'EGP', gen_random_uuid());
+        'EGP');
+
+-- #34: invite links are rows in public.group_invites now, and the plaintext is never readable back, so
+-- one is minted here with a token this file holds. The join door presents it.
+CREATE TEMP TABLE t_invite (group_id uuid PRIMARY KEY, token uuid);
+INSERT INTO t_invite
+VALUES ((SELECT v FROM t_ids WHERE k='g1'), '88888888-8888-8888-8888-888888888888');
+INSERT INTO public.group_invites (group_id, token_hash, created_by, expires_at)
+SELECT i.group_id, sha256(convert_to(i.token::text, 'utf8')), g.owner_id, now() + interval '7 days'
+FROM t_invite i JOIN public.groups g ON g.id = i.group_id;
 
 -- Four departed memberships, one per case, each keeping the id this file will compare against.
 INSERT INTO public.group_members (group_id, user_id, role, joined_at, left_at)
@@ -103,6 +112,14 @@ BEGIN
   RAISE NOTICE 'ok: %', label;
 END $$;
 
+-- The minted invite's token, read as the migration role: the call below runs as authenticated, which
+-- cannot read a temporary table it does not own.
+CREATE FUNCTION pg_temp.invite_token(p_group uuid) RETURNS uuid
+LANGUAGE sql SECURITY DEFINER SET search_path TO 'public', pg_temp AS $$
+  SELECT token FROM t_invite WHERE group_id = p_group;
+$$;
+GRANT EXECUTE ON FUNCTION pg_temp.invite_token(uuid) TO authenticated;
+
 -- Calls add_member_to_group (p_fn = 'add') or join_group_securely ('join') as the given user.
 CREATE FUNCTION pg_temp.attempt(p_fn text, p_uid uuid, p_group uuid, p_target uuid) RETURNS text
 LANGUAGE plpgsql AS $$
@@ -118,7 +135,7 @@ BEGIN
       PERFORM public.add_member_to_group(p_group, p_target);
     ELSE
       PERFORM public.join_group_securely(p_group,
-        (SELECT invite_token FROM public.groups WHERE id = p_group));
+        pg_temp.invite_token(p_group));
     END IF;
     v_state := 'ok';
   EXCEPTION WHEN OTHERS THEN

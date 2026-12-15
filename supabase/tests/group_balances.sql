@@ -56,9 +56,9 @@ VALUES ((SELECT v FROM t_ids WHERE k='u1'), 'gb_u1@example.test', '{"username":"
        ((SELECT v FROM t_ids WHERE k='u3'), 'gb_u3@example.test', '{"username":"gb_user_three"}'),
        ((SELECT v FROM t_ids WHERE k='u4'), 'gb_u4@example.test', '{"username":"gb_user_four"}');
 
-INSERT INTO public.groups (id, name, owner_id, currency, invite_token)
+INSERT INTO public.groups (id, name, owner_id, currency)
 VALUES ((SELECT v FROM t_ids WHERE k='g'), 'Balance group', (SELECT v FROM t_ids WHERE k='u1'),
-        'USD', 'b3000000-0000-4000-8000-0000000000f1');
+        'USD');
 
 -- u1 owns it, u2 and u3 are members, and u4 deliberately is not: u4 paid for an expense in this group
 -- and owns a split, which is the "left the group but the money is still there" case.
@@ -263,8 +263,8 @@ DECLARE
   v_e4 uuid := 'b3000000-0000-4000-8000-0000000000e4';
   v_net numeric;
 BEGIN
-  INSERT INTO public.groups (id, name, owner_id, currency, invite_token)
-  VALUES (v_g, 'Two currency group', v_u1, 'USD', 'b3000000-0000-4000-8000-0000000000f2')
+  INSERT INTO public.groups (id, name, owner_id, currency)
+  VALUES (v_g, 'Two currency group', v_u1, 'USD')
   ON CONFLICT (id) DO NOTHING;
   INSERT INTO public.group_members (group_id, user_id, role)
   VALUES (v_g, v_u1, 'owner'), (v_g, v_u2, 'member')
@@ -354,8 +354,8 @@ DECLARE
   v_net numeric;
   v_refused boolean;
 BEGIN
-  INSERT INTO public.groups (id, name, owner_id, currency, invite_token)
-  VALUES (v_g, 'Currency moved group', v_u1, 'USD', 'b3000000-0000-4000-8000-0000000000f3')
+  INSERT INTO public.groups (id, name, owner_id, currency)
+  VALUES (v_g, 'Currency moved group', v_u1, 'USD')
   ON CONFLICT (id) DO NOTHING;
   INSERT INTO public.group_members (group_id, user_id, role)
   VALUES (v_g, v_u1, 'owner'), (v_g, v_u2, 'member')
@@ -422,8 +422,8 @@ DECLARE
   v_e6 uuid := 'b3000000-0000-4000-8000-0000000000e6';
   v_net numeric;
 BEGIN
-  INSERT INTO public.groups (id, name, owner_id, currency, invite_token)
-  VALUES (v_g, 'Drifted group', v_u1, 'USD', 'b3000000-0000-4000-8000-0000000000f4')
+  INSERT INTO public.groups (id, name, owner_id, currency)
+  VALUES (v_g, 'Drifted group', v_u1, 'USD')
   ON CONFLICT (id) DO NOTHING;
   INSERT INTO public.group_members (group_id, user_id, role)
   VALUES (v_g, v_u1, 'owner'), (v_g, v_u2, 'member')

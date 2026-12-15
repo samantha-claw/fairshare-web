@@ -108,10 +108,10 @@ ON CONFLICT (id) DO UPDATE SET display_name = EXCLUDED.display_name,
                                bio          = EXCLUDED.bio,
                                is_public    = EXCLUDED.is_public;
 
-INSERT INTO public.groups (id, name, owner_id, currency, invite_token)
-VALUES ((SELECT v FROM t_ids WHERE k='g1'), 'Shared', (SELECT v FROM t_ids WHERE k='u2'), 'EGP', gen_random_uuid()),
-       ((SELECT v FROM t_ids WHERE k='g2'), 'Owned',  (SELECT v FROM t_ids WHERE k='u3'), 'EGP', gen_random_uuid()),
-       ((SELECT v FROM t_ids WHERE k='g3'), 'Owed',   (SELECT v FROM t_ids WHERE k='u2'), 'EGP', gen_random_uuid())
+INSERT INTO public.groups (id, name, owner_id, currency)
+VALUES ((SELECT v FROM t_ids WHERE k='g1'), 'Shared', (SELECT v FROM t_ids WHERE k='u2'), 'EGP'),
+       ((SELECT v FROM t_ids WHERE k='g2'), 'Owned',  (SELECT v FROM t_ids WHERE k='u3'), 'EGP'),
+       ((SELECT v FROM t_ids WHERE k='g3'), 'Owed',   (SELECT v FROM t_ids WHERE k='u2'), 'EGP')
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO public.group_members (group_id, user_id, role)
