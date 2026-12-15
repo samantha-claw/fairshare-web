@@ -64,3 +64,43 @@ export function buildLoginHref(invite: JoinInvite): string | null {
   if (!returnPath) return null;
   return `${LOGIN_PATH}?next=${encodeURIComponent(returnPath)}`;
 }
+
+/**
+ * The absolute join URL for a token this page holds, or an empty string when there is no token.
+ *
+ * #34: a link with an empty token is worse than no link, because it looks shareable and cannot join.
+ * Every caller builds the URL through here so a tokenless link cannot be produced by accident.
+ */
+export function buildJoinUrl(origin: string, groupId: string, token: string | null | undefined): string {
+  if (!token) return "";
+  return `${origin}${buildJoinPath(groupId, token)}`;
+}
+
+/**
+ * What a scanned URL means for this app, when it is a `/join` link at all.
+ *
+ * `null` means the URL is not a join link and the caller should keep looking. `problem` means it is a
+ * join link that cannot be used, which is the case the scanner used to turn into a tokenless URL that
+ * opened the join page and could never join.
+ */
+export function scannedJoinTarget(
+  url: string
+): { href: string; groupId: string; token: string } | { problem: InviteProblem } | null {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return null;
+  }
+  if (parsed.pathname !== JOIN_PATH) return null;
+
+  const invite = readInvite(parsed.searchParams);
+  if (invite.problem || !invite.groupId || !invite.token) {
+    return { problem: invite.problem ?? "incomplete" };
+  }
+  return {
+    href: buildJoinPath(invite.groupId, invite.token),
+    groupId: invite.groupId,
+    token: invite.token,
+  };
+}

@@ -6,8 +6,9 @@
 import { useState, useCallback } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { useRef } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { Modal } from "@/components/ui/modal";
+import type { GroupInvite } from "@/types/group";
 import {
   X,
   Copy,
@@ -31,6 +32,8 @@ interface QRShareModalProps {
   subtitle?: string;
   type?: "group" | "profile";
   isOwner?: boolean;
+  /** #34/#268: the owner's resting invite state. `null` for anyone who is not the owner. */
+  invite?: GroupInvite | null;
   onResetToken?: () => Promise<void>;
 }
 
@@ -45,6 +48,7 @@ export function QRShareModal({
   subtitle,
   type = "group",
   isOwner = false,
+  invite = null,
   onResetToken,
 }: QRShareModalProps) {
   const [copied, setCopied] = useState(false);
@@ -55,6 +59,10 @@ export function QRShareModal({
 
   // ── i18n ─────────────────────────────────────────────
   const t = useTranslations("qrShareModal");
+  const locale = useLocale();
+  // A link is shown only when one exists. Without a token there is nothing to encode, copy or share,
+  // so the modal shows the resting state instead of a link that cannot join.
+  const hasLink = Boolean(value);
 
   // ── Copy link ────────────────────────────────────────
   const handleCopy = useCallback(async () => {
@@ -154,7 +162,14 @@ export function QRShareModal({
 
   const gradientFrom = type === "group" ? "from-indigo-600" : "from-purple-600";
   const gradientTo = type === "group" ? "to-blue-600" : "to-pink-600";
-  const showResetButton = isOwner && type === "group" && onResetToken;
+  const showResetButton = isOwner && type === "group" && onResetToken && hasLink;
+  const expiryLabel = invite?.expires_at
+    ? new Date(invite.expires_at).toLocaleDateString(locale === "ar" ? "ar-SA" : "en-US", {
+        month: "long",
+        day: "numeric",
+        year: "numeric",
+      })
+    : "";
 
   return (
     <Modal isOpen={isOpen} onClose={handleClose} title={title} maxWidth="sm">
@@ -182,22 +197,58 @@ export function QRShareModal({
         </div>
       </div>
 
-      {/* ── QR Code ── */}
-      <div className="relative z-10 -mt-6 px-6">
-        <div
-          ref={qrRef}
-          className="mx-auto flex w-fit items-center justify-center rounded-2xl border-4 border-white bg-surface p-5 shadow-lg"
-        >
-          <QRCodeSVG
-            value={value}
-            size={200}
-            level="H"
-            includeMargin
-            bgColor="#ffffff"
-            fgColor="#1e1b4b"
-          />
+      {/* ── QR Code, or the resting state when no link exists ── */}
+      {hasLink ? (
+        <div className="relative z-10 -mt-6 px-6">
+          <div
+            ref={qrRef}
+            className="mx-auto flex w-fit items-center justify-center rounded-2xl border-4 border-white bg-surface p-5 shadow-lg"
+          >
+            <QRCodeSVG
+              value={value}
+              size={200}
+              level="H"
+              includeMargin
+              bgColor="#ffffff"
+              fgColor="#1e1b4b"
+            />
+          </div>
         </div>
-      </div>
+      ) : (
+        <div className="relative z-10 -mt-6 px-6">
+          <div className="rounded-2xl border border-border bg-surface p-5 text-center shadow-lg">
+            <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-surface-2">
+              <ShieldAlert className="h-6 w-6 text-text-secondary" />
+            </div>
+            <p className="text-sm leading-relaxed text-text-secondary">
+              {isOwner
+                ? invite?.active
+                  ? t("activeLinkUntil", { date: expiryLabel })
+                  : t("noActiveLink")
+                : t("managedByOwner")}
+            </p>
+            {isOwner && onResetToken && (
+              <button
+                onClick={() => (invite?.active ? setShowResetConfirm(true) : handleResetToken())}
+                disabled={resetting}
+                className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 py-3 text-sm font-semibold text-white shadow-sm transition-all hover:opacity-95 active:scale-[0.99] disabled:opacity-60"
+              >
+                {resetting ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    {t("resetting")}
+                  </>
+                ) : (
+                  <>
+                    <RefreshCw className="h-4 w-4" />
+                    {t("createLink")}
+                  </>
+                )}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* ── Reset Success Toast ── */}
       {resetSuccess && (
@@ -210,6 +261,7 @@ export function QRShareModal({
       )}
 
       {/* ── URL Preview ── */}
+      {hasLink && (
       <div className="mx-6 mt-4">
         <div className="flex items-center gap-2 rounded-xl bg-surface-2 px-3 py-2.5">
           <p className="flex-1 truncate text-xs text-text-secondary">{value}</p>
@@ -229,6 +281,7 @@ export function QRShareModal({
           </button>
         </div>
       </div>
+      )}
 
       {/* ── Reset Invite Link (Owner Only) ── */}
       {showResetButton && !showResetConfirm && (
@@ -292,6 +345,7 @@ export function QRShareModal({
       )}
 
       {/* ── Action Buttons ── */}
+      {hasLink && (
       <div className="flex gap-2 px-6 pb-6 pt-4">
         <button
           onClick={handleCopy}
@@ -330,6 +384,7 @@ export function QRShareModal({
           {t("share")}
         </button>
       </div>
+      )}
     </Modal>
   );
 }
