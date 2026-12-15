@@ -43,11 +43,11 @@ VALUES ((SELECT v FROM t_ids WHERE k='u1'), 'alog_u1', 'A1'),
        ((SELECT v FROM t_ids WHERE k='u3'), 'alog_u3', 'A3')
 ON CONFLICT (id) DO UPDATE SET deleted_at = NULL;
 
-INSERT INTO public.groups (id, name, owner_id, currency, invite_token)
+INSERT INTO public.groups (id, name, owner_id, currency)
 VALUES ((SELECT v FROM t_ids WHERE k='g1'), 'Activity group one', (SELECT v FROM t_ids WHERE k='u1'),
-        'EGP', gen_random_uuid()),
+        'EGP'),
        ((SELECT v FROM t_ids WHERE k='g2'), 'Activity group two', (SELECT v FROM t_ids WHERE k='u2'),
-        'EGP', gen_random_uuid());
+        'EGP');
 
 -- u1 and u3 are members of g1; u3 has left. u2 is in g2 only.
 INSERT INTO public.group_members (group_id, user_id, role, joined_at, left_at)

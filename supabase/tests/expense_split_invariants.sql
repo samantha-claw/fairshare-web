@@ -54,9 +54,9 @@ VALUES ((SELECT v FROM t_ids WHERE k='u1'), 'sr_u1@example.test', '{"username":"
        ((SELECT v FROM t_ids WHERE k='u2'), 'sr_u2@example.test', '{"username":"sr_user_two"}'),
        ((SELECT v FROM t_ids WHERE k='u3'), 'sr_u3@example.test', '{"username":"sr_user_three"}');
 
-INSERT INTO public.groups (id, name, owner_id, currency, invite_token)
+INSERT INTO public.groups (id, name, owner_id, currency)
 VALUES ((SELECT v FROM t_ids WHERE k='g'), 'Split sum group', (SELECT v FROM t_ids WHERE k='u1'),
-        'USD', 'b2000000-0000-4000-8000-0000000000f1');
+        'USD');
 
 INSERT INTO public.group_members (group_id, user_id, role)
 VALUES ((SELECT v FROM t_ids WHERE k='g'), (SELECT v FROM t_ids WHERE k='u1'), 'owner'),
