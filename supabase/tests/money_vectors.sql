@@ -29,8 +29,8 @@ SELECT v, 'mv_' || k || '@example.test', jsonb_build_object('username', 'mv_' ||
 FROM t_users;
 
 -- group for USD
-INSERT INTO public.groups (id, name, owner_id, currency, invite_token)
-VALUES ('b3000000-0000-4000-8000-00000000a001', 'Money vectors USD', (SELECT v FROM t_users WHERE k = 'u1'), 'USD', gen_random_uuid());
+INSERT INTO public.groups (id, name, owner_id, currency)
+VALUES ('b3000000-0000-4000-8000-00000000a001', 'Money vectors USD', (SELECT v FROM t_users WHERE k = 'u1'), 'USD');
 INSERT INTO public.group_members (group_id, user_id, role)
 SELECT
   'b3000000-0000-4000-8000-00000000a001',
@@ -39,8 +39,8 @@ SELECT
 FROM t_users;
 
 -- group for JPY
-INSERT INTO public.groups (id, name, owner_id, currency, invite_token)
-VALUES ('b3000000-0000-4000-8000-00000000a002', 'Money vectors JPY', (SELECT v FROM t_users WHERE k = 'u1'), 'JPY', gen_random_uuid());
+INSERT INTO public.groups (id, name, owner_id, currency)
+VALUES ('b3000000-0000-4000-8000-00000000a002', 'Money vectors JPY', (SELECT v FROM t_users WHERE k = 'u1'), 'JPY');
 INSERT INTO public.group_members (group_id, user_id, role)
 SELECT
   'b3000000-0000-4000-8000-00000000a002',

@@ -40,9 +40,9 @@ VALUES ((SELECT v FROM t_ids WHERE k='owner'), 'guard_owner@example.test', '{"us
        ((SELECT v FROM t_ids WHERE k='live'),  'guard_live@example.test',  '{"username":"guard_live"}')
 ON CONFLICT (id) DO NOTHING;
 
-INSERT INTO public.groups (id, name, owner_id, currency, invite_token)
+INSERT INTO public.groups (id, name, owner_id, currency)
 VALUES ((SELECT v FROM t_ids WHERE k='g1'), 'Guard group', (SELECT v FROM t_ids WHERE k='owner'),
-        'EGP', gen_random_uuid())
+        'EGP')
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO public.group_members (group_id, user_id, role)

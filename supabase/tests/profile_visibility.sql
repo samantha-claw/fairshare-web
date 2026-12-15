@@ -65,9 +65,9 @@ VALUES ((SELECT v FROM t_ids WHERE k='u1'), 'pv_u1@example.test', '{"username":"
 -- Everyone is private except u5, which is the public-profile control.
 UPDATE public.profiles SET is_public = true WHERE id = (SELECT v FROM t_ids WHERE k='u5');
 
-INSERT INTO public.groups (id, name, owner_id, currency, invite_token)
+INSERT INTO public.groups (id, name, owner_id, currency)
 VALUES ((SELECT v FROM t_ids WHERE k='g'), 'Visibility group', (SELECT v FROM t_ids WHERE k='u1'),
-        'EGP', 'e1000000-0000-4000-8000-000000000001');
+        'EGP');
 
 -- u1 owns the group, u2 is a plain member. u3 is in nothing. u4 never joined. u7 never joined.
 INSERT INTO public.group_members (group_id, user_id, role)
