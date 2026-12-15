@@ -65,11 +65,11 @@ VALUES ((SELECT v FROM t_ids WHERE k='u1'), 'shared_u1', 'Shared U1'),
 ON CONFLICT (id) DO NOTHING;
 
 -- Both groups are USD. The money in g1 is entirely EUR on purpose.
-INSERT INTO public.groups (id, name, owner_id, currency, invite_token)
+INSERT INTO public.groups (id, name, owner_id, currency)
 VALUES ((SELECT v FROM t_ids WHERE k='g1'), 'Shared rule g1', (SELECT v FROM t_ids WHERE k='u1'),
-        'EUR', gen_random_uuid()),
+        'EUR'),
        ((SELECT v FROM t_ids WHERE k='g2'), 'Shared rule g2', (SELECT v FROM t_ids WHERE k='u1'),
-        'EUR', gen_random_uuid())
+        'EUR')
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO public.group_members (group_id, user_id, role)

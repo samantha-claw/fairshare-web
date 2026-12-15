@@ -57,9 +57,9 @@ VALUES ((SELECT v FROM t_ids WHERE k='u1'), 'sd_u1@example.test', '{"username":"
        ((SELECT v FROM t_ids WHERE k='u4'), 'sd_u4@example.test', '{"username":"sd_user_four"}');
 
 -- ─── g1: one payer, three debtors ──────────────────────────────────────────────────────────────
-INSERT INTO public.groups (id, name, owner_id, currency, invite_token)
+INSERT INTO public.groups (id, name, owner_id, currency)
 VALUES ((SELECT v FROM t_ids WHERE k='g1'), 'Simplify one', (SELECT v FROM t_ids WHERE k='u1'),
-        'USD', 'b5000000-0000-4000-8000-0000000000f1');
+        'USD');
 INSERT INTO public.group_members (group_id, user_id, role)
 VALUES ((SELECT v FROM t_ids WHERE k='g1'), (SELECT v FROM t_ids WHERE k='u1'), 'owner'),
        ((SELECT v FROM t_ids WHERE k='g1'), (SELECT v FROM t_ids WHERE k='u2'), 'member'),
@@ -77,9 +77,9 @@ VALUES ('b5000000-0000-4000-8000-0000000000e1', (SELECT v FROM t_ids WHERE k='u1
        ('b5000000-0000-4000-8000-0000000000e1', (SELECT v FROM t_ids WHERE k='u4'), 25.00);
 
 -- ─── g2: three cents, so a one-cent transfer must survive ──────────────────────────────────────
-INSERT INTO public.groups (id, name, owner_id, currency, invite_token)
+INSERT INTO public.groups (id, name, owner_id, currency)
 VALUES ((SELECT v FROM t_ids WHERE k='g2'), 'Simplify cents', (SELECT v FROM t_ids WHERE k='u1'),
-        'USD', 'b5000000-0000-4000-8000-0000000000f2');
+        'USD');
 -- u4 is a member with nothing to do with the money: a zero net, which must not appear in the plan.
 INSERT INTO public.group_members (group_id, user_id, role)
 VALUES ((SELECT v FROM t_ids WHERE k='g2'), (SELECT v FROM t_ids WHERE k='u1'), 'owner'),
@@ -96,9 +96,9 @@ VALUES ('b5000000-0000-4000-8000-0000000000e2', (SELECT v FROM t_ids WHERE k='u1
        ('b5000000-0000-4000-8000-0000000000e2', (SELECT v FROM t_ids WHERE k='u3'), 0.01);
 
 -- ─── g3: two currencies, simplified apart ─────────────────────────────────────────────────────
-INSERT INTO public.groups (id, name, owner_id, currency, invite_token)
+INSERT INTO public.groups (id, name, owner_id, currency)
 VALUES ((SELECT v FROM t_ids WHERE k='g3'), 'Simplify two currencies', (SELECT v FROM t_ids WHERE k='u1'),
-        'USD', 'b5000000-0000-4000-8000-0000000000f3');
+        'USD');
 INSERT INTO public.group_members (group_id, user_id, role)
 VALUES ((SELECT v FROM t_ids WHERE k='g3'), (SELECT v FROM t_ids WHERE k='u1'), 'owner'),
        ((SELECT v FROM t_ids WHERE k='g3'), (SELECT v FROM t_ids WHERE k='u2'), 'member');
@@ -118,9 +118,9 @@ VALUES ('b5000000-0000-4000-8000-0000000000e4', (SELECT v FROM t_ids WHERE k='u1
 SET LOCAL session_replication_role = origin;
 
 -- ─── g4: a bucket that does not balance, which the function must refuse ─────────────────────────
-INSERT INTO public.groups (id, name, owner_id, currency, invite_token)
+INSERT INTO public.groups (id, name, owner_id, currency)
 VALUES ((SELECT v FROM t_ids WHERE k='g4'), 'Simplify unbalanced', (SELECT v FROM t_ids WHERE k='u1'),
-        'USD', 'b5000000-0000-4000-8000-0000000000f4');
+        'USD');
 INSERT INTO public.group_members (group_id, user_id, role)
 VALUES ((SELECT v FROM t_ids WHERE k='g4'), (SELECT v FROM t_ids WHERE k='u1'), 'owner'),
        ((SELECT v FROM t_ids WHERE k='g4'), (SELECT v FROM t_ids WHERE k='u2'), 'member');

@@ -97,15 +97,28 @@ afterEach(cleanup);
 
 const pendingCalls = () => h.rpcCalls.filter((name) => name === "get_incoming_friend_requests").length;
 
+const INSERT_HANDLER = "realtime-notifications-page:INSERT";
+
+/**
+ * #271: the handler is registered by the page's subscription effect, which can land after the mount
+ * fetch. Firing it through an optional call meant a handler that was not there yet did nothing at
+ * all, and the test failed a fifth of the time with "expected 1 to be 2". Waiting for the handler and
+ * then calling it directly makes that case a missing subscription rather than a silent no-op.
+ */
+async function fireInsert(payload: { new: unknown }) {
+  await waitFor(() => expect(h.events[INSERT_HANDLER]).toBeTypeOf("function"));
+  act(() => {
+    h.events[INSERT_HANDLER](payload);
+  });
+}
+
 describe("#176 a friend request arriving while the list is open", () => {
   it("refetches the pending list when a friend_request notification arrives", async () => {
     render(<NotificationsPage />);
     await waitFor(() => expect(pendingCalls()).toBeGreaterThan(0));
     const before = pendingCalls();
 
-    act(() => {
-      h.events["realtime-notifications-page:INSERT"]?.({ new: notification("friend_request", "n1") });
-    });
+    await fireInsert({ new: notification("friend_request", "n1") });
 
     await waitFor(() => expect(pendingCalls()).toBe(before + 1));
     expect(await screen.findByText("Item n1")).toBeTruthy();
@@ -116,9 +129,7 @@ describe("#176 a friend request arriving while the list is open", () => {
     await waitFor(() => expect(pendingCalls()).toBeGreaterThan(0));
     const before = pendingCalls();
 
-    act(() => {
-      h.events["realtime-notifications-page:INSERT"]?.({ new: notification("expense", "n2") });
-    });
+    await fireInsert({ new: notification("expense", "n2") });
 
     expect(await screen.findByText("Item n2")).toBeTruthy();
     // Give the handler a turn to run anything it was going to run.

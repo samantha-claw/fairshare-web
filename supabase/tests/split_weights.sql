@@ -33,9 +33,9 @@ INSERT INTO public.profiles (id, username, display_name)
 SELECT v, 'sw_' || k, 'Split weight ' || k FROM t_ids WHERE k IN ('u1', 'u2')
 ON CONFLICT (id) DO NOTHING;
 
-INSERT INTO public.groups (id, name, owner_id, currency, invite_token)
+INSERT INTO public.groups (id, name, owner_id, currency)
 VALUES ((SELECT v FROM t_ids WHERE k='g'), 'Split weights', (SELECT v FROM t_ids WHERE k='u1'),
-        'USD', gen_random_uuid());
+        'USD');
 
 INSERT INTO public.group_members (group_id, user_id, role)
 VALUES ((SELECT v FROM t_ids WHERE k='g'), (SELECT v FROM t_ids WHERE k='u1'), 'owner'),
