@@ -10,6 +10,7 @@ import { saveExpense } from "@/app/[locale]/dashboard/groups/[id]/expense-action
 import { savedShareWeight } from "@/lib/shares-edit";
 import type { ComputedSplit } from "@/app/[locale]/dashboard/groups/[id]/_components/split-selector";
 import { seedSplitPercentage, storedSplitType } from "@/lib/split-plan";
+import { parseAmountInput } from "@/lib/amount-input";
 import type { Member, Expense, ExpenseCategory } from "@/types/group";
 
 // #50: no "custom". The database enum is (equal, exact, percentage, shares) and the selector has
@@ -118,7 +119,13 @@ export function useGroupExpenses(
     async (e: FormEvent, computedSplits: ComputedSplit[], submittedType: SplitType) => {
       e.preventDefault();
       const trimmedName = expenseName.trim();
-      const amount = parseFloat(expenseAmount);
+      // #38: the whole string or nothing, so "12abc" and "1,50" are refused instead of read as 12
+      // and 1. The separator may be a comma, which is what this app's Arabic users type.
+      const amount = parseAmountInput(expenseAmount);
+      if (amount === null) {
+        toast.error(t("expenses.invalidAmount"));
+        return;
+      }
 
       const validation = validate(expenseSchema, {
         name: trimmedName,

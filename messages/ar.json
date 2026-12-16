@@ -1241,6 +1241,7 @@
     "expenses": {
       "validationError": "خطأ في التحقق",
       "createFailed": "فشل إنشاء المصروف",
+      "invalidAmount": "أدخل مبلغاً مثل 12.50.",
       "deleteFailed": "فشل حذف المصروف.",
       "sessionExpired": "انتهت الجلسة. يرجى التحديث."
     },
@@ -1259,6 +1260,7 @@
     "settlements": {
       "validationError": "خطأ في التحقق",
       "createFailed": "فشل تسجيل التسوية",
+      "invalidAmount": "أدخل مبلغاً مثل 12.50.",
       "markFailed": "فشل تحديث التسوية",
       "deleteFailed": "فشل حذف التسوية"
     },
