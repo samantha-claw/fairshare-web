@@ -2,18 +2,18 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import {
   createGroupErrorLabel,
-  GROUP_MEMBERS_FAILED,
-  GROUP_CLEANUP_FAILED,
+  GROUP_CREATE_FAILED,
+  GROUP_MEMBER_ACCOUNT_DELETED,
   GROUP_OUTCOME_UNCONFIRMED,
 } from "@/lib/groups/create-group-error";
 
-// #40 review: the two creation failures must not reach the screen as English sentences, and the
-// mapping from code to sentence has to be pinned, not merely present.
+// #40 review: creation failures must not reach the screen as English sentences, and the mapping from
+// code to sentence has to be pinned, not merely present.
 //
 // The create page prints `errors.general` as it comes, so a literal from the hook is English on /ar.
 // The hook returns a code and the page asks lib/groups/create-group-error.ts for the sentence. These
-// tests hold both halves of that seam: which message each code selects, and the pass-through that
-// keeps provider messages from being swallowed.
+// tests hold both halves of that seam: which message each code selects, the pass-through that keeps an
+// unrecognised value from being swallowed, and the retirement of the two codes #41 made unreachable.
 
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 const page = read("app/[locale]/dashboard/groups/new/page.tsx");
@@ -22,8 +22,8 @@ const mapping = read("lib/groups/create-group-error.ts");
 const catalog = (locale: string): unknown => JSON.parse(read(`messages/${locale}.json`));
 
 const KEYS = [
-  "groups.createMembersFailed",
-  "groups.createCleanupFailed",
+  "groups.createFailed",
+  "groups.createMemberDeletedAccount",
   "groups.createOutcomeUnconfirmed",
 ];
 
@@ -40,11 +40,9 @@ describe("#40 create-group error messages", () => {
   it("selects its own message for each code", () => {
     const translate = (key: string) => `T:${key}`;
 
-    expect(createGroupErrorLabel(GROUP_MEMBERS_FAILED, translate)).toBe(
-      "T:groups.createMembersFailed"
-    );
-    expect(createGroupErrorLabel(GROUP_CLEANUP_FAILED, translate)).toBe(
-      "T:groups.createCleanupFailed"
+    expect(createGroupErrorLabel(GROUP_CREATE_FAILED, translate)).toBe("T:groups.createFailed");
+    expect(createGroupErrorLabel(GROUP_MEMBER_ACCOUNT_DELETED, translate)).toBe(
+      "T:groups.createMemberDeletedAccount"
     );
     expect(createGroupErrorLabel(GROUP_OUTCOME_UNCONFIRMED, translate)).toBe(
       "T:groups.createOutcomeUnconfirmed"
@@ -52,13 +50,11 @@ describe("#40 create-group error messages", () => {
   });
 
   it("keeps the three codes distinct, so none can stand in for another", () => {
-    const codes = [GROUP_MEMBERS_FAILED, GROUP_CLEANUP_FAILED, GROUP_OUTCOME_UNCONFIRMED];
+    const codes = [GROUP_CREATE_FAILED, GROUP_MEMBER_ACCOUNT_DELETED, GROUP_OUTCOME_UNCONFIRMED];
     expect(new Set(codes).size).toBe(3);
   });
 
   it("passes an unrecognised value through instead of swallowing it", () => {
-    // The same slot carries provider messages from the group insert. An empty string here would
-    // silently delete them from the screen.
     const translate = vi.fn((key: string) => `T:${key}`);
     const providerMessage = "Failed to create group. Please try again.";
 
@@ -68,11 +64,25 @@ describe("#40 create-group error messages", () => {
 
   it("keeps the codes reachable from the hook", () => {
     expect(hook).toContain(
-      "export { GROUP_MEMBERS_FAILED, GROUP_CLEANUP_FAILED, GROUP_OUTCOME_UNCONFIRMED };"
+      "export { GROUP_CREATE_FAILED, GROUP_MEMBER_ACCOUNT_DELETED, GROUP_OUTCOME_UNCONFIRMED };"
     );
   });
 
-  it("asks for both catalog keys in the mapping", () => {
+  it("retires the two codes #41 made unreachable, in the code and in both catalogs", () => {
+    // The two-write creation could fail after the group row landed, and a cleanup delete could then
+    // fail to remove it. `create_group` is one transaction, so neither state exists; leaving the codes
+    // behind would keep two sentences describing an impossible failure.
+    for (const retired of ["GROUP_MEMBERS_FAILED", "GROUP_CLEANUP_FAILED"]) {
+      expect(mapping, `${retired} is still declared`).not.toContain(retired);
+      expect(hook, `${retired} is still imported`).not.toContain(retired);
+    }
+    for (const locale of ["en", "ar"]) {
+      expect(messageAt(catalog(locale), "groups.createMembersFailed")).toBeUndefined();
+      expect(messageAt(catalog(locale), "groups.createCleanupFailed")).toBeUndefined();
+    }
+  });
+
+  it("asks for every catalog key in the mapping", () => {
     for (const key of KEYS) {
       expect(mapping, `the mapping does not ask for ${key}`).toContain(key);
     }
@@ -81,8 +91,6 @@ describe("#40 create-group error messages", () => {
   it("renders the mapping's result on the error slot", () => {
     expect(page).toContain("createGroupErrorLabel(g.errors.general, t)");
 
-    // The render expression itself, not just the call site: a local that shadows the result and gets
-    // printed instead would pass a check on the call alone.
     const slot = page.match(
       /<p className="text-sm font-medium text-rose-700">\s*([\s\S]*?)\s*<\/p>/
     );
@@ -90,7 +98,7 @@ describe("#40 create-group error messages", () => {
     expect(slot![1].trim()).toBe("{generalError}");
   });
 
-  it.each(["en", "ar"])("defines both messages in %s", (locale) => {
+  it.each(["en", "ar"])("defines every message in %s", (locale) => {
     const messages = catalog(locale);
     for (const key of KEYS) {
       const value = messageAt(messages, key);
@@ -105,7 +113,6 @@ describe("#40 create-group error messages", () => {
       // The transport failure may have committed the write. Saying the group is empty, was deleted or
       // will not appear would assert something the code cannot establish.
       const value = messageAt(catalog(locale), "groups.createOutcomeUnconfirmed") as string;
-      // "not created" is the claim that bit us first, in both languages.
       expect(value).not.toMatch(
         /empty|deleted|not appear|not created|فارغة|حُذف|حذف|لن تظهر|لم يتم إنشاء|لم تُنشأ|لم تنشأ/i
       );
@@ -114,11 +121,17 @@ describe("#40 create-group error messages", () => {
     }
   );
 
+  it.each(["en", "ar"])("says the group was not created when the server answered in %s", (locale) => {
+    // This one may claim the outcome: a raised guard rolls the transaction back, so the database's
+    // answer is proof nothing was written.
+    const value = messageAt(catalog(locale), "groups.createFailed") as string;
+    expect(value).toMatch(/not created|لم يتم إنشاء|لم تُنشأ/i);
+  });
+
   it.each(["en", "ar"])("keeps the id and the jargon out of the %s messages", (locale) => {
     const messages = catalog(locale);
     for (const key of KEYS) {
       const value = messageAt(messages, key) as string;
-      // The group id belongs in the log: no user-facing flow consumes it.
       expect(value, `${locale}: ${key} leaks an id`).not.toMatch(/group id|\$\{|[0-9a-f]{8}-/i);
       expect(value, `${locale}: ${key} uses jargon`).not.toMatch(/\bmembers?\b/i);
     }
