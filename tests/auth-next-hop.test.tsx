@@ -9,15 +9,19 @@ const h = vi.hoisted(() => ({
   refresh: vi.fn(),
   signInWithPassword: vi.fn(),
   signUp: vi.fn(),
+  signOut: vi.fn(),
 }));
 
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: h.push, refresh: h.refresh }),
-}));
+vi.mock("@/i18n/navigation", () => {
+  // #47: the hook redirects through next-intl's router, which prefixes the active locale. The same
+  // spies are kept so the assertions about where the user was sent still hold.
+  const router = { push: h.push, replace: vi.fn(), refresh: h.refresh };
+  return { useRouter: () => router, usePathname: () => "/dashboard/groups/x", Link: "a" };
+});
 
 vi.mock("@/lib/supabase/client", () => ({
   createClient: () => ({
-    auth: { signInWithPassword: h.signInWithPassword, signUp: h.signUp },
+    auth: { signInWithPassword: h.signInWithPassword, signUp: h.signUp, signOut: h.signOut },
     // signUp checks the username is still free before creating the account.
     from: () => ({
       select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null, error: null }) }) }),
@@ -38,6 +42,8 @@ function arriveAt(search: string) {
 
 beforeEach(() => {
   h.push.mockReset();
+  h.signOut.mockReset();
+  h.signOut.mockResolvedValue({ error: null });
   h.refresh.mockReset();
   h.signInWithPassword.mockResolvedValue({ data: { session: { access_token: "test" } }, error: null });
   h.signUp.mockResolvedValue({
@@ -127,5 +133,19 @@ describe("sign-up follows only a same-origin next (#29)", () => {
     arriveAt(`?next=${encodeURIComponent(INVITE)}`);
     await signUp();
     expect(h.push).toHaveBeenCalledWith(INVITE);
+  });
+});
+
+describe("#47 sign-out keeps the locale and the place", () => {
+  it("sends a locale-less login path carrying where the user was", async () => {
+    window.history.replaceState({}, "", "/en/dashboard/groups/x?tab=expenses");
+    const { result } = renderHook(() => useAuth());
+
+    await act(async () => {
+      await result.current.signOut();
+    });
+
+    const target = `/login?next=${encodeURIComponent("/dashboard/groups/x?tab=expenses")}`;
+    expect(h.push).toHaveBeenCalledWith(target);
   });
 });
