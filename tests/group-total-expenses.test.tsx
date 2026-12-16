@@ -26,6 +26,12 @@ vi.mock("next/navigation", () => {
   return { useRouter: () => router, usePathname: () => "/dashboard/groups/g" };
 });
 
+// #47: the hooks now redirect through next-intl's router, which prefixes the active locale.
+vi.mock("@/i18n/navigation", () => {
+  const router = { push: vi.fn(), replace: vi.fn(), refresh: vi.fn(), back: vi.fn() };
+  return { useRouter: () => router, usePathname: () => "/dashboard/groups/g", Link: "a" };
+});
+
 vi.mock("next-intl", () => ({
   useTranslations: () => (key: string) => key,
   useLocale: () => "en",
