@@ -28,7 +28,9 @@ END $$;
 GRANT EXECUTE ON FUNCTION pg_temp.check(boolean, text) TO authenticated, anon;
 
 -- 1. The matrix, per role per table ---------------------------------------------------------------
--- One entry changed deliberately: `activity_log` was `[]` until #265. The table gained a SELECT policy
+-- One entry changed deliberately: `group_members` lost INSERT in #41 - membership rows are created by
+-- `add_member_to_group` and `join_group_securely` only, and the behavioural block below asserts that a
+-- direct insert is refused. Before that it was `activity_log` was `[]` until #265. The table gained a SELECT policy
 -- in `20261212190000` and no grant to fire it, so nothing could read it; `20261212330000` grants SELECT
 -- and that policy narrows the rows to `was_member_of`. Writes stay ungranted, and the behavioural block
 -- further down still asserts that.
@@ -37,7 +39,7 @@ DECLARE
   v_expected jsonb := '{
     "profiles":       ["SELECT","INSERT","UPDATE"],
     "friendships":    ["SELECT","UPDATE","DELETE"],
-    "group_members":  ["SELECT","INSERT"],
+    "group_members":  ["SELECT"],
     "groups":         ["SELECT","INSERT","DELETE"],
     "notifications":  ["SELECT","UPDATE"],
     "expenses":       ["SELECT"],
