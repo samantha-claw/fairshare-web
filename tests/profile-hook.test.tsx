@@ -15,9 +15,11 @@ const h = vi.hoisted(() => ({
   chainCalls: [] as { table: string; method: string; args: unknown[] }[],
 }));
 
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ replace: h.replace, push: vi.fn(), refresh: vi.fn() }),
-}));
+vi.mock("@/i18n/navigation", () => {
+  // One stable router: a fresh object per render rebuilds the hook's callbacks and the effect loops.
+  const router = { replace: h.replace, push: vi.fn(), refresh: vi.fn(), back: vi.fn() };
+  return { useRouter: () => router, usePathname: () => "/dashboard/profile", Link: "a" };
+});
 
 vi.mock("next-intl", () => ({
   useTranslations: () => (key: string) => key,

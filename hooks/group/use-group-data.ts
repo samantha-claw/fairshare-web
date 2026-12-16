@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState, useCallback, useMemo, useRef } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "@/i18n/navigation";
+import { currentPathWithSearch, loginHref } from "@/lib/auth/login-href";
 import { createClient } from "@/lib/supabase/client";
 import {
   toSimplifiedTransfers,
@@ -32,6 +33,7 @@ export const EXPENSE_AMOUNT_MAX_PAGES = 100;
 
 export function useGroupData(groupId: string) {
   const router = useRouter();
+  const pathname = usePathname();
   const supabase = createClient();
 
   /* ── State ───────────────────────────────────────────── */
@@ -76,7 +78,7 @@ const fetchData = useCallback(async () => {
 
     if (version !== requestVersion.current) return;
     if (!user || authError) {
-      router.replace("/login");
+      router.replace(loginHref(currentPathWithSearch(pathname, typeof window === "undefined" ? "" : window.location.search)));
       return;
     }
     setCurrentUser(user.id);
@@ -188,7 +190,7 @@ const fetchData = useCallback(async () => {
       initialLoadDone.current = true;
     }
   }
-}, [supabase, groupId, router]);
+}, [supabase, groupId, router, pathname]);
 
 useEffect(() => {
   fetchData();

@@ -27,10 +27,16 @@ export default function LoginPage() {
     setIsGoogleLoading(true);
     const supabase = createClient();
     const locale = window.location.pathname.split('/')[1] === 'ar' ? 'ar' : 'en';
+    // #48: carry the post-sign-in destination through the OAuth round trip. Without this the
+    // callback could only ever send the visitor to the dashboard, so an invited user who chose
+    // Google arrived with the invite gone. `safeNextPath` validates it again in the callback, so
+    // passing it along here cannot create an open redirect.
+    const next = new URLSearchParams(window.location.search).get("next");
+    const callback = `${window.location.origin}/${locale}/auth/callback`;
     const { error } = await supabase.auth.signInWithOAuth({
       provider: "google",
       options: {
-        redirectTo: `${window.location.origin}/${locale}/auth/callback`,
+        redirectTo: next ? `${callback}?next=${encodeURIComponent(next)}` : callback,
       },
     });
     if (error) {

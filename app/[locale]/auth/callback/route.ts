@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { routing } from "@/i18n/routing";
+import { safeNextPath } from "@/lib/auth/safe-next";
 
 // [API] #42: the OAuth / magic-link callback exchanges the code for a session and redirects.
 //
@@ -25,10 +26,27 @@ export async function GET(request: Request) {
     const { data, error } = await supabase.auth.exchangeCodeForSession(code);
 
     if (!error && data.session) {
-      return NextResponse.redirect(`${origin}/${locale}/dashboard`);
+      // #48: the OAuth round trip now carries ?next= (see the login page's signInWithOAuth), so an
+      // invited user who signs in with Google comes back to the invite instead of the dashboard.
+      // `safeNextPath` is the same gate the password and sign-up readers use (#29): anything that is
+      // not a same-origin app path becomes "/dashboard", so a hostile ?next= costs the visitor only
+      // the redirect they asked for.
+      const target = safeNextPath(searchParams.get("next"), "/dashboard");
+      return NextResponse.redirect(`${origin}${withLocale(target, locale)}`);
     }
   }
 
   // If we get here, something went wrong
   return NextResponse.redirect(`${origin}/${locale}/login?error=auth_failed`);
+}
+
+/**
+ * Prefix an app path with the active locale, which is what next-intl's client router does on the
+ * client side and what this route has to do itself. `next` arrives locale-less (the invite hop is
+ * "/join?id=…&token=…"), and a path that already carries the locale is left alone.
+ */
+function withLocale(path: string, locale: string): string {
+  if (path === "/") return `/${locale}`;
+  if (path === `/${locale}` || path.startsWith(`/${locale}/`)) return path;
+  return `/${locale}${path}`;
 }
