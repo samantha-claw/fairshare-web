@@ -153,7 +153,7 @@ export function StatsWidgets({
                   >
                     {group.net_balance > 0 && "+"}
                     {group.net_balance < 0 && "−"}
-                    {formatStoredAmount(group.net_balance, group.currency, locale)}
+                    {formatStoredAmount(Math.abs(group.net_balance), group.currency, locale)}
                   </span>
                   <ArrowUpRight className="h-3.5 w-3.5 text-gray-300 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-indigo-400" />
                 </div>
