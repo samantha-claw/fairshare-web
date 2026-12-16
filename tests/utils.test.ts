@@ -82,10 +82,16 @@ describe("formatSignedCurrency", () => {
     });
   });
 
-  // The negative case is deliberately not asserted yet. formatSignedCurrency(-5) currently
-  // returns text "\u2212-$5.00": formatCurrency already renders "-$5.00" and the function
-  // prepends another minus. Reported in the #51 PR rather than fixed here, because #51 is a
-  // CI change and bug fixes need their own issue. Add the assertion when that is fixed.
+  // #61: this case used to return "\u2212-$5.00" - formatCurrency rendered the minus and the
+  // function prepended another - so the file carried a note asking for the assertion once it was
+  // fixed. It is fixed, and this is that assertion.
+  it("marks a negative amount with one minus", () => {
+    expect(formatSignedCurrency(-5)).toEqual({
+      text: "\u2212$5.00",
+      sign: "\u2212",
+      colorClass: "text-rose-600",
+    });
+  });
 
   it("leaves zero unsigned", () => {
     expect(formatSignedCurrency(0)).toEqual({
