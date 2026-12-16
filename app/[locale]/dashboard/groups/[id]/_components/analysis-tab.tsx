@@ -28,7 +28,13 @@ import {
   Crown,
   ArrowUpRight,
 } from "lucide-react";
-import { formatCurrency } from "@/lib/utils";
+import { formatMoney } from "@/lib/money";
+import {
+  averageMinor,
+  readMinor,
+  sumByKey,
+  sumMinorAmounts,
+} from "@/lib/analysis-money";
 import { useLocale, useTranslations } from "next-intl";
 import {
   getCategoryInfo,
@@ -93,38 +99,25 @@ function ChartTooltip({
         {item.payload?.label || item.payload?.name || item.name}
       </p>
       <p className="text-sm font-bold text-text-primary">
-        {formatCurrency(item.value, currency, locale)}
+        {formatMoney(item.value, currency, locale)}
       </p>
     </div>
   );
 }
 
-// ── Animated Counter ──
-function AnimatedCounter({
-  value,
-  prefix = "",
-  suffix = "",
-  className = "",
-  locale,
-}: {
-  value: number;
-  prefix?: string;
-  suffix?: string;
-  className?: string;
-  locale: string;
-}) {
-  return (
-    <motion.span
-      initial={{ opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.4 }}
-      className={className}
-    >
-      {prefix}
-      {formatCurrency(value, "", locale).replace("$", "").replace("£", "").replace("€", "")}
-      {suffix}
-    </motion.span>
-  );
+/**
+ * A stored amount as money, or a dash when it cannot be read exactly.
+ *
+ * The dash is the same choice the formatter makes for a non-finite amount: one unreadable row shows
+ * as unreadable instead of taking out the list it appears in.
+ */
+function minorText(
+  amount: number | string | null | undefined,
+  currency: string,
+  locale: string
+): string {
+  const minor = readMinor(amount, currency);
+  return minor === null ? "\u2014" : formatMoney(minor, currency, locale);
 }
 
 // ── Premium Card ──
@@ -300,39 +293,42 @@ export function AnalysisTab({
 
   // ── Summary Stats ──
   const stats = useMemo(() => {
-    const total = filteredExpenses.reduce(
-      (sum, e) => sum + Number(e.amount),
-      0
+    const { totalMinor, readable, skipped } = sumMinorAmounts(
+      filteredExpenses.map((e) => e.amount),
+      currency
     );
     const count = filteredExpenses.length;
-    const avg = count > 0 ? total / count : 0;
+    // Display-only: an average of exact minor units is rounded once, here, and never summed. It
+    // divides by the rows the total is actually made of rather than by every row on the screen: an
+    // unreadable row is not part of the total, and dividing by it would understate the average.
+    const avgMinor = averageMinor(totalMinor, readable);
 
     // Top category
-    const catMap = new Map<ExpenseCategory, number>();
-    filteredExpenses.forEach((e) => {
-      const cat = (e.category as ExpenseCategory) || "other";
-      catMap.set(cat, (catMap.get(cat) || 0) + Number(e.amount));
-    });
+    const catMap = sumByKey(
+      filteredExpenses,
+      (e) => (e.category as ExpenseCategory) || "other",
+      currency
+    );
     let topCat: ExpenseCategory = "other";
-    let topCatAmount = 0;
-    catMap.forEach((amt, cat) => {
-      if (amt > topCatAmount) {
-        topCatAmount = amt;
+    let topCatMinor = 0;
+    catMap.forEach((minor, cat) => {
+      if (minor > topCatMinor) {
+        topCatMinor = minor;
         topCat = cat;
       }
     });
     const topCatInfo = getCategoryInfo(topCat);
 
-    return { total, count, avg, topCat: topCatInfo, topCatAmount };
-  }, [filteredExpenses, tCommon]);
+    return { totalMinor, count, avgMinor, skipped, topCat: topCatInfo, topCatMinor };
+  }, [filteredExpenses, currency, tCommon]);
 
   // ── Category Breakdown ──
   const categoryData = useMemo(() => {
-    const map = new Map<ExpenseCategory, number>();
-    filteredExpenses.forEach((e) => {
-      const cat = (e.category as ExpenseCategory) || "other";
-      map.set(cat, (map.get(cat) || 0) + Number(e.amount));
-    });
+    const map = sumByKey(
+      filteredExpenses,
+      (e) => (e.category as ExpenseCategory) || "other",
+      currency
+    );
     return [...EXPENSE_CATEGORIES.filter((c) => (map.get(c.value) || 0) > 0)]
       .sort((a, b) => (map.get(b.value) || 0) - (map.get(a.value) || 0))
       .map((c) => ({
@@ -341,42 +337,47 @@ export function AnalysisTab({
         value: map.get(c.value) || 0,
         color: CATEGORY_COLORS[c.value],
       }));
-  }, [filteredExpenses, tCategory]);
+  }, [filteredExpenses, currency, tCategory]);
 
   // ── Top Spenders ──
   const topSpenders = useMemo(() => {
-    const map = new Map<string, { name: string; amount: number }>();
+    const totals = sumByKey(filteredExpenses, (e) => e.paid_by, currency);
+    const names = new Map<string, string>();
     filteredExpenses.forEach((e) => {
-      const name =
+      if (names.has(e.paid_by)) return;
+      names.set(
+        e.paid_by,
         e.profiles?.display_name ||
-        e.profiles?.full_name ||
-        e.profiles?.username ||
-        tCommon("unknown");
-      const existing = map.get(e.paid_by) || { name, amount: 0 };
-      existing.amount += Number(e.amount);
-      map.set(e.paid_by, existing);
+          e.profiles?.full_name ||
+          e.profiles?.username ||
+          tCommon("unknown")
+      );
     });
-    return Array.from(map.entries())
-      .map(([id, data]) => ({ id, ...data }))
+    return Array.from(totals.entries())
+      .map(([id, amount]) => ({
+        id,
+        name: names.get(id) || tCommon("unknown"),
+        amount,
+      }))
       .sort((a, b) => b.amount - a.amount)
       .slice(0, 6);
-  }, [filteredExpenses]);
+  }, [filteredExpenses, currency, tCommon]);
 
   // ── Monthly/Period Trend ──
   const trendData = useMemo(() => {
-    const map = new Map<string, number>();
-    filteredExpenses.forEach((e) => {
-      const d = new Date(e.created_at);
-      if (timeRange === "week" || timeRange === "2weeks") {
-        // Daily for short ranges
-        const dayKey = d.toISOString().slice(0, 10);
-        map.set(dayKey, (map.get(dayKey) || 0) + Number(e.amount));
-      } else {
+    const map = sumByKey(
+      filteredExpenses,
+      (e) => {
+        const d = new Date(e.created_at);
+        if (timeRange === "week" || timeRange === "2weeks") {
+          // Daily for short ranges
+          return d.toISOString().slice(0, 10);
+        }
         // Monthly for longer ranges
-        const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-        map.set(key, (map.get(key) || 0) + Number(e.amount));
-      }
-    });
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+      },
+      currency
+    );
     return [...Array.from(map.entries())]
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([period, total]) => ({
@@ -393,7 +394,7 @@ export function AnalysisTab({
                 year: "2-digit",
               }),
       }));
-  }, [filteredExpenses, timeRange, dateLocale]);
+  }, [filteredExpenses, timeRange, dateLocale, currency]);
 
   // ── Category Trend (stacked area) ──
   const categoryTrendData = useMemo(() => {
@@ -407,11 +408,13 @@ export function AnalysisTab({
         const d = new Date(e.created_at);
         const day = d.toISOString().slice(0, 10);
         const cat = (e.category as ExpenseCategory) || "other";
+        const minor = readMinor(e.amount, currency);
+        if (minor === null) return;
         if (!dayMap.has(day)) {
           dayMap.set(day, {} as Record<ExpenseCategory, number>);
         }
         const dayData = dayMap.get(day)!;
-        dayData[cat] = (dayData[cat] || 0) + Number(e.amount);
+        dayData[cat] = (dayData[cat] || 0) + minor;
       });
       return [...Array.from(dayMap.entries())]
         .sort(([a], [b]) => a.localeCompare(b))
@@ -434,11 +437,13 @@ export function AnalysisTab({
         const d = new Date(e.created_at);
         const month = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
         const cat = (e.category as ExpenseCategory) || "other";
+        const minor = readMinor(e.amount, currency);
+        if (minor === null) return;
         if (!monthMap.has(month)) {
           monthMap.set(month, {} as Record<ExpenseCategory, number>);
         }
         const monthData = monthMap.get(month)!;
-        monthData[cat] = (monthData[cat] || 0) + Number(e.amount);
+        monthData[cat] = (monthData[cat] || 0) + minor;
       });
       return [...Array.from(monthMap.entries())]
         .sort(([a], [b]) => a.localeCompare(b))
@@ -452,7 +457,7 @@ export function AnalysisTab({
           ),
         }));
     }
-  }, [filteredExpenses, timeRange, dateLocale]);
+  }, [filteredExpenses, timeRange, dateLocale, currency]);
 
   // ── Split Type Distribution ──
   const splitTypeData = useMemo(() => {
@@ -486,8 +491,10 @@ export function AnalysisTab({
     const memberMap = new Map<string, { paid: number; owed: number }>();
 
     filteredExpenses.forEach((expense) => {
+      const expenseMinor = readMinor(expense.amount, currency);
+      if (expenseMinor === null) return;
       const payerEntry = memberMap.get(expense.paid_by) || { paid: 0, owed: 0 };
-      payerEntry.paid += Number(expense.amount);
+      payerEntry.paid += expenseMinor;
       memberMap.set(expense.paid_by, payerEntry);
 
       const splits = ((expense as any).expense_splits || []) as Array<{
@@ -496,14 +503,16 @@ export function AnalysisTab({
         split_amount?: number;
         owed_amount?: number;
       }>;
-      const fallbackShare =
-        splits.length > 0 ? Number(expense.amount) / splits.length : 0;
+      // Display-only: an expense split evenly across its rows, rounded once in minor units and never
+      // summed. The real split is on the row itself, which is read exactly below.
+      const fallbackShare = averageMinor(expenseMinor, splits.length);
 
       splits.forEach((split) => {
-        const share = Number(
-          split.amount ?? split.split_amount ?? split.owed_amount
+        const share = readMinor(
+          split.amount ?? split.split_amount ?? split.owed_amount,
+          currency
         );
-        const owedAmount = Number.isFinite(share) && share > 0 ? share : fallbackShare;
+        const owedAmount = share !== null && share > 0 ? share : fallbackShare;
         if (owedAmount <= 0) return;
 
         const owedEntry = memberMap.get(split.user_id) || { paid: 0, owed: 0 };
@@ -525,32 +534,36 @@ export function AnalysisTab({
         };
       })
       .sort((a, b) => b.paid - a.paid);
-  }, [balances, filteredExpenses, currentUserId, t]);
+  }, [balances, filteredExpenses, currentUserId, currency, t]);
 
   // ── Top Expenses ──
   const topExpenses = useMemo(() => {
     return [...filteredExpenses]
-      .sort((a, b) => Number(b.amount) - Number(a.amount))
+      .sort(
+        (a, b) =>
+          (readMinor(b.amount, currency) ?? 0) -
+          (readMinor(a.amount, currency) ?? 0)
+      )
       .slice(0, 5);
-  }, [filteredExpenses]);
+  }, [filteredExpenses, currency]);
 
   // ── Daily breakdown for very short ranges ──
   const dailyData = useMemo(() => {
     if (timeRange !== "24h") return [];
 
-    const hourMap = new Map<string, number>();
-    filteredExpenses.forEach((e) => {
-      const d = new Date(e.created_at);
-      const hour = d.toLocaleTimeString(dateLocale, {
-        hour: "numeric",
-        hour12: true,
-      });
-      hourMap.set(hour, (hourMap.get(hour) || 0) + Number(e.amount));
-    });
+    const hourMap = sumByKey(
+      filteredExpenses,
+      (e) =>
+        new Date(e.created_at).toLocaleTimeString(dateLocale, {
+          hour: "numeric",
+          hour12: true,
+        }),
+      currency
+    );
     return [...Array.from(hourMap.entries())]
       .sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }))
       .map(([hour, total]) => ({ hour, total }));
-  }, [filteredExpenses, timeRange, dateLocale]);
+  }, [filteredExpenses, timeRange, dateLocale, currency]);
 
   const trendChartData = timeRange === "24h" ? dailyData : trendData;
 
@@ -605,7 +618,7 @@ export function AnalysisTab({
         <StatCard
           icon={<DollarSign className="h-4 w-4" />}
           label={t("totalSpent")}
-          value={formatCurrency(stats.total, currency, locale)}
+          value={formatMoney(stats.totalMinor, currency, locale)}
           color="#3b82f6"
           delay={0.05}
         />
@@ -613,7 +626,7 @@ export function AnalysisTab({
           icon={<ReceiptText className="h-4 w-4" />}
           label={t("expensesLabel")}
           value={stats.count.toString()}
-          subValue={`Avg ${formatCurrency(stats.avg, currency, locale)}`}
+          subValue={`Avg ${formatMoney(stats.avgMinor, currency, locale)}`}
           color="#8b5cf6"
           delay={0.1}
         />
@@ -621,7 +634,7 @@ export function AnalysisTab({
           icon={<TrendingDown className="h-4 w-4" />}
           label={t("topCategory")}
           value={`${stats.topCat.emoji} ${tCategory(stats.topCat.value)}`}
-          subValue={formatCurrency(stats.topCatAmount, currency, locale)}
+          subValue={formatMoney(stats.topCatMinor, currency, locale)}
           color={CATEGORY_COLORS[stats.topCat.value]}
           delay={0.15}
         />
@@ -637,13 +650,21 @@ export function AnalysisTab({
           }
           subValue={
             topSpenders[0]
-              ? formatCurrency(topSpenders[0].amount, currency, locale)
+              ? formatMoney(topSpenders[0].amount, currency, locale)
               : undefined
           }
           color="#f59e0b"
           delay={0.2}
         />
       </div>
+
+      {/* A row that could not be read exactly is left out of every figure below, so the total says
+          so rather than quietly reading as complete. */}
+      {stats.skipped > 0 && (
+        <p className="text-xs text-text-tertiary">
+          {t("skippedNotice", { count: stats.skipped })}
+        </p>
+      )}
 
       {/* ── Two Column: Category + Trend ── */}
       <div className="grid gap-5 md:grid-cols-2">
@@ -695,7 +716,7 @@ export function AnalysisTab({
                     />
                     <span className="text-text-secondary">{c.label}</span>
                     <span className="ml-1 font-medium text-text-primary">
-                      {formatCurrency(c.value, currency, locale)}
+                      {formatMoney(c.value, currency, locale)}
                     </span>
                   </motion.div>
                 ))}
@@ -743,7 +764,7 @@ export function AnalysisTab({
                     axisLine={false}
                     tickLine={false}
                     width={55}
-                    tickFormatter={(v: number) => formatCurrency(v, currency, locale)}
+                    tickFormatter={(v: number) => formatMoney(v, currency, locale)}
                   />
                   <Tooltip content={<ChartTooltip currency={currency} locale={locale} />} />
                   <Area
@@ -782,7 +803,7 @@ export function AnalysisTab({
                         {s.id === currentUserId ? tCommon("you") : s.name}
                       </span>
                       <span className="shrink-0 text-sm font-bold text-text-primary">
-                        {formatCurrency(s.amount, currency, locale)}
+                        {formatMoney(s.amount, currency, locale)}
                       </span>
                     </div>
                     <div className="h-1.5 overflow-hidden rounded-full bg-surface-2">
@@ -896,7 +917,7 @@ export function AnalysisTab({
                   axisLine={false}
                   tickLine={false}
                   width={55}
-                  tickFormatter={(v: number) => formatCurrency(v, currency, locale)}
+                  tickFormatter={(v: number) => formatMoney(v, currency, locale)}
                 />
                 <Tooltip content={<ChartTooltip currency={currency} locale={locale} />} />
                 <Bar stackId="category" dataKey="food" fill={CATEGORY_COLORS.food} />
@@ -966,7 +987,7 @@ export function AnalysisTab({
                   axisLine={false}
                   tickLine={false}
                   width={55}
-                  tickFormatter={(v: number) => formatCurrency(v, currency, locale)}
+                  tickFormatter={(v: number) => formatMoney(v, currency, locale)}
                 />
                 <Tooltip content={<ChartTooltip currency={currency} locale={locale} />} />
                 <Bar dataKey="paid" fill="#3b82f6" radius={[4, 4, 0, 0]} name={t('paid')} />
@@ -1012,7 +1033,7 @@ export function AnalysisTab({
                     </p>
                   </div>
                   <span className="shrink-0 text-sm font-bold text-text-primary">
-                    {formatCurrency(Number(e.amount), currency, locale)}
+                    {minorText(e.amount, currency, locale)}
                   </span>
                 </div>
               );
