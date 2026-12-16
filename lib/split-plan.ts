@@ -29,6 +29,20 @@ import {
  */
 export type SplitKind = "equal" | "exact" | "custom" | "percentage" | "shares";
 
+/** What the selector and the form can actually render: no "custom" (#50). */
+export type StoredSplitType = "equal" | "exact" | "percentage" | "shares";
+
+/**
+ * #50: a stored split type, mapped to one the UI can render. The database enum never contains
+ * "custom", but older rows and callers still use the name, and it means an exact split. Anything
+ * unrecognised falls back to "equal" rather than reaching the selector as a type it cannot render.
+ */
+export function storedSplitType(raw: string | null | undefined): StoredSplitType {
+  if (raw === "custom") return "exact";
+  if (raw === "exact" || raw === "percentage" || raw === "shares") return raw;
+  return "equal";
+}
+
 /** The row being edited, as stored, for the untouched-save decision. */
 export interface StoredExpense {
   currency: string;
