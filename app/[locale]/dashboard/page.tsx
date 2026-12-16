@@ -5,6 +5,8 @@ import { useDashboard } from "@/hooks/use-dashboard";
 import { OverviewWidget } from "./_components/overview-widget";
 import { Receipt, HandCoins, PieChart } from "lucide-react";
 import { spendingSplit } from "@/lib/spending-split";
+import { hasMixedCurrencies } from "@/lib/currency-totals";
+import { formatMoney } from "@/lib/money";
 import { otherCurrencyBuckets } from "@/lib/other-currency";
 import { formatCurrency } from "@/lib/utils";
 import { useState } from "react";
@@ -60,7 +62,12 @@ export default function DashboardPage() {
   const maxAbsBalance = Math.max(0, ...displayedGroups.map((g) => Math.abs(g.net_balance)));
   // #103: zero on both sides has no split to show, so the card reads as an empty state instead of
   // handing the whole of nothing to "You owe".
-  const split = spendingSplit(d.totalOwedToMe, d.totalIOwe);
+  // #112: the bar is a ratio of owed to owe, which is only meaningful within one currency. When the
+  // totals are mixed there is no ratio to draw, so it comes out and the cards carry the per-currency
+  // subtotals instead.
+  const split = hasMixedCurrencies(d.balanceTotals)
+    ? null
+    : spendingSplit(d.balanceTotals.owedToMe[0]?.minor ?? 0, d.balanceTotals.iOwe[0]?.minor ?? 0);
   // #144: balances the server reports in a currency other than the group's cannot join the split,
   // so they are listed on their own rather than dropped.
   const otherBuckets = otherCurrencyBuckets(d.groups);
@@ -78,9 +85,7 @@ export default function DashboardPage() {
           {/* ── LEFT COLUMN (2 spans) */}
           <div className="xl:col-span-2 flex flex-col gap-5">
             <OverviewWidget
-              totalNet={d.totalNet}
-              totalOwedToMe={d.totalOwedToMe}
-              totalIOwe={d.totalIOwe}
+              balanceTotals={d.balanceTotals}
               groups={d.groups}
               recentExpenses={d.recentExpenses}
             />
@@ -136,18 +141,45 @@ export default function DashboardPage() {
               {/* Total amount */}
               <div className="absolute bottom-6 start-6 flex flex-col">
                 <div className="text-3xl font-bold leading-none tracking-tight flex items-baseline">
-                  <span className="text-text-secondary text-lg me-1">$</span>
-                  <span
-                    className={
-                      d.totalNet > 0
-                        ? "text-positive"
-                        : d.totalNet < 0
-                        ? "text-negative"
-                        : "text-text-primary"
-                    }
-                  >
-                    {d.totalNet.toLocaleString(locale === "ar" ? "ar-SA" : "en-US")}
-                  </span>
+                  {d.balanceTotals.net.length > 1 ? (
+                    /* #112: one line per currency rather than a mixed sum under a hardcoded symbol. */
+                    <div className="space-y-1">
+                      {d.balanceTotals.net.map((entry) => (
+                        <div key={entry.currency} className="flex items-baseline gap-2">
+                          <span className="text-xs font-medium uppercase text-text-secondary">
+                            {entry.currency}
+                          </span>
+                          <span
+                            className={
+                              entry.minor > 0
+                                ? "text-positive"
+                                : entry.minor < 0
+                                ? "text-negative"
+                                : "text-text-primary"
+                            }
+                          >
+                            {formatMoney(entry.minor, entry.currency, locale)}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <span
+                      className={
+                        (d.balanceTotals.net[0]?.minor ?? 0) > 0
+                          ? "text-positive"
+                          : (d.balanceTotals.net[0]?.minor ?? 0) < 0
+                          ? "text-negative"
+                          : "text-text-primary"
+                      }
+                    >
+                      {formatMoney(
+                        d.balanceTotals.net[0]?.minor ?? 0,
+                        d.balanceTotals.net[0]?.currency ?? "USD",
+                        locale
+                      )}
+                    </span>
+                  )}
                 </div>
                 <span className="text-xs text-text-tertiary mt-1">{t('dashboard.netBalance')}</span>
               </div>

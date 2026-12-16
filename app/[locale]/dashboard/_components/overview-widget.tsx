@@ -16,19 +16,23 @@ import {
   PieChart as PieIcon,
   Plus,
 } from "lucide-react";
-import { motion, useSpring, useTransform, animate } from "framer-motion";
+import { motion, useSpring, animate } from "framer-motion";
 import { useLocale, useTranslations } from "next-intl";
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from "recharts";
 import { formatCurrency } from "@/lib/utils";
-import { formatStoredAmount } from "@/lib/money";
+import { formatStoredAmount, formatMoney } from "@/lib/money";
+import type { BalanceTotals, CurrencyMinor } from "@/lib/currency-totals";
 import { CATEGORY_COLORS, CategoryIcon } from "@/components/ui/category-icon";
 import { getCategoryInfo } from "@/types/group";
 import type { GroupBalance, RecentExpense } from "@/types/dashboard";
 
 interface OverviewWidgetProps {
-  totalNet: number;
-  totalOwedToMe: number;
-  totalIOwe: number;
+  /**
+   * Balances subtotalled per currency (#112). The cards used to add every group's net_balance
+   * together and label the sum with the first group's currency, which added EGP to USD for anyone
+   * with groups in more than one currency.
+   */
+  balanceTotals: BalanceTotals;
   groups: GroupBalance[];
   recentExpenses?: RecentExpense[];
 }
@@ -38,8 +42,10 @@ interface OverviewWidgetProps {
 // ═══════════════════════════════════════════════════
 interface AnimatedBalanceCardProps {
   title: string;
-  amount: number;
-  currency: string;
+  /** One entry per currency, largest first. Empty means nothing on this side. */
+  amounts: CurrencyMinor[];
+  /** Only used when there is nothing to show, so the empty card still reads in a real currency. */
+  emptyCurrency: string;
   type: "owe" | "owed";
   isVisible: boolean;
   onToggleVisibility: () => void;
@@ -49,8 +55,8 @@ interface AnimatedBalanceCardProps {
 
 function AnimatedBalanceCard({
   title,
-  amount,
-  currency,
+  amounts,
+  emptyCurrency,
   type,
   isVisible,
   onToggleVisibility,
@@ -60,19 +66,15 @@ function AnimatedBalanceCard({
   const locale = useLocale();
   const t = useTranslations("overviewWidget");
   const springValue = useSpring(0, { damping: 100, stiffness: 100 });
-  const displayValue = useTransform(springValue, (latest) => {
-    if (!isVisible) return "••••••";
-    if (latest >= 1000) {
-      return `${(latest / 1000).toLocaleString(locale === "ar" ? "ar-SA" : "en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}k`;
-    }
-    return latest.toLocaleString(locale === "ar" ? "ar-SA" : "en-US");
-  });
+  const single = amounts[0];
+  const singleMinor = single?.minor ?? 0;
+  const mixed = amounts.length > 1;
 
-  // Animate the number (or a stable value when hidden to keep layout)
+  // Animate the minor amount, so the number never passes through a float major value.
   useEffect(() => {
-    const controls = animate(springValue, amount, { duration: 2, ease: "easeOut" });
+    const controls = animate(springValue, singleMinor, { duration: 2, ease: "easeOut" });
     return () => controls.stop();
-  }, [amount, springValue]);
+  }, [singleMinor, springValue]);
 
   const isOwe = type === "owe";
 
@@ -81,6 +83,7 @@ function AnimatedBalanceCard({
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.3 }}
+      data-testid={`balance-card-${type}`}
       className="rounded-2xl border border-border bg-surface p-6 relative overflow-hidden"
     >
       {/* Subtle gradient bg */}
@@ -122,18 +125,42 @@ function AnimatedBalanceCard({
         </div>
 
         <div className="flex items-baseline gap-2 mb-2">
-          {isVisible ? (
+          {!isVisible ? (
+            <span className="text-4xl font-bold tracking-tight text-text-primary">
+              ••••••
+            </span>
+          ) : mixed ? (
+            /* #112: more than one currency carries a balance, so the card states each one rather
+               than adding them together and labelling the sum with whichever currency came first. */
+            <div className="w-full space-y-1.5">
+              {amounts.map((entry) => (
+                <div
+                  key={entry.currency}
+                  className="flex items-baseline justify-between gap-3"
+                >
+                  <span className="text-xs font-medium uppercase tracking-wide text-text-secondary">
+                    {entry.currency}
+                  </span>
+                  <span
+                    className={`text-2xl font-bold tracking-tight ${
+                      isOwe ? "text-negative" : "text-positive"
+                    }`}
+                  >
+                    {formatMoney(entry.minor, entry.currency, locale)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          ) : (
             <motion.span
               className={`text-4xl font-bold tracking-tight ${
                 isOwe ? "text-negative" : "text-positive"
               }`}
             >
-              {formatCurrency(amount, currency, locale)}
+              {single
+                ? formatMoney(single.minor, single.currency, locale)
+                : formatMoney(0, emptyCurrency, locale)}
             </motion.span>
-          ) : (
-            <span className="text-4xl font-bold tracking-tight text-text-primary">
-              ••••••
-            </span>
           )}
         </div>
 
@@ -467,9 +494,7 @@ function ActiveGroupsRow({ groups }: { groups: GroupBalance[] }) {
 //  🏆 MAIN OVERVIEW WIDGET
 // ═══════════════════════════════════════════════════
 export function OverviewWidget({
-  totalNet,
-  totalOwedToMe,
-  totalIOwe,
+  balanceTotals,
   groups,
   recentExpenses = [],
 }: OverviewWidgetProps) {
@@ -489,8 +514,8 @@ export function OverviewWidget({
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <AnimatedBalanceCard
           title={t("youOwe")}
-          amount={totalIOwe}
-          currency={currency}
+          amounts={balanceTotals.iOwe}
+          emptyCurrency={currency}
           type="owe"
           isVisible={showOwe}
           onToggleVisibility={() => setShowOwe(!showOwe)}
@@ -500,8 +525,8 @@ export function OverviewWidget({
 
         <AnimatedBalanceCard
           title={t("youAreOwed")}
-          amount={totalOwedToMe}
-          currency={currency}
+          amounts={balanceTotals.owedToMe}
+          emptyCurrency={currency}
           type="owed"
           isVisible={showOwed}
           onToggleVisibility={() => setShowOwed(!showOwed)}

@@ -3,7 +3,8 @@
 // ==========================================
 // 📦 IMPORTS
 // ==========================================
-import { useEffect, useState, useCallback, useRef } from "react";
+import { useEffect, useState, useCallback, useRef, useMemo } from "react";
+import { balanceTotalsByCurrency } from "@/lib/currency-totals";
 import { usePathname, useRouter } from "@/i18n/navigation";
 import { currentPathWithSearch, loginHref } from "@/lib/auth/login-href";
 import { createClient } from "@/lib/supabase/client";
@@ -28,15 +29,10 @@ export function useDashboard() {
 
   /* ── Derived Data ────────────────────────────────────── */
 
-  const totalOwedToMe = groups.reduce(
-    (sum, g) => (g.net_balance > 0 ? sum + g.net_balance : sum),
-    0
-  );
-  const totalIOwe = groups.reduce(
-    (sum, g) => (g.net_balance < 0 ? sum + Math.abs(g.net_balance) : sum),
-    0
-  );
-  const totalNet = totalOwedToMe - totalIOwe;
+  // #112: one subtotal per currency. Adding every group's net_balance together added EGP to USD
+  // for anyone whose groups do not all share a currency, and the card labelled the sum with the
+  // first group's currency.
+  const balanceTotals = useMemo(() => balanceTotalsByCurrency(groups), [groups]);
 
   const displayName = profile?.display_name || "User";
   const avatarUrl = profile?.avatar_url || "";
@@ -121,9 +117,7 @@ useEffect(() => {
     profile,
     groups,
     recentExpenses,
-    totalOwedToMe,
-    totalIOwe,
-    totalNet,
+    balanceTotals,
     displayName,
     avatarUrl,
     handleSignOut,
