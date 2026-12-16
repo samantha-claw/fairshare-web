@@ -1241,6 +1241,7 @@
     "expenses": {
       "validationError": "Validation error",
       "createFailed": "Failed to create expense",
+      "invalidAmount": "Enter an amount like 12.50.",
       "deleteFailed": "Failed to delete the expense.",
       "sessionExpired": "Session expired. Please refresh."
     },
@@ -1259,6 +1260,7 @@
     "settlements": {
       "validationError": "Validation error",
       "createFailed": "Failed to record settlement",
+      "invalidAmount": "Enter an amount like 12.50.",
       "markFailed": "Failed to mark settlement",
       "deleteFailed": "Failed to delete settlement"
     },
