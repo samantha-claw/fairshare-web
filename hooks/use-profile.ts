@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/i18n/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { useTranslations } from "next-intl";
@@ -123,11 +123,22 @@ export function useProfile(options: UseProfileOptions = {}) {
       // the `profiles` SELECT policy decides, and nothing in the response says which happened.
       // The code below says "unavailable" for that case and "load-failed" for everything else,
       // so the page can stay honest without the hook putting English copy on screen (#110).
+      //
+      // #64 adds a third case. When the missing row is the viewer's own, "it may be private, or the
+      // account may no longer exist" is simply false: your own row is readable by you
+      // (`profiles_select_own`), so a PGRST116 here means the row was never created. That is a
+      // different sentence and a different next step, so it gets its own code rather than being
+      // folded into "unavailable".
       if (profileError) {
         const code = (profileError as { code?: string }).code;
-        throw Object.assign(new Error(profileError.message), {
-          profileCode: code === "PGRST116" ? "unavailable" : "load-failed",
-        });
+        const isOwnRow = fetchId === user.id;
+        const profileCode =
+          code !== "PGRST116"
+            ? "load-failed"
+            : isOwnRow
+              ? "own-profile-missing"
+              : "unavailable";
+        throw Object.assign(new Error(profileError.message), { profileCode });
       }
       setProfile(profileData as UserProfile);
 
@@ -248,7 +259,13 @@ export function useProfile(options: UseProfileOptions = {}) {
     } catch (err) {
       console.error(err);
       const code = (err as { profileCode?: string }).profileCode;
-      setError(code === "unavailable" ? "unavailable" : "load-failed");
+      setError(
+        code === "own-profile-missing"
+          ? "own-profile-missing"
+          : code === "unavailable"
+            ? "unavailable"
+            : "load-failed"
+      );
     } finally {
       setLoading(false);
     }
@@ -352,6 +369,12 @@ export function useProfile(options: UseProfileOptions = {}) {
   return {
     loading,
     error,
+    // #64: the missing-row state needs a way to ask again, because the row can appear (the backfill
+    // runs, or a second tab creates it) without the page being reloaded.
+    refetch: () => {
+      setLoading(true);
+      void fetchData();
+    },
     profile,
     currentUserId,
     isOwnProfile,
