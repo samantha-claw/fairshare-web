@@ -6,7 +6,8 @@ fails CI if a new one arrives without it. `anon` gets nothing on any table in `p
 moves money stays inside the `SECURITY DEFINER` RPCs, which derive the actor from `auth.uid()` and need
 no table privilege of their own.
 
-The source of truth is `supabase/migrations/20261211210000_grant_matrix.sql`. It is asserted twice on
+The source of truth is `supabase/migrations/20261211210000_grant_matrix.sql`, amended by
+`20261212370000_membership_insert_only_via_rpc.sql` for `group_members` (#41). It is asserted twice on
 every pull request: by the guard inside that migration, and by
 `supabase/tests/grant_matrix.sql`, which runs in the Migrations job after every migration has applied.
 A privilege that drifts fails CI.
@@ -17,7 +18,7 @@ A privilege that drifts fails CI.
 | --- | --- | --- |
 | `profiles` | SELECT, INSERT, UPDATE | own profile read and edit; the INSERT is for the post-auth profile write (#42) |
 | `friendships` | SELECT, UPDATE, DELETE | friend list, accept/reject, remove |
-| `group_members` | SELECT, INSERT | member lists; the group-creation insert |
+| `group_members` | SELECT | member lists; membership rows are written by `add_member_to_group` and (from #40) `create_group`, never by the browser (#41) |
 | `groups` | SELECT, INSERT, DELETE | group pages, create group, owner deleting a group |
 | `notifications` | SELECT, UPDATE | the bell, the notifications page, mark-as-read |
 | `expenses` | SELECT | group page, all-expenses modal, profile totals |
