@@ -33,6 +33,18 @@ vi.mock("next/navigation", () => {
   return { useRouter: () => router };
 });
 
+// #47: the hooks now redirect through next-intl's router; the same spies are kept so the assertions
+// about where the hook sent the user still hold.
+vi.mock("@/i18n/navigation", () => {
+  // One stable router: a fresh object per render rebuilds the hook's callbacks and the effect loops.
+  const stableRouter = { push: h.push, replace: h.replace, refresh: () => {} };
+  return {
+    useRouter: () => stableRouter,
+    usePathname: () => "/dashboard/groups/new",
+    Link: "a",
+  };
+});
+
 vi.mock("@/lib/supabase/client", () => {
   const client = {
     auth: {

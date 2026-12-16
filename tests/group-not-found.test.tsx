@@ -17,6 +17,12 @@ vi.mock("next/navigation", () => {
   return { useRouter: () => router };
 });
 
+// #47: the hooks now redirect through next-intl's router, which prefixes the active locale.
+vi.mock("@/i18n/navigation", () => {
+  const router = { push: vi.fn(), replace: vi.fn(), refresh: vi.fn(), back: vi.fn() };
+  return { useRouter: () => router, usePathname: () => "/dashboard/groups/g", Link: "a" };
+});
+
 vi.mock("@/lib/supabase/client", () => {
   // One stable client, for the same reason as the router.
   const client = {
