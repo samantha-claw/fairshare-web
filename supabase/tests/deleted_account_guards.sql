@@ -128,6 +128,9 @@ BEGIN
 END $$;
 
 -- 1. group_members ---------------------------------------------------------------------------------
+-- These inserts run as the migration role on purpose: #41 revoked INSERT on `group_members` from
+-- `authenticated`, so running them as that role would now prove the grant rather than the guard. The
+-- guard is what this section is about, and it fires on the migration role's insert too.
 DO $$
 DECLARE
   v_g   uuid := (SELECT v FROM t_ids WHERE k='g1');
@@ -136,19 +139,31 @@ DECLARE
   v_live uuid := (SELECT v FROM t_ids WHERE k='live');
   v_r   text;
 BEGIN
-  v_r := pg_temp.call_as('authenticated', v_own,
-    format('INSERT INTO public.group_members (group_id, user_id, role) VALUES (%L,%L,%L)', v_g, v_gone, 'member'));
+  BEGIN
+    EXECUTE format('INSERT INTO public.group_members (group_id, user_id, role) VALUES (%L,%L,%L)', v_g, v_gone, 'member');
+    v_r := 'ok';
+  EXCEPTION WHEN OTHERS THEN
+    v_r := SQLSTATE || '|' || SQLERRM;
+  END;
   PERFORM pg_temp.check(v_r = '23514|CANNOT_ADD_DELETED_ACCOUNT',
     'a deleted account cannot be added to a group (' || v_r || ')');
 
-  v_r := pg_temp.call_as('authenticated', v_own,
-    format('INSERT INTO public.group_members (group_id, user_id, role) VALUES (%L,%L,%L)', v_g, v_live, 'member'));
+  BEGIN
+    EXECUTE format('INSERT INTO public.group_members (group_id, user_id, role) VALUES (%L,%L,%L)', v_g, v_live, 'member');
+    v_r := 'ok';
+  EXCEPTION WHEN OTHERS THEN
+    v_r := SQLSTATE || '|' || SQLERRM;
+  END;
   PERFORM pg_temp.check(v_r = 'ok', 'a live account is still added by the same call (' || v_r || ')');
 
   -- Prove the refusal is the guard's: without it, the same insert goes through.
   EXECUTE 'DROP TRIGGER trg_group_members_no_deleted_account ON public.group_members';
-  v_r := pg_temp.call_as('authenticated', v_own,
-    format('INSERT INTO public.group_members (group_id, user_id, role) VALUES (%L,%L,%L)', v_g, v_gone, 'member'));
+  BEGIN
+    EXECUTE format('INSERT INTO public.group_members (group_id, user_id, role) VALUES (%L,%L,%L)', v_g, v_gone, 'member');
+    v_r := 'ok';
+  EXCEPTION WHEN OTHERS THEN
+    v_r := SQLSTATE || '|' || SQLERRM;
+  END;
   PERFORM pg_temp.check(v_r = 'ok',
     'without the trigger the same insert succeeds, so the refusal above was the guard (' || v_r || ')');
   DELETE FROM public.group_members WHERE group_id = v_g AND user_id = v_gone;
