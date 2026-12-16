@@ -2,6 +2,7 @@
 // 📦 IMPORTS
 // ==========================================
 import { clsx, type ClassValue } from "clsx";
+import { isSupportedCurrency } from "@/lib/money";
 
 // ==========================================
 // ⚙️ LOGIC
@@ -13,9 +14,16 @@ export function cn(...inputs: ClassValue[]) {
 }
 
 export function formatCurrency(amount: number, currency = "USD", locale = "en-US"): string {
+  // #39: a stored row can carry any three letters, and Intl throws a RangeError on a code that is
+  // not ISO 4217 - which took out the dashboard, the group page and the PDF for every member of that
+  // group. The schema now refuses such a code, and this keeps an older row from breaking a page.
+  // The check is the allow-list rather than a try/catch, because Intl does not throw for a
+  // well-formed but unknown code: "ABC" formats as "ABC 5.00" instead of failing. An unknown code
+  // should read as the default currency, not as a currency that does not exist.
+  const code = isSupportedCurrency(currency) ? currency.trim().toUpperCase() : "USD";
   return new Intl.NumberFormat(locale, {
     style: "currency",
-    currency,
+    currency: code,
     minimumFractionDigits: 2,
   }).format(amount);
 }
@@ -85,7 +93,10 @@ export function formatSignedCurrency(
   currency = "USD",
   locale = "en-US"
 ): { text: string; sign: "+" | "−" | ""; colorClass: string } {
-  const formatted = formatCurrency(amount, currency, locale);
+  // #61: Intl already renders the minus for a negative amount, so formatting the value as it comes
+  // in and then prefixing a sign produced "−-$5.00" with two different minus characters. The sign is
+  // now added once, to the magnitude.
+  const formatted = formatCurrency(Math.abs(amount), currency, locale);
   if (amount > 0) return { text: `+${formatted}`, sign: "+", colorClass: "text-emerald-600" };
   if (amount < 0) return { text: `−${formatted}`, sign: "−", colorClass: "text-rose-600" };
   return { text: formatted, sign: "", colorClass: "text-text-secondary" };

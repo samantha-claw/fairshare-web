@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isSupportedCurrency } from "@/lib/money";
 
 // ── Auth ──────────────────────────────────────────────────────
 export const signInSchema = z.object({
@@ -82,7 +83,11 @@ export const createGroupSchema = z.object({
     .string()
     .trim()
     .transform((s) => s.toUpperCase())
-    .pipe(z.string().regex(/^[A-Z]{3}$/, "Currency must be a 3-letter code (e.g. USD)."))
+    .pipe(
+      z.string().refine(isSupportedCurrency, {
+        message: "Currency must be a supported ISO 4217 code (e.g. USD).",
+      })
+    )
     .default("USD"),
 });
 
@@ -100,7 +105,11 @@ export const groupSettingsSchema = z.object({
     .string()
     .trim()
     .transform((s) => s.toUpperCase())
-    .pipe(z.string().regex(/^[A-Z]{3}$/, "Currency must be a 3-letter code (e.g. USD).")),
+    .pipe(
+      z.string().refine(isSupportedCurrency, {
+        message: "Currency must be a supported ISO 4217 code (e.g. USD).",
+      })
+    ),
 });
 
 // ── Expenses ──────────────────────────────────────────────────

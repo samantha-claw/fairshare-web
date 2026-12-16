@@ -349,13 +349,17 @@ function sameMoneyIntent(stored: StoredExpense, submitted: SubmittedIntent): boo
     // add up, cannot be compared against percentages the form derived from the amounts - and
     // comparing anyway would send a "percentages must total 100" refusal for a save that changed
     // nothing. In those rows the people and the total are the intent.
-    const storedPercentages = stored.splits.map((split) => split.percentage);
-    const storedTotal = storedPercentages.reduce<number>(
-      (sum, value) => sum + (value === null || value === undefined ? NaN : value),
-      0
-    );
+    // #130: coerce before adding. A row read a different way - a cache, a serialised payload - can
+    // carry the percentages as strings, and `sum + "33.33"` concatenates, which made the total NaN
+    // and every such set "not comparable". Not comparable returns true, so a real edit would have
+    // read as an untouched save and been silently dropped. Coercing keeps those rows comparable;
+    // a value that is not a number still makes the set non-comparable, as it should.
+    const asPercent = (value: unknown): number =>
+      value === null || value === undefined || value === "" ? NaN : Number(value);
+    const storedPercentages = stored.splits.map((split) => asPercent(split.percentage));
+    const storedTotal = storedPercentages.reduce<number>((sum, value) => sum + value, 0);
     const comparable =
-      storedPercentages.every((value) => value !== null && value !== undefined) &&
+      storedPercentages.every((value) => Number.isFinite(value)) &&
       Math.round(storedTotal * 100) === 10000;
 
     if (!comparable) return true;
@@ -363,7 +367,10 @@ function sameMoneyIntent(stored: StoredExpense, submitted: SubmittedIntent): boo
     return submitted.splits.every((split) => {
       const storedSplit = storedById.get(split.userId);
       if (split.weight === undefined) return true;
-      return Math.round(split.weight * 100) === Math.round((storedSplit?.percentage ?? 0) * 100);
+      return (
+        Math.round(split.weight * 100) ===
+        Math.round(asPercent(storedSplit?.percentage) * 100)
+      );
     });
   }
 
