@@ -293,13 +293,15 @@ export function AnalysisTab({
 
   // ── Summary Stats ──
   const stats = useMemo(() => {
-    const { totalMinor } = sumMinorAmounts(
+    const { totalMinor, readable, skipped } = sumMinorAmounts(
       filteredExpenses.map((e) => e.amount),
       currency
     );
     const count = filteredExpenses.length;
-    // Display-only: an average of exact minor units is rounded once, here, and never summed.
-    const avgMinor = averageMinor(totalMinor, count);
+    // Display-only: an average of exact minor units is rounded once, here, and never summed. It
+    // divides by the rows the total is actually made of rather than by every row on the screen: an
+    // unreadable row is not part of the total, and dividing by it would understate the average.
+    const avgMinor = averageMinor(totalMinor, readable);
 
     // Top category
     const catMap = sumByKey(
@@ -317,7 +319,7 @@ export function AnalysisTab({
     });
     const topCatInfo = getCategoryInfo(topCat);
 
-    return { totalMinor, count, avgMinor, topCat: topCatInfo, topCatMinor };
+    return { totalMinor, count, avgMinor, skipped, topCat: topCatInfo, topCatMinor };
   }, [filteredExpenses, currency, tCommon]);
 
   // ── Category Breakdown ──
@@ -655,6 +657,14 @@ export function AnalysisTab({
           delay={0.2}
         />
       </div>
+
+      {/* A row that could not be read exactly is left out of every figure below, so the total says
+          so rather than quietly reading as complete. */}
+      {stats.skipped > 0 && (
+        <p className="text-xs text-text-tertiary">
+          {t("skippedNotice", { count: stats.skipped })}
+        </p>
+      )}
 
       {/* ── Two Column: Category + Trend ── */}
       <div className="grid gap-5 md:grid-cols-2">

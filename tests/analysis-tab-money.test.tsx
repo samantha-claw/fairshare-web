@@ -73,4 +73,26 @@ describe("#112 slice 2: the analysis total is exact", () => {
     expect(plain).toContain("KWD 1.235");
     expect(plain).not.toContain("KWD 1.24");
   });
+
+  it("says so when a row could not be read, and does not divide the average by it", () => {
+    // JPY has no minor unit, so ¥2,000.50 is not a yen amount and cannot join the total. The screen
+    // has to say that rather than present ¥1,000 as the whole of a two-expense group ([API]'s
+    // review), and the average has to divide the total by the rows it is made of, not by every row.
+    const { container } = renderTab(
+      [expense("1", 1000, "food"), expense("2", 2000.5, "food")],
+      "JPY"
+    );
+    const plain = (container.textContent ?? "").replace(/\u00a0/g, " ");
+
+    expect(plain).toContain("\u00a51,000");
+    // One readable row, so the average is the total rather than half of it.
+    expect(plain).toContain("Avg \u00a51,000");
+    // The notice names the row that was left out, through the mocked translator's key.
+    expect(plain).toContain('skippedNotice({"count":1})');
+  });
+
+  it("stays quiet when every row can be read", () => {
+    const { container } = renderTab([expense("1", 1000, "food")], "JPY");
+    expect(container.textContent ?? "").not.toContain("skippedNotice");
+  });
 });

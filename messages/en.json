@@ -127,6 +127,7 @@
     "noDataTitle": "No Data Yet",
     "expenseCount": "{count, plural, one {# expense} other {# expenses}}",
     "inSelectedPeriod": "in selected period",
+    "skippedNotice": "{count, plural, one {# expense could not be read exactly and is not included in these figures} other {# expenses could not be read exactly and are not included in these figures}}",
     "total_label": "total"
   },
   "auth": {

@@ -23,8 +23,9 @@ describe("#112 slice 2: sums are exact integers", () => {
     expect(() => toMinorUnits(asFloats, "USD")).toThrow(MoneyError);
 
     // The new path: each row converts once, the sum is an integer.
-    const { totalMinor, skipped } = sumMinorAmounts([0.1, 0.2, 0.3], "USD");
+    const { totalMinor, readable, skipped } = sumMinorAmounts([0.1, 0.2, 0.3], "USD");
     expect(totalMinor).toBe(60);
+    expect(readable).toBe(3);
     expect(skipped).toBe(0);
     expect(formatMoney(totalMinor, "USD")).toBe("$0.60");
   });
@@ -53,8 +54,9 @@ describe("#112 slice 2: sums are exact integers", () => {
 
   it("counts a row it cannot read exactly instead of shrinking the total quietly", () => {
     // 1.2345 USD is more precise than the currency holds, so it is not a USD amount.
-    const { totalMinor, skipped } = sumMinorAmounts([1.2345, 2], "USD");
+    const { totalMinor, readable, skipped } = sumMinorAmounts([1.2345, 2], "USD");
     expect(totalMinor).toBe(200);
+    expect(readable).toBe(1);
     expect(skipped).toBe(1);
   });
 

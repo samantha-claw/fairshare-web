@@ -31,6 +31,8 @@ export function readMinor(
 export type MinorSum = {
   /** The exact sum of the rows that could be read. */
   totalMinor: number;
+  /** How many rows the sum is made of, which is what an average has to divide by. */
+  readable: number;
   /** How many rows were left out because they could not be read exactly. */
   skipped: number;
 };
@@ -41,13 +43,18 @@ export function sumMinorAmounts(
   currency: string
 ): MinorSum {
   let totalMinor = 0;
+  let readable = 0;
   let skipped = 0;
   for (const amount of amounts) {
     const minor = readMinor(amount, currency);
-    if (minor === null) skipped += 1;
-    else totalMinor += minor;
+    if (minor === null) {
+      skipped += 1;
+    } else {
+      totalMinor += minor;
+      readable += 1;
+    }
   }
-  return { totalMinor, skipped };
+  return { totalMinor, readable, skipped };
 }
 
 /**
@@ -62,7 +69,13 @@ export function averageMinor(totalMinor: number, count: number): number {
   return Math.round(totalMinor / count);
 }
 
-/** Per-key sums in minor units: by category, by payer, by day, by hour. */
+/**
+ * Per-key sums in minor units: by category, by payer, by day, by hour.
+ *
+ * A row that cannot be read exactly is left out of its key's total, and this does not report how
+ * many. The total on the screen carries that count; it is said here so the next reader does not
+ * assume the charts are complete when the total has already warned that they are not.
+ */
 export function sumByKey<Row extends { amount: number | string }, Key>(
   rows: readonly Row[],
   keyOf: (row: Row) => Key,
