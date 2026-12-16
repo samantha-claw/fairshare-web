@@ -6,6 +6,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useTranslations } from "next-intl";
 import { validate } from "@/lib/validate";
 import { settlementSchema } from "@/lib/validations";
+import { parseAmountInput } from "@/lib/amount-input";
 
 /**
  * Manages the settle-up modal and all settlement actions
@@ -40,9 +41,16 @@ export function useGroupSettlements(
     async (e: FormEvent) => {
       e.preventDefault();
 
+      // #38: same strict read as the expense form; a comma decimal is an amount, not a truncation.
+      const settleValue = parseAmountInput(settleAmount);
+      if (settleValue === null) {
+        toast.error(t("settlements.invalidAmount"));
+        return;
+      }
+
       const validation = validate(settlementSchema, {
         to_user: settleReceiver,
-        amount: parseFloat(settleAmount),
+        amount: settleValue,
       });
       if (!validation.success) {
         toast.error(Object.values(validation.errors)[0]);
