@@ -11,6 +11,14 @@ import {
   FooterSection,
 } from "@/components/landing";
 
+import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/page-metadata";
+
+export function generateMetadata({ params }: { params: { locale: string } }): Promise<Metadata> {
+  return pageMetadata(params.locale, "landing");
+}
+
+
 export default function LandingPage() {
   return (
     <div className="min-h-screen bg-background">

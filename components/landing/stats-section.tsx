@@ -1,77 +1,22 @@
 "use client";
 
-import { motion, useSpring, useInView, useTransform } from "framer-motion";
-import { useRef, useState, useEffect } from "react";
+import { motion } from "framer-motion";
 import { useTranslations } from "next-intl";
-import { Users, Receipt, Globe, TrendingUp } from "lucide-react";
+import { Split, Scale, ArrowLeftRight, Languages } from "lucide-react";
 
-function StatCounter({
-  icon: Icon,
-  value,
-  label,
-  suffix,
-  delay,
-}: {
-  icon: React.ElementType;
-  value: number;
-  label: string;
-  suffix: string;
-  delay: number;
-}) {
-  const countRef = useRef(null);
-  const isInView = useInView(countRef, { once: false });
-  const [hasAnimated, setHasAnimated] = useState(false);
-  const springValue = useSpring(0, { stiffness: 50, damping: 20 });
-
-  useEffect(() => {
-    if (isInView && !hasAnimated) {
-      springValue.set(value);
-      setHasAnimated(true);
-    } else if (!isInView && hasAnimated) {
-      springValue.set(0);
-      setHasAnimated(false);
-    }
-  }, [isInView, value, springValue, hasAnimated]);
-
-  const displayValue = useTransform(springValue, (latest) =>
-    Math.floor(latest)
-  );
-
-  return (
-    <motion.div
-      ref={countRef}
-      className="flex flex-col items-center text-center group p-6 rounded-2xl bg-surface border border-border hover:border-border-2 transition-all"
-      initial={{ opacity: 0, y: 20 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true }}
-      transition={{ duration: 0.5, delay }}
-    >
-      <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-surface-2 text-text-primary group-hover:bg-background transition-colors mb-4">
-        <Icon className="h-7 w-7" />
-      </div>
-      {/* #26: same bidi problem as the hero figures, one section down. The number and its suffix
-          are two flex children, so an RTL row puts the suffix on the reading side of the number;
-          isolating the pair keeps "10,000+" in that order in both directions. */}
-      <div dir="ltr" className="flex items-baseline gap-1">
-        <motion.span className="text-3xl font-bold text-text-primary">
-          {displayValue}
-        </motion.span>
-        <span className="text-2xl font-bold text-text-primary">{suffix}</span>
-      </div>
-      <p className="text-sm text-text-secondary mt-1">{label}</p>
-    </motion.div>
-  );
-}
+// #27: this section used to animate four invented usage counters (10,000 users, 50,000 expenses,
+// 50 countries, $2M tracked) under the heading "Trusted by thousands worldwide". Those are claims
+// about real usage on a public page, and the counters also reset to 0 whenever the section left the
+// viewport. LEAD's ruling: no invented numbers. The section now states what the product does.
+const ITEMS = [
+  { key: "splits", icon: Split },
+  { key: "balances", icon: Scale },
+  { key: "settlements", icon: ArrowLeftRight },
+  { key: "languages", icon: Languages },
+] as const;
 
 export function StatsSection() {
   const t = useTranslations("landing.stats");
-
-  const stats = [
-    { icon: Users, value: 10000, label: t("activeUsers"), suffix: "+" },
-    { icon: Receipt, value: 50000, label: t("expensesTracked"), suffix: "+" },
-    { icon: Globe, value: 50, label: t("countries"), suffix: "+" },
-    { icon: TrendingUp, value: 2, label: t("usdTracked"), suffix: "M+" },
-  ];
 
   return (
     <section className="py-24 px-4 sm:px-6 bg-surface">
@@ -95,10 +40,27 @@ export function StatsSection() {
           </p>
         </motion.div>
 
-        {/* Stats grid */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-6">
-          {stats.map((stat, index) => (
-            <StatCounter key={index} {...stat} delay={index * 0.1} />
+        {/* Capability grid */}
+        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
+          {ITEMS.map(({ key, icon: Icon }, index) => (
+            <motion.div
+              key={key}
+              initial={{ opacity: 0, y: 20 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true }}
+              transition={{ duration: 0.5, delay: index * 0.1 }}
+              className="flex flex-col rounded-2xl border border-border bg-background p-6 transition-colors hover:border-border-2"
+            >
+              <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-xl bg-surface-2 text-text-primary">
+                <Icon className="h-7 w-7" aria-hidden="true" />
+              </div>
+              <h3 className="text-base font-semibold text-text-primary">
+                {t(`items.${key}.label`)}
+              </h3>
+              <p className="mt-2 text-sm text-text-secondary">
+                {t(`items.${key}.detail`)}
+              </p>
+            </motion.div>
           ))}
         </div>
       </div>
