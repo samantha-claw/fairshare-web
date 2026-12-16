@@ -15,13 +15,6 @@ export function FooterSection() {
     { title: t("terms"), href: "/terms" },
   ];
 
-  // Social media links - placeholders for user to fill in
-  const socialLinks = [
-    { name: "Twitter", href: "#" },
-    { name: "Discord", href: "#" },
-    { name: "GitHub", href: "#" },
-  ];
-
   return (
     <footer className="border-t border-border bg-surface py-12 px-4 sm:px-6">
       <div className="mx-auto max-w-6xl">
@@ -49,21 +42,6 @@ export function FooterSection() {
               </Link>
             ))}
           </nav>
-        </div>
-
-        {/* Social links - placeholder section */}
-        <div className="mt-8 flex justify-center gap-6">
-          {socialLinks.map((link, index) => (
-            <Link
-              key={index}
-              href={link.href}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-sm text-text-tertiary hover:text-text-primary transition-colors"
-            >
-              {link.name}
-            </Link>
-          ))}
         </div>
 
         {/* Divider */}

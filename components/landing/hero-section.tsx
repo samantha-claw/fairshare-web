@@ -4,7 +4,7 @@ import React from "react";
 import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
 import { motion } from "framer-motion";
-import { Menu, X, ChevronRight, Users, Wallet, Receipt, ArrowRight } from "lucide-react";
+import { Menu, X, ChevronRight, Wallet, ArrowRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { PwaInstallButton } from "@/components/pwa/pwa-install";
@@ -262,30 +262,7 @@ export function HeroSection() {
                 </Link>
               </motion.div>
 
-              {/* Stats preview. #26: each figure is a single run like "10K+", and in an RTL page the
-                  trailing plus is a neutral character, so bidi moves it to the other side and the
-                  figure reads "+10K". dir="ltr" isolates the run so the intended order holds.
-                  #184: the figures are catalog entries now, so each locale writes its own wording
-                  instead of the Arabic hero showing English K/M abbreviations. */}
-              <motion.div
-                initial={{ opacity: 0, y: 30 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.5, delay: 0.5 }}
-                className="mt-16 grid grid-cols-3 gap-8 text-center"
-              >
-                <div>
-                  <div dir="ltr" className="text-2xl font-bold text-text-primary sm:text-3xl">{tLanding("heroSection.statUsersValue")}</div>
-                  <div className="text-sm text-text-secondary">{tLanding("heroSection.statUsers")}</div>
-                </div>
-                <div>
-                  <div dir="ltr" className="text-2xl font-bold text-text-primary sm:text-3xl">{tLanding("heroSection.statTrackedValue")}</div>
-                  <div className="text-sm text-text-secondary">{tLanding("heroSection.statTracked")}</div>
-                </div>
-                <div>
-                  <div dir="ltr" className="text-2xl font-bold text-text-primary sm:text-3xl">{tLanding("heroSection.statCountriesValue")}</div>
-                  <div className="text-sm text-text-secondary">{tLanding("heroSection.statCountries")}</div>
-                </div>
-              </motion.div>
+              
             </div>
           </div>
         </section>
