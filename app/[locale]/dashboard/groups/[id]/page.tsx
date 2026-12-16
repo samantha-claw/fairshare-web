@@ -13,7 +13,7 @@ import { FloatingActionMenu } from "@/components/ui/floating-action-menu";
 import { createClient } from "@/lib/supabase/client";
 import { QrCode, Settings, Receipt, Handshake, Plus } from "lucide-react";
 import { ExportButton } from "@/components/export-button";
-import type { GroupExportData } from "@/lib/export";
+import type { GroupExportData } from "@/lib/export-shared";
 
 // ── Hooks ─────────────────────────────────────────
 import {
