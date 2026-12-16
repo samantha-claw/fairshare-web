@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isSupportedCurrency } from "@/lib/money";
 
 // ── Auth ──────────────────────────────────────────────────────
 export const signInSchema = z.object({
@@ -68,12 +69,28 @@ export const profileEditSchema = z.object({
 });
 
 // ── Groups ────────────────────────────────────────────────────
+
+/**
+ * #41: the one maximum for a group name. `create_group` raises 'Group name is too long.' above 80
+ * characters (supabase/migrations/20261212380000_create_group_rpc.sql), so the schema, the input's
+ * maxLength and the counter on the create page all read the number from here instead of each carrying
+ * their own.
+ */
+export const GROUP_NAME_MAX_LENGTH = 80;
+
 export const createGroupSchema = z.object({
   name: z
     .string()
     .trim()
     .min(1, "Group name is required.")
-    .max(100, "Group name must be under 100 characters."),
+    // #41: create_group rejects a name over GROUP_NAME_MAX_LENGTH, so this has to stop the user first.
+    // Zod counts code points here and char_length counts them there, so the two limits are the same
+    // limit, astral characters included - a name that passes this cannot be rejected by the function
+    // for length.
+    .max(
+      GROUP_NAME_MAX_LENGTH,
+      `Group name must be under ${GROUP_NAME_MAX_LENGTH} characters.`
+    ),
   description: z
     .string()
     .max(500, "Description must be under 500 characters.")
@@ -82,7 +99,11 @@ export const createGroupSchema = z.object({
     .string()
     .trim()
     .transform((s) => s.toUpperCase())
-    .pipe(z.string().regex(/^[A-Z]{3}$/, "Currency must be a 3-letter code (e.g. USD)."))
+    .pipe(
+      z.string().refine(isSupportedCurrency, {
+        message: "Currency must be a supported ISO 4217 code (e.g. USD).",
+      })
+    )
     .default("USD"),
 });
 
@@ -100,7 +121,11 @@ export const groupSettingsSchema = z.object({
     .string()
     .trim()
     .transform((s) => s.toUpperCase())
-    .pipe(z.string().regex(/^[A-Z]{3}$/, "Currency must be a 3-letter code (e.g. USD).")),
+    .pipe(
+      z.string().refine(isSupportedCurrency, {
+        message: "Currency must be a supported ISO 4217 code (e.g. USD).",
+      })
+    ),
 });
 
 // ── Expenses ──────────────────────────────────────────────────

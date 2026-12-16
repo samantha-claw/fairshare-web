@@ -581,8 +581,8 @@
     "shareTitle": "Share Group via QR",
     "createTitle": "Create New Group",
     "createSubtitle": "Split expenses with your friends",
-    "createMembersFailed": "We could not add the people you chose, so the group was not created. Please try again.",
-    "createCleanupFailed": "We could not add the people you chose, and the empty group could not be deleted, so it will not appear in your list. Please try again.",
+    "createFailed": "The group was not created, so nothing was saved. Please try again.",
+    "createMemberDeletedAccount": "One of the people you chose has deleted their account. Reload the page and choose again.",
     "createOutcomeUnconfirmed": "We could not confirm whether the group was created. Check your groups before trying again, so you do not make a second one.",
     "groupNameLabel": "Group Name",
     "groupNamePlaceholder": "e.g. \"Europe Trip 2025\"",
@@ -1241,6 +1241,7 @@
     "expenses": {
       "validationError": "Validation error",
       "createFailed": "Failed to create expense",
+      "invalidAmount": "Enter an amount like 12.50.",
       "deleteFailed": "Failed to delete the expense.",
       "sessionExpired": "Session expired. Please refresh."
     },
@@ -1259,6 +1260,7 @@
     "settlements": {
       "validationError": "Validation error",
       "createFailed": "Failed to record settlement",
+      "invalidAmount": "Enter an amount like 12.50.",
       "markFailed": "Failed to mark settlement",
       "deleteFailed": "Failed to delete settlement"
     },

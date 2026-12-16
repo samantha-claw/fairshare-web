@@ -5,6 +5,7 @@
 // ==========================================
 import { useCreateGroup } from "@/hooks/use-create-group";
 import { createGroupErrorLabel } from "@/lib/groups/create-group-error";
+import { GROUP_NAME_MAX_LENGTH } from "@/lib/validations";
 import { Spinner } from "@/components/ui/spinner";
 import { Avatar } from "@/components/ui/avatar";
 import {
@@ -373,12 +374,12 @@ export default function CreateGroupPage() {
                   </span>
                   <span
                     className={`text-[10px] font-medium ${
-                      g.name.length > 100
+                      g.name.length > GROUP_NAME_MAX_LENGTH
                         ? "text-rose-500"
                         : "text-text-tertiary"
                     }`}
                   >
-                    {g.name.length}/100
+                    {g.name.length}/{GROUP_NAME_MAX_LENGTH}
                   </span>
                 </label>
                 <div className="relative">
@@ -394,7 +395,7 @@ export default function CreateGroupPage() {
                     value={g.name}
                     onChange={(ev) => g.setName(ev.target.value)}
                     placeholder={t('groups.groupNamePlaceholder')}
-                    maxLength={100}
+                    maxLength={GROUP_NAME_MAX_LENGTH}
                     disabled={g.saving}
                     className={`block w-full rounded-2xl border bg-surface-2/50 py-3 ps-11 pe-4 text-sm text-text-primary placeholder-gray-400 transition-all duration-200 focus:bg-surface focus:outline-none focus:ring-2 disabled:cursor-not-allowed disabled:opacity-50 ${
                       g.errors.name
