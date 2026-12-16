@@ -2,7 +2,13 @@
 // 📦 IMPORTS
 // ==========================================
 import { clsx, type ClassValue } from "clsx";
-import { isSupportedCurrency } from "@/lib/money";
+import {
+  MoneyError,
+  currencyExponent,
+  formatMoney,
+  isSupportedCurrency,
+  toMinorUnits,
+} from "@/lib/money";
 
 // ==========================================
 // ⚙️ LOGIC
@@ -21,11 +27,19 @@ export function formatCurrency(amount: number, currency = "USD", locale = "en-US
   // well-formed but unknown code: "ABC" formats as "ABC 5.00" instead of failing. An unknown code
   // should read as the default currency, not as a currency that does not exist.
   const code = isSupportedCurrency(currency) ? currency.trim().toUpperCase() : "USD";
-  return new Intl.NumberFormat(locale, {
-    style: "currency",
-    currency: code,
-    minimumFractionDigits: 2,
-  }).format(amount);
+
+  // #112 slice 1: the digits come from the currency, not from a hardcoded two. JPY has no minor
+  // unit and KWD has three, and formatting both with two decimals printed amounts that cannot
+  // exist. lib/money owns the exponent, so the display goes through it.
+  try {
+    return formatMoney(toMinorUnits(amount, code), code, locale);
+  } catch (error) {
+    if (!(error instanceof MoneyError) || error.code !== "invalid_amount") throw error;
+    // A computed amount - a sum, an average, a chart tick - can carry more precision than the
+    // currency has. Display has to render something, so it rounds once, here, to the currency's own
+    // exponent. Slice 2 of #112 moves those call sites to minor units and this branch goes away.
+    return formatMoney(toMinorUnits(amount.toFixed(currencyExponent(code)), code), code, locale);
+  }
 }
 
 /**
