@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, useCallback, useRef, useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "@/i18n/navigation";
+import { currentPathWithSearch, loginHref } from "@/lib/auth/login-href";
 import { createClient } from "@/lib/supabase/client";
 import { validate } from "@/lib/validate";
 import { safeNextPath } from "@/lib/auth/safe-next";
@@ -76,6 +77,7 @@ export function useAuth() {
   const [usernameSuggestions, setUsernameSuggestions] = useState<string[]>([]);
 
   const router = useRouter();
+  const pathname = usePathname();
   const supabase = createClient();
 
   const debounceRef = useRef<NodeJS.Timeout | null>(null);
@@ -376,10 +378,16 @@ export function useAuth() {
   const signOut = useCallback(async () => {
     setLoading(true);
     await supabase.auth.signOut();
-    router.push("/login");
+    // #47: sign-out is a session-gone redirect like the others, so it keeps the locale and carries
+    // the page the user was on, the same way the dashboard's sign-out already does.
+    router.push(
+      loginHref(
+        currentPathWithSearch(pathname, typeof window === "undefined" ? "" : window.location.search)
+      )
+    );
     router.refresh();
     setLoading(false);
-  }, [supabase, router]);
+  }, [supabase, router, pathname]);
 
   return {
     signIn,

@@ -4,7 +4,8 @@
 // 📦 IMPORTS
 // ==========================================
 import { useEffect, useState, useCallback, useRef } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "@/i18n/navigation";
+import { currentPathWithSearch, loginHref } from "@/lib/auth/login-href";
 import { createClient } from "@/lib/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { useTranslations } from "next-intl";
@@ -27,6 +28,7 @@ import type {
 export function useFriends() {
   const supabase = createClient();
   const router = useRouter();
+  const pathname = usePathname();
   const toast = useToast();
   const t = useTranslations("toasts");
   const tc = useTranslations("confirm");
@@ -65,14 +67,14 @@ export function useFriends() {
         data: { session },
       } = await supabase.auth.getSession();
       if (!session) {
-        router.replace("/login");
+        router.replace(loginHref(currentPathWithSearch(pathname, typeof window === "undefined" ? "" : window.location.search)));
         return;
       }
       setCurrentUserId(session.user.id);
       setLoading(false);
     }
     init();
-  }, [supabase, router]);
+  }, [supabase, router, pathname]);
 
   /* ── Fetch Friends ───────────────────────────────────── */
 

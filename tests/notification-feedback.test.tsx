@@ -14,7 +14,7 @@ const h = vi.hoisted(() => ({
   countError: false,
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => h.router }));
-vi.mock("@/i18n/navigation", () => ({ useRouter: () => h.router, Link: "a" }));
+vi.mock("@/i18n/navigation", () => ({ useRouter: () => h.router, usePathname: () => "/dashboard/friends", Link: "a" }));
 vi.mock("next-intl", () => ({ useLocale: () => "en", useTranslations: () =>
   (key: string, params?: { count: number }) => params ? `${key}:${params.count}` : key,
 }));

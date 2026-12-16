@@ -17,11 +17,11 @@ const h = vi.hoisted(() => ({
   from: vi.fn(),
 }));
 
-vi.mock("next/navigation", () => {
+vi.mock("@/i18n/navigation", () => {
   // One stable router: a new object per render would rebuild the hook's fetch callback every pass
   // and the effect would restart forever.
   const router = { replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), back: vi.fn() };
-  return { useRouter: () => router };
+  return { useRouter: () => router, usePathname: () => "/dashboard/profile", Link: "a" };
 });
 
 vi.mock("next-intl", () => ({

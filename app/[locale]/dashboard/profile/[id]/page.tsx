@@ -41,6 +41,40 @@ export default function UserProfilePage() {
   }
 
   /* ── Error ───────────────────────────────────────── */
+  // #64: your own missing row, reached through your own id, gets the honest sentence and a retry
+  // rather than "it may be private" — your own row is never private to you.
+  if (p.error === "own-profile-missing" && !p.profile) {
+    return (
+      <div className="flex min-h-[60vh] flex-col items-center justify-center p-4 text-center">
+        <div className="rounded-3xl border border-border bg-surface p-8 shadow-sm">
+          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-50">
+            <User className="h-7 w-7 text-amber-500" />
+          </div>
+          <h2 className="text-xl font-bold text-text-primary">
+            {t("ownProfileMissing")}
+          </h2>
+          <p className="mx-auto mt-2 max-w-sm text-sm text-text-secondary">
+            {t("ownProfileMissingDesc")}
+          </p>
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+            <button
+              onClick={p.refetch}
+              className="rounded-2xl bg-text-primary px-5 py-2.5 text-sm font-semibold text-surface transition-opacity hover:opacity-90"
+            >
+              {tCommon("tryAgain")}
+            </button>
+            <button
+              onClick={p.handleBack}
+              className="rounded-2xl bg-surface-2 px-5 py-2.5 text-sm font-semibold text-text-primary transition-colors hover:bg-gray-200"
+            >
+              {tCommon("goBack")}
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   if (p.error || !p.profile) {
     return (
       <div className="flex min-h-[60vh] flex-col items-center justify-center p-4 text-center">

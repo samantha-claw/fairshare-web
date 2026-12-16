@@ -3,6 +3,7 @@
 import { useTranslations } from "next-intl";
 import { useProfile } from "@/hooks/use-profile";
 import { Spinner } from "@/components/ui/spinner";
+import { UserX } from "lucide-react";
 import { ProfileHeader } from "./_components/profile-header";
 import { ShareProfileModal } from "./_components/share-profile-modal";
 import { StatsWidgets } from "./_components/stats-widgets";
@@ -21,6 +22,39 @@ export default function MyProfilePage() {
         <div className="flex items-center gap-2 text-text-secondary">
           <Spinner className="h-5 w-5" />
           {t("loading")}
+        </div>
+      </div>
+    );
+  }
+
+  // #64: your own row missing is not "something went wrong" and it is not "this profile is private".
+  // It has its own sentence, its own icon and a way to ask again, because the row can appear once the
+  // backfill runs without the page being reloaded.
+  if (p.error === "own-profile-missing" && !p.profile) {
+    return (
+      <div className="flex min-h-[60vh] flex-col items-center justify-center p-4 text-center">
+        <div className="rounded-3xl border border-border bg-surface p-8 shadow-sm">
+          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-50">
+            <UserX className="h-7 w-7 text-amber-500" />
+          </div>
+          <h2 className="text-xl font-bold text-text-primary">{t("ownProfileMissing")}</h2>
+          <p className="mx-auto mt-2 max-w-sm text-sm text-text-secondary">
+            {t("ownProfileMissingDesc")}
+          </p>
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+            <button
+              onClick={p.refetch}
+              className="rounded-2xl bg-text-primary px-5 py-2.5 text-sm font-semibold text-surface transition-opacity hover:opacity-90"
+            >
+              {tCommon("tryAgain")}
+            </button>
+            <button
+              onClick={p.handleBack}
+              className="rounded-2xl bg-surface-2 px-5 py-2.5 text-sm font-semibold text-text-primary transition-colors hover:bg-gray-200"
+            >
+              {tCommon("goBack")}
+            </button>
+          </div>
         </div>
       </div>
     );

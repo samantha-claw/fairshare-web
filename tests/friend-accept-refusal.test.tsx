@@ -27,6 +27,11 @@ vi.mock("next/navigation", () => {
   const router = { replace: () => {}, push: () => {}, back: () => {}, refresh: () => {} };
   return { useRouter: () => router };
 });
+vi.mock("@/i18n/navigation", () => {
+  // #47/#64: the profile hook redirects through next-intl's router, which prefixes the locale.
+  const router = { replace: () => {}, push: () => {}, back: () => {}, refresh: () => {} };
+  return { useRouter: () => router, usePathname: () => "/dashboard/profile", Link: "a" };
+});
 
 // The catalogs are not loaded here: every t() returns its key, so the assertions name the exact key the
 // screen asked for. The words themselves are checked against both catalogs at the bottom of the file.
