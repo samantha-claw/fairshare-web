@@ -1,14 +1,14 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useState, useCallback } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { useTranslations } from "next-intl";
-import type { Member, SearchResult, InvitableFriend } from "@/types/group";
+import type { Member, InvitableFriend } from "@/types/group";
 
 /**
- * Manages the add-member modal, username search,
- * invitable-friends list, and member add/remove actions.
+ * Manages the add-member modal, the invitable-friends list, and member add/remove actions. The
+ * modal's search box filters that list in the browser; nothing here searches the user table.
  */
 export function useGroupMembers(
   groupId: string,
@@ -27,39 +27,12 @@ export function useGroupMembers(
   const [loadingFriends, setLoadingFriends] = useState(false);
   const [addingMember, setAddingMember] = useState<string | null>(null);
 
+  // #30: the search box filters the invitable-friend list in the modal; it does not query
+  // `profiles`. That query interpolated the term into a LIKE pattern unescaped, applied no
+  // `is_public` filter, and returned five rows per keystroke to any signed-in user - and its
+  // results were never rendered. Nothing here reads the user table now, so there is nothing to
+  // enumerate and no wildcard to smuggle through.
   const [searchTerm, setSearchTerm] = useState("");
-  const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
-  const [searching, setSearching] = useState(false);
-
-  useEffect(() => {
-    if (!searchTerm.trim()) {
-      setSearchResults([]);
-      return;
-    }
-
-    const timer = setTimeout(async () => {
-      setSearching(true);
-
-      const { data, error: searchError } = await supabase
-        .from("profiles")
-        .select("id, username, full_name, display_name, avatar_url")
-        .ilike("username", `%${searchTerm.trim()}%`)
-        .limit(5);
-
-      if (!searchError && data) {
-        const existingIds = members.map((m) => m.id);
-        setSearchResults(
-          data.filter(
-            (u: any) => !existingIds.includes(u.id)
-          ) as SearchResult[]
-        );
-      }
-
-      setSearching(false);
-    }, 500);
-
-    return () => clearTimeout(timer);
-  }, [searchTerm, members, supabase]);
 
   const fetchInvitableFriends = useCallback(async () => {
     setLoadingFriends(true);
@@ -80,7 +53,6 @@ export function useGroupMembers(
   const openMemberModal = useCallback(() => {
     setIsMemberModalOpen(true);
     setSearchTerm("");
-    setSearchResults([]);
     fetchInvitableFriends();
   }, [fetchInvitableFriends]);
 
@@ -100,9 +72,6 @@ export function useGroupMembers(
 
         setInvitableFriends((prev) =>
           prev.filter((f) => f.friend_id !== targetUserId)
-        );
-        setSearchResults((prev) =>
-          prev.filter((u) => u.id !== targetUserId)
         );
 
         await refetch();
@@ -148,8 +117,6 @@ export function useGroupMembers(
     addingMember,
     searchTerm,
     setSearchTerm,
-    searchResults,
-    searching,
     openMemberModal,
     handleAddMember,
     handleRemoveMember,
