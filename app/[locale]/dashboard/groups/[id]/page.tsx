@@ -316,8 +316,6 @@ export default function GroupDetailsPage() {
         addingMember={memberCtl.addingMember}
         searchTerm={memberCtl.searchTerm}
         onSearchTermChange={memberCtl.setSearchTerm}
-        searchResults={memberCtl.searchResults}
-        searching={memberCtl.searching}
         onAddMember={memberCtl.handleAddMember}
       />
 
