@@ -4,7 +4,8 @@
 // 📦 IMPORTS
 // ==========================================
 import { useEffect, useState, useCallback, useRef, type FormEvent } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "@/i18n/navigation";
+import { currentPathWithSearch, loginHref } from "@/lib/auth/login-href";
 import { createClient } from "@/lib/supabase/client";
 import { validate } from "@/lib/validate";
 import { createGroupSchema } from "@/lib/validations";
@@ -77,6 +78,7 @@ export { GROUP_MEMBERS_FAILED, GROUP_CLEANUP_FAILED, GROUP_OUTCOME_UNCONFIRMED }
 
 export function useCreateGroup() {
   const router = useRouter();
+  const pathname = usePathname();
   const supabase = createClient();
 
   /* ── State ───────────────────────────────────────── */
@@ -124,7 +126,7 @@ export function useCreateGroup() {
       } = await supabase.auth.getSession();
 
       if (!session) {
-        router.replace("/login");
+        router.replace(loginHref(currentPathWithSearch(pathname, typeof window === "undefined" ? "" : window.location.search)));
         return;
       }
 
@@ -187,7 +189,7 @@ export function useCreateGroup() {
     } finally {
       setFriendsLoading(false);
     }
-  }, [supabase, router]);
+  }, [supabase, router, pathname]);
 
   useEffect(() => {
     initialize();

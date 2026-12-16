@@ -4,7 +4,8 @@
 // 📦 IMPORTS
 // ==========================================
 import { useEffect, useState, useCallback, useRef, type FormEvent } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "@/i18n/navigation";
+import { currentPathWithSearch, loginHref } from "@/lib/auth/login-href";
 import { createClient } from "@/lib/supabase/client";
 import { validate as zodValidate } from "@/lib/validate";
 import { profileEditSchema } from "@/lib/validations";
@@ -89,6 +90,7 @@ function forgetPendingAvatarRemoval(userId: string): void {
 
 export function useProfileEdit() {
   const router = useRouter();
+  const pathname = usePathname();
   const supabase = createClient();
 
   /* ── State ───────────────────────────────────────── */
@@ -149,7 +151,7 @@ export function useProfileEdit() {
   error: authError,
 } = await supabase.auth.getUser();
 if (!user || authError) {
-  router.replace("/login");
+  router.replace(loginHref(currentPathWithSearch(pathname, typeof window === "undefined" ? "" : window.location.search)));
   return;
 }
 setUserId(user.id);
@@ -178,7 +180,7 @@ setUserId(user.id);
     } finally {
       setLoading(false);
     }
-  }, [supabase, router]);
+  }, [supabase, router, pathname]);
 
   useEffect(() => {
     fetchProfile();

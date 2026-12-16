@@ -4,7 +4,8 @@
 // 📦 IMPORTS
 // ==========================================
 import { useEffect, useState, useCallback, useRef } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "@/i18n/navigation";
+import { currentPathWithSearch, loginHref } from "@/lib/auth/login-href";
 import { createClient } from "@/lib/supabase/client";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import type { Profile, GroupBalance, RecentExpense } from "@/types/dashboard";
@@ -15,6 +16,7 @@ import type { Profile, GroupBalance, RecentExpense } from "@/types/dashboard";
 
 export function useDashboard() {
   const router = useRouter();
+  const pathname = usePathname();
   const supabase = createClient();
   const channelRef = useRef<RealtimeChannel | null>(null);
 
@@ -45,7 +47,7 @@ export function useDashboard() {
 const fetchDashboard = useCallback(async () => {
   try {
     const { data: { user }, error: authError } = await supabase.auth.getUser();
-    if (!user || authError) { router.replace("/login"); return; }
+    if (!user || authError) { router.replace(loginHref(currentPathWithSearch(pathname, typeof window === "undefined" ? "" : window.location.search))); return; }
 
     setUserId(user.id);
 
@@ -61,7 +63,7 @@ const fetchDashboard = useCallback(async () => {
   } finally {
     setLoading(false);
   }
-}, [supabase, router]);
+}, [supabase, router, pathname]);
 
   useEffect(() => {
     fetchDashboard();
@@ -108,7 +110,7 @@ useEffect(() => {
 
   async function handleSignOut() {
     await supabase.auth.signOut();
-    router.replace("/login");
+    router.replace(loginHref(currentPathWithSearch(pathname, typeof window === "undefined" ? "" : window.location.search)));
   }
 
   /* ── Return ──────────────────────────────────────────── */

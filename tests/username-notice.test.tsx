@@ -25,12 +25,18 @@ vi.mock("next/navigation", () => {
   return { useRouter: () => router, usePathname: () => "/dashboard/profile/edit" };
 });
 
-vi.mock("@/i18n/navigation", () => ({
+vi.mock("@/i18n/navigation", () => {
+  const stableRouter = { push: vi.fn(), replace: vi.fn(), refresh: vi.fn() };
+  return {
   Link: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => (
     <a href={href} {...rest}>{children}</a>
   ),
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
-}));
+  // One stable router, like the real one: a fresh object per render rebuilds the hook's callbacks
+  // and the effect refetches forever.
+  useRouter: () => stableRouter,
+  usePathname: () => "/dashboard/profile/edit",
+  };
+});
 
 vi.mock("@/lib/supabase/client", () => {
   // The hook loads the profile first, then updates it. Each `from()` call gets its own chain so the
