@@ -262,7 +262,6 @@ export function HeroSection() {
                 </Link>
               </motion.div>
 
-              
             </div>
           </div>
         </section>
