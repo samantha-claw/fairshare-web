@@ -394,7 +394,7 @@ export default function CreateGroupPage() {
                     value={g.name}
                     onChange={(ev) => g.setName(ev.target.value)}
                     placeholder={t('groups.groupNamePlaceholder')}
-                    maxLength={100}
+                    maxLength={80}
                     disabled={g.saving}
                     className={`block w-full rounded-2xl border bg-surface-2/50 py-3 ps-11 pe-4 text-sm text-text-primary placeholder-gray-400 transition-all duration-200 focus:bg-surface focus:outline-none focus:ring-2 disabled:cursor-not-allowed disabled:opacity-50 ${
                       g.errors.name

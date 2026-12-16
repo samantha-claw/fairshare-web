@@ -5,6 +5,8 @@
 // table itself, must read the id out of the scalar the function returns, and must report a failure
 // without navigating.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import type { FormEvent } from "react";
 
@@ -271,6 +273,15 @@ describe("#41 group creation goes through create_group", () => {
 
     expect(h.rpc).not.toHaveBeenCalled();
     expect(result.current.errors.name).toContain("80");
+
+    // And the input stops at the same number, so the user cannot type a name the form will refuse.
+    // jsdom gives import.meta.url an http scheme, so the path is resolved from the repo root.
+    const page = readFileSync(
+      join(process.cwd(), "app/[locale]/dashboard/groups/new/page.tsx"),
+      "utf8"
+    );
+    expect(page).toContain("maxLength={80}");
+    expect(page).not.toContain("maxLength={100}");
   });
 
   it("does not read a thrown AbortError as a server answer", async () => {
