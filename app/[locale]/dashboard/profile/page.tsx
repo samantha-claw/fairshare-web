@@ -30,7 +30,7 @@ export default function MyProfilePage() {
   // #64: your own row missing is not "something went wrong" and it is not "this profile is private".
   // It has its own sentence, its own icon and a way to ask again, because the row can appear once the
   // backfill runs without the page being reloaded.
-  if (p.error === "own-profile-missing") {
+  if (p.error === "own-profile-missing" && !p.profile) {
     return (
       <div className="flex min-h-[60vh] flex-col items-center justify-center p-4 text-center">
         <div className="rounded-3xl border border-border bg-surface p-8 shadow-sm">

@@ -43,7 +43,7 @@ export default function UserProfilePage() {
   /* ── Error ───────────────────────────────────────── */
   // #64: your own missing row, reached through your own id, gets the honest sentence and a retry
   // rather than "it may be private" — your own row is never private to you.
-  if (p.error === "own-profile-missing") {
+  if (p.error === "own-profile-missing" && !p.profile) {
     return (
       <div className="flex min-h-[60vh] flex-col items-center justify-center p-4 text-center">
         <div className="rounded-3xl border border-border bg-surface p-8 shadow-sm">

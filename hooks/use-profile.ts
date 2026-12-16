@@ -82,9 +82,6 @@ export function useProfile(options: UseProfileOptions = {}) {
 
   /* ── Fetch Data ──────────────────────────────────── */
   const fetchData = useCallback(async () => {
-    // #64: clear the previous outcome before asking again, so a retry does not keep showing the old
-    // sentence while it runs, and so a success can actually leave the missing state.
-    setError(null);
     try {
       const {
         data: { user },
@@ -144,7 +141,6 @@ export function useProfile(options: UseProfileOptions = {}) {
         throw Object.assign(new Error(profileError.message), { profileCode });
       }
       setProfile(profileData as UserProfile);
-      setError(null);
 
       if (!targetUserId || targetUserId === user.id) {
         setCurrentUserName(
@@ -376,6 +372,10 @@ export function useProfile(options: UseProfileOptions = {}) {
     // #64: the missing-row state needs a way to ask again, because the row can appear (the backfill
     // runs, or a second tab creates it) without the page being reloaded.
     refetch: () => {
+      // #64 review: clear the previous outcome before asking again, so a retry does not keep showing
+      // the old sentence while it runs. It is cleared here rather than at the top of the fetch, so a
+      // plain load never wipes an error that the same load is about to report.
+      setError(null);
       setLoading(true);
       void fetchData();
     },
