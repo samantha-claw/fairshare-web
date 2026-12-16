@@ -10,8 +10,8 @@ import { createClient } from "@/lib/supabase/client";
 import { validate } from "@/lib/validate";
 import { createGroupSchema } from "@/lib/validations";
 import {
-  GROUP_MEMBERS_FAILED,
-  GROUP_CLEANUP_FAILED,
+  GROUP_CREATE_FAILED,
+  GROUP_MEMBER_ACCOUNT_DELETED,
   GROUP_OUTCOME_UNCONFIRMED,
 } from "@/lib/groups/create-group-error";
 
@@ -68,9 +68,29 @@ const CURRENCIES: Currency[] = [
   { code: "JOD", label: "Jordanian Dinar", symbol: "د.ا", flag: "🇯🇴" },
 ];
 
-// #40 — the two creation failures are reported as codes and the create page translates them. They live
-// in lib/groups/create-group-error.ts so the mapping can be tested without rendering the page.
-export { GROUP_MEMBERS_FAILED, GROUP_CLEANUP_FAILED, GROUP_OUTCOME_UNCONFIRMED };
+// #40 — creation failures are reported as codes and the create page translates them. They live in
+// lib/groups/create-group-error.ts so the mapping can be tested without rendering the page.
+export { GROUP_CREATE_FAILED, GROUP_MEMBER_ACCOUNT_DELETED, GROUP_OUTCOME_UNCONFIRMED };
+
+// `assert_account_not_deleted` is the one guard that raises a code of its own: SQLSTATE 23514 with the
+// message sentinel below. 23514 is generic check_violation, so the message has to match too - a
+// currency CHECK on `groups` raises the same SQLSTATE.
+const DELETED_ACCOUNT_SQLSTATE = "23514";
+const DELETED_ACCOUNT_SENTINEL = "CANNOT_ADD_DELETED_ACCOUNT";
+
+/**
+ * The message code for a failed creation.
+ *
+ * `create_group` is one plpgsql transaction, so a server answer - anything carrying a Postgres code -
+ * is proof the group was not written. A failure with no code (a dropped connection) proves nothing
+ * about what reached the database, so it keeps the neutral message instead of claiming an outcome.
+ */
+function failureCode(error: { code?: string; message?: string } | null | undefined): string {
+  if (error?.code === DELETED_ACCOUNT_SQLSTATE && error.message === DELETED_ACCOUNT_SENTINEL) {
+    return GROUP_MEMBER_ACCOUNT_DELETED;
+  }
+  return error?.code ? GROUP_CREATE_FAILED : GROUP_OUTCOME_UNCONFIRMED;
+}
 
 // ==========================================
 // ⚙️ HOOK
@@ -266,99 +286,52 @@ export function useCreateGroup() {
     try {
       const normalized = buildNormalizedPayload();
 
-      // 1. Create the group
-      const { data: groupData, error: groupError } = await supabase
-        .from("groups")
-        .insert({
-          name: normalized.name,
-          description: normalized.description || null,
-          currency: normalized.currency,
-          owner_id: userId,
-        })
-        .select("id")
-        .single();
+      // #41: creation is one call to `create_group`
+      // (supabase/migrations/20261212380000_create_group_rpc.sql). That function writes the group row,
+      // the owner's membership row, the friends' rows and the `group_created` activity row inside one
+      // plpgsql transaction, so a failure anywhere leaves no group behind. The two client writes this
+      // replaces could leave a group with no membership row - a group the app cannot list, open or
+      // delete - and they bypassed the rules `add_member_to_group` enforces for every other membership
+      // write.
+      //
+      // The function drops the caller from p_member_ids and collapses duplicates itself; the filter
+      // below is belt and braces, not the rule.
+      const uniqueFriends = [...new Set(selectedFriendIds.filter((id) => id !== userId))];
 
-      if (groupError) throw groupError;
+      const { data: createdId, error: createError } = await supabase.rpc("create_group", {
+        p_name: normalized.name,
+        p_description: normalized.description || null,
+        p_currency: normalized.currency,
+        p_member_ids: uniqueFriends,
+      });
 
-      if (!groupData) {
-        throw new Error("Group was created but no ID was returned.");
-      }
-
-      const groupId = groupData.id;
-
-      // 2 & 3. Insert owner and friends safely
-      const uniqueFriends = selectedFriendIds.filter((id) => id !== userId);
-
-      const memberInserts = [
-        { group_id: groupId, user_id: userId, role: "owner" },
-        ...uniqueFriends.map((friendId) => ({
-          group_id: groupId,
-          user_id: friendId,
-          role: "member",
-        })),
-      ];
-
-      const { error: membersError } = await supabase
-        .from("group_members")
-        .upsert(memberInserts, { onConflict: "group_id,user_id", ignoreDuplicates: true });
-
-      // #40 — the members write is part of creation, not a follow-up. A group row with no membership
-      // row cannot be reached by the app: get_group_details raises "Not a member of this group" and the
-      // dashboard lists groups by joining group_members, so the owner would be left with a group that
-      // exists in the table and nowhere in the UI. Discard the row and report a failed creation.
-      // The realistic failures here are a dropped connection, a database error, or the foreign key to a
-      // friend who was removed meanwhile; the RLS silent-refusal case belongs to the delete below.
-      if (membersError) {
-        console.error("Members insert error:", membersError);
-
-        // The delete can fail three ways: an error response, a refusal that matches no row (RLS
-        // refuses a row without an error), or a rejection that never returns a response at all. All
-        // three leave the row behind, so all three take the same path.
-        let groupRemoved = false;
-        try {
-          const { data: deletedGroups, error: deleteError } = await supabase
-            .from("groups")
-            .delete()
-            .eq("id", groupId)
-            .select("id");
-
-          groupRemoved =
-            !deleteError && Array.isArray(deletedGroups) && deletedGroups.length > 0;
-        } catch (cleanupError) {
-          console.error("Group cleanup error:", cleanupError);
-        }
-
-        if (!groupRemoved) {
-          // The id is the only handle on a row the app cannot show, and no user-facing flow consumes
-          // it, so it belongs in the log rather than in the form.
-          console.error("Group left behind after a failed creation:", groupId);
-        }
-
-        // postgrest-js resolves a transport failure as { error, data: null, status: 0 } instead of
-        // rejecting, so a members error can arrive after the write committed on the server and the
-        // connection dropped. A server-answered error carries a Postgres code; a dropped connection
-        // does not. Only the second is an outcome this code cannot establish, so it gets its own
-        // neutral message rather than a claim about what the group is or where it will appear.
-        const answeredByServer = Boolean(membersError.code);
-
-        setErrors({
-          general: groupRemoved
-            ? GROUP_MEMBERS_FAILED
-            : answeredByServer
-              ? GROUP_CLEANUP_FAILED
-              : GROUP_OUTCOME_UNCONFIRMED,
-        });
+      if (createError) {
+        console.error("Create group error:", createError);
+        setErrors({ general: failureCode(createError) });
         isSubmittingRef.current = false;
         return;
       }
 
-      // 4. Redirect to the new group
-      router.push(`/dashboard/groups/${groupId}`);
-    } catch (err: any) {
+      // The function is declared RETURNS uuid, so supabase-js hands back the id itself rather than a
+      // row. Anything that is not a string is not a group this page can open, and navigating with it
+      // would land on /dashboard/groups/undefined.
+      const newGroupId = typeof createdId === "string" ? createdId : null;
+
+      if (!newGroupId) {
+        console.error("Create group returned no id:", createdId);
+        setErrors({ general: GROUP_CREATE_FAILED });
+        isSubmittingRef.current = false;
+        return;
+      }
+
+      // Only now, with the id the database returned, does the page navigate.
+      router.push(`/dashboard/groups/${newGroupId}`);
+    } catch (err: unknown) {
+      // postgrest resolves a transport failure rather than rejecting, so a rejection here is not a
+      // database answer: it says nothing about what reached the server. A provider message never
+      // reaches the screen - the page translates codes, so a literal would be English on /ar.
       console.error("Create group error:", err);
-      setErrors({
-        general: err.message || "Failed to create group. Please try again.",
-      });
+      setErrors({ general: failureCode(err as { code?: string; message?: string } | null) });
       // Only unlock on error — on success we redirect so it stays locked
       isSubmittingRef.current = false;
     } finally {

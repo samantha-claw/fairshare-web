@@ -74,7 +74,10 @@ export const createGroupSchema = z.object({
     .string()
     .trim()
     .min(1, "Group name is required.")
-    .max(100, "Group name must be under 100 characters."),
+    // #41: create_group rejects a name over 80 characters, so this has to stop the user first. Code
+    // units rather than characters means an astral character counts twice here - stricter than the
+    // function, never looser, so nothing that passes here can be rejected there for length.
+    .max(80, "Group name must be under 80 characters."),
   description: z
     .string()
     .max(500, "Description must be under 500 characters.")
