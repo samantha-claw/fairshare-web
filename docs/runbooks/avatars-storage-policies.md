@@ -53,10 +53,58 @@ The fourth policy is in section 2b. The owner approved it by name at 00:24 EET, 
 On Dev the bucket already exists. On a fresh project create it first:
 
 ```sql
-insert into storage.buckets (id, name, public)
-values ('avatars', 'avatars', true)
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('avatars', 'avatars', true, 5242880,
+        array['image/jpeg','image/png','image/webp','image/gif','image/heic','image/heif'])
 on conflict (id) do nothing;
 ```
+
+The last two columns are #33's hardening and are explained in section 1b. A project created from the
+statement above gets them from the start; the Dev Copy got them by the `update` in 1b.
+
+## 1b. The size cap and the image-type allowlist (#33), applied on the Dev Copy 2026-12-16
+
+**What was there before.** `file_size_limit` and `allowed_mime_types` were both `NULL` on the Dev Copy:
+the bucket accepted any file type at any size. The app's own checks in `use-profile-edit.ts` are
+client-side, so they bound an honest client and nothing else.
+
+**What was applied, on the Dev Copy project only, by the agent account.** One statement, no policy
+changed, `public` unchanged:
+
+```sql
+update storage.buckets
+   set file_size_limit    = 5242880,
+       allowed_mime_types = array['image/jpeg','image/png','image/webp','image/gif','image/heic','image/heif']
+ where id = 'avatars';
+```
+
+5 MiB matches the client's own 5 MB check. The six types cover what browsers and phones produce.
+
+**What this narrows, deliberately.** `image/svg+xml` passes the client's `startsWith("image/")` test and
+is refused after this. An SVG served from a public storage domain can carry script, so refusing it is
+the point; it is written down because it is a behaviour change, not a limit anyone asked for.
+
+**Verified, and as whom.** Read back: `avatars | public=true | 5242880 | image/jpeg,image/png,image/webp,image/gif,image/heic,image/heif`.
+Then, inside a transaction that rolled back: as an `authenticated` user, an insert under that user's own
+folder was allowed; the same user inserting under another user's folder was refused with `42501 new row
+violates row-level security policy`; and `anon` inserting at all was refused the same way. Nothing
+persisted.
+
+`anon` holding a table-level INSERT grant on `storage.objects` while being refused by policy is worth
+keeping in view: the refusal rests on the absence of a policy for that role, not on the grant.
+
+**What this does not establish.** `file_size_limit` and `allowed_mime_types` are enforced by the Storage
+API at upload time, not by a database constraint. The check above proves the configuration is set and
+that the policies behave; it does not prove a 9 MB upload is refused. That needs an upload through the
+storage endpoint with a real session, which is the same shape of test section 3 describes for the
+policies.
+
+**Rollback.** `update storage.buckets set file_size_limit = null, allowed_mime_types = null where id = 'avatars';`
+restores exactly what was there before. Nothing else changes.
+
+**Not done, and not this step's to do.** The bucket stays `public`. Making it private breaks
+`getPublicUrl()` in the app, so it is an app change plus a decision about whether avatars should be
+public at all - a product and privacy question, not a configuration one, and it is still open on #33.
 
 ## 2. The three policies
 
