@@ -66,7 +66,7 @@ import {
   GROUP_MEMBER_ACCOUNT_DELETED,
   GROUP_OUTCOME_UNCONFIRMED,
 } from "@/hooks/use-create-group";
-import { createGroupSchema } from "@/lib/validations";
+import { createGroupSchema, GROUP_NAME_MAX_LENGTH } from "@/lib/validations";
 
 const submitEvent = { preventDefault: () => {} } as unknown as FormEvent;
 
@@ -247,8 +247,14 @@ describe("#41 group creation goes through create_group", () => {
   it("stops a name the function would reject before making the call", async () => {
     // create_group raises 'Group name is too long.' over 80 characters. The form used to allow 100, so
     // a name of 81 to 100 passed here and failed there, after the request.
-    expect(createGroupSchema.safeParse({ name: "a".repeat(80), currency: "USD" }).success).toBe(true);
-    expect(createGroupSchema.safeParse({ name: "a".repeat(81), currency: "USD" }).success).toBe(false);
+    expect(GROUP_NAME_MAX_LENGTH).toBe(80);
+    expect(
+      createGroupSchema.safeParse({ name: "a".repeat(GROUP_NAME_MAX_LENGTH), currency: "USD" }).success
+    ).toBe(true);
+    expect(
+      createGroupSchema.safeParse({ name: "a".repeat(GROUP_NAME_MAX_LENGTH + 1), currency: "USD" })
+        .success
+    ).toBe(false);
 
     // Zod counts code points and char_length counts code points, so the limits agree on non-ASCII too:
     // 80 emoji are 80 characters to both, and 160 UTF-16 units to neither.
@@ -280,8 +286,13 @@ describe("#41 group creation goes through create_group", () => {
       join(process.cwd(), "app/[locale]/dashboard/groups/new/page.tsx"),
       "utf8"
     );
-    expect(page).toContain("maxLength={80}");
+    // One number, three readers: the schema, the field and the counter. A literal in any of them can
+    // drift again, and the counter is where it shows - "80/100" on a field that refuses the 81st key.
+    expect(page).toContain("maxLength={GROUP_NAME_MAX_LENGTH}");
+    expect(page).toContain("{g.name.length}/{GROUP_NAME_MAX_LENGTH}");
+    expect(page).toContain("g.name.length > GROUP_NAME_MAX_LENGTH");
     expect(page).not.toContain("maxLength={100}");
+    expect(page).not.toContain("/100");
   });
 
   it("does not read a thrown AbortError as a server answer", async () => {
