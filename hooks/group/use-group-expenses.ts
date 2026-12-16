@@ -9,10 +9,14 @@ import { expenseSchema } from "@/lib/validations";
 import { saveExpense } from "@/app/[locale]/dashboard/groups/[id]/expense-actions";
 import { savedShareWeight } from "@/lib/shares-edit";
 import type { ComputedSplit } from "@/app/[locale]/dashboard/groups/[id]/_components/split-selector";
-import { seedSplitPercentage } from "@/lib/split-plan";
+import { seedSplitPercentage, storedSplitType } from "@/lib/split-plan";
 import type { Member, Expense, ExpenseCategory } from "@/types/group";
 
-export type SplitType = "equal" | "exact" | "custom" | "percentage" | "shares";
+// #50: no "custom". The database enum is (equal, exact, percentage, shares) and the selector has
+// no case for it, so "custom" was a type that could not be rendered. It survives only as a legacy
+// name for an exact split, which lib/split-plan.ts already normalises; the reader below maps a
+// stored "custom" to "exact" for the same reason.
+export type SplitType = "equal" | "exact" | "percentage" | "shares";
 
 /**
  * Manages the expense modal state and all expense CRUD operations.
@@ -100,15 +104,8 @@ export function useGroupExpenses(
       setPaidBy(exp.paid_by);
       setCategory((exp.category as ExpenseCategory) ?? "other");
 
-      const validSplitType = [
-        "equal",
-        "exact",
-        "custom",
-        "percentage",
-        "shares",
-      ].includes(rawDbSplit)
-        ? (rawDbSplit as SplitType)
-        : "equal";
+      // #50: one place decides what a stored value means, and it never returns "custom".
+      const validSplitType: SplitType = storedSplitType(rawDbSplit);
       setSplitType(validSplitType);
       setInitialSplits(derivedSplits);
       setInitialAmount(String(exp.amount));

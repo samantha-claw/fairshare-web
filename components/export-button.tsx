@@ -3,12 +3,8 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { useTranslations, useLocale } from "next-intl";
 import { Download, FileText, FileSpreadsheet, Loader2 } from "lucide-react";
-import {
-  exportGroupPDF,
-  exportGroupExpensesCSV,
-  exportGroupBalancesCSV,
-  type GroupExportData,
-} from "@/lib/export";
+import { exportGroupExpensesCSV, exportGroupBalancesCSV } from "@/lib/export-csv";
+import type { GroupExportData } from "@/lib/export-shared";
 
 interface ExportButtonProps {
   data: GroupExportData;
@@ -52,6 +48,9 @@ export function ExportButton({ data, className = "" }: ExportButtonProps) {
     setExportingPDF(true);
     setIsOpen(false);
     try {
+      // #49: the PDF renderer is ~350 kB of the group page's first load and is used only here, so it
+      // is fetched when someone actually asks for a report rather than shipped with the route.
+      const { exportGroupPDF } = await import("@/lib/export");
       await exportGroupPDF({ ...data, locale, categoryLabel: (value) => tCategory(value) });
     } catch (err) {
       console.error("PDF export failed:", err);

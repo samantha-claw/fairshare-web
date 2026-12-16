@@ -1,58 +1,19 @@
 import createMiddleware from "next-intl/middleware";
 import { routing } from "./i18n/routing";
 
-// ── In-memory rate limiter ─────────────────────────────────
-const RATE_LIMIT_WINDOW_MS = 60_000; // 1 minute
-const RATE_LIMIT_MAX = 10;           // max requests per window per IP
-const rateLimitStore = new Map<string, { count: number; windowStart: number }>();
-
-function isRateLimited(ip: string): boolean {
-  const now = Date.now();
-
-  for (const [key, value] of rateLimitStore.entries()) {
-    if (now - value.windowStart > RATE_LIMIT_WINDOW_MS) {
-      rateLimitStore.delete(key);
-    }
-  }
-
-  const entry = rateLimitStore.get(ip);
-
-  if (!entry || now - entry.windowStart > RATE_LIMIT_WINDOW_MS) {
-    rateLimitStore.set(ip, { count: 1, windowStart: now });
-    return false;
-  }
-
-  entry.count += 1;
-  if (entry.count > RATE_LIMIT_MAX) return true;
-  return false;
-}
+// #31: there used to be an in-memory rate limiter here - 10 requests a minute per IP for paths
+// containing /login, /register or /forgot-password. It could not slow down a single auth attempt:
+// sign-in and sign-up go from the browser straight to the Supabase auth domain and never pass
+// through this function, so only the HTML page load was counted. On serverless each instance kept
+// its own map, so the limit was per instance rather than per user, and the map kept an entry for
+// every IP it had ever seen. What is left is the locale routing this file exists for; brute-force
+// protection belongs to the auth provider's own rate limits, which do see every attempt.
 
 const intlMiddleware = createMiddleware(routing);
 
 export async function middleware(request: any) {
-  const { pathname } = request.nextUrl;
-
-  // Rate limit auth routes
-  const isRateLimitedRoute =
-    pathname.includes("/login") ||
-    pathname.includes("/register") ||
-    pathname.includes("/forgot-password");
-
-  if (isRateLimitedRoute) {
-    const ip =
-      request.headers.get("x-forwarded-for")?.split(",")[0].trim() ||
-      request.headers.get("x-real-ip") ||
-      "anonymous";
-
-    if (isRateLimited(ip)) {
-      return new Response("Too many requests. Please wait a moment.", {
-        status: 429,
-        headers: { "Retry-After": "60" },
-      });
-    }
-  }
-
-  // Let next-intl handle locale routing
+  // Locale routing only. Anything that needs to count or refuse a request belongs where the
+  // request actually lands, not here.
   return intlMiddleware(request);
 }
 
