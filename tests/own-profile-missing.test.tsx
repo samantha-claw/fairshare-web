@@ -99,7 +99,44 @@ describe("#64 a missing row for your own account", () => {
     await waitFor(() => expect(screen.getByText("ownProfileMissing")).toBeTruthy());
 
     fireEvent.click(screen.getByText("tryAgain"));
+
+    // #64 review: waiting for the missing text to be absent is not enough — the spinner replaces the
+    // card first, so that assertion passes in the loading frame and never sees what comes after it.
+    // Wait for the loaded profile itself, then assert the missing state is gone.
+    expect((await screen.findAllByText("khaled")).length).toBeGreaterThan(0);
+    expect(screen.queryByText("ownProfileMissing")).toBeNull();
+    expect(h.fetchProfileRow).toHaveBeenCalledTimes(2);
+  });
+
+  it("clears the old sentence while the retry is in flight", async () => {
+    let settle: (value: unknown) => void = () => {};
+    h.fetchProfileRow
+      .mockResolvedValueOnce(noRow())
+      .mockImplementationOnce(() => new Promise((resolve) => { settle = resolve; }));
+
+    render(<MyProfilePage />);
+    await waitFor(() => expect(screen.getByText("ownProfileMissing")).toBeTruthy());
+
+    fireEvent.click(screen.getByText("tryAgain"));
+
+    // While the second query is still open the old sentence must already be gone: otherwise a slow
+    // retry keeps telling the user their record is missing.
     await waitFor(() => expect(screen.queryByText("ownProfileMissing")).toBeNull());
+
+    settle({
+      data: {
+        id: h.userId,
+        username: "khaled",
+        full_name: "Khaled",
+        display_name: "khaled",
+        avatar_url: null,
+        bio: null,
+        created_at: "2026-12-01T00:00:00Z",
+        is_public: false,
+      },
+      error: null,
+    });
+    expect((await screen.findAllByText("khaled")).length).toBeGreaterThan(0);
   });
 
   it("keeps the 'not available' state for a row that is not yours", async () => {

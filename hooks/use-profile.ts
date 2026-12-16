@@ -82,6 +82,9 @@ export function useProfile(options: UseProfileOptions = {}) {
 
   /* ── Fetch Data ──────────────────────────────────── */
   const fetchData = useCallback(async () => {
+    // #64: clear the previous outcome before asking again, so a retry does not keep showing the old
+    // sentence while it runs, and so a success can actually leave the missing state.
+    setError(null);
     try {
       const {
         data: { user },
@@ -141,6 +144,7 @@ export function useProfile(options: UseProfileOptions = {}) {
         throw Object.assign(new Error(profileError.message), { profileCode });
       }
       setProfile(profileData as UserProfile);
+      setError(null);
 
       if (!targetUserId || targetUserId === user.id) {
         setCurrentUserName(
