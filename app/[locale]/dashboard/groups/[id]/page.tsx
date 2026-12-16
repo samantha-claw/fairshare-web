@@ -13,7 +13,7 @@ import { FloatingActionMenu } from "@/components/ui/floating-action-menu";
 import { createClient } from "@/lib/supabase/client";
 import { QrCode, Settings, Receipt, Handshake, Plus } from "lucide-react";
 import { ExportButton } from "@/components/export-button";
-import type { GroupExportData } from "@/lib/export";
+import type { GroupExportData } from "@/lib/export-shared";
 
 // ── Hooks ─────────────────────────────────────────
 import {
@@ -316,8 +316,6 @@ export default function GroupDetailsPage() {
         addingMember={memberCtl.addingMember}
         searchTerm={memberCtl.searchTerm}
         onSearchTermChange={memberCtl.setSearchTerm}
-        searchResults={memberCtl.searchResults}
-        searching={memberCtl.searching}
         onAddMember={memberCtl.handleAddMember}
       />
 

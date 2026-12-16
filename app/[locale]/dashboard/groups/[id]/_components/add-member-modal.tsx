@@ -5,7 +5,7 @@ import { Modal } from "@/components/ui/modal";
 import { Avatar } from "@/components/ui/avatar";
 import { Spinner } from "@/components/ui/spinner";
 import { useTranslations } from "next-intl";
-import type { InvitableFriend, SearchResult } from "@/types/group";
+import type { InvitableFriend } from "@/types/group";
 
 interface AddMemberModalProps {
   isOpen: boolean;
@@ -15,8 +15,6 @@ interface AddMemberModalProps {
   addingMember: string | null;
   searchTerm: string;
   onSearchTermChange: (term: string) => void;
-  searchResults?: SearchResult[];
-  searching?: boolean;
   onAddMember: (userId: string) => void;
 }
 
