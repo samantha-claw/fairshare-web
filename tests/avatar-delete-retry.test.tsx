@@ -99,6 +99,9 @@ async function removeAndSave() {
   await waitFor(() => expect(view.result.current.avatarRemoved).toBe(true));
   await view.result.current.handleSave(save);
   await waitFor(() => expect(view.result.current.saving).toBe(false));
+  // The save promise can resolve a tick before React flushes the state it set, so callers that assert
+  // on state after this must wait for it too. #269's Test job went red on the read below at 21:29
+  // under load, which is exactly that gap (#271's class of flake).
   return view;
 }
 
@@ -122,8 +125,12 @@ describe("#238 a refused avatar delete is retried, not forgotten", () => {
     const view = await removeAndSave();
 
     // The refusal is on screen, the profile is clear, and the path is remembered rather than lost.
-    expect(view.result.current.errors.avatar_url).toBe(AVATAR_DELETE_FAILED);
-    expect(view.result.current.pendingAvatarRemoval).toBe(`${ME}/profile_image`);
+    await waitFor(() =>
+      expect(view.result.current.errors.avatar_url).toBe(AVATAR_DELETE_FAILED)
+    );
+    await waitFor(() =>
+      expect(view.result.current.pendingAvatarRemoval).toBe(`${ME}/profile_image`)
+    );
     expect(window.localStorage.getItem(PENDING_KEY)).toBe(`${ME}/profile_image`);
 
     // The next save retries before it does anything else, and this time storage allows it.
@@ -132,8 +139,8 @@ describe("#238 a refused avatar delete is retried, not forgotten", () => {
 
     expect(h.remove).toHaveBeenCalledTimes(2);
     expect(h.remove.mock.calls[1][0]).toEqual([`${ME}/profile_image`]);
-    expect(view.result.current.pendingAvatarRemoval).toBeNull();
-    expect(view.result.current.errors.avatar_url).toBeUndefined();
+    await waitFor(() => expect(view.result.current.pendingAvatarRemoval).toBeNull());
+    await waitFor(() => expect(view.result.current.errors.avatar_url).toBeUndefined());
     expect(window.localStorage.getItem(PENDING_KEY)).toBeNull();
   });
 
@@ -146,14 +153,18 @@ describe("#238 a refused avatar delete is retried, not forgotten", () => {
     await view.result.current.handleSave(save);
     await waitFor(() => expect(view.result.current.saving).toBe(false));
     expect(h.remove).toHaveBeenCalledTimes(2);
-    expect(view.result.current.errors.avatar_url).toBe(AVATAR_DELETE_FAILED);
+    await waitFor(() =>
+      expect(view.result.current.errors.avatar_url).toBe(AVATAR_DELETE_FAILED)
+    );
 
     // Third save: no further attempt, and the message is still there rather than replaced by a
     // success the user would not be able to square with the orphan.
     await view.result.current.handleSave(save);
     await waitFor(() => expect(view.result.current.saving).toBe(false));
     expect(h.remove).toHaveBeenCalledTimes(2);
-    expect(view.result.current.errors.avatar_url).toBe(AVATAR_DELETE_FAILED);
+    await waitFor(() =>
+      expect(view.result.current.errors.avatar_url).toBe(AVATAR_DELETE_FAILED)
+    );
     expect(view.result.current.saveSuccess).toBe(false);
   });
 
@@ -167,7 +178,7 @@ describe("#238 a refused avatar delete is retried, not forgotten", () => {
     const second = await mount();
     await waitFor(() => expect(h.remove).toHaveBeenCalledTimes(2));
 
-    expect(second.result.current.errors.avatar_url).toBeUndefined();
+    await waitFor(() => expect(second.result.current.errors.avatar_url).toBeUndefined());
     expect(window.localStorage.getItem(PENDING_KEY)).toBeNull();
   });
 
@@ -186,7 +197,7 @@ describe("#238 a refused avatar delete is retried, not forgotten", () => {
     // gone. Retrying it now would delete the picture the user just chose.
     expect(h.upload).toHaveBeenCalledTimes(1);
     expect(h.remove).toHaveBeenCalledTimes(1);
-    expect(view.result.current.pendingAvatarRemoval).toBeNull();
+    await waitFor(() => expect(view.result.current.pendingAvatarRemoval).toBeNull());
     expect(window.localStorage.getItem(PENDING_KEY)).toBeNull();
   });
 
@@ -197,7 +208,9 @@ describe("#238 a refused avatar delete is retried, not forgotten", () => {
     const view = await removeAndSave();
 
     expect(h.remove).not.toHaveBeenCalled();
-    expect(view.result.current.errors.general).toBe(PROFILE_UPDATE_FAILED);
+    await waitFor(() =>
+      expect(view.result.current.errors.general).toBe(PROFILE_UPDATE_FAILED)
+    );
     expect(view.result.current.saveSuccess).toBe(false);
     expect(window.localStorage.getItem(PENDING_KEY)).toBeNull();
   });
