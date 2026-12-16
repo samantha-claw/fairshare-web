@@ -20,6 +20,7 @@ import { motion, useSpring, useTransform, animate } from "framer-motion";
 import { useLocale, useTranslations } from "next-intl";
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from "recharts";
 import { formatCurrency } from "@/lib/utils";
+import { formatStoredAmount } from "@/lib/money";
 import { CATEGORY_COLORS, CategoryIcon } from "@/components/ui/category-icon";
 import { getCategoryInfo } from "@/types/group";
 import type { GroupBalance, RecentExpense } from "@/types/dashboard";
@@ -369,7 +370,7 @@ function RecentActivityList({
               </div>
               <div className="text-right shrink-0">
                 <p className="text-sm font-semibold tabular-nums text-text-primary">
-                  {formatCurrency(Number(exp.amount), expCurrency, locale)}
+                  {formatStoredAmount(exp.amount, expCurrency, locale)}
                 </p>
               </div>
             </motion.div>
@@ -451,7 +452,7 @@ function ActiveGroupsRow({ groups }: { groups: GroupBalance[] }) {
                   }`}
                 >
                   {isPositive ? "+" : isNegative ? "-" : ""}
-                  {formatCurrency(Math.abs(group.net_balance), group.currency || currency, locale)}
+                  {formatStoredAmount(Math.abs(group.net_balance), group.currency || currency, locale)}
                 </p>
               </div>
             </Link>

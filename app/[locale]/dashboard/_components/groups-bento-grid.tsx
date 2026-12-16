@@ -4,7 +4,7 @@
 // 📦 IMPORTS
 // ==========================================
 import { Link } from "@/i18n/navigation";
-import { formatCurrency } from "@/lib/utils";
+import { formatStoredAmount } from "@/lib/money";
 import { motion } from "framer-motion";
 import { TrendingUp, TrendingDown, Wallet, Users, Clock } from "lucide-react";
 import type { GroupBalance } from "@/types/dashboard";
@@ -122,9 +122,9 @@ function GlassGroupCard({ group, status, isFeatured, isOwner }: GlassGroupCardPr
             {/* Balance */}
             <p className="line-clamp-2 text-sm text-text-secondary">
               {group.net_balance > 0
-                ? t("youGetBack", { amount: formatCurrency(group.net_balance, group.currency, locale) })
+                ? t("youGetBack", { amount: formatStoredAmount(group.net_balance, group.currency, locale) })
                 : group.net_balance < 0
-                ? t("youOwe", { amount: formatCurrency(Math.abs(group.net_balance), group.currency, locale) })
+                ? t("youOwe", { amount: formatStoredAmount(Math.abs(group.net_balance), group.currency, locale) })
                 : t("settledUp")}
             </p>
           </div>
@@ -134,12 +134,12 @@ function GlassGroupCard({ group, status, isFeatured, isOwner }: GlassGroupCardPr
             {group.net_balance > 0 ? (
               <div className={`inline-flex items-center gap-1.5 rounded-full ${statusStyle.bg} ${statusStyle.text} px-3 py-1.5 text-xs font-bold ${statusStyle.border} border`}>
                 <TrendingUp className="h-3 w-3" />
-                {t("getsBack", { amount: formatCurrency(group.net_balance, group.currency, locale) })}
+                {t("getsBack", { amount: formatStoredAmount(group.net_balance, group.currency, locale) })}
               </div>
             ) : group.net_balance < 0 ? (
               <div className={`inline-flex items-center gap-1.5 rounded-full ${statusStyle.bg} ${statusStyle.text} px-3 py-1.5 text-xs font-bold ${statusStyle.border} border`}>
                 <TrendingDown className="h-3 w-3" />
-                {t("owes", { amount: formatCurrency(Math.abs(group.net_balance), group.currency, locale) })}
+                {t("owes", { amount: formatStoredAmount(Math.abs(group.net_balance), group.currency, locale) })}
               </div>
             ) : (
               <div className="inline-flex items-center gap-1.5 rounded-full bg-surface-2 px-3 py-1.5 text-xs font-bold text-text-secondary border border-border">

@@ -5,6 +5,7 @@
 // ==========================================
 import { useTranslations, useLocale } from "next-intl";
 import { formatCurrency } from "@/lib/utils";
+import { formatStoredAmount } from "@/lib/money";
 
 // ==========================================
 // 🧩 TYPES
@@ -74,7 +75,7 @@ export function SummaryCards({
             >
               {myNetBalance > 0 && "+"}
               {myNetBalance < 0 && "-"}
-              {formatCurrency(Math.abs(myNetBalance), currency, locale)}
+              {formatStoredAmount(Math.abs(myNetBalance), currency, locale)}
             </p>
           </div>
         </div>
