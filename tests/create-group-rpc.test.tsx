@@ -155,13 +155,14 @@ describe("#41 group creation goes through create_group", () => {
 
   it("does not navigate when the function returns a row shape instead of the id", async () => {
     // RETURNS uuid, so supabase-js hands back the value. An object here means the contract changed;
-    // navigating with it would land on /dashboard/groups/undefined.
+    // navigating with it would land on /dashboard/groups/undefined. There was no error, so the group
+    // committed - the message must not claim otherwise.
     h.result = { data: { id: GROUP_ID }, error: null };
 
     const result = await submit();
 
     expect(h.push).not.toHaveBeenCalled();
-    expect(result.current.errors.general).toBe(GROUP_CREATE_FAILED);
+    expect(result.current.errors.general).toBe(GROUP_OUTCOME_UNCONFIRMED);
   });
 
   it("reports a failed creation and does not navigate when the function raises", async () => {
@@ -187,7 +188,7 @@ describe("#41 group creation goes through create_group", () => {
     // somebody deleted their account would be wrong.
     h.result = {
       data: null,
-      error: { code: "23514", message: 'new row violates check constraint "groups_currency_code_format"' },
+      error: { code: "23514", message: 'new row violates check constraint "currency_code_format"' },
     };
 
     const result = await submit();
@@ -206,13 +207,14 @@ describe("#41 group creation goes through create_group", () => {
     expect(result.current.errors.general).toBe(GROUP_OUTCOME_UNCONFIRMED);
   });
 
-  it("does not navigate on an empty answer", async () => {
+  it("reports an unconfirmed outcome, not a failed creation, on an empty answer", async () => {
+    // No error means the function returned, so the group exists; only its id is missing.
     h.result = { data: null, error: null };
 
     const result = await submit();
 
     expect(h.push).not.toHaveBeenCalled();
-    expect(result.current.errors.general).toBe(GROUP_CREATE_FAILED);
+    expect(result.current.errors.general).toBe(GROUP_OUTCOME_UNCONFIRMED);
   });
 
   it("keeps the form usable after a failed creation, so the user can retry", async () => {
@@ -246,6 +248,16 @@ describe("#41 group creation goes through create_group", () => {
     expect(createGroupSchema.safeParse({ name: "a".repeat(80), currency: "USD" }).success).toBe(true);
     expect(createGroupSchema.safeParse({ name: "a".repeat(81), currency: "USD" }).success).toBe(false);
 
+    // Zod counts code points and char_length counts code points, so the limits agree on non-ASCII too:
+    // 80 emoji are 80 characters to both, and 160 UTF-16 units to neither.
+    const emoji = "\u{1F600}";
+    expect(emoji.length).toBe(2);
+    expect(createGroupSchema.safeParse({ name: emoji.repeat(80), currency: "USD" }).success).toBe(true);
+    expect(createGroupSchema.safeParse({ name: emoji.repeat(81), currency: "USD" }).success).toBe(false);
+    const arabic = "\u0645";
+    expect(createGroupSchema.safeParse({ name: arabic.repeat(80), currency: "USD" }).success).toBe(true);
+    expect(createGroupSchema.safeParse({ name: arabic.repeat(81), currency: "USD" }).success).toBe(false);
+
     const { result } = renderHook(() => useCreateGroup());
     await waitFor(() => expect(result.current.loading).toBe(false));
 
@@ -259,5 +271,29 @@ describe("#41 group creation goes through create_group", () => {
 
     expect(h.rpc).not.toHaveBeenCalled();
     expect(result.current.errors.name).toContain("80");
+  });
+
+  it("does not read a thrown AbortError as a server answer", async () => {
+    // A DOMException carries a numeric code (20 for AbortError), and an aborted request is exactly the
+    // case where the write may have committed. Treating that as a server answer would claim the group
+    // was not created.
+    h.rpc.mockImplementationOnce(async () => {
+      throw new DOMException("The operation was aborted.", "AbortError");
+    });
+
+    const result = await submit();
+
+    expect(h.push).not.toHaveBeenCalled();
+    expect(result.current.errors.general).toBe(GROUP_OUTCOME_UNCONFIRMED);
+  });
+
+  it("treats a non-SQLSTATE error code as no server answer", async () => {
+    // PostgREST-level failures carry codes like PGRST202, which are not SQLSTATEs. They usually mean
+    // nothing ran, but "usually" is not proof, so the neutral message is the honest one.
+    h.result = { data: null, error: { code: "PGRST202", message: "Could not find the function" } };
+
+    const result = await submit();
+
+    expect(result.current.errors.general).toBe(GROUP_OUTCOME_UNCONFIRMED);
   });
 });

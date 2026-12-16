@@ -78,18 +78,26 @@ export { GROUP_CREATE_FAILED, GROUP_MEMBER_ACCOUNT_DELETED, GROUP_OUTCOME_UNCONF
 const DELETED_ACCOUNT_SQLSTATE = "23514";
 const DELETED_ACCOUNT_SENTINEL = "CANNOT_ADD_DELETED_ACCOUNT";
 
+/** A Postgres SQLSTATE: five upper-case alphanumerics. A DOMException's numeric code is not one. */
+function isSqlState(value: unknown): value is string {
+  return typeof value === "string" && /^[0-9A-Z]{5}$/.test(value);
+}
+
 /**
  * The message code for a failed creation.
  *
- * `create_group` is one plpgsql transaction, so a server answer - anything carrying a Postgres code -
- * is proof the group was not written. A failure with no code (a dropped connection) proves nothing
- * about what reached the database, so it keeps the neutral message instead of claiming an outcome.
+ * `create_group` is one plpgsql transaction, so a SQLSTATE is proof the group was not written. Nothing
+ * else is: a thrown AbortError carries a numeric `code` of 20, and a PostgREST-level code such as
+ * PGRST202 is not a SQLSTATE either, so both take the neutral message rather than claiming an outcome
+ * the code cannot establish. Only a real SQLSTATE earns "the group was not created".
  */
-function failureCode(error: { code?: string; message?: string } | null | undefined): string {
-  if (error?.code === DELETED_ACCOUNT_SQLSTATE && error.message === DELETED_ACCOUNT_SENTINEL) {
+function failureCode(error: { code?: unknown; message?: unknown } | null | undefined): string {
+  const code = error?.code;
+  if (!isSqlState(code)) return GROUP_OUTCOME_UNCONFIRMED;
+  if (code === DELETED_ACCOUNT_SQLSTATE && error?.message === DELETED_ACCOUNT_SENTINEL) {
     return GROUP_MEMBER_ACCOUNT_DELETED;
   }
-  return error?.code ? GROUP_CREATE_FAILED : GROUP_OUTCOME_UNCONFIRMED;
+  return GROUP_CREATE_FAILED;
 }
 
 // ==========================================
@@ -313,13 +321,15 @@ export function useCreateGroup() {
       }
 
       // The function is declared RETURNS uuid, so supabase-js hands back the id itself rather than a
-      // row. Anything that is not a string is not a group this page can open, and navigating with it
-      // would land on /dashboard/groups/undefined.
+      // row. An answer with no error means the function returned, which means the group and its
+      // memberships committed: the client simply cannot name the id. That is not a failed creation, so
+      // it takes the neutral message - claiming "not created" would contradict the database - and the
+      // page does not navigate, because the id is the only address the group has.
       const newGroupId = typeof createdId === "string" ? createdId : null;
 
       if (!newGroupId) {
-        console.error("Create group returned no id:", createdId);
-        setErrors({ general: GROUP_CREATE_FAILED });
+        console.error("Create group returned no usable id:", createdId);
+        setErrors({ general: GROUP_OUTCOME_UNCONFIRMED });
         isSubmittingRef.current = false;
         return;
       }
@@ -331,7 +341,7 @@ export function useCreateGroup() {
       // database answer: it says nothing about what reached the server. A provider message never
       // reaches the screen - the page translates codes, so a literal would be English on /ar.
       console.error("Create group error:", err);
-      setErrors({ general: failureCode(err as { code?: string; message?: string } | null) });
+      setErrors({ general: failureCode(err as { code?: unknown; message?: unknown } | null) });
       // Only unlock on error — on success we redirect so it stays locked
       isSubmittingRef.current = false;
     } finally {
