@@ -6,7 +6,8 @@
 import { Link } from "@/i18n/navigation";
 import { useTranslations, useLocale } from "next-intl";
 import { formatCurrency } from "@/lib/utils";
-import { formatStoredAmount } from "@/lib/money";
+import { formatStoredAmount, formatMoney } from "@/lib/money";
+import type { CurrencyMinor } from "@/lib/currency-totals";
 import { ArrowUpRight } from "lucide-react";
 import type { ProfileStats, ProfileGroup } from "@/types/profile";
 
@@ -17,6 +18,54 @@ interface StatsWidgetsProps {
   stats: ProfileStats;
   groups: ProfileGroup[];
   isOwnProfile: boolean;
+}
+
+/**
+ * One money stat, as one figure or as one row per currency (#112).
+ *
+ * A single-currency user sees exactly the figure they saw before, including the sign the card prints
+ * itself. When more than one currency carries a balance the card states each currency on its own
+ * line: the profile used to add them together and format the sum with `undefined`, which read as USD.
+ */
+function CurrencyAmounts({
+  amounts,
+  baseClass,
+  sign,
+}: {
+  amounts: CurrencyMinor[];
+  baseClass: string;
+  sign: "auto" | "positive" | "negative";
+}) {
+  const locale = useLocale();
+  const tone = (minor: number) =>
+    minor > 0 ? "text-emerald-600" : minor < 0 ? "text-rose-600" : "text-text-primary";
+
+  if (amounts.length <= 1) {
+    const single = amounts[0];
+    const minor = single?.minor ?? 0;
+    const prefix =
+      sign === "positive" ? "+" : sign === "negative" ? "−" : minor > 0 ? "+" : minor < 0 ? "−" : "";
+    return (
+      <span className={`${baseClass} ${tone(minor)}`}>
+        {prefix}
+        {formatMoney(Math.abs(minor), single?.currency ?? "USD", locale)}
+      </span>
+    );
+  }
+
+  return (
+    <div className="space-y-1">
+      {amounts.map((entry) => (
+        <div key={entry.currency} className={`${baseClass} ${tone(entry.minor)}`}>
+          <span className="me-1.5 text-[10px] font-semibold uppercase text-text-tertiary">
+            {entry.currency}
+          </span>
+          {sign === "positive" ? "+" : sign === "negative" ? "−" : ""}
+          {formatMoney(Math.abs(entry.minor), entry.currency, locale)}
+        </div>
+      ))}
+    </div>
+  );
 }
 
 // ==========================================
@@ -38,10 +87,11 @@ export function StatsWidgets({
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {/* Net Balance */}
         <div
+          data-testid="profile-stat-net"
           className={`flex flex-col items-center justify-center rounded-2xl border bg-surface px-5 py-6 text-center shadow-sm transition-all duration-300 hover:shadow-md ${
-            stats.netBalance > 0
+            (stats.balanceTotals.net[0]?.minor ?? 0) > 0
               ? "border-emerald-100"
-              : stats.netBalance < 0
+              : (stats.balanceTotals.net[0]?.minor ?? 0) < 0
               ? "border-rose-100"
               : "border-border"
           }`}
@@ -49,49 +99,57 @@ export function StatsWidgets({
           <p className="text-xs font-semibold uppercase tracking-wider text-text-secondary">
             {t("netBalance")}
           </p>
-          <p
-            className={`mt-2 font-mono text-2xl font-bold sm:text-3xl ${
-              stats.netBalance > 0
-                ? "text-emerald-600"
-                : stats.netBalance < 0
-                ? "text-rose-600"
-                : "text-text-primary"
-            }`}
-          >
-            {stats.netBalance > 0 && "+"}
-            {stats.netBalance < 0 && "−"}
-            {formatCurrency(stats.netBalance, undefined, locale)}
-          </p>
+          <div className="mt-2">
+            <CurrencyAmounts
+              amounts={stats.balanceTotals.net}
+              baseClass="font-mono text-2xl font-bold sm:text-3xl"
+              sign="auto"
+            />
+          </div>
           <p className="mt-1.5 text-[11px] text-text-tertiary">
-            {stats.netBalance > 0
+            {stats.balanceTotals.net.length > 1
+              ? t("fromAllGroups")
+              : (stats.balanceTotals.net[0]?.minor ?? 0) > 0
               ? t("youAreOwed")
-              : stats.netBalance < 0
+              : (stats.balanceTotals.net[0]?.minor ?? 0) < 0
               ? t("youOweOverall")
               : t("allSettledUp")}
           </p>
         </div>
 
         {/* Owed To You */}
-        <div className="flex flex-col items-center justify-center rounded-2xl border border-emerald-100 bg-surface px-5 py-6 text-center shadow-sm transition-all duration-300 hover:shadow-md">
+        <div
+          data-testid="profile-stat-owed"
+          className="flex flex-col items-center justify-center rounded-2xl border border-emerald-100 bg-surface px-5 py-6 text-center shadow-sm transition-all duration-300 hover:shadow-md">
           <p className="text-xs font-semibold uppercase tracking-wider text-text-secondary">
             {t("owedToYou")}
           </p>
-          <p className="mt-2 font-mono text-2xl font-bold text-emerald-600 sm:text-3xl">
-            +{formatCurrency(stats.totalOwed, undefined, locale)}
-          </p>
+          <div className="mt-2">
+            <CurrencyAmounts
+              amounts={stats.balanceTotals.owedToMe}
+              baseClass="font-mono text-2xl font-bold sm:text-3xl"
+              sign="positive"
+            />
+          </div>
           <p className="mt-1.5 text-[11px] text-text-tertiary">
             {t("fromAllGroups")}
           </p>
         </div>
 
         {/* You Owe */}
-        <div className="flex flex-col items-center justify-center rounded-2xl border border-rose-100 bg-surface px-5 py-6 text-center shadow-sm transition-all duration-300 hover:shadow-md">
+        <div
+          data-testid="profile-stat-owe"
+          className="flex flex-col items-center justify-center rounded-2xl border border-rose-100 bg-surface px-5 py-6 text-center shadow-sm transition-all duration-300 hover:shadow-md">
           <p className="text-xs font-semibold uppercase tracking-wider text-text-secondary">
             {t("youOwe")}
           </p>
-          <p className="mt-2 font-mono text-2xl font-bold text-rose-600 sm:text-3xl">
-            −{formatCurrency(stats.totalOwes, undefined, locale)}
-          </p>
+          <div className="mt-2">
+            <CurrencyAmounts
+              amounts={stats.balanceTotals.iOwe}
+              baseClass="font-mono text-2xl font-bold sm:text-3xl"
+              sign="negative"
+            />
+          </div>
           <p className="mt-1.5 text-[11px] text-text-tertiary">
             {t("acrossAllGroups")}
           </p>
