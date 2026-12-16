@@ -20,7 +20,7 @@ claim, so a reviewer can check it rather than take it on trust.
 | Tricount | "Pay in local currency and keep the group's expenses together. tricount converts costs into one currency for your trip." The expense flow asks for "the currency on the bill", and the trip total shows "the converted cost". |
 | Splid | "Choose from more than 150 currencies and let Splid automatically convert the amount." |
 | Splitwise | The home page does not mention currency at all. Multi-currency handling is not stated there. |
-| FairShare | Each group carries one currency, and balances are kept in that currency. `lib/profile/balances.ts` deliberately leaves `other_currency_balances` out of the profile total rather than adding unlike currencies together — so amounts in a second currency are bucketed, never converted. No exchange rate exists anywhere in the app (`rg -i exchange_rate` finds nothing). |
+| FairShare | Each group carries one currency, and balances are kept in that currency. `lib/profile/balances.ts` deliberately leaves `other_currency_balances` out of the profile total rather than adding unlike currencies together — so amounts in a second currency are bucketed, never converted. No exchange rate exists in the app: a case-insensitive search for `exchange_rate` across the repository finds nothing outside this document, and the only related hits (`rg -i 'exchange.rate'`) are two planning lines in `STUDY.md` that name `exchangerate.host` as a future integration. |
 
 The gap is real and it is the one with the largest design surface: a rate has to come from
 somewhere (a daily feed or a manual rate per expense), it has to be frozen at entry so a later
@@ -34,7 +34,7 @@ a polish task.
 | Splid | "Works on and offline. Create an offline group and get settling up under control within seconds. Or, activate the sync to enter expenses together." Offline entry is a first-class mode, not a cache. |
 | Tricount | Not stated on the page read. |
 | Splitwise | Not stated on the page read. |
-| FairShare | There is an offline page (`app/[locale]/offline/page.tsx`) that offers a retry button, and the PWA install prompt. Nothing queues an expense written while offline, and nothing replays it later. |
+| FairShare | There is an offline page (`app/[locale]/offline/page.tsx`) with a retry button, and the PWA install prompt. The retry is a `window.location.reload()`, so the page cannot do anything with what was typed before the connection dropped. Nothing queues an expense written while offline, and nothing replays it later. |
 
 ## 3. Import
 
