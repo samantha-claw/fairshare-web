@@ -36,3 +36,35 @@ describe("#112 the formatter respects each currency's exponent", () => {
     expect(formatCurrency(5, "ABC")).toBe("$5.00");
   });
 });
+
+describe("#112 the Arabic shape holds, and a non-finite amount cannot take out a page", () => {
+  // [API]'s review point: formatMoney assembles the amount and the currency from separate Intl
+  // pieces rather than asking for one currency string, so the Arabic shape is not the en-US one and
+  // has to be asserted. Arabic puts the currency after the amount and uses its own symbol.
+  const plain = (value: string) => value.replace(/[\u200e\u200f\u061c]/g, "");
+
+  it("renders an Arabic USD amount with the currency after it", () => {
+    expect(plain(formatCurrency(1234.5, "USD", "ar"))).toBe("1,234.50\u00a0US$");
+  });
+
+  it("keeps the Arabic symbol and the exponent for KWD", () => {
+    const rendered = plain(formatCurrency(1234, "KWD", "ar"));
+    expect(rendered).toContain("\u062f.\u0643");
+    expect(rendered).toContain("1,234.000");
+  });
+
+  it("renders one minus in Arabic too", () => {
+    const rendered = plain(formatCurrency(-5, "USD", "ar"));
+    expect(rendered.match(/-/g)).toHaveLength(1);
+    expect(rendered).toContain("5.00");
+  });
+
+  it("returns a dash rather than throwing on a non-finite amount", () => {
+    // A zero-length average is 0/0. toMinorUnits refuses NaN and the second attempt would throw out
+    // of a function called during render, so the guard has to come before the conversion.
+    expect(() => formatCurrency(NaN, "USD")).not.toThrow();
+    expect(formatCurrency(NaN, "USD")).toBe("\u2014");
+    expect(formatCurrency(Infinity, "USD")).toBe("\u2014");
+    expect(formatCurrency(-Infinity, "JPY")).toBe("\u2014");
+  });
+});

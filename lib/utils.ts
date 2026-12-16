@@ -28,6 +28,11 @@ export function formatCurrency(amount: number, currency = "USD", locale = "en-US
   // should read as the default currency, not as a currency that does not exist.
   const code = isSupportedCurrency(currency) ? currency.trim().toUpperCase() : "USD";
 
+  // A non-finite amount is a bug upstream - an average over zero expenses, a parse that produced
+  // NaN - and toMinorUnits refuses it rather than formatting nonsense. Rendering a dash keeps one
+  // bad number from taking out the page it appears on, which is what throwing here would do.
+  if (!Number.isFinite(amount)) return "\u2014";
+
   // #112 slice 1: the digits come from the currency, not from a hardcoded two. JPY has no minor
   // unit and KWD has three, and formatting both with two decimals printed amounts that cannot
   // exist. lib/money owns the exponent, so the display goes through it.
