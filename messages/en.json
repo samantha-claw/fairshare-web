@@ -1,4 +1,23 @@
 {
+  "meta": {
+    "landing": "FairShare — split expenses, not friendships",
+    "login": "Sign in · FairShare",
+    "register": "Create an account · FairShare",
+    "forgotPassword": "Reset your password · FairShare",
+    "dashboard": "Dashboard · FairShare",
+    "friends": "Friends · FairShare",
+    "addFriend": "Add a friend · FairShare",
+    "groups": "Groups · FairShare",
+    "newGroup": "New group · FairShare",
+    "group": "Group · FairShare",
+    "notifications": "Notifications · FairShare",
+    "profile": "Profile · FairShare",
+    "memberProfile": "Member profile · FairShare",
+    "editProfile": "Edit profile · FairShare",
+    "settings": "Settings · FairShare",
+    "join": "Join a group · FairShare",
+    "offline": "Offline · FairShare"
+  },
   "categories": {
     "food": "Food & Drinks",
     "transport": "Transport",
@@ -668,13 +687,7 @@
       "headlineHighlight": "not friendships",
       "subtitle": "The smart way to track shared expenses with friends, roommates, and groups. Settle debts fairly with minimum transactions.",
       "ctaPrimary": "Start splitting for free",
-      "ctaSecondary": "See how it works",
-      "statUsers": "Users",
-      "statTracked": "Tracked",
-      "statCountries": "Countries",
-      "statUsersValue": "10K+",
-      "statTrackedValue": "2M+",
-      "statCountriesValue": "50+"
+      "ctaSecondary": "See how it works"
     },
     "features": {
       "sectionLabel": "Features",
@@ -736,13 +749,27 @@
       }
     },
     "stats": {
-      "sectionLabel": "Our Impact",
-      "title": "Trusted by thousands worldwide",
-      "subtitle": "Join a growing community of users who've simplified their expense tracking.",
-      "activeUsers": "Active Users",
-      "expensesTracked": "Expenses Tracked",
-      "countries": "Countries",
-      "usdTracked": "Million USD Tracked"
+      "sectionLabel": "What it does",
+      "title": "Built for money you share, not just bills you split",
+      "subtitle": "The four things every group screen is built around, in English and Arabic.",
+      "items": {
+        "splits": {
+          "label": "Three ways to split",
+          "detail": "Equally, by percentage, or exact amounts for each person."
+        },
+        "balances": {
+          "label": "One balance per group",
+          "detail": "Debts net out, so a group shows one number instead of a running total."
+        },
+        "settlements": {
+          "label": "Fewest payments",
+          "detail": "Settling up uses the smallest number of transfers that clears the group."
+        },
+        "languages": {
+          "label": "Arabic and English",
+          "detail": "Every screen, with the layout mirrored for right to left."
+        }
+      }
     },
     "pricing": {
       "sectionLabel": "Pricing",
