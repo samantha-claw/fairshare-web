@@ -35,6 +35,11 @@ export interface ProfileActivity {
   created_at: string;
   group_name: string;
   group_id: string;
+  /**
+   * #112: the group's currency. Without it the activity row formatted every expense as dollars, so a
+   * 1234-yen expense in a yen group read as $1,234.00 on the profile.
+   */
+  currency?: string;
   type: "expense" | "settlement";
 }
 

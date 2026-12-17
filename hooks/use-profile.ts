@@ -34,6 +34,8 @@ interface RecentExpenseRow {
   group_id: string;
   groups: {
     name: string;
+    // #112: the activity row formats its amount in the group's own currency.
+    currency: string | null;
   } | null;
 }
 
@@ -233,7 +235,7 @@ export function useProfile(options: UseProfileOptions = {}) {
           const { data: recentExpenses } = await supabase
             .from("expenses")
             .select(
-              "id, name, amount, created_at, group_id, groups:group_id(name)"
+              "id, name, amount, created_at, group_id, groups:group_id(name, currency)"
             )
             .eq("paid_by", uid)
             .order("created_at", { ascending: false })
@@ -248,6 +250,7 @@ export function useProfile(options: UseProfileOptions = {}) {
               created_at: e.created_at,
               group_name: e.groups?.name || "Unknown",
               group_id: e.group_id,
+              currency: e.groups?.currency ?? undefined,
               type: "expense" as const,
             }))
           );
