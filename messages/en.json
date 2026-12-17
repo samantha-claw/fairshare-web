@@ -1158,6 +1158,7 @@
   },
   "splitSelector": {
     "validSharesRequired": "Enter whole shares and a valid expense amount.",
+    "invalidAmount": "Enter an amount using digits and a point or comma for the decimals. That value was not saved.",
     "sharesFor": "Shares for {name}",
     "savedSharesMissing": "Saved amounts shown. Enter share counts to change this split.",
     "equal": "Equal",
