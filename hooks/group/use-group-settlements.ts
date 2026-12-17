@@ -3,10 +3,12 @@
 import { useState, useCallback, type FormEvent } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useToast } from "@/hooks/use-toast";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { validate } from "@/lib/validate";
 import { settlementSchema } from "@/lib/validations";
 import { parseAmountInput } from "@/lib/amount-input";
+import { formatStoredAmount } from "@/lib/money";
+import { parseSettlementCapDetail } from "@/lib/settlement-cap";
 
 /**
  * Manages the settle-up modal and all settlement actions
@@ -21,6 +23,11 @@ export function useGroupSettlements(
   const toast = useToast();
   const t = useTranslations("toasts");
   const tc = useTranslations("confirm");
+  // The settle-modal sentences live in their own namespace, and this hook used to read them through
+  // `t` (the `toasts` namespace), where they do not exist - so a failed settlement showed the user
+  // "toasts.settleModal.balanceChanged" instead of the sentence. They go through `ts` now.
+  const ts = useTranslations("settleModal");
+  const locale = useLocale();
 
   /* ── Modal state ─────────────────────────────────────── */
   const [isSettleModalOpen, setIsSettleModalOpen] = useState(false);
@@ -76,11 +83,35 @@ export function useGroupSettlements(
         });
 
         if (createError) {
+          // #92: the cap refusal has its own code, because it is not a balance that changed - the
+          // user has instalments waiting for approval, and refreshing changes nothing. It carries
+          // the numbers in DETAIL so the sentence can name them instead of asking the user to work
+          // out why the same request keeps failing.
+          if (createError.code === "P0092") {
+            const cap = parseSettlementCapDetail(createError.details);
+            if (!cap) {
+              toast.error(ts("pendingCapUnknown"));
+            } else if (cap.room === "0" || cap.room === "0.00" || Number(cap.room) === 0) {
+              toast.error(
+                ts("pendingCapNoRoom", {
+                  pending: formatStoredAmount(cap.pending, cap.currency, locale),
+                })
+              );
+            } else {
+              toast.error(
+                ts("pendingCap", {
+                  pending: formatStoredAmount(cap.pending, cap.currency, locale),
+                  room: formatStoredAmount(cap.room, cap.currency, locale),
+                })
+              );
+            }
+            return;
+          }
           toast.error(
             createError.code === "23514"
-              ? t("settleModal.balanceChanged")
+              ? ts("balanceChanged")
               : createError.code === "22023"
-                ? t("settleModal.nothingToSettle")
+                ? ts("nothingToSettle")
                 : t("settlements.createFailed")
           );
           return;
@@ -108,7 +139,9 @@ export function useGroupSettlements(
       supabase,
       refetch,
       t,
+      ts,
       toast,
+      locale,
     ]
   );
 
@@ -191,7 +224,7 @@ export function useGroupSettlements(
         });
 
         if (cancelError) {
-          toast.error(t("settleModal.cancelFailed"));
+          toast.error(ts("cancelFailed"));
           return;
         }
 
@@ -202,7 +235,7 @@ export function useGroupSettlements(
         setProcessingSettlementId(null);
       }
     },
-    [currentUser, supabase, refetch, toast, t, tc]
+    [currentUser, supabase, refetch, toast, tc, ts]
   );
 
   return {
