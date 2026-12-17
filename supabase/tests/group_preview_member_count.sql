@@ -10,7 +10,9 @@
 --      currency and owner display name it already returned;
 --   2. the same caller still reads zero rows from `group_members` directly - which is the whole point:
 --      the number now comes from the token, not from the caller's RLS visibility;
---   3. the count tracks membership: it is one higher after that stranger joins;
+--   3. the count tracks membership: it is one higher after that stranger joins, and a member who has
+--      left is not counted - `group_members` keeps their row with `left_at` set, and the group's own
+--      page does not list them as a member either;
 --   4. a member and a stranger see the same number, so the count is not a function of who is asking;
 --   5. a dead token is refused with the same sentence as before, and the refusal is not a row with a
 --      zero count - it is an error;
@@ -37,24 +39,27 @@ INSERT INTO t_ids VALUES
   ('u1', 'a1111111-1111-1111-1111-111111111111'),  -- owner of g1, a member
   ('u2', 'a2222222-2222-2222-2222-222222222222'),  -- the second member
   ('u3', 'a3333333-3333-3333-3333-333333333333'),  -- the stranger holding the invite
+  ('u4', 'a5555555-5555-5555-5555-555555555555'),  -- joined once and left; the row stays
   ('g1', 'a4444444-4444-4444-4444-444444444444');
 
 DELETE FROM public.group_invites WHERE group_id = (SELECT v FROM t_ids WHERE k='g1');
 DELETE FROM public.group_members WHERE group_id = (SELECT v FROM t_ids WHERE k='g1');
 DELETE FROM public.groups WHERE id = (SELECT v FROM t_ids WHERE k='g1');
-DELETE FROM public.profiles WHERE id IN (SELECT v FROM t_ids WHERE k IN ('u1','u2','u3'));
-DELETE FROM auth.users WHERE id IN (SELECT v FROM t_ids WHERE k IN ('u1','u2','u3'));
+DELETE FROM public.profiles WHERE id IN (SELECT v FROM t_ids WHERE k IN ('u1','u2','u3','u4'));
+DELETE FROM auth.users WHERE id IN (SELECT v FROM t_ids WHERE k IN ('u1','u2','u3','u4'));
 
 INSERT INTO auth.users (id, email, raw_user_meta_data)
 VALUES ((SELECT v FROM t_ids WHERE k='u1'), 'p1@example.test', '{"username":"preview_u1"}'),
        ((SELECT v FROM t_ids WHERE k='u2'), 'p2@example.test', '{"username":"preview_u2"}'),
-       ((SELECT v FROM t_ids WHERE k='u3'), 'p3@example.test', '{"username":"preview_u3"}')
+       ((SELECT v FROM t_ids WHERE k='u3'), 'p3@example.test', '{"username":"preview_u3"}'),
+       ((SELECT v FROM t_ids WHERE k='u4'), 'p4@example.test', '{"username":"preview_u4"}')
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO public.profiles (id, username, display_name)
 VALUES ((SELECT v FROM t_ids WHERE k='u1'), 'preview_u1', 'Preview Owner'),
        ((SELECT v FROM t_ids WHERE k='u2'), 'preview_u2', 'Preview Member'),
-       ((SELECT v FROM t_ids WHERE k='u3'), 'preview_u3', 'Preview Stranger')
+       ((SELECT v FROM t_ids WHERE k='u3'), 'preview_u3', 'Preview Stranger'),
+       ((SELECT v FROM t_ids WHERE k='u4'), 'preview_u4', 'Preview Departed')
 ON CONFLICT (id) DO UPDATE SET display_name = EXCLUDED.display_name, deleted_at = NULL;
 
 INSERT INTO public.groups (id, name, owner_id, currency)
@@ -179,6 +184,36 @@ BEGIN
     'the count is 3 after the join (got ' || coalesce(v_after->>'member_count','null') || ')');
 END $$;
 
+-- 3b. A member who has left is not counted --------------------------------------------------------
+DO $$
+DECLARE
+  v_u3 uuid := (SELECT v FROM t_ids WHERE k='u3');
+  v_u4 uuid := (SELECT v FROM t_ids WHERE k='u4');
+  v_u1 uuid := (SELECT v FROM t_ids WHERE k='u1');
+  v_g1 uuid := (SELECT v FROM t_ids WHERE k='g1');
+  v_tok uuid;
+  v_before json;
+  v_after json;
+BEGIN
+  v_tok := ((pg_temp.call_json(v_u1, format('SELECT public.reset_group_invite_token(%L)', v_g1))->>'token'))::uuid;
+  v_before := pg_temp.call_json(v_u3, format(
+    'SELECT to_json(t) FROM public.get_group_preview_with_token(%L, %L) t', v_g1, v_tok));
+
+  -- u4 joined once and left. The row stays so their balance would stay visible; the count must not.
+  INSERT INTO public.group_members (group_id, user_id, role, left_at)
+  VALUES (v_g1, v_u4, 'member', now());
+
+  v_after := pg_temp.call_json(v_u3, format(
+    'SELECT to_json(t) FROM public.get_group_preview_with_token(%L, %L) t', v_g1, v_tok));
+
+  PERFORM pg_temp.check((v_after->>'member_count')::bigint = (v_before->>'member_count')::bigint,
+    'a member who has left does not raise the count ('
+    || coalesce(v_before->>'member_count','null') || ' before, ' || coalesce(v_after->>'member_count','null') || ' after)');
+  PERFORM pg_temp.check(
+    (SELECT count(*) FROM public.group_members WHERE group_id = v_g1) = 4,
+    'the row is really there, so this is the filter and not a missing row');
+END $$;
+
 -- 4. A member and a stranger see the same number ---------------------------------------------------
 DO $$
 DECLARE
@@ -191,7 +226,7 @@ DECLARE
   v_rows bigint;
 BEGIN
   v_tok := ((pg_temp.call_json(v_u1, format('SELECT public.reset_group_invite_token(%L)', v_g1))->>'token'))::uuid;
-  SELECT count(*) INTO v_rows FROM public.group_members WHERE group_id = v_g1;
+  SELECT count(*) INTO v_rows FROM public.group_members WHERE group_id = v_g1 AND left_at IS NULL;
 
   v_owner  := pg_temp.call_json(v_u1, format(
     'SELECT to_json(t) FROM public.get_group_preview_with_token(%L, %L) t', v_g1, v_tok));
@@ -199,7 +234,7 @@ BEGIN
     'SELECT to_json(t) FROM public.get_group_preview_with_token(%L, %L) t', v_g1, v_tok));
 
   PERFORM pg_temp.check((v_owner->>'member_count')::bigint = v_rows,
-    'the owner sees the row count of group_members (' || coalesce(v_owner->>'member_count','null') || ' vs ' || v_rows || ')');
+    'the owner sees the number of current members (' || coalesce(v_owner->>'member_count','null') || ' vs ' || v_rows || ')');
   PERFORM pg_temp.check((v_member->>'member_count')::bigint = v_rows,
     'and a plain member sees the same number');
 END $$;

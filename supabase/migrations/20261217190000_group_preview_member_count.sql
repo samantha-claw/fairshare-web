@@ -9,6 +9,14 @@
 -- is SECURITY DEFINER, so the token decides what a stranger may see about this group, and the number
 -- they see is the real one.
 --
+-- MEMBERS WHO HAVE LEFT ARE NOT MEMBERS. `group_members` keeps a departed member's row with `left_at`
+-- set - that is what the soft leave is for, so their balance stays visible - so the count filters
+-- `left_at IS NULL`, which is what "member" means everywhere else in this schema: get_group_details
+-- returns current members and former members separately, and is_active_member_of, leave_group,
+-- join_group_securely and the split-weight functions all filter the same way. Counting the raw rows
+-- would tell a stranger the group has one more member than its own page lists, on the one screen they
+-- see before deciding to join.
+--
 -- The return type changes, so the function is dropped and recreated rather than replaced. DROP takes
 -- the grants with it, so both grants are re-issued below, and `search_path` stays pinned because this
 -- is still SECURITY DEFINER.
@@ -33,7 +41,8 @@ BEGIN
   RETURN QUERY
   SELECT g.id, g.name, g.currency, g.owner_id,
          p.display_name, p.avatar_url,
-         (SELECT count(*) FROM public.group_members gm WHERE gm.group_id = g.id)
+         (SELECT count(*) FROM public.group_members gm
+          WHERE gm.group_id = g.id AND gm.left_at IS NULL)
   FROM public.groups g
   LEFT JOIN public.profiles p ON p.id = g.owner_id
   WHERE g.id = p_group_id
