@@ -81,14 +81,16 @@ DECLARE
   v_picture uuid := '9a000000-0000-4000-8000-000000000009';
   v_emptyavatar uuid := '9a000000-0000-4000-8000-00000000000a';
   v_badavatar uuid := '9a000000-0000-4000-8000-00000000000b';
+  -- #33: a picture from a host the column does not allow.
+  v_foreignavatar uuid := '9a000000-0000-4000-8000-00000000000c';
   v_row  record;
   v_n    integer;
 BEGIN
   -- Start from a clean slate; the ids are fixed, so a re-run must not inherit anything.
   DELETE FROM public.profiles WHERE id IN (v_meta, v_plain, v_taken, v_bare, v_long30, v_longmail, v_shortmail,
-    v_avatar, v_picture, v_emptyavatar, v_badavatar);
+    v_avatar, v_picture, v_emptyavatar, v_badavatar, v_foreignavatar);
   DELETE FROM auth.users WHERE id IN (v_meta, v_plain, v_taken, v_bare, v_long30, v_longmail, v_shortmail,
-    v_avatar, v_picture, v_emptyavatar, v_badavatar);
+    v_avatar, v_picture, v_emptyavatar, v_badavatar, v_foreignavatar);
 
   -- A username that is already taken, by a user who is not this one. It has to be a real auth user,
   -- because profiles.id references auth.users; the trigger is what creates its profile row.
@@ -178,19 +180,19 @@ BEGIN
   -- `picture` into `avatar_url` on some providers, so both are read.
   INSERT INTO auth.users (id, email, raw_user_meta_data)
   VALUES (v_avatar, 'avatar@example.test',
-    '{"username":"with_avatar","avatar_url":"https://lh3.example.test/a/photo.jpg"}');
+    '{"username":"with_avatar","avatar_url":"https://lh3.googleusercontent.com/a/photo.jpg"}');
 
   SELECT * INTO v_row FROM public.profiles WHERE id = v_avatar;
-  PERFORM pg_temp.check(v_row.avatar_url = 'https://lh3.example.test/a/photo.jpg',
+  PERFORM pg_temp.check(v_row.avatar_url = 'https://lh3.googleusercontent.com/a/photo.jpg',
     format('avatar_url comes from the metadata, found %s', coalesce(v_row.avatar_url, 'NULL')));
 
   -- 2i. The `picture` key alone is enough.
   INSERT INTO auth.users (id, email, raw_user_meta_data)
   VALUES (v_picture, 'picture@example.test',
-    '{"username":"with_picture","picture":"https://lh3.example.test/b/photo.jpg"}');
+    '{"username":"with_picture","picture":"https://lh3.googleusercontent.com/b/photo.jpg"}');
 
   SELECT * INTO v_row FROM public.profiles WHERE id = v_picture;
-  PERFORM pg_temp.check(v_row.avatar_url = 'https://lh3.example.test/b/photo.jpg',
+  PERFORM pg_temp.check(v_row.avatar_url = 'https://lh3.googleusercontent.com/b/photo.jpg',
     format('avatar_url falls back to the picture key, found %s', coalesce(v_row.avatar_url, 'NULL')));
 
   -- 2j. An empty string is stored as NULL, not as '': the app draws its placeholder for NULL and a
@@ -213,6 +215,19 @@ BEGIN
   PERFORM pg_temp.check(v_row.avatar_url IS NULL,
     format('a non-http avatar is dropped, found %L', v_row.avatar_url));
 
+  -- 2k-bis. #33: a picture from a host `profiles.avatar_url` does not allow costs the user their
+  -- avatar, not their account. The column carries a CHECK; if the trigger let the value through, the
+  -- check_violation would abort this INSERT INTO auth.users and the signup would fail.
+  INSERT INTO auth.users (id, email, raw_user_meta_data)
+  VALUES (v_foreignavatar, 'foreignavatar@example.test',
+    '{"username":"foreign_avatar","avatar_url":"https://evil.example.com/a.png"}');
+
+  SELECT * INTO v_row FROM public.profiles WHERE id = v_foreignavatar;
+  PERFORM pg_temp.check(v_row.id IS NOT NULL,
+    'a signup whose picture host is not allowed still creates its profile');
+  PERFORM pg_temp.check(v_row.avatar_url IS NULL,
+    format('and the unrecognised picture becomes NULL, found %L', v_row.avatar_url));
+
   -- 2l. Idempotent: the same auth user twice, and the app's own insert afterwards.
   INSERT INTO auth.users (id, email, raw_user_meta_data)
   VALUES (v_meta, 'meta@example.test', '{"username":"from_meta","full_name":"Meta Person"}')
@@ -230,7 +245,7 @@ BEGIN
   SELECT count(*) INTO v_n
   FROM public.profiles
   WHERE id IN (v_meta, v_plain, v_taken, v_bare, v_long30, v_longmail, v_shortmail,
-    v_avatar, v_picture, v_emptyavatar, v_badavatar) AND is_public;
+    v_avatar, v_picture, v_emptyavatar, v_badavatar, v_foreignavatar) AND is_public;
   PERFORM pg_temp.check(v_n = 0,
     format('no profile created by the trigger is public, found %s that are', v_n));
 
@@ -239,7 +254,7 @@ BEGIN
   SELECT count(*) INTO v_n
   FROM public.profiles
   WHERE id IN (v_meta, v_plain, v_taken, v_bare, v_long30, v_longmail, v_shortmail,
-    v_avatar, v_picture, v_emptyavatar, v_badavatar)
+    v_avatar, v_picture, v_emptyavatar, v_badavatar, v_foreignavatar)
     AND char_length(username) NOT BETWEEN 3 AND 30;
   PERFORM pg_temp.check(v_n = 0,
     format('every username the trigger created is 3 to 30 characters, found %s outside', v_n));

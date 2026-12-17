@@ -1129,6 +1129,9 @@
     "celebrateMessage": "All settled up! \ud83c\udf89",
     "balanceChanged": "Your balance in this group changed. Refresh and try again.",
     "nothingToSettle": "You do not owe anything in this group, so there is nothing to settle.",
+    "pendingCap": "You already have {pending} in settlement requests waiting for approval here. You can add {room} more.",
+    "pendingCapNoRoom": "You already have {pending} in settlement requests waiting for approval here, which already covers what you owe.",
+    "pendingCapUnknown": "You already have settlement requests waiting for approval here, so this one cannot be added yet.",
     "cancelFailed": "Could not cancel that request. Refresh and try again."
   },
   "settleTab": {
