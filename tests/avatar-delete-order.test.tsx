@@ -157,8 +157,12 @@ describe("#230 avatar object deletion", () => {
     result.current.handleAvatarRemove();
     await waitFor(() => expect(result.current.avatarRemoved).toBe(true));
 
-    await result.current.handleSave(save);
-    await waitFor(() => expect(result.current.saving).toBe(false));
+    await act(async () => {
+      await result.current.handleSave(save);
+    });
+    // The success notice is the state this case asserts, so wait on it rather than on `saving`, which
+    // is already false before the save starts and so never waits for the render that carries it.
+    await waitFor(() => expect(result.current.saveSuccess).toBe(true));
 
     expect(h.remove).toHaveBeenCalledWith([`${ME}/profile_image`]);
     // The success notice may show, and the storage-failure message may not: the other half of the
