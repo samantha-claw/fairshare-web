@@ -187,8 +187,13 @@ describe("#69 Popular groups balances", () => {
       expect(child.className).not.toContain("truncate");
       expect(child.className).not.toContain("overflow-hidden");
     }
-    // And the amount is first, so wrapping can only ever push the label down, never the money off.
-    expect(caption.firstElementChild?.textContent).toContain("KWD");
+    // The line reads label, amount, group: the number sits next to the words that describe it, and
+    // wrapping pushes the group name down rather than separating the label from its amount.
+    const parts = Array.from(caption.children).map((el) => el.textContent ?? "");
+    expect(parts).toHaveLength(3);
+    expect(parts[0]).toContain(messages("en").dashboard.largestBalance);
+    expect(parts[1]).toContain("KWD");
+    expect(parts[2]).toContain("Flatmates");
   });
 
   it("keeps the amount out of the horizontally scrolling strip, where it was clipped", () => {

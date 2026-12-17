@@ -104,14 +104,15 @@ export default function DashboardPage() {
                       the strip below scrolls horizontally, and a scroll container clips on both
                       axes, so a bubble on the first or last bar was cut in half at narrow widths. */}
                   {activeGroup && (
-                    // The amount comes first and nothing here truncates: a narrow card wraps this
-                    // line rather than cutting the end of it, which is where the amount used to be.
+                    // Nothing here truncates, so a narrow card wraps this line instead of cutting
+                    // the end of it. That is what keeps the amount intact, which lets the line read
+                    // in its natural order - the label, then the number it describes, then the group.
                     <p className="mt-1 text-xs text-text-secondary" data-testid="chart-active-balance">
+                      <span className="text-text-tertiary">{t('dashboard.largestBalance')}</span>{" "}
                       <span className="font-medium text-text-primary">
                         <bdi>{formatStoredAmount(activeGroup.net_balance, activeGroup.currency, locale)}</bdi>
                       </span>{" "}
-                      <span className="text-text-tertiary">{activeGroup.group_name}</span>{" "}
-                      <span className="text-text-tertiary">{t('dashboard.largestBalance')}</span>
+                      <span className="text-text-tertiary">{activeGroup.group_name}</span>
                     </p>
                   )}
                 </div>
