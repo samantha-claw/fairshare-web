@@ -7,7 +7,7 @@
 import { Link } from "@/i18n/navigation";
 import { Avatar } from "@/components/ui/avatar";
 import { Spinner } from "@/components/ui/spinner";
-import { formatCurrency } from "@/lib/utils";
+import { formatStoredAmount } from "@/lib/money";
 import { useTranslations, useLocale } from "next-intl";
 import type { Settlement } from "@/types/group";
 
@@ -109,7 +109,7 @@ export function PendingSettlements({
 
               <div className="flex items-center gap-3">
                 <span className="text-lg font-bold text-text-primary">
-                  {formatCurrency(s.amount, currency, locale)}
+                  {formatStoredAmount(s.amount, currency, locale)}
                 </span>
                 {isReceiver && (
                   <div className="flex items-center gap-1.5">

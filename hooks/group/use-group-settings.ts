@@ -3,7 +3,7 @@
 import { useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
-import { formatCurrency } from "@/lib/utils";
+import { formatStoredAmount } from "@/lib/money";
 import { useToast } from "@/hooks/use-toast";
 import { useTranslations, useLocale } from "next-intl";
 import type { Group, Balance } from "@/types/group";
@@ -79,10 +79,10 @@ export function useGroupSettings(
       const amountMsg =
         myBal.net_balance > 0
           ? t("groupSettings.stillOwed", {
-              amount: formatCurrency(myBal.net_balance, group?.currency, locale),
+              amount: formatStoredAmount(myBal.net_balance, group?.currency ?? "USD", locale),
             })
           : t("groupSettings.stillOwe", {
-              amount: formatCurrency(Math.abs(myBal.net_balance), group?.currency, locale),
+              amount: formatStoredAmount(Math.abs(myBal.net_balance), group?.currency ?? "USD", locale),
             });
       toast.error(`${settleMsg} ${amountMsg}`);
       return;

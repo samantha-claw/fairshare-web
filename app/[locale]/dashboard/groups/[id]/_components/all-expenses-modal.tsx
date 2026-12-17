@@ -5,7 +5,7 @@ import { Link } from "@/i18n/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { Modal } from "@/components/ui/modal";
 import { Avatar } from "@/components/ui/avatar";
-import { formatCurrency } from "@/lib/utils";
+import { formatStoredAmount } from "@/lib/money";
 import { useLocale, useTranslations } from "next-intl";
 import type { Expense } from "@/types/group";
 
@@ -381,7 +381,7 @@ export function AllExpensesModal({
 
                       <div className="flex flex-shrink-0 flex-col items-end gap-1.5">
                         <p className="text-base font-bold text-text-primary sm:text-lg">
-                          {formatCurrency(exp.amount, currency, locale)}
+                          {formatStoredAmount(exp.amount, currency, locale)}
                         </p>
                         <div className="flex items-center">
                           {visibleSplits.map((split: any, i: number) => {
