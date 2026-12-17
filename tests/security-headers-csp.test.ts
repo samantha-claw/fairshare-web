@@ -12,6 +12,7 @@ import {
   generateNonce,
   supabaseOrigins,
 } from "@/lib/security-headers";
+import { directiveValue, hasRemoteOrigin, isAllowedBy } from "./fixtures/csp";
 
 const NONCE = "dGVzdC1ub25jZS0xMjM0";
 const SUPABASE = "https://abcdefghijklmnop.supabase.co";
@@ -154,12 +155,22 @@ describe("#32 every remote origin in the source is allowed by the policy", () =>
       }
     }
 
-    const allowed = policy();
+    // Matched against the directives that may carry a remote origin, using the CSP host-source rules
+    // rather than a substring of the whole policy: a host in the wrong directive is not "allowed".
+    const source = policy();
+    const carriers = ["img-src", "style-src", "font-src"].map((name) =>
+      directiveValue(source, name)
+    );
     const missing = [...hosts]
       .filter((host) => !IGNORED_HOSTS.has(host))
-      .filter((host) => !allowed.includes(`https://${host}`));
+      .filter((host) => !carriers.some((directive) => isAllowedBy(directive, `https://${host}/x`)));
 
     expect(missing).toEqual([]);
+
+    // And the sharp end: nothing the app names may reach script-src, which is where a wrong entry
+    // turns a policy into a hole. Its only entries are the nonce, 'self' and (in development) eval.
+    const scriptSrc = directiveValue(source, "script-src") ?? "";
+    expect(hasRemoteOrigin(scriptSrc)).toBe(false);
     // Sanity check on the scan itself: it has to find the hosts that are there today.
     expect([...hosts]).toEqual(
       expect.arrayContaining(["images.unsplash.com", "api.dicebear.com", "fonts.googleapis.com"])

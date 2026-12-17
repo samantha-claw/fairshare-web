@@ -16,16 +16,37 @@
 export const NONCE_HEADER = "x-nonce";
 
 /**
- * Remote origins the policy has to allow, each one read from where the app actually uses it.
- * `tests/security-headers-csp.test.ts` scans the source for `https://` hosts and fails when one is
- * missing from here, so a new remote image or stylesheet cannot be added without this list growing.
+ * Remote origins the policy has to allow.
+ *
+ * Two kinds live here, and only the first kind is visible in the source:
+ *
+ *  - hosts the app names itself, which `tests/security-headers-csp.test.ts` finds by scanning the
+ *    source for `https://` and fails on when one is missing;
+ *  - hosts that arrive in data. `profiles.avatar_url` is written by `handle_new_user()` from the
+ *    sign-in provider's picture (`supabase/migrations/20261212230000_handle_new_user_avatar.sql`,
+ *    capped in `20261212270000_avatar_url_cap.sql`), so the URL comes from a database column and no
+ *    source scan can see it. Those are pinned by `tests/security-headers-avatar-hosts.test.ts`
+ *    instead, from avatar URLs as a provider actually issues them.
  */
 const REMOTE_IMAGE_ORIGINS = [
   // Group cover images in app/[locale]/dashboard/_components/groups-bento-grid.tsx.
   "https://images.unsplash.com",
   // Fallback friend and profile avatars in friend-card.tsx and friends/add/page.tsx.
   "https://api.dicebear.com",
+  // A Google sign-in stores the `picture` claim in profiles.avatar_url, and Google serves those
+  // photos from a numbered lh3-lh6.googleusercontent.com subdomain: the app's own rows use lh3, and
+  // Google's People API image-sizing page shows lh4. The subdomain varies per account, so this is a
+  // wildcard rather than one label.
+  "https://*.googleusercontent.com",
 ];
+
+// THE LIST ABOVE CANNOT BE COMPLETE, AND IS NOT TRYING TO BE. `handle_new_user()` copies
+// `raw_user_meta_data->>'avatar_url'` into the column and filters the scheme only, so any https host
+// can be stored - a provider nobody has enabled yet, or a value a crafted client sent. An entry is
+// added here for a host somebody has actually seen a profile carry (Google's, above); enumerating the
+// rest would be a policy that looks complete and is not. The durable fix is upstream of the browser:
+// a CHECK on the column, or rehosting avatars on the storage bucket this policy already allows. That
+// is tracked with [DB] as part of #33, not here.
 
 const REMOTE_STYLE_ORIGINS = [
   // The Material Icons stylesheet linked in app/layout.tsx.
