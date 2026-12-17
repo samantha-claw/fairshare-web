@@ -6,9 +6,10 @@
     "dev": "next dev",
     "build": "node scripts/build.mjs",
     "start": "next start",
-    "lint": "next lint --dir app --dir components --dir lib --dir hooks --dir i18n",
+    "lint": "next lint --dir app --dir components --dir lib --dir hooks --dir i18n && npm run lint:hooks",
     "test": "vitest run",
-    "test:wire": "node scripts/wire-status.mjs"
+    "test:wire": "node scripts/wire-status.mjs",
+    "lint:hooks": "eslint hooks i18n --ext .ts,.tsx --max-warnings 0"
   },
   "dependencies": {
     "@lottiefiles/dotlottie-react": "^0.18.3",

@@ -22,6 +22,17 @@ describe("#151 the lint script covers every directory with code in it", () => {
     expect(workflow).toContain("npm run lint");
   });
 
+  it("enforces zero warnings in the directories that were never linted (#312)", () => {
+    // A surface that reports warnings nobody fails on is half the fix: these two directories were
+    // unlinted for long enough to collect 28 warnings, and they collected them because nothing failed.
+    const hooks = pkg.scripts["lint:hooks"];
+    expect(hooks).toContain("--max-warnings 0");
+    expect(hooks).toContain("hooks");
+    expect(hooks).toContain("i18n");
+    // And the script CI runs has to reach it, or the enforcement is a script nobody calls.
+    expect(pkg.scripts.lint).toContain("npm run lint:hooks");
+  });
+
   it("has something to lint in the directories it just added", () => {
     // Without this the two assertions above would pass on a repo where `hooks/` had been renamed or
     // emptied, which is the shape of a guard that stops guarding.
