@@ -18,14 +18,13 @@ vi.mock("@/i18n/navigation", () => ({
 }));
 
 import { StatsWidgets } from "@/app/[locale]/dashboard/profile/_components/stats-widgets";
+import { balanceTotalsByCurrency } from "@/lib/currency-totals";
 import type { ProfileGroup, ProfileStats } from "@/types/profile";
 
 const stats: ProfileStats = {
   totalGroups: 1,
   totalExpensesPaid: 0,
-  totalOwed: 0,
-  totalOwes: 0,
-  netBalance: 0,
+  balanceTotals: balanceTotalsByCurrency([]),
 };
 
 function group(net_balance: number): ProfileGroup {

@@ -1,7 +1,7 @@
 // ==========================================
 // 📦 IMPORTS
 // ==========================================
-// (none — pure type definitions)
+import type { BalanceTotals } from "@/lib/currency-totals";
 
 // ==========================================
 // 🧩 TYPES
@@ -41,7 +41,9 @@ export interface ProfileActivity {
 export interface ProfileStats {
   totalGroups: number;
   totalExpensesPaid: number;
-  totalOwed: number;
-  totalOwes: number;
-  netBalance: number;
+  /**
+   * #112: the three money stats, one subtotal per currency. They used to be three plain numbers added
+   * across groups whose currencies differ, then formatted with `undefined` and read as USD.
+   */
+  balanceTotals: BalanceTotals;
 }
