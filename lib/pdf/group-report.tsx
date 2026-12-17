@@ -8,7 +8,7 @@ import {
 } from "@react-pdf/renderer";
 import type { Group, Member, Expense, CurrencyBalance, Settlement } from "@/types/group";
 import { bucketByCurrency, formatBalanceAmount } from "@/lib/currency-balances";
-import { formatPdfLegacyAmount } from "@/lib/pdf/money-token";
+import { formatPdfAmount, formatPdfStoredAmount } from "@/lib/pdf/money-token";
 import { formatTransfer, transferBuckets, type SimplifiedTransfer } from "@/lib/settle-plan";
 import { getCategoryInfo } from "@/types/group";
 
@@ -222,7 +222,7 @@ interface GroupReportProps {
   formerMembers: Pick<Member, "id" | "display_name" | "username" | "full_name">[];
   pendingSettlements: Settlement[];
   completedSettlements: Settlement[];
-  totalGroupExpenses: number;
+  totalGroupExpensesMinor: number;
   currentUserId?: string | null;
   locale?: string;
 }
@@ -240,7 +240,7 @@ function ReportFooter({ locale }: { locale: string }) {
 
 export function GroupReportDocument({
   group, members, expenses, currencyBalances, plan, formerMembers, pendingSettlements, completedSettlements,
-  totalGroupExpenses, currentUserId, locale = "en",
+  totalGroupExpensesMinor, currentUserId, locale = "en",
 }: GroupReportProps) {
   const rtl = locale === "ar";
   const pageDirection = rtl ? { fontFamily: "IBM Plex Sans Arabic", direction: "rtl" as const, textAlign: "right" as const } : {};
@@ -274,7 +274,7 @@ export function GroupReportDocument({
             <View style={styles.statCard}>
               <Text style={styles.statLabel}>{t(locale, "totalExpenses")}</Text>
               <Text style={[styles.statValue, { direction: "ltr" }]}>
-                {formatPdfLegacyAmount(totalGroupExpenses, group.currency || "USD", locale)}
+                {formatPdfAmount(totalGroupExpensesMinor, group.currency || "USD", locale)}
               </Text>
             </View>
             <View style={styles.statCard}>
@@ -336,9 +336,9 @@ export function GroupReportDocument({
                       <Text style={styles.categoryBadge}>{rtl ? "" : `${category.emoji} `}{pdfCategoryLabel(locale, category.value)}</Text>
                     </View>
                     <Text style={[styles.tableCell, styles.colPaidBy]}>{paidByName}</Text>
-                    <Text style={[styles.tableCellBold, styles.colAmount, { direction: "ltr" }]}>{formatPdfLegacyAmount(expense.amount, group.currency || "USD", locale)}</Text>
+                    <Text style={[styles.tableCellBold, styles.colAmount, { direction: "ltr" }]}>{formatPdfStoredAmount(expense.amount, group.currency || "USD", locale)}</Text>
                     <Text style={[styles.tableCell, styles.colBalance, { direction: "ltr" }]}>
-                      {currentUserId ? formatPdfLegacyAmount(myShare, group.currency || "USD", locale) : "—"}
+                      {currentUserId ? formatPdfStoredAmount(myShare, group.currency || "USD", locale) : "—"}
                     </Text>
                   </View>
                 );
@@ -354,7 +354,7 @@ export function GroupReportDocument({
                 </Text>
                 <Text style={[styles.tableCell, styles.colCategory]}></Text>
                 <Text style={[styles.tableCell, styles.colPaidBy]}></Text>
-                <Text style={[styles.tableCellBold, styles.colAmount, { direction: "ltr" }]}>{formatPdfLegacyAmount(totalGroupExpenses, group.currency || "USD", locale)}</Text>
+                <Text style={[styles.tableCellBold, styles.colAmount, { direction: "ltr" }]}>{formatPdfAmount(totalGroupExpensesMinor, group.currency || "USD", locale)}</Text>
                 <Text style={[styles.tableCell, styles.colBalance]}></Text>
               </View>
             </View>
@@ -462,7 +462,7 @@ export function GroupReportDocument({
                       </Text>
                     </View>
                     <Text style={[styles.settlementAmount, { direction: "ltr" }]}>
-                      {formatPdfLegacyAmount(settlement.amount, group.currency || "USD", locale)}
+                      {formatPdfStoredAmount(settlement.amount, group.currency || "USD", locale)}
                     </Text>
                     <View style={styles.settlementStatus}>
                       <Text style={[styles.statusBadge, {

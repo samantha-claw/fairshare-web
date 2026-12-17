@@ -191,7 +191,7 @@ export default function GroupDetailsPage() {
                 formerMembers: data.formerMembers,
                 pendingSettlements: data.pendingSettlements,
                 completedSettlements: data.completedSettlements,
-                totalGroupExpenses: data.totalGroupExpenses,
+                totalGroupExpensesMinor: data.totalGroupExpensesMinor,
                 currentUserId: data.currentUser,
                 locale,
               } as GroupExportData}
@@ -237,7 +237,7 @@ export default function GroupDetailsPage() {
 
           <TabsContent value="overview">
             <OverviewTab
-              totalGroupExpenses={data.totalGroupExpenses}
+              totalGroupExpensesMinor={data.totalGroupExpensesMinor}
               myNetBalance={data.myNetBalance}
               balances={data.currencyBalances}
               currency={currency}

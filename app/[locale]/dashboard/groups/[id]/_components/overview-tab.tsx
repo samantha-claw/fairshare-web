@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { useTranslations, useLocale } from "next-intl";
 import { formatCurrency } from "@/lib/utils";
+import { formatMoney, toMinorUnitsOrNull } from "@/lib/money";
 import { motion, useSpring, useTransform, animate } from "framer-motion";
 import {
   Wallet,
@@ -20,7 +21,7 @@ import { bucketByCurrency, formatBalanceAmount } from "@/lib/currency-balances";
 import type { CurrencyBalance } from "@/types/group";
 
 interface OverviewTabProps {
-  totalGroupExpenses: number;
+  totalGroupExpensesMinor: number;
   myNetBalance: number;
   balances: CurrencyBalance[] | null;
   currency: string;
@@ -31,7 +32,8 @@ interface OverviewTabProps {
 interface AnimatedBalanceCardProps {
   title: string;
   subtitle: string;
-  amount: number;
+  /** The amount in the currency's minor units (#112). */
+  amountMinor: number;
   currency: string;
   isPositive?: boolean | null;
   isVisible: boolean;
@@ -44,7 +46,7 @@ interface AnimatedBalanceCardProps {
 function AnimatedBalanceCard({
   title,
   subtitle,
-  amount,
+  amountMinor,
   currency,
   isPositive,
   isVisible,
@@ -55,17 +57,19 @@ function AnimatedBalanceCard({
 }: AnimatedBalanceCardProps) {
   const t = useTranslations("overviewTab");
   const springValue = useSpring(0, { damping: 100, stiffness: 100 });
+  // #112: the animation runs on minor units and the integer is formatted, so the frame-by-frame
+  // value never becomes a float major amount the formatter has to round.
   const displayValue = useTransform(springValue, (latest) => {
-    return formatCurrency(latest, currency, locale);
+    return formatMoney(Math.round(latest), currency, locale);
   });
 
   useEffect(() => {
-    const controls = animate(springValue, Math.abs(amount), {
+    const controls = animate(springValue, Math.abs(amountMinor), {
       duration: 2,
       ease: "easeOut",
     });
     return () => controls.stop();
-  }, [amount, springValue]);
+  }, [amountMinor, springValue]);
 
   const getAccentClasses = () => {
     if (accentColor === "positive") {
@@ -180,7 +184,7 @@ function AnimatedBalanceCard({
 }
 
 export function OverviewTab({
-  totalGroupExpenses,
+  totalGroupExpensesMinor,
   myNetBalance,
   balances,
   currency,
@@ -210,7 +214,7 @@ export function OverviewTab({
         <AnimatedBalanceCard
           title={t("totalExpenses")}
           subtitle={t("allGroupExpenses")}
-          amount={totalGroupExpenses}
+          amountMinor={totalGroupExpensesMinor}
           currency={currency}
           isVisible={showTotal}
           onToggleVisibility={() => setShowTotal(!showTotal)}
@@ -223,7 +227,7 @@ export function OverviewTab({
         <AnimatedBalanceCard
           title={t("myBalance")}
           subtitle={t("yourNetPosition")}
-          amount={Math.abs(myNetBalance)}
+          amountMinor={toMinorUnitsOrNull(Math.abs(myNetBalance), currency) ?? 0}
           currency={currency}
           isPositive={myNetBalance !== 0 ? isPositive : null}
           isVisible={showMyBalance}

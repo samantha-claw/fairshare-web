@@ -21,7 +21,7 @@ describe("PDF settlement history pagination", () => {
     const report = GroupReportDocument({
       locale, group: { id: "group", name: "Fixture", currency: "USD", owner_id: "a", created_at: date },
       members: [], formerMembers: [], expenses: [], currencyBalances: [], plan: [], pendingSettlements: [],
-      completedSettlements: [settlement], totalGroupExpenses: 0,
+      completedSettlements: [settlement], totalGroupExpensesMinor: 0,
     });
     const all = nodes(report);
     const heading = all.find(({ props }) => props.children === (locale === "ar" ? "التسويات" : "SETTLEMENTS") && props.minPresenceAhead);

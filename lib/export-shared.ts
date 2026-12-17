@@ -19,7 +19,8 @@ export interface GroupExportData {
   formerMembers: Pick<Member, "id" | "display_name" | "username" | "full_name">[];
   pendingSettlements: Settlement[];
   completedSettlements: Settlement[];
-  totalGroupExpenses: number;
+  /** The group's expense total in the group currency's minor units (#112). */
+  totalGroupExpensesMinor: number;
   currentUserId?: string | null;
   locale?: string;
   /** Translated category name for a stored value; the caller owns the locale (#219). */

@@ -45,7 +45,7 @@ const report = (expenseCount: number) =>
     formerMembers: [],
     pendingSettlements: [],
     completedSettlements: [],
-    totalGroupExpenses: 10 * expenseCount,
+    totalGroupExpensesMinor: 10 * expenseCount,
     currentUserId: "c1",
     locale: "ar",
   } as never) as never;
