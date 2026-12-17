@@ -194,6 +194,11 @@ describe("#69 Popular groups balances", () => {
     expect(parts[0]).toContain(messages("en").dashboard.largestBalance);
     expect(parts[1]).toContain("KWD");
     expect(parts[2]).toContain("Flatmates");
+    // The amount is one unit and may not break internally: a wrapped "KWD" with "1,234.500" on the
+    // next line is a number separated from its currency, which is the defect class this caption is
+    // here to avoid. The span has no overflow, so nowrap moves the whole amount rather than clipping.
+    expect(caption.children[1].className).toContain("whitespace-nowrap");
+    expect(caption.children[1].className).not.toContain("overflow");
   });
 
   it("keeps the amount out of the horizontally scrolling strip, where it was clipped", () => {

@@ -109,7 +109,11 @@ export default function DashboardPage() {
                     // in its natural order - the label, then the number it describes, then the group.
                     <p className="mt-1 text-xs text-text-secondary" data-testid="chart-active-balance">
                       <span className="text-text-tertiary">{t('dashboard.largestBalance')}</span>{" "}
-                      <span className="font-medium text-text-primary">
+                      {/* The currency code and its digits are one unit: without nowrap a phone-width
+                          card broke "KWD" from "1,234.500", and digits alone read as an amount of
+                          nothing in particular. The span has no overflow, so this cannot clip - the
+                          parent still wraps and the whole amount moves to the next line together. */}
+                      <span className="whitespace-nowrap font-medium text-text-primary">
                         <bdi>{formatStoredAmount(activeGroup.net_balance, activeGroup.currency, locale)}</bdi>
                       </span>{" "}
                       <span className="text-text-tertiary">{activeGroup.group_name}</span>
