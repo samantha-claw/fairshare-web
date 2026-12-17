@@ -98,7 +98,7 @@ INSERT INTO auth.refresh_tokens (token, user_id, session_id)
 VALUES ('refresh-token-1', (SELECT v FROM t_ids WHERE k='u1')::text, 'c1212121-1212-1212-1212-121212121212');
 
 INSERT INTO public.profiles (id, username, display_name, avatar_url, bio, is_public)
-VALUES ((SELECT v FROM t_ids WHERE k='u1'), 'del_one', 'Del One', 'https://example.test/a.png', 'hi', true),
+VALUES ((SELECT v FROM t_ids WHERE k='u1'), 'del_one', 'Del One', 'https://lh3.googleusercontent.com/a.png', 'hi', true),
        ((SELECT v FROM t_ids WHERE k='u2'), 'del_two', 'Del Two', NULL, '', false),
        ((SELECT v FROM t_ids WHERE k='u3'), 'del_three', 'Del Three', NULL, '', false),
        ((SELECT v FROM t_ids WHERE k='u4'), 'del_four', 'Del Four', NULL, '', false),
