@@ -168,14 +168,22 @@ export function JoinGroupConfirmModal({
           .select("*", { count: "exact", head: true })
           .eq("group_id", groupId);
 
-        // Owner name
-        const ownerId = groupData.owner_id;
+        // Owner name. #275: the token RPC already returns the owner's display name, because it is
+        // the only thing that may show it to a non-member - reading `profiles` from here is refused
+        // by RLS before the join, which is why this screen said "Unknown" for a named owner. The
+        // direct read stays as the fallback for the legacy no-token path, where nothing supplies it.
         let ownerName = t("unknownOwner");
-        if (ownerId) {
+        const rpcOwnerName =
+          typeof groupData.owner_display_name === "string"
+            ? groupData.owner_display_name.trim()
+            : "";
+        if (rpcOwnerName) {
+          ownerName = rpcOwnerName;
+        } else if (groupData.owner_id) {
           const { data: ownerProfile } = await supabase
             .from("profiles")
             .select("display_name")
-            .eq("id", ownerId)
+            .eq("id", groupData.owner_id)
             .single();
           ownerName = ownerProfile?.display_name || t("unknownOwner");
         }
