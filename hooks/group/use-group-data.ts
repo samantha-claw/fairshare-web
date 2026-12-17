@@ -4,6 +4,7 @@ import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { usePathname, useRouter } from "@/i18n/navigation";
 import { currentPathWithSearch, loginHref } from "@/lib/auth/login-href";
 import { createClient } from "@/lib/supabase/client";
+import { sumMinorAmounts } from "@/lib/analysis-money";
 import {
   toSimplifiedTransfers,
   type SimplifiedTransfer,
@@ -47,7 +48,10 @@ export function useGroupData(groupId: string) {
   // #65: the group total, read separately from the expense list. `get_group_details` returns the 50
   // newest rows, so summing that list showed the total of a window that also changed between reloads
   // when rows shared a timestamp.
-  const [totalExpenses, setTotalExpenses] = useState(0);
+  const [totalExpensesMinor, setTotalExpensesMinor] = useState(0);
+  // #112 review: the sum leaves out a row it cannot read exactly. The count travels with the total so
+  // the overview can say the figure is not the whole group's, the same way the analysis tab does.
+  const [totalExpensesSkipped, setTotalExpensesSkipped] = useState(0);
 
   const [currentUser, setCurrentUser] = useState<string | null>(null);
   const [balances, setBalances] = useState<Balance[]>([]);
@@ -95,7 +99,8 @@ const fetchData = useCallback(async () => {
       // #160 — a code rather than a sentence. The page translates it, so an /ar visitor is not
       // shown English here, and this is the only error this hook sets.
       setError("not-found");
-      setTotalExpenses(0);
+      setTotalExpensesMinor(0);
+      setTotalExpensesSkipped(0);
       return;
     }
 
@@ -128,7 +133,11 @@ const fetchData = useCallback(async () => {
     // default, and nothing in this repo pins it), so one unbounded-looking select silently sums the
     // first 1000 rows - the same bug at a higher ceiling. So it pages until a short page arrives, and
     // orders by id because paging over an unordered set can repeat or skip rows.
-    let amountTotal = 0;
+    // #112: the total is summed in the group's own minor units, so a JPY group and a KWD group
+    // cannot pick up a float artifact on the way to the screen, the CSV or the PDF.
+    const groupCurrency = ((data.group as Group)?.currency as string) || "USD";
+    let amountMinor = 0;
+    let skippedRows = 0;
     for (let page = 0; page < EXPENSE_AMOUNT_MAX_PAGES; page++) {
       const { data: amountRows, error: amountError } = await supabase
         .from("expenses")
@@ -141,7 +150,9 @@ const fetchData = useCallback(async () => {
       if (version !== requestVersion.current) return;
 
       const rows = (amountRows ?? []) as { amount: number | string }[];
-      amountTotal += rows.reduce((sum, row) => sum + Number(row.amount), 0);
+      const pageSum = sumMinorAmounts(rows.map((row) => row.amount), groupCurrency);
+      amountMinor += pageSum.totalMinor;
+      skippedRows += pageSum.skipped;
       if (rows.length < EXPENSE_AMOUNT_PAGE) break;
       // A full last page means there may be more; anything shorter is the end. If the cap is ever hit
       // the total would be wrong, so it fails loudly instead of showing a number that is short.
@@ -149,7 +160,8 @@ const fetchData = useCallback(async () => {
         throw new Error("group total: too many expenses to sum in one pass");
       }
     }
-    setTotalExpenses(amountTotal);
+    setTotalExpensesMinor(amountMinor);
+    setTotalExpensesSkipped(skippedRows);
     setBalances((data.balances as Balance[]) || []);
     setCurrencyBalances(Array.isArray(data.balances_by_currency) ? data.balances_by_currency : null);
 
@@ -209,7 +221,9 @@ useEffect(() => {
   const canLeave = myNetBalance === 0;
 
   // #65: the state above, not a sum over `expenses`, which is only the newest 50 rows.
-  const totalGroupExpenses = totalExpenses;
+  const totalGroupExpensesMinor = totalExpensesMinor;
+  // The rows the total had to leave out. Zero for a group whose every amount is readable.
+  const totalGroupExpensesSkipped = totalExpensesSkipped;
 
   const allActivities: ActivityItem[] = useMemo(
     () =>
@@ -244,7 +258,8 @@ useEffect(() => {
     otherMembers,
     myNetBalance,
     canLeave,
-    totalGroupExpenses,
+    totalGroupExpensesMinor,
+    totalGroupExpensesSkipped,
     allActivities,
 
     refetch: fetchData,

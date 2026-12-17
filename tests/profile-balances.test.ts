@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { profileTotals, readProfileGroups } from "@/lib/profile/balances";
+import { profileBalances, readProfileGroups } from "@/lib/profile/balances";
 
 /**
  * The old browser formula, kept here only to show what it produced for the same ledger.
@@ -122,23 +122,41 @@ describe("readProfileGroups: the profile reads the server's balance (#36)", () =
   });
 });
 
-describe("profileTotals: derived from the server's per-group balance only (#36)", () => {
+describe("profileBalances: derived from the server's per-group balance only (#36, #112)", () => {
   const groups = [
     { group_id: "g-1", group_name: "A", currency: "USD", net_balance: 30, created_at: "" },
     { group_id: "g-2", group_name: "B", currency: "USD", net_balance: -12.5, created_at: "" },
     { group_id: "g-3", group_name: "C", currency: "USD", net_balance: 0, created_at: "" },
   ];
 
-  it("splits what is owed to me from what I owe, and nets them", () => {
-    expect(profileTotals(groups)).toEqual({ totalOwed: 30, totalOwes: 12.5, netBalance: 17.5 });
+  it("splits what is owed to me from what I owe, and nets them, in minor units", () => {
+    expect(profileBalances(groups)).toEqual({
+      owedToMe: [{ currency: "USD", minor: 3000 }],
+      iOwe: [{ currency: "USD", minor: 1250 }],
+      net: [{ currency: "USD", minor: 1750 }],
+      skipped: 0,
+    });
   });
 
-  it("is zero for a user with no groups", () => {
-    expect(profileTotals([])).toEqual({ totalOwed: 0, totalOwes: 0, netBalance: 0 });
+  it("is empty for a user with no groups", () => {
+    expect(profileBalances([])).toEqual({ owedToMe: [], iOwe: [], net: [], skipped: 0 });
   });
 
   it("counts a settled group as nothing on either side", () => {
     const settled = [{ ...groups[2] }];
-    expect(profileTotals(settled)).toEqual({ totalOwed: 0, totalOwes: 0, netBalance: 0 });
+    expect(profileBalances(settled)).toEqual({ owedToMe: [], iOwe: [], net: [], skipped: 0 });
+  });
+
+  it("keeps two currencies apart instead of adding them (#112)", () => {
+    const mixed = [
+      { group_id: "g-1", group_name: "A", currency: "USD", net_balance: 30, created_at: "" },
+      { group_id: "g-2", group_name: "B", currency: "EGP", net_balance: 500, created_at: "" },
+    ];
+
+    // 530 is what the old total said, in whichever currency came first.
+    expect(profileBalances(mixed).owedToMe).toEqual([
+      { currency: "EGP", minor: 50000 },
+      { currency: "USD", minor: 3000 },
+    ]);
   });
 });

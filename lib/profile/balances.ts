@@ -12,6 +12,8 @@
 // share, and pending settlements are in neither number, because `group_balances` counts only completed
 // ones exactly as the old filter did.
 import type { ProfileGroup } from "@/types/profile";
+import { balanceTotalsByCurrency } from "@/lib/currency-totals";
+import type { BalanceTotals } from "@/lib/currency-totals";
 
 /** One row of `get_dashboard_data()`'s `groups` array (20261212190000_group_members_soft_leave.sql). */
 interface DashboardGroupRow {
@@ -55,23 +57,13 @@ export function readProfileGroups(rows: unknown): ProfileGroup[] {
 }
 
 /**
- * The two totals the profile card shows, derived from the server's per-group balance and nothing else,
- * so they can only ever agree with the group page.
+ * The three money stats the profile card shows, one subtotal per currency (#112).
  *
- * Note what this does not do: the sum is across groups that may hold different currencies, exactly as
- * the previous code summed them. Making these per-currency is a display change for the card, not a
- * balance change, and is not part of #36.
+ * The old version summed every group's net_balance into three plain numbers, so a user with groups in
+ * two currencies saw one figure that added them together, and the card formatted it with `undefined`
+ * and read as USD. The arithmetic now goes through the same per-currency subtotals the dashboard uses,
+ * in exact minor units, so the two surfaces cannot disagree.
  */
-export function profileTotals(groups: ProfileGroup[]): {
-  totalOwed: number;
-  totalOwes: number;
-  netBalance: number;
-} {
-  let totalOwed = 0;
-  let totalOwes = 0;
-  for (const group of groups) {
-    if (group.net_balance > 0) totalOwed += group.net_balance;
-    else if (group.net_balance < 0) totalOwes += Math.abs(group.net_balance);
-  }
-  return { totalOwed, totalOwes, netBalance: totalOwed - totalOwes };
+export function profileBalances(groups: ProfileGroup[]): BalanceTotals {
+  return balanceTotalsByCurrency(groups);
 }

@@ -18,9 +18,9 @@ vi.mock("@/hooks/use-dashboard", () => ({
     profile: { display_name: "Sample", avatar_url: "", username: "sample" },
     groups: h.groups,
     recentExpenses: [],
-    totalOwedToMe: 0,
-    totalIOwe: 0,
-    totalNet: 0,
+    balanceTotals: balanceTotalsByCurrency(
+      h.groups as { net_balance: number; currency: string }[]
+    ),
     displayName: "Sample",
     avatarUrl: "",
     handleSignOut: vi.fn(),
@@ -36,6 +36,7 @@ vi.mock("@/i18n/navigation", () => ({
   usePathname: () => "/en/dashboard",
 }));
 
+import { balanceTotalsByCurrency } from "@/lib/currency-totals";
 import DashboardPage from "@/app/[locale]/dashboard/page";
 
 const messages = (locale: string) =>

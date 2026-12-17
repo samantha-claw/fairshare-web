@@ -179,8 +179,26 @@ export function formatStoredAmount(
 }
 
 /**
- * The exact decimal text for an amount in minor units, with the currency's own precision.
+ * One stored amount in minor units, or null when it cannot be read exactly.
+ *
+ * Null rather than a throw, because one unreadable row must not take out a page or an export; and
+ * null rather than a silent 0, because a value carrying more decimal places than the currency holds
+ * is a data problem that should show up as missing rather than quietly become zero.
  */
+export function toMinorUnitsOrNull(
+  amount: number | string | null | undefined,
+  currency: string
+): MinorUnits | null {
+  if (amount === null || amount === undefined) return null;
+  try {
+    return toMinorUnits(amount, currency);
+  } catch (error) {
+    if (error instanceof MoneyError) return null;
+    throw error;
+  }
+}
+
+/** The exact decimal text for an amount in minor units, with the currency's own precision. */
 export function fromMinorUnits(minor: MinorUnits, currency: string): string {
   const code = normalizeCurrency(currency);
   const exponent = currencyExponent(code);
