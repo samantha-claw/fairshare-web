@@ -16,6 +16,8 @@ import { resolve } from "node:path";
 const h = vi.hoisted(() => ({
   rpcResult: null as Record<string, unknown> | null,
   profileResult: null as { display_name?: string } | null,
+  /** What the client-side count on `group_members` answers - 0 for a non-member, as RLS does. */
+  clientMemberCount: 0,
 }));
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({}) }));
@@ -37,7 +39,7 @@ vi.mock("@/lib/supabase/client", () => ({
       const result =
         table === "profiles"
           ? { data: h.profileResult, error: null }
-          : { data: null, error: null, count: 0 };
+          : { data: null, error: null, count: h.clientMemberCount };
       const chain: Record<string, unknown> = {
         select: () => chain,
         eq: () => chain,
@@ -67,6 +69,7 @@ afterEach(() => {
   cleanup();
   h.rpcResult = null;
   h.profileResult = null;
+  h.clientMemberCount = 0;
 });
 
 describe("#275 the invite preview's owner name", () => {
@@ -86,6 +89,58 @@ describe("#275 the invite preview's owner name", () => {
 
     await waitFor(() => expect(screen.getByText(/Nour/)).toBeTruthy());
     expect(screen.queryByText(/Unknown/)).toBeNull();
+  });
+
+  it("shows the member count the RPC returned, not the zero a non-member's own query answers", async () => {
+    h.rpcResult = {
+      id: "g1",
+      name: "Flat 3",
+      currency: "USD",
+      owner_id: "u9",
+      owner_display_name: "Nour",
+      owner_avatar_url: "",
+      member_count: 3,
+    };
+    h.clientMemberCount = 0;
+
+    renderModal("en");
+
+    // "3 members", from the RPC. The old screen said "No members yet" for this same group.
+    await waitFor(() => expect(screen.getByText(/3 members/)).toBeTruthy());
+    expect(screen.queryByText(/No members yet/)).toBeNull();
+  });
+
+  it("falls back to the client count only when the RPC does not return one", async () => {
+    h.rpcResult = {
+      id: "g1",
+      name: "Flat 3",
+      currency: "USD",
+      owner_id: "u9",
+      owner_display_name: "Nour",
+      owner_avatar_url: "",
+    };
+    h.clientMemberCount = 2;
+
+    renderModal("en");
+
+    await waitFor(() => expect(screen.getByText(/2 members/)).toBeTruthy());
+  });
+
+  it("treats a null count from the RPC as no count rather than as zero members", async () => {
+    h.rpcResult = {
+      id: "g1",
+      name: "Flat 3",
+      currency: "USD",
+      owner_id: "u9",
+      owner_display_name: "Nour",
+      owner_avatar_url: "",
+      member_count: null,
+    };
+    h.clientMemberCount = 4;
+
+    renderModal("en");
+
+    await waitFor(() => expect(screen.getByText(/4 members/)).toBeTruthy());
   });
 
   it("falls back to the unknown-owner wording only when the RPC has no name either", async () => {
