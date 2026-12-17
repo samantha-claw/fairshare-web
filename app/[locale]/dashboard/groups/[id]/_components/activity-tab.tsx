@@ -2,7 +2,7 @@
 
 import { Link } from "@/i18n/navigation";
 import { motion } from "framer-motion";
-import { formatCurrency } from "@/lib/utils";
+import { formatStoredAmount } from "@/lib/money";
 import { Avatar } from "@/components/ui/avatar";
 import { Receipt, Handshake, ArrowRight, Calendar } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
@@ -177,7 +177,7 @@ export function ActivityTab({ allActivities, currency }: ActivityTabProps) {
                         isSettleUp ? "text-positive" : "text-text-primary"
                       }`}
                     >
-                      {formatCurrency(exp.amount, currency, locale)}
+                      {formatStoredAmount(exp.amount, currency, locale)}
                     </p>
                   </div>
                 </div>
@@ -284,7 +284,7 @@ export function ActivityTab({ allActivities, currency }: ActivityTabProps) {
                   </div>
 
                   <p className="text-lg font-bold text-positive">
-                    {formatCurrency(s.amount, currency, locale)}
+                    {formatStoredAmount(s.amount, currency, locale)}
                   </p>
                 </div>
               </div>

@@ -2,7 +2,7 @@
 
 import { Modal } from "@/components/ui/modal";
 import { Spinner } from "@/components/ui/spinner";
-import { formatCurrency } from "@/lib/utils";
+import { formatStoredAmount } from "@/lib/money";
 import { useTranslations, useLocale } from "next-intl";
 import type { Group, Member } from "@/types/group";
 
@@ -170,8 +170,8 @@ export function SettingsModal({
                 <p className="text-xs text-amber-800">
                   {t("settleFirst")}{" "}
                   {myNetBalance > 0
-                    ? t("settleFirstOwed", { amount: formatCurrency(myNetBalance, group.currency, locale) })
-                    : t("settleFirstOwe", { amount: formatCurrency(Math.abs(myNetBalance), group.currency, locale) })}
+                    ? t("settleFirstOwed", { amount: formatStoredAmount(myNetBalance, group.currency, locale) })
+                    : t("settleFirstOwe", { amount: formatStoredAmount(Math.abs(myNetBalance), group.currency, locale) })}
                 </p>
               </div>
             ) : (
