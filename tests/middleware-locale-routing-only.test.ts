@@ -24,7 +24,11 @@ describe("#31 the middleware is locale routing only", () => {
 
   it("still builds and returns the next-intl middleware", () => {
     expect(SOURCE).toContain("createMiddleware(routing)");
-    expect(SOURCE).toMatch(/return intlMiddleware\(request\)/);
+    // #32 wraps this call to attach the CSP and the nonce to its response. What #31 protects is that
+    // the response is still the intl middleware's, so this asserts the call is what is returned and
+    // that no second response is built in this file.
+    expect(SOURCE).toMatch(/return [^\n]*intlMiddleware\(request\)/);
+    expect(SOURCE.match(/NextResponse\./g) ?? []).toHaveLength(0);
   });
 
   it("still matches the app's pages and keeps static assets out", () => {
