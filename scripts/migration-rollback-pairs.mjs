@@ -34,17 +34,27 @@ export function migrationNameFor(rollback) {
 }
 
 /**
- * The two ways the directories can disagree, given their file names.
+ * The ways the two directories can disagree, given their raw file names.
  *
- * @param {readonly string[]} migrations file names under the migrations directory
- * @param {readonly string[]} rollbacks file names under the rollback directory
- * @returns {{ missing: string[], orphaned: string[] }} sorted file names, empty when they correspond
+ * The lists are the directory listings, not a pre-filtered `.sql` subset: a file in
+ * `supabase/migrations/` that is not a `.sql` migration is reported rather than dropped. [DB] found
+ * that hole by dropping a real migration in as `99999999999999_probe.SQL`, which the case-sensitive
+ * filter ignored while the check reported everything paired - a guard against silent bypass should
+ * not be bypassable by a file extension.
+ *
+ * @param {readonly string[]} migrations every file name under the migrations directory
+ * @param {readonly string[]} rollbacks every file name under the rollback directory
+ * @returns {{ unexpected: string[], missing: string[], orphaned: string[] }} sorted file names,
+ *          all empty when the two directories correspond
  */
 export function rollbackProblems(migrations, rollbacks) {
   const rollbackSet = new Set(rollbacks);
   const migrationSet = new Set(migrations);
 
+  const unexpected = migrations.filter((name) => !name.endsWith(MIGRATION_SUFFIX)).sort();
+
   const missing = migrations
+    .filter((migration) => migration.endsWith(MIGRATION_SUFFIX))
     .filter((migration) => !rollbackSet.has(rollbackNameFor(migration)))
     .sort();
 
@@ -55,14 +65,19 @@ export function rollbackProblems(migrations, rollbacks) {
     })
     .sort();
 
-  return { missing, orphaned };
+  return { unexpected, missing, orphaned };
 }
 
 /** A readable failure, or null when the two directories correspond. */
-export function describeProblems({ missing, orphaned }) {
-  if (missing.length === 0 && orphaned.length === 0) return null;
+export function describeProblems({ unexpected, missing, orphaned }) {
+  if (unexpected.length === 0 && missing.length === 0 && orphaned.length === 0) return null;
 
   const lines = [];
+  for (const name of unexpected) {
+    lines.push(
+      `  ${MIGRATIONS_DIR}/${name} is not a ${MIGRATION_SUFFIX} migration, so no rollback can be matched to it`
+    );
+  }
   for (const migration of missing) {
     lines.push(`  ${MIGRATIONS_DIR}/${migration} has no ${ROLLBACK_DIR}/${rollbackNameFor(migration)}`);
   }
@@ -80,9 +95,9 @@ function fileNames(dir) {
 
 function main() {
   const root = process.cwd();
-  const migrations = fileNames(join(root, MIGRATIONS_DIR)).filter((name) =>
-    name.endsWith(MIGRATION_SUFFIX)
-  );
+  // The raw listings: a file that is not a `.sql` migration is a problem, not something to filter
+  // out before asking whether every migration is paired.
+  const migrations = fileNames(join(root, MIGRATIONS_DIR));
   const rollbacks = fileNames(join(root, ROLLBACK_DIR));
 
   const problems = rollbackProblems(migrations, rollbacks);

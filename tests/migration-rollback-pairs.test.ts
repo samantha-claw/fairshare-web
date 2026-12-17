@@ -7,6 +7,11 @@
 // These tests do two things: they pin the comparison itself on fixtures, so a broken comparison fails
 // here rather than passing over a clean tree, and they run it against the real directories. The last
 // test pins the wiring, because a check that no CI job runs is the gap this issue is about.
+//
+// Both directories are read raw, never pre-filtered. [DB] found the difference: a pre-filtered list
+// drops a file the filter does not recognise, so a migration saved as `probe.SQL` was invisible to
+// the check and the naming test that looped over the same filtered list agreed with it. A guard
+// against silent bypass should not be bypassable by a file extension.
 import { describe, expect, it } from "vitest";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -25,7 +30,7 @@ const files = (dir: string) =>
     .filter((name) => statSync(join(process.cwd(), dir, name)).isFile())
     .sort();
 
-const migrations = files(MIGRATIONS_DIR).filter((name) => name.endsWith(MIGRATION_SUFFIX));
+const migrations = files(MIGRATIONS_DIR);
 const rollbacks = files(ROLLBACK_DIR);
 
 describe("#310 the comparison itself", () => {
@@ -37,7 +42,7 @@ describe("#310 the comparison itself", () => {
 
   it("passes a tree where every migration is paired", () => {
     const paired = rollbackProblems(["a.sql", "b.sql"], ["a.rollback.sql", "b.rollback.sql"]);
-    expect(paired).toEqual({ missing: [], orphaned: [] });
+    expect(paired).toEqual({ unexpected: [], missing: [], orphaned: [] });
     expect(describeProblems(paired)).toBeNull();
   });
 
@@ -66,26 +71,40 @@ describe("#310 the comparison itself", () => {
     expect(problems.missing).toEqual(["a.sql"]);
     expect(problems.orphaned).toEqual(["a_rollback.sql"]);
   });
+
+  it("catches a migration whose extension is not .sql, the hole [DB] found", () => {
+    // A copy of a real migration saved as `99999999999999_probe.SQL` used to leave the check
+    // reporting everything paired and exiting 0, because the case-sensitive filter dropped it before
+    // anything looked at it.
+    const problems = rollbackProblems(["a.sql", "99999999999999_probe.SQL"], ["a.rollback.sql"]);
+    expect(problems.unexpected).toEqual(["99999999999999_probe.SQL"]);
+    expect(describeProblems(problems)).toContain("99999999999999_probe.SQL");
+    // The paired migration is still paired: the probe is reported as a problem, not as a gap.
+    expect(problems.missing).toEqual([]);
+  });
 });
 
 describe("#310 the real directories", () => {
   it("has migrations to check, so a renamed or emptied directory cannot pass silently", () => {
-    expect(migrations.length).toBeGreaterThan(0);
+    expect(migrations.filter((name) => name.endsWith(MIGRATION_SUFFIX)).length).toBeGreaterThan(0);
     expect(rollbacks.length).toBeGreaterThan(0);
   });
 
   it("gives every migration a rollback and every rollback a migration", () => {
     const problems = rollbackProblems(migrations, rollbacks);
+    expect(problems.unexpected, describeProblems(problems) ?? undefined).toEqual([]);
     expect(problems.missing, describeProblems(problems) ?? undefined).toEqual([]);
     expect(problems.orphaned, describeProblems(problems) ?? undefined).toEqual([]);
   });
 
   it("follows the naming convention in both directories", () => {
+    // Over the raw listings, so a file that is not a `.sql` migration fails here too rather than
+    // being filtered out of the loop that is meant to catch it.
     for (const migration of migrations) {
-      expect(migration.endsWith(MIGRATION_SUFFIX)).toBe(true);
+      expect(migration.endsWith(MIGRATION_SUFFIX), `${MIGRATIONS_DIR}/${migration}`).toBe(true);
     }
     for (const rollback of rollbacks) {
-      expect(rollback.endsWith(ROLLBACK_SUFFIX)).toBe(true);
+      expect(rollback.endsWith(ROLLBACK_SUFFIX), `${ROLLBACK_DIR}/${rollback}`).toBe(true);
     }
   });
 });
