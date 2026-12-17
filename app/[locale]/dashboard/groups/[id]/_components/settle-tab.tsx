@@ -329,7 +329,9 @@ export function SettleTab({
                           {isSender ? tCommon("you") : fromName}
                         </p>
                         <p className="text-xs text-negative">
-                          {tBalances("owes")}
+                          {/* #70: the row's subject decides the verb. "You" + "Owes" read as
+                              "You Owes"; the overview tab already branches this way. */}
+                          {isSender ? tBalances("youOwe") : tBalances("owes")}
                         </p>
                       </div>
                       <div className="flex items-center gap-2">

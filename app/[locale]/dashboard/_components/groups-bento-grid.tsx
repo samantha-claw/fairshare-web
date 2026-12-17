@@ -6,6 +6,7 @@
 import { Link } from "@/i18n/navigation";
 import { formatStoredAmount } from "@/lib/money";
 import { motion } from "framer-motion";
+import { useState } from "react";
 import { Wallet, Users } from "lucide-react";
 import type { GroupBalance } from "@/types/dashboard";
 import { useLocale, useTranslations } from "next-intl";
@@ -45,11 +46,38 @@ const STATUS_COLORS = {
 interface GlassGroupCardProps {
   group: GroupBalance;
   status: keyof typeof STATUS_COLORS;
-  isFeatured?: boolean;
   isOwner: boolean;
 }
 
-function GlassGroupCard({ group, status, isFeatured, isOwner }: GlassGroupCardProps) {
+/**
+ * #76: the cover is decoration, so it carries no alt text and a source that fails to load is
+ * replaced rather than left as the browser's broken-image icon. `components/ui/avatar.tsx` already
+ * drops a failed source the same way; a card with no cover then looks deliberate.
+ */
+function GroupCover({ src }: { src: string }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) {
+    return (
+      <div
+        data-testid="group-cover-placeholder"
+        className="h-full w-full bg-gradient-to-br from-surface-2 to-surface"
+        aria-hidden
+      />
+    );
+  }
+  return (
+    <motion.img
+      src={src}
+      alt=""
+      aria-hidden
+      data-testid="group-cover"
+      onError={() => setFailed(true)}
+      className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-110"
+    />
+  );
+}
+
+function GlassGroupCard({ group, status, isOwner }: GlassGroupCardProps) {
   const statusStyle = STATUS_COLORS[status];
   const locale = useLocale();
   const t = useTranslations("groupsBentoGrid");
@@ -74,7 +102,6 @@ function GlassGroupCard({ group, status, isFeatured, isOwner }: GlassGroupCardPr
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.4 }}
-      className={isFeatured ? "sm:col-span-2" : ""}
     >
       <Link
         href={`/dashboard/groups/${group.group_id}`}
@@ -82,11 +109,7 @@ function GlassGroupCard({ group, status, isFeatured, isOwner }: GlassGroupCardPr
       >
         {/* Image Section */}
         <div className="relative aspect-[16/9] overflow-hidden">
-          <motion.img
-            src={image}
-            alt={group.group_name}
-            className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-110"
-          />
+          <GroupCover src={image} />
           <div className="absolute inset-0 bg-gradient-to-t from-background/80 to-transparent opacity-60 transition-opacity duration-300 group-hover:opacity-40" />
           
           {/* Tags/Badges */}
@@ -199,13 +222,12 @@ export function GroupsBentoGrid({ groups, userId }: GroupsBentoGridProps) {
 
   return (
     <div className="grid auto-rows-[minmax(280px,auto)] grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-2">
-      {groups.slice(0, 6).map((group, index) => {
+      {groups.slice(0, 6).map((group) => {
         const status = group.net_balance > 0
           ? "positive"
           : group.net_balance < 0
           ? "negative"
           : "neutral";
-        const isFeatured = index === 0;
         const isOwner = group.owner_id === userId;
 
         return (
@@ -213,7 +235,6 @@ export function GroupsBentoGrid({ groups, userId }: GroupsBentoGridProps) {
             key={group.group_id}
             group={group}
             status={status}
-            isFeatured={isFeatured}
             isOwner={isOwner}
           />
         );

@@ -123,8 +123,9 @@ export default function DashboardPage() {
                         style={{ height: `${height}%` }}
                       >
                         {isActive && (
-                          <div className="absolute -top-12 left-1/2 transform -translate-x-1/2 bg-surface text-text-primary px-3 py-1 rounded-lg text-xs font-bold shadow-md whitespace-nowrap">
-                            {group.net_balance > 0 ? "+" : ""}{group.net_balance.toLocaleString(locale === "ar" ? "ar-SA" : "en-US", { maximumFractionDigits: 0 })}
+                          <div data-testid="chart-tooltip" className="absolute -top-12 left-1/2 transform -translate-x-1/2 bg-surface text-text-primary px-3 py-1 rounded-lg text-xs font-bold shadow-md whitespace-nowrap">
+                            {group.net_balance > 0 ? "+" : ""}
+                            {formatStoredAmount(group.net_balance, group.currency, locale)}
                             <div className="absolute -bottom-1 left-1/2 transform -translate-x-1/2 w-2 h-2 bg-surface rotate-45" />
                           </div>
                         )}
@@ -313,7 +314,8 @@ export default function DashboardPage() {
                         group.net_balance > 0 ? "text-positive" :
                         group.net_balance < 0 ? "text-negative" : "text-text-secondary"
                       }`}>
-                        {group.net_balance > 0 ? "+" : ""}{group.net_balance.toFixed(0)}
+                        {group.net_balance > 0 ? "+" : ""}
+                        {formatStoredAmount(group.net_balance, group.currency, locale)}
                       </span>
                     </div>
                   </Link>
