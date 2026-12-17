@@ -6,7 +6,7 @@
 // ordering (replacement performs no remove), that removal still removes, and that a refused remove
 // reaches the screen instead of the console.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, renderHook, waitFor } from "@testing-library/react";
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 
 const ME = "11111111-2222-3333-4444-555555555555";
 const PUBLIC_URL = `https://xyz.supabase.co/storage/v1/object/public/avatars/${ME}/profile_image`;
@@ -113,8 +113,12 @@ describe("#230 avatar object deletion", () => {
     result.current.handleAvatarSelect(file);
     await waitFor(() => expect(result.current.avatarFile).toBe(file));
 
-    await result.current.handleSave(save);
-    await waitFor(() => expect(result.current.saving).toBe(false));
+    // #273: the save has to be driven inside act. Awaiting it alone leaves the state updates queued,
+    // and the assertion below then reads the snapshot from before the save: the wait on `saving` is
+    // satisfied by the pre-save value, so it never waits for the render that carries the result.
+    await act(async () => {
+      await result.current.handleSave(save);
+    });
 
     // The upload landed on the constant path...
     expect(h.upload).toHaveBeenCalledTimes(1);
@@ -132,8 +136,9 @@ describe("#230 avatar object deletion", () => {
     result.current.handleAvatarRemove();
     await waitFor(() => expect(result.current.avatarRemoved).toBe(true));
 
-    await result.current.handleSave(save);
-    await waitFor(() => expect(result.current.saving).toBe(false));
+    await act(async () => {
+      await result.current.handleSave(save);
+    });
 
     expect(h.remove).toHaveBeenCalledWith([`${ME}/profile_image`]);
     // The refusal is on screen, not in the console, and it is a code the page translates.
