@@ -129,15 +129,43 @@ describe("#69 Popular groups balances", () => {
     expect(row.textContent).toContain("+$40.00");
   });
 
-  it("formats the chart tooltip with the currency too, instead of a rounded bare number", () => {
-    // The same defect had a second site: the bubble on the tallest bar used `toLocaleString` with
-    // `maximumFractionDigits: 0`. One group makes it the tallest bar, so the bubble is rendered.
+  it("formats the chart's active balance with the currency too, instead of a rounded bare number", () => {
+    // The same defect had a second site: the amount drawn on the tallest bar used `toLocaleString`
+    // with `maximumFractionDigits: 0`. One group makes it the tallest bar, so the line is rendered.
     h.groups = [group({ net_balance: 1234.5, currency: "USD" })];
     renderPage("en");
 
-    const tooltip = screen.getByTestId("chart-tooltip");
-    expect(tooltip.textContent).not.toContain("1,235");
-    expect(tooltip.textContent).toContain("$1,234.50");
+    const caption = screen.getByTestId("chart-active-balance");
+    expect(caption.textContent).not.toContain("1,235");
+    expect(caption.textContent).toContain("$1,234.50");
+  });
+
+  it("names the group whose balance the caption shows, and it is the highlighted bar", () => {
+    h.groups = [
+      group({ group_id: "g1", group_name: "Flatmates", net_balance: 40, currency: "USD" }),
+      group({ group_id: "g2", group_name: "Trip", net_balance: -400, currency: "USD" }),
+    ];
+    renderPage("en");
+
+    // 400 is the largest magnitude, so Trip is the highlighted bar and the caption's subject.
+    const caption = screen.getByTestId("chart-active-balance");
+    expect(caption.textContent).toContain("Trip");
+    expect(caption.textContent).toContain("-$400.00");
+    expect(caption.textContent).not.toContain("Flatmates");
+  });
+
+  it("keeps the amount out of the horizontally scrolling strip, where it was clipped", () => {
+    // The bubble was absolutely positioned over the bar inside `overflow-x-auto`. A scroll container
+    // clips on both axes, so on a narrow screen the first and last bubbles were cut in half. The
+    // amount is in the card header now; this asserts nothing puts it back into the scroller.
+    h.groups = [group({ net_balance: 1234.5, currency: "SDG" })];
+    const { container } = renderPage("en");
+
+    const caption = screen.getByTestId("chart-active-balance");
+    const scroller = container.querySelector(".overflow-x-auto");
+    expect(scroller).not.toBeNull();
+    expect(scroller?.contains(caption)).toBe(false);
+    expect(scroller?.textContent ?? "").not.toContain("1,234.50");
   });
 
   it("shows a dash rather than a rounded number when the balance is not an amount of its currency", () => {
