@@ -107,7 +107,7 @@ describe("#155 the spending card", () => {
   });
 
   it("formats the row itself with the page's locale, not a hardcoded one", async () => {
-    const { formatCurrency } = await import("@/lib/utils");
+    const { formatStoredAmount } = await import("@/lib/money");
     h.groups = [group({ net_balance: 0, other_currency_balances: [{ currency: "EUR", net_balance: 40 }] })];
 
     const rowText = (locale: "en" | "ar") => {
@@ -124,8 +124,8 @@ describe("#155 the spending card", () => {
     // satisfied by the zero totals, which is exactly the hole this closes.
     const arRow = rowText("ar");
     const enRow = rowText("en");
-    const arAmount = formatCurrency(40, "EUR", "ar");
-    const enAmount = formatCurrency(40, "EUR", "en");
+    const arAmount = formatStoredAmount(40, "EUR", "ar");
+    const enAmount = formatStoredAmount(40, "EUR", "en");
 
     // The two locales render this currency differently: the Arabic form puts the amount first with a
     // right-to-left mark, the English form puts the symbol first. If they ever matched, the two

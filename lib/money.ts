@@ -158,8 +158,8 @@ export function toMinorUnits(amount: string | number, currency: string): MinorUn
  *
  * **Not for a total this client added up.** A float sum can land on 1234.5600000000001, which this
  * would turn into a dash; a screen that sums has to sum in minor units first (#112 slice 2) and
- * format the integer. `formatCurrency` keeps its rounding bridge for exactly those sites until they
- * move.
+ * format the integer. Every such screen does that now, which is why the rounding bridge that used to
+ * live in `formatCurrency` is gone with that function.
  */
 export function formatStoredAmount(
   amount: number | string | null | undefined,
@@ -167,8 +167,8 @@ export function formatStoredAmount(
   locale = "en-US"
 ): string {
   if (amount === null || amount === undefined) return "\u2014";
-  // The same #39 rule formatCurrency applies: a stored row can carry any three letters, and an
-  // unknown code should read as the default currency rather than as one that does not exist.
+  // #39: a stored row can carry any three letters, and an unknown code should read as the default
+  // currency rather than as one that does not exist. This is now the only place that rule lives.
   const code = isSupportedCurrency(currency) ? currency.trim().toUpperCase() : "USD";
   try {
     return formatMoney(toMinorUnits(amount, code), code, locale);
