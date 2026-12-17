@@ -148,7 +148,39 @@ export function toMinorUnits(amount: string | number, currency: string): MinorUn
   return toSafeNumber(scaled, "invalid_amount");
 }
 
-/** The exact decimal text for an amount in minor units, with the currency's own precision. */
+/**
+ * One stored amount as money, or a dash when it cannot be read exactly.
+ *
+ * For a value that is already exact: a `numeric(12,2)` row, or a balance the server computed. It
+ * converts once through `toMinorUnits` and formats the integer, so no float is ever rounded at
+ * display. A value that is more precise than the currency holds is not a real amount, and a dash is
+ * the honest thing to show rather than a number rounded into existence.
+ *
+ * **Not for a total this client added up.** A float sum can land on 1234.5600000000001, which this
+ * would turn into a dash; a screen that sums has to sum in minor units first (#112 slice 2) and
+ * format the integer. `formatCurrency` keeps its rounding bridge for exactly those sites until they
+ * move.
+ */
+export function formatStoredAmount(
+  amount: number | string | null | undefined,
+  currency: string,
+  locale = "en-US"
+): string {
+  if (amount === null || amount === undefined) return "\u2014";
+  // The same #39 rule formatCurrency applies: a stored row can carry any three letters, and an
+  // unknown code should read as the default currency rather than as one that does not exist.
+  const code = isSupportedCurrency(currency) ? currency.trim().toUpperCase() : "USD";
+  try {
+    return formatMoney(toMinorUnits(amount, code), code, locale);
+  } catch (error) {
+    if (error instanceof MoneyError) return "\u2014";
+    throw error;
+  }
+}
+
+/**
+ * The exact decimal text for an amount in minor units, with the currency's own precision.
+ */
 export function fromMinorUnits(minor: MinorUnits, currency: string): string {
   const code = normalizeCurrency(currency);
   const exponent = currencyExponent(code);

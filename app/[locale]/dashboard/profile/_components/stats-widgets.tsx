@@ -6,6 +6,7 @@
 import { Link } from "@/i18n/navigation";
 import { useTranslations, useLocale } from "next-intl";
 import { formatCurrency } from "@/lib/utils";
+import { formatStoredAmount } from "@/lib/money";
 import { ArrowUpRight } from "lucide-react";
 import type { ProfileStats, ProfileGroup } from "@/types/profile";
 
@@ -152,7 +153,7 @@ export function StatsWidgets({
                   >
                     {group.net_balance > 0 && "+"}
                     {group.net_balance < 0 && "−"}
-                    {formatCurrency(group.net_balance, group.currency, locale)}
+                    {formatStoredAmount(Math.abs(group.net_balance), group.currency, locale)}
                   </span>
                   <ArrowUpRight className="h-3.5 w-3.5 text-gray-300 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-indigo-400" />
                 </div>
