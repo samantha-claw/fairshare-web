@@ -294,6 +294,7 @@
     "title": "Dashboard",
     "subtitle": "Your financial overview",
     "financialView": "Financial view",
+    "largestBalance": "Largest balance",
     "last7Days": "Last 7 days",
     "last30Days": "Last 30 days",
     "netBalance": "net balance",
