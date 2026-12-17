@@ -1,12 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  cn,
-  formatCurrency,
-  formatSignedCurrency,
-  getAvatarGradient,
-  getInitials,
-} from "@/lib/utils";
+import { cn, getAvatarGradient, getInitials } from "@/lib/utils";
 
 describe("cn", () => {
   it("joins class names and drops falsy ones", () => {
@@ -60,44 +54,5 @@ describe("getAvatarGradient", () => {
 
   it("always returns a gradient class", () => {
     expect(getAvatarGradient("someone")).toMatch(/^bg-gradient-to-br from-/);
-  });
-});
-
-describe("formatCurrency", () => {
-  it("formats USD with two decimals", () => {
-    expect(formatCurrency(1234.5)).toBe("$1,234.50");
-  });
-
-  it("honours the currency argument", () => {
-    expect(formatCurrency(10, "EUR", "en-IE")).toContain("10.00");
-  });
-});
-
-describe("formatSignedCurrency", () => {
-  it("marks a positive amount with a plus", () => {
-    expect(formatSignedCurrency(5)).toEqual({
-      text: "+$5.00",
-      sign: "+",
-      colorClass: "text-emerald-600",
-    });
-  });
-
-  // #61: this case used to return "\u2212-$5.00" - formatCurrency rendered the minus and the
-  // function prepended another - so the file carried a note asking for the assertion once it was
-  // fixed. It is fixed, and this is that assertion.
-  it("marks a negative amount with one minus", () => {
-    expect(formatSignedCurrency(-5)).toEqual({
-      text: "\u2212$5.00",
-      sign: "\u2212",
-      colorClass: "text-rose-600",
-    });
-  });
-
-  it("leaves zero unsigned", () => {
-    expect(formatSignedCurrency(0)).toEqual({
-      text: "$0.00",
-      sign: "",
-      colorClass: "text-text-secondary",
-    });
   });
 });

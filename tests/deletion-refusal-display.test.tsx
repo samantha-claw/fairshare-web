@@ -63,7 +63,7 @@ vi.mock("@/lib/supabase/client", () => ({
 import { DeleteAccountDialog } from "@/app/[locale]/dashboard/settings/_components/delete-account-dialog";
 import en from "../messages/en.json";
 import ar from "../messages/ar.json";
-import { formatCurrency } from "@/lib/utils";
+import { formatStoredAmount } from "@/lib/money";
 
 const CATALOGS = { en, ar } as const;
 type Locale = keyof typeof CATALOGS;
@@ -114,9 +114,9 @@ describe("#215 the deletion refusal names the groups that block it", () => {
     expect(text).toContain("Al Noor");
     expect(text).toContain("Beit Sitti");
     // Each amount formatted with its own currency.
-    expect(text).toContain(formatCurrency(40, "EUR", locale));
-    expect(text).toContain(formatCurrency(120, "EGP", locale));
-    expect(text).toContain(formatCurrency(-12.5, "EUR", locale));
+    expect(text).toContain(formatStoredAmount(40, "EUR", locale));
+    expect(text).toContain(formatStoredAmount(120, "EGP", locale));
+    expect(text).toContain(formatStoredAmount(-12.5, "EUR", locale));
     // Named once even though it carries two currency buckets.
     expect(text.split("Al Noor").length - 1).toBe(1);
     // The machine identifier is never shown to a person.
