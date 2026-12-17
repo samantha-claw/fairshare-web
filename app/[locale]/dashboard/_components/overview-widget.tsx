@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useEffect } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "@/i18n/navigation";
 import {
   TrendingDown,
@@ -16,7 +16,7 @@ import {
   PieChart as PieIcon,
   Plus,
 } from "lucide-react";
-import { motion, useSpring, animate } from "framer-motion";
+import { motion } from "framer-motion";
 import { useLocale, useTranslations } from "next-intl";
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from "recharts";
 import { formatCurrency } from "@/lib/utils";
@@ -65,16 +65,8 @@ function AnimatedBalanceCard({
 }: AnimatedBalanceCardProps) {
   const locale = useLocale();
   const t = useTranslations("overviewWidget");
-  const springValue = useSpring(0, { damping: 100, stiffness: 100 });
   const single = amounts[0];
-  const singleMinor = single?.minor ?? 0;
   const mixed = amounts.length > 1;
-
-  // Animate the minor amount, so the number never passes through a float major value.
-  useEffect(() => {
-    const controls = animate(springValue, singleMinor, { duration: 2, ease: "easeOut" });
-    return () => controls.stop();
-  }, [singleMinor, springValue]);
 
   const isOwe = type === "owe";
 
@@ -534,6 +526,14 @@ export function OverviewWidget({
           label={t("youAreOwedLabel")}
         />
       </div>
+
+      {/* #112: a balance that could not be read is left out of both cards, so the screen says so
+          rather than presenting the remainder as the whole. */}
+      {balanceTotals.skipped > 0 && (
+        <p className="text-xs text-text-tertiary">
+          {t("skippedBalances", { count: balanceTotals.skipped })}
+        </p>
+      )}
 
       {/* Category breakdown + Recent activity side-by-side on large screens */}
       {recentExpenses.length > 0 && (

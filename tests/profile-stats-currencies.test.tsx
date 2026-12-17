@@ -81,6 +81,43 @@ describe("#112 the profile money cards do not add one currency to another", () =
     expect(card(groups, "owed")).toContain("$120.00");
   });
 
+  it("prints the minus on a mixed net row, not just the colour", () => {
+    // A balance owed by the user reads as owed to them if the sign is left to the colour alone.
+    const net = card([group("EGP", 500), group("USD", -20)], "net");
+
+    expect(net).toContain("\u2212$20.00");
+    expect(net).toContain("+EGP 500.00");
+  });
+
+  it("says so when a balance could not be read, and does not present the rest as the whole", () => {
+    // JPY has no minor unit, so 2000.5 yen is not a yen amount and cannot join the subtotals.
+    const owed = card([group("JPY", 1000), group("JPY", 2000.5)], "owed");
+
+    expect(owed).toContain("\u00a51,000");
+    expect(owed).not.toContain("\u00a53,000");
+  });
+
+  it("stays quiet when every balance can be read", () => {
+    const { container } = render(
+      <StatsWidgets
+        stats={statsFor([group("JPY", 1000)])}
+        groups={[group("JPY", 1000)]}
+        isOwnProfile
+      />
+    );
+
+    expect(container.textContent ?? "").not.toContain("skippedBalances");
+  });
+
+  it("shows the skipped count when one balance could not be read", () => {
+    const groups = [group("JPY", 1000), group("JPY", 2000.5)];
+    const { container } = render(
+      <StatsWidgets stats={statsFor(groups)} groups={groups} isOwnProfile />
+    );
+
+    expect(container.textContent ?? "").toContain('skippedBalances');
+  });
+
   it("uses each currency's own exponent", () => {
     const owed = card([group("JPY", 1234), group("KWD", 1.234)], "owed");
 

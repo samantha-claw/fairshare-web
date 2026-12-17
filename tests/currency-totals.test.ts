@@ -78,6 +78,16 @@ describe("#112 headline balances are subtotalled per currency", () => {
     expect(hasMixedCurrencies(totals)).toBe(false);
   });
 
+  it("counts a currency on the other side when deciding whether the figures are mixed", () => {
+    // One currency owed, a different one owing: a per-side check called this "not mixed", and the
+    // split bar then divided piastres by cents.
+    const totals = balanceTotalsByCurrency([row("EGP", 500), row("USD", -20)]);
+
+    expect(totals.owedToMe).toEqual([{ currency: "EGP", minor: 50000 }]);
+    expect(totals.iOwe).toEqual([{ currency: "USD", minor: 2000 }]);
+    expect(hasMixedCurrencies(totals)).toBe(true);
+  });
+
   it("orders the rows by size so the largest currency reads first", () => {
     const totals = balanceTotalsByCurrency([row("USD", 5), row("EGP", 500), row("KWD", 50)]);
 

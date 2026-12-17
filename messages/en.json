@@ -911,6 +911,7 @@
     }
   },
   "overviewWidget": {
+    "skippedBalances": "{count, plural, one {# group balance could not be read and is not included here} other {# group balances could not be read and are not included here}}",
     "youOwe": "You Owe",
     "youAreOwed": "You Are Owed",
     "outstandingDebts": "Outstanding debts",
@@ -1181,6 +1182,7 @@
     "deselectAll": "Deselect All"
   },
   "statsWidgets": {
+    "skippedBalances": "{count, plural, one {# group balance could not be read and is not included here} other {# group balances could not be read and are not included here}}",
     "netBalance": "Net Balance",
     "owedToYou": "Owed to You",
     "youOwe": "You Owe",

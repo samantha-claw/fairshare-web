@@ -88,11 +88,16 @@ export function balanceTotalsByCurrency(rows: readonly BalanceRow[]): BalanceTot
 }
 
 /**
- * Whether the card has to show subtotal rows rather than one number.
+ * Whether a card has to show subtotal rows rather than one number.
  *
- * It is mixed as soon as more than one currency carries a balance on either side: a user whose groups
- * are all in EGP keeps the single figure they have always seen, which is what LEAD's ruling asks for.
+ * It counts distinct currencies across **both** sides. Testing each side separately missed the case
+ * that matters most: a user owed 500 EGP by one group and owing 20 USD to another has one entry on
+ * each side, so a per-side check says "not mixed" and the split bar ends up dividing piastres by
+ * cents. One currency anywhere else is enough for the figures to be incomparable.
  */
 export function hasMixedCurrencies(totals: BalanceTotals): boolean {
-  return totals.owedToMe.length > 1 || totals.iOwe.length > 1;
+  const currencies = new Set(
+    [...totals.owedToMe, ...totals.iOwe].map((entry) => entry.currency)
+  );
+  return currencies.size > 1;
 }

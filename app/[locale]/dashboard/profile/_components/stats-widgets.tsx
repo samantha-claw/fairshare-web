@@ -5,7 +5,6 @@
 // ==========================================
 import { Link } from "@/i18n/navigation";
 import { useTranslations, useLocale } from "next-intl";
-import { formatCurrency } from "@/lib/utils";
 import { formatStoredAmount, formatMoney } from "@/lib/money";
 import type { CurrencyMinor } from "@/lib/currency-totals";
 import { ArrowUpRight } from "lucide-react";
@@ -60,7 +59,15 @@ function CurrencyAmounts({
           <span className="me-1.5 text-[10px] font-semibold uppercase text-text-tertiary">
             {entry.currency}
           </span>
-          {sign === "positive" ? "+" : sign === "negative" ? "−" : ""}
+          {sign === "positive"
+            ? "+"
+            : sign === "negative"
+            ? "−"
+            : entry.minor > 0
+            ? "+"
+            : entry.minor < 0
+            ? "−"
+            : ""}
           {formatMoney(Math.abs(entry.minor), entry.currency, locale)}
         </div>
       ))}
@@ -83,6 +90,14 @@ export function StatsWidgets({
 
   return (
     <div className="space-y-6">
+      {/* #112: a balance that could not be read is left out of all three cards, so the screen says
+          so rather than presenting the remainder as the whole. */}
+      {stats.balanceTotals.skipped > 0 && (
+        <p className="text-xs text-text-tertiary">
+          {t("skippedBalances", { count: stats.balanceTotals.skipped })}
+        </p>
+      )}
+
       {/* ── Stats Cards — Pure Typography ─────────── */}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {/* Net Balance */}

@@ -70,6 +70,20 @@ describe("#112 the headline cards do not add one currency to another", () => {
     expect(owed).not.toContain("EGP");
   });
 
+  it("says so when a balance could not be read", () => {
+    const { container } = render(
+      <OverviewWidget
+        balanceTotals={balanceTotalsByCurrency([
+          { currency: "JPY", net_balance: 1000 },
+          { currency: "JPY", net_balance: 2000.5 },
+        ])}
+        groups={[group("1", "JPY", 1000), group("2", "JPY", 2000.5)]}
+      />
+    );
+
+    expect(container.textContent ?? "").toContain("skippedBalances");
+  });
+
   it("uses each currency's own exponent on the rows", () => {
     const owed = card([group("1", "JPY", 1234), group("2", "KWD", 1.234)], "owed");
 
