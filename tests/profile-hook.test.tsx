@@ -179,4 +179,53 @@ describe("useProfile reads balances from the server (#36)", () => {
     await profile();
     expect(h.tablesRead).toContain("expenses");
   });
+
+  it("asks the group for its currency and carries it onto the activity row (#112)", async () => {
+    // Without the currency the activity log formatted every row as dollars. The select and the row are
+    // asserted together: a currency in the select that the mapping drops would still read as dollars.
+    h.from.mockImplementation((table: string) => {
+      h.tablesRead.push(table);
+      if (table === "profiles") {
+        return builder(table, {
+          data: {
+            id: ME,
+            username: "kli",
+            full_name: "Kli Mixico",
+            display_name: "Kli",
+            avatar_url: null,
+            bio: null,
+            created_at: "2026-01-01T00:00:00Z",
+            is_public: true,
+          },
+          error: null,
+        });
+      }
+      if (table === "group_members") return builder(table, { count: 1, error: null });
+      if (table === "expenses") {
+        return builder(table, {
+          data: [
+            {
+              id: "e1",
+              name: "Sushi",
+              amount: "1234.00",
+              created_at: "2026-12-10T10:00:00Z",
+              group_id: "g-1",
+              groups: { name: "Tokyo", currency: "JPY" },
+            },
+          ],
+          error: null,
+        });
+      }
+      return builder(table, { data: [], error: null });
+    });
+
+    const p = await profile();
+
+    expect(h.chainCalls).toContainEqual({
+      table: "expenses",
+      method: "select",
+      args: ["id, name, amount, created_at, group_id, groups:group_id(name, currency)"],
+    });
+    expect(p.activities[0]).toMatchObject({ name: "Sushi", amount: 1234, currency: "JPY" });
+  });
 });

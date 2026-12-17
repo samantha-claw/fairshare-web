@@ -6,9 +6,8 @@ import { OverviewWidget } from "./_components/overview-widget";
 import { Receipt, HandCoins, PieChart } from "lucide-react";
 import { spendingSplit } from "@/lib/spending-split";
 import { hasMixedCurrencies } from "@/lib/currency-totals";
-import { formatMoney } from "@/lib/money";
+import { formatMoney, formatStoredAmount } from "@/lib/money";
 import { otherCurrencyBuckets } from "@/lib/other-currency";
-import { formatCurrency } from "@/lib/utils";
 import { useState } from "react";
 import { useTranslations, useLocale } from "next-intl";
 
@@ -280,7 +279,7 @@ export default function DashboardPage() {
                           {bucket.netBalance > 0 ? t('dashboard.owedToYou') : t('dashboard.youOwe')}
                         </span>
                         <span className="font-bold text-text-primary">
-                          {formatCurrency(Math.abs(bucket.netBalance), bucket.currency, locale)}
+                          {formatStoredAmount(Math.abs(bucket.netBalance), bucket.currency, locale)}
                         </span>
                       </li>
                     ))}
