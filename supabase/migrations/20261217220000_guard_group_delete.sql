@@ -1,12 +1,15 @@
 -- [DB] #250: a group that holds money cannot be deleted.
 --
 -- THE PROBLEM. `groups` is deleted by a plain `DELETE` under the `groups_delete` policy, which allows
--- the owner and nobody else. That is the right permission and the wrong consequence: the delete takes
--- `group_members`, `balances` and the group's place in every balance calculation with it, so an owner
--- could wipe other people's ledger with one statement, unilaterally, and nothing anywhere refused it.
--- The expenses and settlements themselves stay - their foreign keys are RESTRICT - but a group with
--- rows still attached cannot be deleted at all, so today the failure is a raw foreign-key error that
--- says nothing about what to do instead.
+-- the owner and nobody else. That is the right permission and the wrong consequence: every foreign key
+-- that points at a group is `ON DELETE CASCADE`, checked in pg_constraint rather than assumed -
+-- `expenses`, `expense_splits` through their expense, `settlements`, `activity_log`, `group_members`,
+-- `group_invites` and `balances_archive`. So one statement by one owner destroys every other member's
+-- ledger rows for that group, silently and irreversibly, and nothing in the database refuses it.
+--
+-- (An earlier draft of this header said those rows stayed behind because their keys were RESTRICT.
+-- That was wrong: `[API]` caught it in review, and the truth is worse than the draft - there was no
+-- accidental protection at all, only rows that vanish with the group.)
 --
 -- THE OWNER'S DECISION, 22:34 EET: block permanent deletion of a group that has expenses OR
 -- settlements. A group with neither is still deletable - a guard that traps somebody in an empty group

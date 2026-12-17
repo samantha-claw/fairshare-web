@@ -1,10 +1,10 @@
 -- [DB] Behavioural tests for #250: a group that holds money cannot be deleted.
 --
 -- The problem this pins shut: `groups` is deleted by a plain DELETE under the `groups_delete` policy,
--- which lets the owner and nobody else. The expenses and settlements stay behind because their foreign
--- keys are RESTRICT, but `group_members` and `balances` go with the group - so an owner could remove
--- other people's place in the ledger unilaterally, and the only thing in the way was a raw foreign-key
--- error that said nothing about what to do instead.
+-- which lets the owner and nobody else, and every foreign key pointing at a group is ON DELETE
+-- CASCADE - expenses, splits through their expense, settlements, activity_log, group_members,
+-- group_invites and balances_archive. So an owner could destroy every other member's ledger rows for
+-- that group with one statement, and nothing refused it.
 --
 -- What this file asserts, in order:
 --   1. an owner cannot delete a group that has an expense, and the refusal carries its own SQLSTATE
