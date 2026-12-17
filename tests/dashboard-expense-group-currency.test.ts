@@ -10,6 +10,7 @@ import { join } from "node:path";
 const read = (path: string) => readFileSync(join(process.cwd(), path), "utf8");
 
 const NEW = "supabase/migrations/20261217063000_dashboard_expense_group_currency.sql";
+const ROLLBACK = "supabase/rollback/20261217063000_dashboard_expense_group_currency.rollback.sql";
 const PREVIOUS = "supabase/migrations/20261212190000_group_members_soft_leave.sql";
 
 const OLD_LINE = "json_build_object('name', g.name) as expense_group";
@@ -45,5 +46,20 @@ describe("#112 the dashboard's expense_group carries a currency", () => {
 
     expect(actual).not.toBe(functionBody(baseline));
     expect(actual).toContain("left_at IS NULL");
+  });
+
+  it("has a rollback that restores the previous body verbatim", () => {
+    const rollback = functionBody(read(ROLLBACK));
+    const previous = functionBody(read(PREVIOUS));
+
+    expect(rollback).toBe(previous);
+  });
+
+  it("rolls back only the one line, from the same body the migration carries", () => {
+    const rollback = functionBody(read(ROLLBACK));
+    const migration = functionBody(read(NEW));
+
+    expect(rollback).toBe(migration.replace(NEW_LINE, OLD_LINE));
+    expect(rollback).not.toContain("'currency', g.currency");
   });
 });
