@@ -65,7 +65,7 @@ Verified in the codebase, nothing to add:
 - ✅ **RTL polish**: `app/[locale]/globals.css` lines 202-235 — `[dir="rtl"]` body uses Arabic font, line-height 1.65, `.rtl-flip` utility, form input `text-align: start`
 - ✅ **Arabic font**: `IBM_Plex_Sans_Arabic` loaded via `next/font/google` in `app/[locale]/layout.tsx`, variable `--font-arabic`
 - ✅ **dir="rtl" for html**: `app/[locale]/layout.tsx` sets `<html lang={locale} dir={isRtl ? "rtl" : "ltr"}>` based on `params.locale`
-- ✅ **Number locale formatting**: `lib/utils.ts#formatCurrency(amount, currency, locale)` uses `toLocaleString(locale, ...)` for digits; `Intl.NumberFormat` with proper grouping
+- ✅ **Number locale formatting**: `lib/money.ts#formatStoredAmount` and `formatMoney` format through `Intl.NumberFormat` with the currency's own exponent and the reader's digits. `lib/utils.ts#formatCurrency` and `formatSignedCurrency` were deleted in #112 once every screen formatted through `lib/money`
 - ✅ **Date locale formatting**: the shared formatters take a fixed locale pair, `locale === "ar" ? "ar-SA" : "en-US"`, and the notifications page uses `date-fns/locale` (`ar` vs `enUS`). Four profile and group calls still pass the bare locale through, with a comment saying that convention is undecided, so this is not a convention the whole app follows yet
 - ✅ **Time formatting**: `formatDistanceToNow` with `addSuffix: true` and proper date-fns locale
 
