@@ -6,7 +6,7 @@
     "dev": "next dev",
     "build": "node scripts/build.mjs",
     "start": "next start",
-    "lint": "next lint",
+    "lint": "next lint --dir app --dir components --dir lib --dir hooks --dir i18n",
     "test": "vitest run",
     "test:wire": "node scripts/wire-status.mjs"
   },

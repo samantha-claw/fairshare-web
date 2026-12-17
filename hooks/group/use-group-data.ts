@@ -32,6 +32,25 @@ import type {
 export const EXPENSE_AMOUNT_PAGE = 1000;
 export const EXPENSE_AMOUNT_MAX_PAGES = 100;
 
+/**
+ * #151: the row shapes the group RPC returns, named instead of `any`. The mapper below renames
+ * `from_profile`/`to_profile` into the shapes the UI reads, so the rename is the one place a column
+ * change has to be followed, and it now fails to type-check rather than rendering `undefined`.
+ */
+type RawMemberRow = Record<string, unknown> & {
+  profiles?: { username?: string | null; full_name?: string | null; display_name?: string | null; avatar_url?: string | null } | null;
+};
+
+/**
+ * #151: the settlement row as the RPC sends it, plus the two aliases the old UI reads. Typed from
+ * `Settlement` rather than `any` so a renamed column fails to type-check here instead of reaching a
+ * screen as `undefined`.
+ */
+type RawSettlementRow = Settlement & {
+  profiles_from?: Settlement["from_profile"];
+  profiles_to?: Settlement["to_profile"];
+};
+
 export function useGroupData(groupId: string) {
   const router = useRouter();
   const pathname = usePathname();
@@ -111,7 +130,7 @@ const fetchData = useCallback(async () => {
     setInvite(parseGroupInvite(data.invite));
 
     setMembers(
-      (data.members || []).map((m: any) => ({
+      (data.members || []).map((m: RawMemberRow) => ({
         ...m,
         profiles: m.profiles || {
           username: m.username,
@@ -166,7 +185,7 @@ const fetchData = useCallback(async () => {
     setCurrencyBalances(Array.isArray(data.balances_by_currency) ? data.balances_by_currency : null);
 
     // إصلاح تعارض واجهة المستخدم (UI Shape Mismatch) للتسويات
-    const mapSettlements = (arr: any[]) => {
+    const mapSettlements = (arr: RawSettlementRow[] | null | undefined) => {
       return (arr || []).map((s) => ({
         ...s,
         // نقوم بنسخ البيانات للأماكن التي قد تتوقعها واجهة المستخدم القديمة

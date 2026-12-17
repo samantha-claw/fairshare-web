@@ -125,7 +125,7 @@ export function useFriends() {
       if (error) throw error;
       if (data) {
         setOutgoingRequests(
-          data.map((row: any) => ({
+          data.map((row: OutgoingRequestRow) => ({
             request_id: row.id,
             receiver_id: row.receiver_id,
             receiver_username: row.receiver_profile?.username || "",
@@ -140,7 +140,18 @@ export function useFriends() {
     }
   }, [supabase, currentUserId]);
 
-  /* ── Load all data when authenticated ────────────────── */
+  /**
+ * #151: the shape the query returns, rather than `any`. Only these fields are read, and naming them
+ * is what makes a renamed column a type error instead of a runtime `undefined` on the friends page.
+ */
+type OutgoingRequestRow = {
+  id: string;
+  receiver_id: string;
+  receiver_profile?: { username?: string | null; display_name?: string | null; avatar_url?: string | null } | null;
+  created_at: string;
+};
+
+/* ── Load all data when authenticated ────────────────── */
 
   useEffect(() => {
     if (!currentUserId) return;
@@ -260,7 +271,7 @@ export function useFriends() {
 
       toast.success(t("friends.requestSent", { username: targetUsername }));
       await fetchOutgoingRequests();
-    } catch (err) {
+    } catch {
       toast.error(t("friends.unexpectedError"));
     } finally {
       setSendingToId(null);
@@ -286,7 +297,7 @@ export function useFriends() {
 
       setOutgoingRequests((prev) => prev.filter((r) => r.request_id !== requestId));
       toast.success(t("friends.requestCancelled"));
-    } catch (err) {
+    } catch {
       toast.error(t("friends.unexpectedError"));
     } finally {
       setCancellingId(null);
@@ -309,7 +320,7 @@ export function useFriends() {
       setPendingRequests((prev) => prev.filter((r) => r.request_id !== requestId));
       await fetchFriends();
       toast.success(t("friends.accepted"));
-    } catch (err) {
+    } catch {
       toast.error(t("friends.unexpectedError"));
     } finally {
       setAcceptingId(null);
@@ -391,7 +402,7 @@ export function useFriends() {
       if (error) throw error;
       setFriends((prev) => prev.filter((f) => f.friend_id !== friendId));
       toast.success(t("friends.removed"));
-    } catch (err) {
+    } catch {
       toast.error(t("friends.removeFailed"));
     }
   }

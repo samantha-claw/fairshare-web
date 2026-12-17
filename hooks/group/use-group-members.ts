@@ -17,7 +17,6 @@ export function useGroupMembers(
 ) {
   const supabase = createClient();
   const toast = useToast();
-  const t = useTranslations("toasts");
   const tc = useTranslations("confirm");
 
   const [isMemberModalOpen, setIsMemberModalOpen] = useState(false);
