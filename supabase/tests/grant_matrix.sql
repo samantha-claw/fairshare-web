@@ -34,13 +34,17 @@ GRANT EXECUTE ON FUNCTION pg_temp.check(boolean, text) TO authenticated, anon;
 -- in `20261212190000` and no grant to fire it, so nothing could read it; `20261212330000` grants SELECT
 -- and that policy narrows the rows to `was_member_of`. Writes stay ungranted, and the behavioural block
 -- further down still asserts that.
+--
+-- One entry changed in #250: `groups` lost INSERT, because a group row is created by
+-- `create_group` only. SELECT and DELETE stay - the client reads groups and still deletes an
+-- empty one - and the behavioural block below asserts that a direct insert is refused.
 DO $$
 DECLARE
   v_expected jsonb := '{
     "profiles":       ["SELECT","INSERT","UPDATE"],
     "friendships":    ["SELECT","UPDATE","DELETE"],
     "group_members":  ["SELECT"],
-    "groups":         ["SELECT","INSERT","DELETE"],
+    "groups":         ["SELECT","DELETE"],
     "notifications":  ["SELECT","UPDATE"],
     "expenses":       ["SELECT"],
     "expense_splits": ["SELECT"],
