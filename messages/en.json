@@ -501,6 +501,7 @@
   },
   "groupDetail": {
     "share": "Share",
+    "subtitle": "Expenses, balances and settlements",
     "settings": "Settings",
     "shareTitle": "Share Group via QR",
     "settingsTitle": "Group Settings",
@@ -566,6 +567,7 @@
   },
   "groups": {
     "title": "Groups",
+    "subtitle": "All your groups in one place",
     "newGroup": "New Group",
     "searchPlaceholder": "Search groups...",
     "sortByName": "Name",
