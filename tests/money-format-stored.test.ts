@@ -14,10 +14,10 @@ describe("#112 formatStoredAmount reads one exact amount", () => {
     expect(formatStoredAmount("12.34", "USD")).toBe("$12.34");
   });
 
-  it("refuses a float sum rather than rounding it, which is why the bridge still exists", () => {
-    // 0.1 + 0.2 is 0.30000000000000004: not a USD amount. formatCurrency rounds it for the screens
-    // that still add floats; this helper is for screens that have already been moved to minor units
-    // and shows the dash, which is what makes a leftover float visible instead of plausible.
+  it("refuses a float sum rather than rounding it", () => {
+    // 0.1 + 0.2 is 0.30000000000000004: not a USD amount. The old formatCurrency rounded it for the
+    // screens that still added floats; #112 deleted that formatter, so this dash is now the only
+    // behaviour: a leftover float shows up as absent instead of as a plausible number.
     expect(formatStoredAmount(0.1 + 0.2, "USD")).toBe("\u2014");
   });
 
