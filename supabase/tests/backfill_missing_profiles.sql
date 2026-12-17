@@ -70,11 +70,11 @@ VALUES
   ((SELECT v FROM t_ids WHERE k='u_parity'),    'parity@example.test',      '{"username":"parity_name"}'),
   ((SELECT v FROM t_ids WHERE k='u_existing'),  'existing@example.test',    '{"username":"existing_name"}'),
   ((SELECT v FROM t_ids WHERE k='u_avatar_ok'), 'avatar_ok@example.test',
-     '{"username":"avatar_ok","avatar_url":"https://example.test/a.png","picture":"https://example.test/b.png"}'),
+     '{"username":"avatar_ok","avatar_url":"https://lh3.googleusercontent.com/a.png","picture":"https://lh3.googleusercontent.com/b.png"}'),
   ((SELECT v FROM t_ids WHERE k='u_avatar_bad'),'avatar_bad@example.test',
      '{"username":"avatar_bad","picture":"javascript:alert(1)"}'),
   ((SELECT v FROM t_ids WHERE k='u_avatar_long'),'avatar_long@example.test',
-     jsonb_build_object('username','avatar_long','picture','https://example.test/' || repeat('a', 3000)));
+     jsonb_build_object('username','avatar_long','picture','https://lh3.googleusercontent.com/' || repeat('a', 3000)));
 
 -- The trigger created a row for every one of those. Give the keeper a visible shape first, then delete
 -- the rest to make the gaps.
@@ -182,7 +182,7 @@ DECLARE
   v_bad  text := pg_temp.uavatar((SELECT v FROM t_ids WHERE k='u_avatar_bad'));
   v_long text := pg_temp.uavatar((SELECT v FROM t_ids WHERE k='u_avatar_long'));
 BEGIN
-  PERFORM pg_temp.check(v_ok = 'https://example.test/a.png',
+  PERFORM pg_temp.check(v_ok = 'https://lh3.googleusercontent.com/a.png',
     'avatar_url wins over picture, the same precedence the trigger uses (got '
     || coalesce(v_ok,'nothing') || ')');
   PERFORM pg_temp.check(v_bad IS NULL,

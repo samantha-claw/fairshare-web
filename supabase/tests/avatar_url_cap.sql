@@ -46,16 +46,16 @@ BEGIN
   -- A normal provider URL still lands.
   INSERT INTO auth.users (id, email, raw_user_meta_data)
   VALUES (v_ok, 'cap_ok@example.test',
-          json_build_object('username', 'cap_ok', 'avatar_url', 'https://lh3.example.test/a/photo.jpg'));
+          json_build_object('username', 'cap_ok', 'avatar_url', 'https://lh3.googleusercontent.com/a/photo.jpg'));
   SELECT avatar_url INTO v_row FROM public.profiles WHERE id = v_ok;
-  PERFORM pg_temp.check(v_row.avatar_url = 'https://lh3.example.test/a/photo.jpg',
+  PERFORM pg_temp.check(v_row.avatar_url = 'https://lh3.googleusercontent.com/a/photo.jpg',
     'a normal avatar URL still lands (found ' || coalesce(v_row.avatar_url, 'NULL') || ')');
 
   -- 3000 characters: dropped, not truncated.
   INSERT INTO auth.users (id, email, raw_user_meta_data)
   VALUES (v_long, 'cap_long@example.test',
           json_build_object('username', 'cap_long',
-                            'avatar_url', 'https://lh3.example.test/' || repeat('a', 2976)));
+                            'avatar_url', 'https://lh3.googleusercontent.com/' || repeat('a', 2976)));
   SELECT avatar_url INTO v_row FROM public.profiles WHERE id = v_long;
   PERFORM pg_temp.check(v_row.avatar_url IS NULL,
     'an over-long avatar URL is dropped to NULL, not truncated (found ' || coalesce(v_row.avatar_url, 'NULL') || ')');
@@ -64,7 +64,7 @@ BEGIN
   INSERT INTO auth.users (id, email, raw_user_meta_data)
   VALUES (v_edge, 'cap_edge@example.test',
           json_build_object('username', 'cap_edge',
-                            'avatar_url', 'https://lh3.example.test/' || repeat('b', 2023)));
+                            'avatar_url', 'https://lh3.googleusercontent.com/' || repeat('b', 2014)));
   SELECT avatar_url INTO v_row FROM public.profiles WHERE id = v_edge;
   PERFORM pg_temp.check(char_length(v_row.avatar_url) = 2048,
     'a value exactly at the cap is kept (length ' || coalesce(char_length(v_row.avatar_url)::text, 'NULL') || ')');
@@ -77,7 +77,7 @@ DECLARE
   v_refused boolean := false;
 BEGIN
   BEGIN
-    UPDATE public.profiles SET avatar_url = 'https://x.example.test/' || repeat('c', 3000) WHERE id = v_ok;
+    UPDATE public.profiles SET avatar_url = 'https://lh3.googleusercontent.com/' || repeat('c', 3000) WHERE id = v_ok;
   EXCEPTION WHEN check_violation THEN
     v_refused := true;
   END;
@@ -85,7 +85,7 @@ BEGIN
     'a direct write over the cap is refused by the constraint, not silently truncated');
 
   PERFORM pg_temp.check(
-    (SELECT avatar_url FROM public.profiles WHERE id = v_ok) = 'https://lh3.example.test/a/photo.jpg',
+    (SELECT avatar_url FROM public.profiles WHERE id = v_ok) = 'https://lh3.googleusercontent.com/a/photo.jpg',
     'and the row is unchanged after the refused write');
 END $$;
 
@@ -101,9 +101,9 @@ BEGIN
 
   INSERT INTO auth.users (id, email, raw_user_meta_data)
   VALUES (v_pic, 'cap_pic@example.test',
-          json_build_object('username', 'cap_pic', 'picture', 'https://lh3.example.test/b/photo.jpg'));
+          json_build_object('username', 'cap_pic', 'picture', 'https://lh3.googleusercontent.com/b/photo.jpg'));
   SELECT avatar_url INTO v_row FROM public.profiles WHERE id = v_pic;
-  PERFORM pg_temp.check(v_row.avatar_url = 'https://lh3.example.test/b/photo.jpg',
+  PERFORM pg_temp.check(v_row.avatar_url = 'https://lh3.googleusercontent.com/b/photo.jpg',
     'the picture key still lands when avatar_url is absent');
 
   INSERT INTO auth.users (id, email, raw_user_meta_data)
