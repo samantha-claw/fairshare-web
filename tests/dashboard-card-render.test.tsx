@@ -160,3 +160,23 @@ describe("#224 a pending request older than 30 days", () => {
     expect(en.container.textContent ?? "").not.toMatch(/[٠-٩]/);
   });
 });
+
+describe("#112 the other-currency buckets format exactly", () => {
+  it("shows a dash, not a rounded figure, for a bucket that is not an amount of its currency", () => {
+    // 1.2345 EUR is not an amount of euros. The old formatter rounded it into 1.23, a number that
+    // cannot be right and cannot be told apart from a correct one; a dash says the value is absent.
+    h.groups = [
+      group({
+        currency: "USD",
+        net_balance: 0,
+        other_currency_balances: [{ currency: "EUR", net_balance: 1.2345 }],
+      }),
+    ];
+    const { container } = renderPage("en");
+    const bucket = container.querySelector("li");
+    if (!bucket) throw new Error("no other-currency bucket rendered");
+
+    expect(bucket.textContent).toContain("—");
+    expect(bucket.textContent).not.toContain("1.23");
+  });
+});

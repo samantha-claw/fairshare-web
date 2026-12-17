@@ -2,7 +2,6 @@
 
 import { useState, useEffect } from "react";
 import { useTranslations, useLocale } from "next-intl";
-import { formatCurrency } from "@/lib/utils";
 import { formatMoney, toMinorUnitsOrNull } from "@/lib/money";
 import { motion, useSpring, useTransform, animate } from "framer-motion";
 import {
