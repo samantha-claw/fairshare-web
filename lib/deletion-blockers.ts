@@ -4,7 +4,7 @@
 // has not been observed through an authenticated PostgREST response, so parsing stays defensive: JSON
 // text is the expected form, an already-parsed value is accepted rather than thrown away.
 
-import { formatCurrency } from "@/lib/utils";
+import { formatStoredAmount } from "@/lib/money";
 
 export interface DeletionBlocker {
   group_id: string;
@@ -89,7 +89,7 @@ function readDetails(details: unknown): unknown {
  * decimal formatter with its own currency: no division by 100 and no minor-units parsing.
  */
 export function formatBlockerAmount(entry: DeletionBlocker, locale: string): string {
-  return formatCurrency(entry.net_balance, entry.currency, locale);
+  return formatStoredAmount(entry.net_balance, entry.currency, locale);
 }
 
 export interface BlockerLine {
