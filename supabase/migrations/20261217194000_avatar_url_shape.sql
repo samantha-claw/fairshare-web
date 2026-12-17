@@ -15,6 +15,12 @@
 -- the scheme, the host family and - for our own storage - the public path into the `avatars` bucket,
 -- which is what makes a stored URL point at a real object rather than merely at Supabase.
 --
+-- WHAT THIS DOES NOT GUARANTEE: that the URL renders. `[a-z0-9-]+\.supabase\.co` admits any Supabase
+-- project's storage, while the CSP's `img-src` admits only this project's host, so a URL pointing at
+-- another project's public object passes the column and is then refused by the browser - the avatar
+-- falls back to initials, silently. Read this as "a value we can render if the project is ours", not
+-- as "a value that will render".
+--
 -- The 2048-character cap stays where it is; this is a separate constraint so a rollback removes only
 -- the shape rule.
 --

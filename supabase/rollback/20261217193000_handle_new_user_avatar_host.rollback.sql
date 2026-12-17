@@ -1,7 +1,7 @@
 -- [DB] Rollback for #33: the signup trigger goes back to filtering the scheme only.
 --
 -- The body below is the 20261212270000_avatar_url_cap body verbatim: the scheme test, the 2048 cap
--- and nothing else. Roll this back only together with 20261217193000_avatar_url_shape - a trigger that
+-- and nothing else. Roll this back only together with 20261217194000_avatar_url_shape - a trigger that
 -- stops filtering a rule the column still enforces turns an unrecognised picture host back into a
 -- failed signup.
 
