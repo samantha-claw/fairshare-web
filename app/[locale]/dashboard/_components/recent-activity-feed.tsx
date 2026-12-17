@@ -5,7 +5,7 @@
 // ==========================================
 import { Link } from "@/i18n/navigation";
 import { Avatar } from "@/components/ui/avatar";
-import { formatCurrency } from "@/lib/utils";
+import { formatStoredAmount } from "@/lib/money";
 import { Clock, Zap } from "lucide-react";
 import { useTranslations, useLocale } from "next-intl";
 import type { RecentExpense } from "@/types/dashboard";
@@ -116,7 +116,14 @@ export function RecentActivityFeed({ expenses }: RecentActivityFeedProps) {
                   </div>
                   <div className="flex flex-col items-end gap-0.5">
                     <span className="whitespace-nowrap font-mono text-sm font-bold text-text-primary">
-                      {formatCurrency(expense.amount, undefined, locale)}
+                      {formatStoredAmount(
+                        expense.amount,
+                        // #112: the row's own currency, which get_dashboard_data now sends on
+                        // expense_group. The fallback only covers a payload that predates that key, and
+                        // it is the same default the formatter already uses for an unknown code.
+                        expense.expense_group?.currency ?? "USD",
+                        locale
+                      )}
                     </span>
                     <span className="whitespace-nowrap text-[10px] text-text-tertiary">
                       {getRelativeTime(expense.created_at, tTime, locale)}
