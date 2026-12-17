@@ -4,7 +4,7 @@
 // 📦 IMPORTS
 // ==========================================
 import { Link } from "@/i18n/navigation";
-import { formatCurrency } from "@/lib/utils";
+import { formatStoredAmount } from "@/lib/money";
 import { Clock, Zap, Receipt } from "lucide-react";
 import { useTranslations, useLocale } from "next-intl";
 import type { ProfileActivity } from "@/types/profile";
@@ -117,7 +117,7 @@ export function ActivityLog({ activities, isOwnProfile }: ActivityLogProps) {
                     </div>
                     <div className="flex flex-col items-end gap-0.5">
                       <span className="whitespace-nowrap font-mono text-sm font-bold text-text-primary">
-                        {formatCurrency(activity.amount, undefined, locale)}
+                        {formatStoredAmount(activity.amount, activity.currency ?? "USD", locale)}
                       </span>
                       <span className="whitespace-nowrap text-[10px] text-text-tertiary">
                         {getRelativeTime(activity.created_at, tTime, locale)}
