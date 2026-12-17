@@ -5,7 +5,7 @@ import { useRouter } from "@/i18n/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { useToast } from "@/providers/toast-provider";
 import { DeleteAccountDialog } from "./_components/delete-account-dialog";
-import { Settings, Mail, Lock, AlertTriangle, Loader2, Eye, EyeOff, Check, Shield, Bell } from "lucide-react";
+import { Settings, Mail, Lock, AlertTriangle, Loader2, Eye, EyeOff, Check, Shield } from "lucide-react";
 import { motion } from "framer-motion";
 import { useTranslations } from "next-intl";
 import { NotificationSettings } from "@/components/notification-settings";
@@ -311,19 +311,9 @@ export default function SettingsPage() {
             transition={{ delay: 0.15 }}
             className="overflow-hidden rounded-2xl border border-border bg-surface shadow-sm"
           >
-            <div className="border-b border-border px-6 py-4">
-              <div className="flex items-center gap-3">
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-500/10">
-                  <Bell className="h-5 w-5 text-blue-500" />
-                </div>
-                <div>
-                  <h2 className="text-base font-bold text-text-primary">{t('notificationSettings.title')}</h2>
-                  <p className="text-xs text-text-secondary">
-                    {t('notificationSettings.inactiveSubtitle')}
-                  </p>
-                </div>
-              </div>
-            </div>
+            {/* #75: this header repeated the title and description that NotificationSettings renders
+                itself, and it always said "inactive" while the component knows the real state. The
+                component's own header is the one heading for this setting. */}
             <div className="px-6 py-5">
               <NotificationSettings />
             </div>
