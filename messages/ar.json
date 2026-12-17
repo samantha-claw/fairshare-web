@@ -501,6 +501,7 @@
   },
   "groupDetail": {
     "share": "مشاركة",
+    "subtitle": "المصروفات والأرصدة والتسويات",
     "settings": "الإعدادات",
     "shareTitle": "مشاركة المجموعة عبر QR",
     "settingsTitle": "إعدادات المجموعة",
@@ -566,6 +567,7 @@
   },
   "groups": {
     "title": "المجموعات",
+    "subtitle": "كل مجموعاتك في مكان واحد",
     "newGroup": "مجموعة جديدة",
     "searchPlaceholder": "البحث في المجموعات...",
     "sortByName": "الاسم",

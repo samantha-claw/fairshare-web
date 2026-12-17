@@ -6,7 +6,7 @@
 import { Link } from "@/i18n/navigation";
 import { formatStoredAmount } from "@/lib/money";
 import { motion } from "framer-motion";
-import { TrendingUp, TrendingDown, Wallet, Users, Clock } from "lucide-react";
+import { Wallet, Users } from "lucide-react";
 import type { GroupBalance } from "@/types/dashboard";
 import { useLocale, useTranslations } from "next-intl";
 
@@ -65,6 +65,8 @@ function GlassGroupCard({ group, status, isFeatured, isOwner }: GlassGroupCardPr
   ];
   
   const image = images[Math.abs(group.group_id.charCodeAt(0)) % images.length];
+  // #67: the card printed the currency here and again beside the created date. One badge is the
+  // whole fact, so this is the one that stayed.
   const tags = [group.currency, isOwner ? t("owner") : t("member")];
 
   return (
@@ -119,34 +121,16 @@ function GlassGroupCard({ group, status, isFeatured, isOwner }: GlassGroupCardPr
               {group.group_name}
             </h3>
             
-            {/* Balance */}
-            <p className="line-clamp-2 text-sm text-text-secondary">
+            {/* #67: one status per card. This line is the one that keeps the subject ("You owe"), so
+                the badge that repeated it a few lines down - and read "Owes" - is gone, and the colour
+                that badge carried is on this line instead. */}
+            <p className={`line-clamp-2 text-sm ${group.net_balance !== 0 ? statusStyle.text : "text-text-secondary"}`}>
               {group.net_balance > 0
                 ? t("youGetBack", { amount: formatStoredAmount(group.net_balance, group.currency, locale) })
                 : group.net_balance < 0
                 ? t("youOwe", { amount: formatStoredAmount(Math.abs(group.net_balance), group.currency, locale) })
                 : t("settledUp")}
             </p>
-          </div>
-          
-          {/* Balance Badge */}
-          <div className="mt-2">
-            {group.net_balance > 0 ? (
-              <div className={`inline-flex items-center gap-1.5 rounded-full ${statusStyle.bg} ${statusStyle.text} px-3 py-1.5 text-xs font-bold ${statusStyle.border} border`}>
-                <TrendingUp className="h-3 w-3" />
-                {t("getsBack", { amount: formatStoredAmount(group.net_balance, group.currency, locale) })}
-              </div>
-            ) : group.net_balance < 0 ? (
-              <div className={`inline-flex items-center gap-1.5 rounded-full ${statusStyle.bg} ${statusStyle.text} px-3 py-1.5 text-xs font-bold ${statusStyle.border} border`}>
-                <TrendingDown className="h-3 w-3" />
-                {t("owes", { amount: formatStoredAmount(Math.abs(group.net_balance), group.currency, locale) })}
-              </div>
-            ) : (
-              <div className="inline-flex items-center gap-1.5 rounded-full bg-surface-2 px-3 py-1.5 text-xs font-bold text-text-secondary border border-border">
-                <Wallet className="h-3 w-3" />
-                {t("settledUp")}
-              </div>
-            )}
           </div>
           
           {/* Footer */}
@@ -166,10 +150,6 @@ function GlassGroupCard({ group, status, isFeatured, isOwner }: GlassGroupCardPr
                   })}
                 </span>
               </div>
-            </div>
-            <div className="flex items-center gap-1 text-xs text-text-secondary">
-              <Clock className="h-3 w-3" />
-              <span>{group.currency}</span>
             </div>
           </div>
         </div>
