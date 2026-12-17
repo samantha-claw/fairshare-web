@@ -162,11 +162,22 @@ export function JoinGroupConfirmModal({
           return;
         }
 
-        // Member count
-        const { count } = await supabase
-          .from("group_members")
-          .select("*", { count: "exact", head: true })
-          .eq("group_id", groupId);
+        // Member count. #275: the token RPC returns the real count, because the client cannot read
+        // it - `members_select` is `user_id = auth.uid() OR is_owner_of(group_id) OR
+        // is_member_of(group_id)`, so a stranger holding an invite was answered 0 and the screen said
+        // "No members yet" on a group with members. The direct count stays only as the fallback for
+        // the legacy no-token path, where no RPC has answered and the caller can read the table.
+        let memberCount: number | null = null;
+        const rpcMemberCount = Number(groupData.member_count);
+        if (groupData.member_count !== null && groupData.member_count !== undefined && Number.isFinite(rpcMemberCount)) {
+          memberCount = rpcMemberCount;
+        } else {
+          const { count } = await supabase
+            .from("group_members")
+            .select("*", { count: "exact", head: true })
+            .eq("group_id", groupId);
+          memberCount = count ?? null;
+        }
 
         // Owner name. #275: the token RPC already returns the owner's display name, because it is
         // the only thing that may show it to a non-member - reading `profiles` from here is refused
@@ -192,7 +203,7 @@ export function JoinGroupConfirmModal({
           id: groupData.id,
           name: groupData.name,
           currency: groupData.currency || "USD",
-          memberCount: count || 0,
+          memberCount: memberCount ?? 0,
           ownerName,
         });
         setState("ready");
