@@ -110,7 +110,6 @@ export function useCreateGroup() {
   const supabase = createClient();
 
   /* ── State ───────────────────────────────────────── */
-  const [loading, setLoading] = useState(false);
   const [friendsLoading, setFriendsLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [errors, setErrors] = useState<FormErrors>({});

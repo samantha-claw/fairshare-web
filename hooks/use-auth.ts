@@ -237,7 +237,7 @@ export function useAuth() {
           router.push(redirectTo);
           router.refresh();
         }
-      } catch (err) {
+      } catch {
         setError({
           message: "An unexpected error occurred. Please try again.",
           field: "general",

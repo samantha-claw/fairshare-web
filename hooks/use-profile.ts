@@ -57,7 +57,10 @@ export function useProfile(options: UseProfileOptions = {}) {
   const [error, setError] = useState<string | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
-  const [currentUserName, setCurrentUserName] = useState<string | null>(null);
+  // The value is never read: the two setters below are the only use, and the profile it comes from
+  // is already rendered from `profile`. Kept as a setter-only binding rather than deleted with the
+  // query that feeds it, which is a separate question about that block.
+  const [, setCurrentUserName] = useState<string | null>(null);
 
   /* ── Friend State ────────────────────────────────── */
   const [friendStatus, setFriendStatus] = useState<FriendStatus>("none");
@@ -293,7 +296,7 @@ export function useProfile(options: UseProfileOptions = {}) {
       if (error) throw error;
       setFriendStatus("pending");
       setFriendshipDirection("outgoing");
-    } catch (err: any) {
+    } catch (err) {
       console.error(err);
       toast.error(t("profile.sendRequestFailed"));
     } finally {
@@ -315,7 +318,7 @@ export function useProfile(options: UseProfileOptions = {}) {
       if (error) throw error;
       setFriendStatus("none");
       setFriendshipDirection(null);
-    } catch (err: any) {
+    } catch (err) {
       console.error(err);
       toast.error(t("profile.cancelRequestFailed"));
     } finally {
@@ -350,7 +353,7 @@ export function useProfile(options: UseProfileOptions = {}) {
 
       setFriendStatus("friends");
       setFriendshipDirection(null);
-    } catch (err: any) {
+    } catch (err) {
       console.error(err);
       toast.error(t("profile.acceptFailed"));
     } finally {

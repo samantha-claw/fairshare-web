@@ -3,12 +3,11 @@
 // ==========================================
 // 📦 IMPORTS
 // ==========================================
-import { useEffect, useState, useCallback, useRef, useMemo } from "react";
+import { useEffect, useState, useCallback, useMemo } from "react";
 import { balanceTotalsByCurrency } from "@/lib/currency-totals";
 import { usePathname, useRouter } from "@/i18n/navigation";
 import { currentPathWithSearch, loginHref } from "@/lib/auth/login-href";
 import { createClient } from "@/lib/supabase/client";
-import type { RealtimeChannel } from "@supabase/supabase-js";
 import type { Profile, GroupBalance, RecentExpense } from "@/types/dashboard";
 
 // ==========================================
@@ -19,7 +18,6 @@ export function useDashboard() {
   const router = useRouter();
   const pathname = usePathname();
   const supabase = createClient();
-  const channelRef = useRef<RealtimeChannel | null>(null);
 
   const [loading, setLoading] = useState(true);
   const [userId, setUserId] = useState<string | null>(null);
