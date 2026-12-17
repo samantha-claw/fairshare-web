@@ -1,0 +1,153 @@
+// @vitest-environment jsdom
+// #69 - the Popular groups list printed `group.net_balance.toFixed(0)`: no currency, and the
+// balance rounded to a whole number before it reached the screen. A 1,234.50 USD balance read
+// "1235", so the same group showed a different number in this list than in the card above it, and
+// nothing said which currency either number was in. The chart tooltip rounded the same way.
+//
+// These assert the rendered string, not that a formatter was called, because the bug was a raw
+// number reaching the DOM and only the text can tell the two apart.
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, render, screen } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
+const h = vi.hoisted(() => ({ groups: [] as unknown[] }));
+
+vi.mock("@/hooks/use-dashboard", () => ({
+  useDashboard: () => ({
+    loading: false,
+    userId: "u1",
+    profile: { display_name: "Sample", avatar_url: "", username: "sample" },
+    groups: h.groups,
+    recentExpenses: [],
+    balanceTotals: balanceTotalsByCurrency(
+      h.groups as { net_balance: number; currency: string }[]
+    ),
+    displayName: "Sample",
+    avatarUrl: "",
+    handleSignOut: vi.fn(),
+  }),
+}));
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
+vi.mock("@/i18n/navigation", () => ({
+  Link: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => (
+    <a href={href} {...rest}>
+      {children}
+    </a>
+  ),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  usePathname: () => "/en/dashboard",
+}));
+
+import { balanceTotalsByCurrency } from "@/lib/currency-totals";
+import DashboardPage from "@/app/[locale]/dashboard/page";
+
+const messages = (locale: string) =>
+  JSON.parse(readFileSync(resolve(process.cwd(), `messages/${locale}.json`), "utf8"));
+
+function group(overrides: Record<string, unknown>) {
+  return {
+    group_id: "g1",
+    group_name: "Flatmates",
+    currency: "USD",
+    owner_id: "u1",
+    created_at: new Date().toISOString(),
+    net_balance: 0,
+    other_currency_balances: [],
+    ...overrides,
+  };
+}
+
+function renderPage(locale: "en" | "ar") {
+  return render(
+    <NextIntlClientProvider locale={locale} messages={messages(locale)}>
+      <DashboardPage />
+    </NextIntlClientProvider>
+  );
+}
+
+/**
+ * The Popular groups rows, scoped to that card. The page lists the same group in more than one
+ * place, and the balance defect was specific to this list, so a page-wide query for the group name
+ * would find a row that was already correct and call the fix tested.
+ */
+function popularRow(name: string): HTMLElement {
+  const heading = screen.getByRole("heading", { name: messages("en").dashboard.popularGroups });
+  const card = heading.parentElement;
+  if (!card) throw new Error("Popular groups card not found");
+  const link = Array.from(card.querySelectorAll("a")).find((el) =>
+    el.textContent?.includes(name)
+  );
+  if (!link) throw new Error(`no Popular groups row for ${name}`);
+  return link as HTMLElement;
+}
+
+afterEach(() => {
+  cleanup();
+  h.groups = [];
+});
+
+describe("#69 Popular groups balances", () => {
+  it("formats the balance with its currency instead of rounding it to a bare number", () => {
+    h.groups = [group({ net_balance: 1234.5, currency: "USD" })];
+    renderPage("en");
+
+    const row = popularRow("Flatmates");
+    // What the old code printed. If this is present the fix did not take.
+    expect(row.textContent).not.toContain("1235");
+    expect(row.textContent).toContain("$1,234.50");
+  });
+
+  it("keeps the decimals a stored balance carries, and the group's own currency", () => {
+    h.groups = [group({ net_balance: -12.25, currency: "EGP" })];
+    renderPage("en");
+
+    // The old render was `toFixed(0)`, so this balance read "-12": both the decimals and the
+    // currency code were gone. The exact string is the assertion, because "12.25" alone would also
+    // match a render that dropped the currency.
+    const row = popularRow("Flatmates");
+    const text = (row.textContent ?? "").replace(/\u00a0/g, " ");
+    expect(text).toContain("-EGP 12.25");
+  });
+
+  it("does not prefix a plus sign onto a negative balance", () => {
+    h.groups = [group({ net_balance: -12.25, currency: "USD" })];
+    renderPage("en");
+
+    const row = popularRow("Flatmates");
+    expect(row.textContent).toContain("-$12.25");
+    expect(row.textContent).not.toContain("+");
+  });
+
+  it("keeps the plus sign the row already used for money owed to the user", () => {
+    h.groups = [group({ net_balance: 40, currency: "USD" })];
+    renderPage("en");
+
+    const row = popularRow("Flatmates");
+    expect(row.textContent).toContain("+$40.00");
+  });
+
+  it("formats the chart tooltip with the currency too, instead of a rounded bare number", () => {
+    // The same defect had a second site: the bubble on the tallest bar used `toLocaleString` with
+    // `maximumFractionDigits: 0`. One group makes it the tallest bar, so the bubble is rendered.
+    h.groups = [group({ net_balance: 1234.5, currency: "USD" })];
+    renderPage("en");
+
+    const tooltip = screen.getByTestId("chart-tooltip");
+    expect(tooltip.textContent).not.toContain("1,235");
+    expect(tooltip.textContent).toContain("$1,234.50");
+  });
+
+  it("shows a dash rather than a rounded number when the balance is not an amount of its currency", () => {
+    // A fractional JPY balance cannot exist: the old code turned it into "12" and the screen
+    // claimed a real balance. The honest render is the same dash the rest of the app uses.
+    h.groups = [group({ net_balance: 12.5, currency: "JPY" })];
+    renderPage("en");
+
+    const row = popularRow("Flatmates");
+    expect(row.textContent).toContain("\u2014");
+    expect(row.textContent).not.toContain("13");
+  });
+});
