@@ -107,6 +107,8 @@ export function useGroupSettlements(
       settleAmount,
       supabase,
       refetch,
+      t,
+      toast,
     ]
   );
 
@@ -130,7 +132,7 @@ export function useGroupSettlements(
         setProcessingSettlementId(null);
       }
     },
-    [currentUser, supabase, refetch]
+    [currentUser, supabase, refetch, toast]
   );
 
   const handleRejectSettlement = useCallback(
@@ -163,7 +165,7 @@ export function useGroupSettlements(
         setProcessingSettlementId(null);
       }
     },
-    [currentUser, supabase, refetch, tc]
+    [currentUser, supabase, refetch, toast, tc]
   );
 
   const handleDeleteSettlement = useCallback(
@@ -200,7 +202,7 @@ export function useGroupSettlements(
         setProcessingSettlementId(null);
       }
     },
-    [groupId, currentUser, supabase, refetch, tc]
+    [currentUser, supabase, refetch, toast, t, tc]
   );
 
   return {

@@ -196,9 +196,9 @@ export function useGroupExpenses(
       paidBy,
       category,
       editingExpenseId,
-      supabase,
       refetch,
       toast,
+      t,
     ]
   );
 
@@ -221,7 +221,7 @@ export function useGroupExpenses(
         refetch();
       }
     },
-    [supabase, refetch, toast, tc]
+    [supabase, refetch, toast, t, tc]
   );
 
   return {

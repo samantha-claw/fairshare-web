@@ -81,7 +81,7 @@ export function useGroupMembers(
         setAddingMember(null);
       }
     },
-    [groupId, supabase, refetch]
+    [groupId, supabase, refetch, toast]
   );
 
   const handleRemoveMember = useCallback(
@@ -106,7 +106,7 @@ export function useGroupMembers(
         refetch();
       }
     },
-    [groupId, supabase, refetch, tc]
+    [groupId, supabase, refetch, toast, tc]
   );
 
   return {
