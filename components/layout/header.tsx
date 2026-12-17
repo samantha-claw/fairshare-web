@@ -19,7 +19,7 @@ interface HeaderProps {
   onMobileMenuToggle?: () => void;
 }
 
-function getPageSubtitleKey(pathname: string, userId: string): string {
+export function getPageSubtitleKey(pathname: string, userId: string): string {
   if (pathname === "/dashboard") return "dashboard.subtitle";
   if (pathname.startsWith("/dashboard/notifications")) return "notifications.subtitle";
   if (pathname.startsWith("/dashboard/friends/add")) return "friends.findFriends";
@@ -34,7 +34,10 @@ function getPageSubtitleKey(pathname: string, userId: string): string {
     return "common.profile";
   }
   if (pathname.startsWith("/dashboard/groups/new")) return "groups.createTitle";
-  if (pathname.startsWith("/dashboard/groups")) return "groupTabs.members";
+  // #68: every /dashboard/groups path used to answer with "Members", so the list and each group page
+  // carried a tab's name as their subtitle.
+  if (pathname === "/dashboard/groups") return "groups.subtitle";
+  if (pathname.startsWith("/dashboard/groups")) return "groupDetail.subtitle";
   if (pathname.startsWith("/dashboard/settings")) return "common.settings";
   return "dashboard.title";
 }
