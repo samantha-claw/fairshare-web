@@ -122,12 +122,28 @@ export function NotificationSettings() {
     if (!endpoint) throw new Error("Missing push subscription endpoint");
 
     const supabase = createClient();
-    const { error } = await supabase
+    // #240 — a delete that matches no row comes back with no error, so the affected rows are asked
+    // for. Zero rows is either a row that was already gone, which needs nothing, or a delete the
+    // database refused, in which case the server keeps pushing to an endpoint this browser has
+    // dropped and the toggle still said "disabled". The row is re-read to tell the two apart.
+    const { data: removed, error } = await supabase
       .from("push_subscriptions")
       .delete()
-      .eq("endpoint", endpoint);
+      .eq("endpoint", endpoint)
+      .select("endpoint");
 
     if (error) throw error;
+    if (removed?.length) return;
+
+    const { data: stillThere, error: readError } = await supabase
+      .from("push_subscriptions")
+      .select("endpoint")
+      .eq("endpoint", endpoint);
+
+    if (readError) throw readError;
+    if (stillThere?.length) {
+      throw new Error("push subscription delete matched no row and the row is still there");
+    }
   }
 
   if (!supported) {
