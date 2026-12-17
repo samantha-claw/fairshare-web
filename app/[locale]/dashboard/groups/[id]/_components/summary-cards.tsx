@@ -4,8 +4,7 @@
 // 📦 IMPORTS
 // ==========================================
 import { useTranslations, useLocale } from "next-intl";
-import { formatMoney } from "@/lib/money";
-import { formatStoredAmount } from "@/lib/money";
+import { formatMoney, formatStoredAmount } from "@/lib/money";
 
 // ==========================================
 // 🧩 TYPES

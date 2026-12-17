@@ -22,6 +22,8 @@ import type { CurrencyBalance } from "@/types/group";
 
 interface OverviewTabProps {
   totalGroupExpensesMinor: number;
+  /** How many expenses the total had to leave out because they could not be read exactly. */
+  totalGroupExpensesSkipped: number;
   myNetBalance: number;
   balances: CurrencyBalance[] | null;
   currency: string;
@@ -32,8 +34,8 @@ interface OverviewTabProps {
 interface AnimatedBalanceCardProps {
   title: string;
   subtitle: string;
-  /** The amount in the currency's minor units (#112). */
-  amountMinor: number;
+  /** The amount in the currency's minor units (#112), or null when it cannot be read exactly. */
+  amountMinor: number | null;
   currency: string;
   isPositive?: boolean | null;
   isVisible: boolean;
@@ -64,7 +66,7 @@ function AnimatedBalanceCard({
   });
 
   useEffect(() => {
-    const controls = animate(springValue, Math.abs(amountMinor), {
+    const controls = animate(springValue, Math.abs(amountMinor ?? 0), {
       duration: 2,
       ease: "easeOut",
     });
@@ -143,9 +145,15 @@ function AnimatedBalanceCard({
         {/* Balance Amount */}
         <div className="flex items-baseline gap-2">
           {isVisible ? (
-            <motion.span className="text-4xl font-bold tracking-tight text-text-primary">
-              {displayValue}
-            </motion.span>
+            amountMinor === null ? (
+              // #112 review: a value that is not an amount of this currency reads as absent rather
+              // than as 0, which is the figure on this screen a user is most likely to trust.
+              <span className="text-4xl font-bold tracking-tight text-text-primary">—</span>
+            ) : (
+              <motion.span className="text-4xl font-bold tracking-tight text-text-primary">
+                {displayValue}
+              </motion.span>
+            )
           ) : (
             <span className="text-4xl font-bold tracking-tight text-text-primary">
               ••••••
@@ -185,6 +193,7 @@ function AnimatedBalanceCard({
 
 export function OverviewTab({
   totalGroupExpensesMinor,
+  totalGroupExpensesSkipped,
   myNetBalance,
   balances,
   currency,
@@ -227,7 +236,7 @@ export function OverviewTab({
         <AnimatedBalanceCard
           title={t("myBalance")}
           subtitle={t("yourNetPosition")}
-          amountMinor={toMinorUnitsOrNull(Math.abs(myNetBalance), currency) ?? 0}
+          amountMinor={toMinorUnitsOrNull(Math.abs(myNetBalance), currency)}
           currency={currency}
           isPositive={myNetBalance !== 0 ? isPositive : null}
           isVisible={showMyBalance}
@@ -247,6 +256,14 @@ export function OverviewTab({
           locale={locale}
         />
       </div>
+
+      {/* #112 review: the total leaves out any expense it could not read exactly, so the screen says
+          so instead of showing a figure that reads as the whole group's. */}
+      {totalGroupExpensesSkipped > 0 && (
+        <p className="text-xs text-text-tertiary">
+          {t("skippedNotice", { count: totalGroupExpensesSkipped })}
+        </p>
+      )}
 
       {/* Group Balances Section */}
       <motion.div

@@ -183,6 +183,24 @@ describe("#65 the group total is the group's total", () => {
     expect(result.current.totalGroupExpensesMinor).toBe(100100);
   });
 
+/** Point the group RPC at a group in the given currency. */
+function withCurrency(code: string) {
+  const f = fixtures();
+  h.rpc.mockResolvedValue({
+    data: {
+      group: { id: GROUP, name: "Trip", currency: code, owner_id: ME },
+      members: [],
+      former_members: [],
+      expenses: f.window,
+      balances: [],
+      balances_by_currency: [],
+      pending_settlements: [],
+      completed_settlements: [],
+    },
+    error: null,
+  });
+}
+
   it("does not depend on the order the window came back in", async () => {
     // Two loads, the same 60 rows, the window shuffled. A sum over the window would differ; the sum
     // over every amount cannot.
@@ -210,5 +228,34 @@ describe("#65 the group total is the group's total", () => {
     await waitFor(() => expect(second.result.current.loading).toBe(false));
 
     expect(second.result.current.totalGroupExpensesMinor).toBe(firstTotal);
+  });
+  it("sums in the currency's own minor unit, not a hardcoded two decimals", async () => {
+    // The old expression was a float sum formatted with two decimals. 1234 yen is 1234 minor units,
+    // not 123400, and 1.234 dinar is 1234 fils, not 123. Both cases make that expression wrong rather
+    // than merely imprecise, which is what the fixture above could not show.
+    withCurrency("JPY");
+    h.amountRows = [{ amount: 1234 }, { amount: 1 }];
+    const jpy = renderHook(() => useGroupData(GROUP));
+    await waitFor(() => expect(jpy.result.current.loading).toBe(false));
+    expect(jpy.result.current.totalGroupExpensesMinor).toBe(1235);
+    cleanup();
+
+    withCurrency("KWD");
+    h.amountRows = [{ amount: 1.234 }, { amount: 0.001 }];
+    const kwd = renderHook(() => useGroupData(GROUP));
+    await waitFor(() => expect(kwd.result.current.loading).toBe(false));
+    expect(kwd.result.current.totalGroupExpensesMinor).toBe(1235);
+    expect(kwd.result.current.totalGroupExpensesSkipped).toBe(0);
+  });
+
+  it("counts the expense it could not read instead of shrinking the total in silence", async () => {
+    // More decimal places than the currency holds is a data problem: the row is left out and counted,
+    // so the overview can say the figure is not the whole group's.
+    h.amountRows = [{ amount: "1.2345" }, { amount: 2 }];
+    const { result } = renderHook(() => useGroupData(GROUP));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    expect(result.current.totalGroupExpensesMinor).toBe(200);
+    expect(result.current.totalGroupExpensesSkipped).toBe(1);
   });
 });

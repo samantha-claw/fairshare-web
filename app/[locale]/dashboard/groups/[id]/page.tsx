@@ -238,6 +238,7 @@ export default function GroupDetailsPage() {
           <TabsContent value="overview">
             <OverviewTab
               totalGroupExpensesMinor={data.totalGroupExpensesMinor}
+              totalGroupExpensesSkipped={data.totalGroupExpensesSkipped}
               myNetBalance={data.myNetBalance}
               balances={data.currencyBalances}
               currency={currency}
