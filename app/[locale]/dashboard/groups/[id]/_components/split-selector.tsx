@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useCallback, useEffect } from "react";
+import { useMemo, useCallback, useEffect, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import {
   allocate,
@@ -10,6 +10,7 @@ import {
   fromMinorUnits,
 } from "@/lib/money";
 import { summarizeShares, type buildSharesDraft } from "@/lib/shares-edit";
+import { parseAmountInput } from "@/lib/amount-input";
 import { Avatar } from "@/components/ui/avatar";
 
 // ─── Money and percentage text ───
@@ -117,6 +118,10 @@ export function SplitTypeSelector({
   const t = useTranslations("splitSelector");
   const symbol = currencySymbol(currency, locale);
   const tCommon = useTranslations("common");
+  // #291: the per-person fields keep the text the user typed, and the allocation only moves when that
+  // text parses as an amount. Both pieces of state are keyed by member id.
+  const [drafts, setDrafts] = useState<Map<string, string>>(new Map());
+  const [invalidRows, setInvalidRows] = useState<Set<string>>(new Set());
 
   // Build SPLIT_TYPES with translated labels
   const SPLIT_TYPES = SPLIT_TYPE_VALUES.map((st) => ({
@@ -276,8 +281,11 @@ export function SplitTypeSelector({
         // Select all members by default
         onSelectedMembersChange(new Set(members.map((m) => m.id)));
       } else {
-        // Reset all values to zero
+        // Reset all values to zero, and the typed text with them, or the fields would keep showing
+        // amounts that no longer exist in the allocation (#291).
         members.forEach((m) => onAllocationChange(m.id, 0));
+        setDrafts(new Map());
+        setInvalidRows(new Set());
         onSelectedMembersChange(new Set());
       }
     },
@@ -306,14 +314,25 @@ export function SplitTypeSelector({
   };
 
   // ─── 6) Safe value input handler ───
+  // #291: this read `parseFloat(raw)`, so `1,50` - the comma decimal this app's Arabic users type -
+  // became 1 and `12abc` became 12, and either one silently became the split that got saved. The
+  // typed text is kept as it was typed, the row is marked when it does not parse, and the allocation
+  // only moves on a value that is a real amount.
   const handleValueInput = (userId: string, raw: string) => {
-    if (raw === "" || raw === "0") {
-      onAllocationChange(userId, 0);
-      return;
-    }
-    const val = parseFloat(raw);
-    if (isNaN(val) || val < 0) return;
-    onAllocationChange(userId, val);
+    setDrafts((prev) => new Map(prev).set(userId, raw));
+
+    const parsed = raw.trim() === "" ? 0 : parseAmountInput(raw);
+    // Shares are whole things, so a fractional count is refused the same way as trailing junk.
+    const acceptable = parsed !== null && (splitType !== "shares" || Number.isInteger(parsed));
+
+    setInvalidRows((prev) => {
+      const next = new Set(prev);
+      if (acceptable) next.delete(userId);
+      else next.add(userId);
+      return next;
+    });
+
+    if (acceptable) onAllocationChange(userId, parsed);
   };
 
   // ─── Style maps ───
@@ -463,11 +482,17 @@ export function SplitTypeSelector({
                     </span>
                   )}
                   <input
-                    type="number"
-                    step={splitType === "shares" ? "1" : "0.01"}
-                    min="0"
+                    // #291: a text field with a decimal keypad, so the raw string reaches the parser
+                    // intact. A `type="number"` field hands back an empty string for a comma decimal
+                    // in some browsers, which read as 0 and cleared the row without a word.
+                    type="text"
+                    inputMode="decimal"
                     aria-label={splitType === "shares" ? t("sharesFor", { name }) : undefined}
-                    value={splitType === "shares" ? allocations.get(m.id) ?? "" : allocations.get(m.id) || ""}
+                    aria-invalid={invalidRows.has(m.id) || undefined}
+                    value={
+                      drafts.get(m.id) ??
+                      (allocations.get(m.id) ? String(allocations.get(m.id)) : "")
+                    }
                     onChange={(e) => handleValueInput(m.id, e.target.value)}
                     onClick={(e) => e.stopPropagation()}
                     placeholder={
@@ -480,7 +505,9 @@ export function SplitTypeSelector({
                         : "0.00"
                     }
                     className={`w-20 sm:w-24 rounded-lg border px-2 sm:px-3 py-2 text-right text-sm font-mono outline-none transition-colors focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 ${
-                      (allocations.get(m.id) ?? 0) > 0
+                      invalidRows.has(m.id)
+                        ? "border-red-400 bg-surface"
+                        : (allocations.get(m.id) ?? 0) > 0
                         ? "border-indigo-300 bg-surface"
                         : "border-border bg-surface"
                     }`}
@@ -497,6 +524,12 @@ export function SplitTypeSelector({
           );
         })}
       </div>
+
+      {/* #291: a value that did not parse is not saved, so the screen says so instead of leaving the
+          row looking like it was accepted. */}
+      {invalidRows.size > 0 && (
+        <p className="px-1 text-xs font-medium text-red-500">{t("invalidAmount")}</p>
+      )}
 
       {/* ── 5) Summary Footer ── */}
       {totalAmount > 0 && (
