@@ -19,8 +19,7 @@ import {
 import { motion } from "framer-motion";
 import { useLocale, useTranslations } from "next-intl";
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from "recharts";
-import { formatCurrency } from "@/lib/utils";
-import { formatStoredAmount, formatMoney } from "@/lib/money";
+import { formatStoredAmount, formatMoney, toMinorUnitsOrNull } from "@/lib/money";
 import type { BalanceTotals, CurrencyMinor } from "@/lib/currency-totals";
 import { CATEGORY_COLORS, CategoryIcon } from "@/components/ui/category-icon";
 import { getCategoryInfo } from "@/types/group";
@@ -197,32 +196,70 @@ function DashboardCategoryChart({
   const tCategory = useTranslations("categories");
   const locale = useLocale();
 
-  const categoryData = useMemo(() => {
-    const map = new Map<string, number>();
-    expenses.forEach((e) => {
-      const cat = e.category || "other";
-      map.set(cat, (map.get(cat) || 0) + Number(e.amount));
-    });
-    return Array.from(map.entries())
-      .filter(([, v]) => v > 0)
-      .map(([cat, value]) => {
-        const info = getCategoryInfo(cat);
+  // #112: the slices used to be built by adding `Number(e.amount)` across rows whatever currency each
+  // row was in, and the widget labelled the result with `groups[0]`'s currency. A share of a mixed
+  // donut is not a share of anything, so each category is summed in its own currency's minor units and
+  // the donut draws one currency. The others are listed beside it, the way the spending card already
+  // lists them (#144), rather than converted or folded into the slices.
+  const perCurrency = useMemo(() => {
+    const totals = new Map<string, { categories: Map<string, number>; rows: number; skipped: number }>();
+    for (const expense of expenses) {
+      // The row's own currency, from the group the RPC now sends; the widget's currency only covers a
+      // payload that predates that key.
+      const code = expense.expense_group?.currency ?? currency;
+      const bucket = totals.get(code) ?? { categories: new Map<string, number>(), rows: 0, skipped: 0 };
+      const minor = toMinorUnitsOrNull(expense.amount, code);
+      if (minor === null) {
+        // A value the currency cannot hold is left out and counted, never rounded into a slice.
+        bucket.skipped += 1;
+      } else {
+        const category = expense.category || "other";
+        bucket.categories.set(category, (bucket.categories.get(category) ?? 0) + minor);
+        bucket.rows += 1;
+      }
+      totals.set(code, bucket);
+    }
+    return totals;
+  }, [expenses, currency]);
+
+  // The drawn currency is the one the most rows are in, and the widget's own currency wins a tie so the
+  // chart follows the group the rest of the card names. Sizes are never compared across currencies.
+  const drawn = useMemo(() => {
+    const entries = [...perCurrency.entries()].filter(([, bucket]) => bucket.categories.size > 0);
+    if (entries.length === 0) return null;
+    entries.sort(
+      ([codeA, a], [codeB, b]) =>
+        b.rows - a.rows ||
+        (codeA === currency ? -1 : codeB === currency ? 1 : codeA.localeCompare(codeB))
+    );
+    const [code, bucket] = entries[0];
+    const categoryData = [...bucket.categories.entries()]
+      .filter(([, minor]) => minor > 0)
+      .map(([category, minor]) => {
+        const info = getCategoryInfo(category);
         return {
-          name: cat,
+          name: category,
           label: tCategory(info.value),
-          value,
-          color: CATEGORY_COLORS[cat as keyof typeof CATEGORY_COLORS] || CATEGORY_COLORS.other,
+          minor,
+          color: CATEGORY_COLORS[category as keyof typeof CATEGORY_COLORS] || CATEGORY_COLORS.other,
         };
       })
-      .sort((a, b) => b.value - a.value)
+      .sort((a, b) => b.minor - a.minor)
       .slice(0, 6);
-  }, [expenses]);
+    const totalMinor = categoryData.reduce((sum, entry) => sum + entry.minor, 0);
+    const others = entries.slice(1).map(([otherCode, otherBucket]) => ({
+      code: otherCode,
+      totalMinor: [...otherBucket.categories.values()].reduce((sum, minor) => sum + minor, 0),
+    }));
+    const skipped = [...perCurrency.values()].reduce((sum, entry) => sum + entry.skipped, 0);
+    return { code, categoryData, totalMinor, others, skipped };
+  }, [perCurrency, currency, tCategory]);
 
-  if (categoryData.length === 0) {
+  if (drawn === null) {
     return null;
   }
 
-  const total = categoryData.reduce((sum, c) => sum + c.value, 0);
+  const { code, categoryData, totalMinor, others, skipped } = drawn;
 
   return (
     <motion.div
@@ -240,6 +277,10 @@ function DashboardCategoryChart({
           <p className="text-xs text-text-secondary mt-0.5">
             {t("topCategoriesSubtitle")}
           </p>
+          {/* #112: the donut draws one currency, so it says which. */}
+          <p className="mt-0.5 text-xs font-medium text-text-tertiary">
+            {t("categoriesIn", { currency: code })}
+          </p>
         </div>
       </div>
 
@@ -254,7 +295,7 @@ function DashboardCategoryChart({
                 innerRadius={45}
                 outerRadius={70}
                 paddingAngle={2}
-                dataKey="value"
+                dataKey="minor"
                 stroke="none"
               >
                 {categoryData.map((entry, i) => (
@@ -266,14 +307,14 @@ function DashboardCategoryChart({
                 ))}
               </Pie>
               <Tooltip
-                formatter={(value) => formatCurrency(Number(value) || 0, currency, locale)}
+                formatter={(value) => formatMoney(Number(value) || 0, code, locale)}
               />
             </PieChart>
           </ResponsiveContainer>
         </div>
         <div className="flex flex-wrap gap-x-4 gap-y-2 sm:flex-col sm:gap-y-1.5 flex-1">
           {categoryData.map((c) => {
-            const pct = total > 0 ? ((c.value / total) * 100).toFixed(0) : "0";
+            const pct = totalMinor > 0 ? ((c.minor / totalMinor) * 100).toFixed(0) : "0";
             return (
               <div key={c.name} className="flex items-center gap-2 text-xs">
                 <div
@@ -290,6 +331,26 @@ function DashboardCategoryChart({
           })}
         </div>
       </div>
+
+      {/* #112: the rows this donut is not made of, said plainly rather than folded into its slices. */}
+      {(others.length > 0 || skipped > 0) && (
+        <div className="mt-3 space-y-1 border-t border-border pt-3 text-xs text-text-tertiary">
+          {others.length > 0 && (
+            <>
+              <p>{t("otherCurrenciesExcluded")}</p>
+              <ul className="space-y-0.5">
+                {others.map((other) => (
+                  <li key={other.code} className="flex justify-between gap-3">
+                    <bdi>{other.code}</bdi>
+                    <span className="tabular-nums">{formatMoney(other.totalMinor, other.code, locale)}</span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          {skipped > 0 && <p>{t("skippedCategories", { count: skipped })}</p>}
+        </div>
+      )}
     </motion.div>
   );
 }
