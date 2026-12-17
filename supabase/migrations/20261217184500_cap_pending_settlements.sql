@@ -16,11 +16,18 @@
 -- copy would silently revert what came before. The only additions are the `v_pending` declaration and
 -- the cap below the existing over-debt check.
 --
--- THE MESSAGE AND ITS CODE. The refusal uses 23514, the same class as the per-request over-debt check,
--- and says how much is already pending and how much more can be requested. The app currently maps
--- 23514 to its "your balance changed, refresh" message, which is not the right sentence for this
--- case; a dedicated code and its string is app-side work, and this migration does not pretend to do
--- it.
+-- THE MESSAGE AND ITS CODE. The refusal carries its own SQLSTATE, `P0092`, rather than sharing 23514
+-- with the per-request over-debt check. 23514 is what the app maps to "your balance changed, refresh",
+-- which is the wrong sentence here: the balance did not change, the caller is simply holding requests
+-- they cannot pay. A dedicated code lets the app map a code instead of matching prose, and P0092 sits
+-- in the user-defined P0 class, apart from both the standard classes and P0001, which is what a bare
+-- RAISE produces.
+--
+-- The numbers the app needs to write its own sentence are in `DETAIL`, as `pending=<n> room=<n>
+-- currency=<code>`, so a client that wants to say "you already have 30.00 EGP pending, 20.00 EGP
+-- more is available" can, without parsing the message. The message itself stays readable for psql and
+-- for the log, and reports the room as `GREATEST(-v_net - v_pending, 0)` so it can never print a
+-- negative "at most -0.00 more" when the pending total already equals the debt.
 
 CREATE OR REPLACE FUNCTION public.create_settlement(_group_id uuid, _to_user uuid, _amount numeric)
  RETURNS uuid
@@ -132,8 +139,12 @@ BEGIN
 
   IF v_pending + _amount > -v_net THEN
     RAISE EXCEPTION 'You already have % % pending in this group, so you can request at most % more',
-      round(v_pending, 2), v_currency, round(-v_net - v_pending, 2)
-      USING ERRCODE = '23514';
+      round(v_pending, 2), v_currency, round(GREATEST(-v_net - v_pending, 0), 2)
+      USING ERRCODE = 'P0092',
+            DETAIL = format('pending=%s room=%s currency=%s',
+                            round(v_pending, 2),
+                            round(GREATEST(-v_net - v_pending, 0), 2),
+                            v_currency);
   END IF;
 
   -- Everything the client used to choose is decided here: sender, creator, status, notes.

@@ -14,7 +14,10 @@
 --      refused - so the cap does not break paying in parts.
 --   3. The cap is group-wide, not per recipient: a caller with 50 pending to one member cannot request
 --      more from a second member either, because the debt it protects is the caller's net.
---   4. Approval still works, and once a pending request is approved the room it took is freed.
+--   4. The refusal carries its own SQLSTATE, P0092, and the pending and room numbers in DETAIL, so the
+--      app can map a code instead of matching prose.
+--   5. Approval still works, and a rejected request returns the room it was holding - the cap counts
+--      pending rows, so a row that leaves `pending` stops counting.
 --
 -- Remove the pending-sum block from the migration and the first refused request succeeds, so the
 -- assertions fail rather than quietly passing.
@@ -96,6 +99,8 @@ DECLARE
   v_u4 uuid := (SELECT v FROM t_ids WHERE k='u4');
   v_g1 uuid := (SELECT v FROM t_ids WHERE k='g1');
   v_first uuid;
+  v_second uuid;
+  v_detail text;
   v_n integer;
 BEGIN
   -- 1. Three requests of 50 against a 50 debt: one accepted, two refused -------------------------
@@ -109,22 +114,29 @@ BEGIN
   BEGIN
     PERFORM public.create_settlement(v_g1, v_u1, 50.00);
     PERFORM pg_temp.check(false, 'a second pending request for the same debt must be refused');
-  EXCEPTION WHEN check_violation THEN
-    PERFORM pg_temp.check(true, 'a second pending request for the same debt is refused');
+  EXCEPTION WHEN SQLSTATE 'P0092' THEN
+    PERFORM pg_temp.check(true, 'a second pending request for the same debt is refused with P0092');
+    GET STACKED DIAGNOSTICS v_detail = PG_EXCEPTION_DETAIL;
+    PERFORM pg_temp.check(v_detail LIKE '%pending=50.00%',
+      format('and DETAIL carries the pending total, found %L', v_detail));
+    PERFORM pg_temp.check(v_detail LIKE '%room=0.00%',
+      format('and DETAIL carries the room left, found %L', v_detail));
+    PERFORM pg_temp.check(v_detail LIKE '%currency=EGP%',
+      format('and DETAIL carries the currency, found %L', v_detail));
   END;
 
   BEGIN
     PERFORM public.create_settlement(v_g1, v_u1, 0.01);
     PERFORM pg_temp.check(false, 'a pending request that would exceed the debt must be refused');
-  EXCEPTION WHEN check_violation THEN
-    PERFORM pg_temp.check(true, 'a pending request that would exceed the debt is refused');
+  EXCEPTION WHEN SQLSTATE 'P0092' THEN
+    PERFORM pg_temp.check(true, 'a pending request that would exceed the debt is refused with P0092');
   END;
 
   -- 3. The cap is group-wide: a second recipient does not create new room -------------------------
   BEGIN
     PERFORM public.create_settlement(v_g1, v_u4, 50.00);
     PERFORM pg_temp.check(false, 'the cap must be group-wide, not per recipient');
-  EXCEPTION WHEN check_violation THEN
+  EXCEPTION WHEN SQLSTATE 'P0092' THEN
     PERFORM pg_temp.check(true, 'the cap is group-wide, not per recipient');
   END;
 
@@ -138,8 +150,8 @@ BEGIN
   BEGIN
     PERFORM public.create_settlement(v_g1, v_u1, 0.01);
     PERFORM pg_temp.check(false, 'an instalment past the debt must be refused');
-  EXCEPTION WHEN check_violation THEN
-    PERFORM pg_temp.check(true, 'an instalment past the debt is refused');
+  EXCEPTION WHEN SQLSTATE 'P0092' THEN
+    PERFORM pg_temp.check(true, 'an instalment past the debt is refused with P0092');
   END;
 
   -- 4. Approval still works, and it frees the room the pending request was holding ----------------
@@ -151,9 +163,82 @@ BEGIN
   SELECT count(*) INTO v_n FROM public.settlements WHERE id = v_first AND status = 'completed';
   PERFORM pg_temp.check(v_n = 1, 'approval still completes the settlement');
 
+  -- 5. A rejected request stops counting, so the room it held comes back. The cap sums rows in
+  -- `pending`; rejection moves the row out of that status without touching the debt, so the room the
+  -- request was holding is returned.
+  PERFORM set_config('role', 'postgres', true);
+  v_second := (SELECT id FROM public.settlements
+               WHERE group_id = v_g1 AND from_user = v_u3 AND amount = 20.00 AND status = 'pending'
+               ORDER BY created_at DESC LIMIT 1);
+  PERFORM pg_temp.check(v_second IS NOT NULL, 'the second instalment is still pending before the reject');
+
+  PERFORM set_config('role', 'authenticated', true);
+  PERFORM set_config('request.jwt.claims',
+    json_build_object('sub', v_u1, 'role', 'authenticated')::text, true);
+  PERFORM public.respond_to_settlement(v_second, 'reject');
+
+  PERFORM set_config('role', 'postgres', true);
+  PERFORM pg_temp.check(
+    (SELECT status FROM public.settlements WHERE id = v_second) <> 'pending',
+    'rejecting a pending request moves it out of pending');
+
+  PERFORM set_config('role', 'authenticated', true);
+  PERFORM set_config('request.jwt.claims',
+    json_build_object('sub', v_u3, 'role', 'authenticated')::text, true);
+  BEGIN
+    PERFORM public.create_settlement(v_g1, v_u1, 20.00);
+    PERFORM pg_temp.check(true, 'the room the rejected request held is available again');
+  EXCEPTION WHEN SQLSTATE 'P0092' THEN
+    PERFORM pg_temp.check(false, 'the room the rejected request held is available again');
+  END;
+
+  PERFORM set_config('role', 'postgres', true);
+END $$;
+
+-- 6. The room in DETAIL is clamped at zero ---------------------------------------------------------
+-- The pending total can end up larger than the debt after the fact: a request is accepted while it
+-- fits, and then the debt shrinks under it - a payment, a correction, another expense. The message
+-- must then say "0 more", not "-20 more", which is why the room is GREATEST(-v_net - v_pending, 0).
+DO $$
+DECLARE
+  v_u1 uuid := (SELECT v FROM t_ids WHERE k='u1');
+  v_u2 uuid := (SELECT v FROM t_ids WHERE k='u2');
+  v_g1 uuid := (SELECT v FROM t_ids WHERE k='g1');
+  v_e2 uuid := 'd7777777-7777-4777-8777-777777777777';
+  v_e3 uuid := 'd8888888-8888-4888-8888-888888888888';
+  v_detail text;
+BEGIN
+  -- u2 owes 30 more (u1 paid), and requests all of it.
+  PERFORM set_config('role', 'postgres', true);
+  INSERT INTO public.expenses (id, group_id, name, amount, currency, paid_by, split_type, created_by, expense_date)
+  VALUES (v_e2, v_g1, 'Taxi', 30.00, 'EGP', v_u1, 'equal', v_u1, current_date);
+  INSERT INTO public.expense_splits (expense_id, user_id, amount) VALUES (v_e2, v_u2, 30.00);
+
   PERFORM set_config('role', 'authenticated', true);
   PERFORM set_config('request.jwt.claims',
     json_build_object('sub', v_u2, 'role', 'authenticated')::text, true);
+  PERFORM public.create_settlement(v_g1, v_u1, 30.00);
+
+  -- u2 pays 20 for u1, so the debt drops to 10 while 30 is still pending: room is now -20.
+  PERFORM set_config('role', 'postgres', true);
+  INSERT INTO public.expenses (id, group_id, name, amount, currency, paid_by, split_type, created_by, expense_date)
+  VALUES (v_e3, v_g1, 'Coffee', 20.00, 'EGP', v_u2, 'equal', v_u2, current_date);
+  INSERT INTO public.expense_splits (expense_id, user_id, amount) VALUES (v_e3, v_u1, 20.00);
+
+  PERFORM set_config('role', 'authenticated', true);
+  PERFORM set_config('request.jwt.claims',
+    json_build_object('sub', v_u2, 'role', 'authenticated')::text, true);
+  BEGIN
+    PERFORM public.create_settlement(v_g1, v_u1, 0.01);
+    PERFORM pg_temp.check(false, 'a request against an over-held debt must be refused');
+  EXCEPTION WHEN SQLSTATE 'P0092' THEN
+    GET STACKED DIAGNOSTICS v_detail = PG_EXCEPTION_DETAIL;
+    PERFORM pg_temp.check(v_detail LIKE '%pending=30.00%',
+      format('the pending total is still reported, found %L', v_detail));
+    PERFORM pg_temp.check(v_detail LIKE '%room=0.00%',
+      format('and the room is clamped at zero, not a negative, found %L', v_detail));
+  END;
+
   PERFORM set_config('role', 'postgres', true);
 END $$;
 
