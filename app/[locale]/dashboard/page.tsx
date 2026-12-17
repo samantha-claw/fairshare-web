@@ -104,12 +104,14 @@ export default function DashboardPage() {
                       the strip below scrolls horizontally, and a scroll container clips on both
                       axes, so a bubble on the first or last bar was cut in half at narrow widths. */}
                   {activeGroup && (
-                    <p className="mt-1 truncate text-xs text-text-secondary" data-testid="chart-active-balance">
-                      {t('dashboard.largestBalance')}{" "}
+                    // The amount comes first and nothing here truncates: a narrow card wraps this
+                    // line rather than cutting the end of it, which is where the amount used to be.
+                    <p className="mt-1 text-xs text-text-secondary" data-testid="chart-active-balance">
                       <span className="font-medium text-text-primary">
                         <bdi>{formatStoredAmount(activeGroup.net_balance, activeGroup.currency, locale)}</bdi>
                       </span>{" "}
-                      <span className="text-text-tertiary">{activeGroup.group_name}</span>
+                      <span className="text-text-tertiary">{activeGroup.group_name}</span>{" "}
+                      <span className="text-text-tertiary">{t('dashboard.largestBalance')}</span>
                     </p>
                   )}
                 </div>
@@ -132,7 +134,9 @@ export default function DashboardPage() {
                     const height = Math.abs(group.net_balance) > 0
                       ? Math.min(Math.abs(group.net_balance) / 100, 80) + 20
                       : 30;
-                    const isActive = Math.abs(group.net_balance) === maxAbsBalance && maxAbsBalance > 0;
+                    // Same group the caption names, not "any group with the largest magnitude":
+                    // with a tie the old test highlighted two bars and described one of them.
+                    const isActive = activeGroup?.group_id === group.group_id;
 
                     return (
                       <div

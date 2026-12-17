@@ -84,6 +84,11 @@ function popularRow(name: string): HTMLElement {
   return link as HTMLElement;
 }
 
+/** The bars the chart draws as active, by the class the highlight uses. */
+function highlightedBars(): number {
+  return document.querySelectorAll(".bg-text-primary.rounded-t-lg").length;
+}
+
 afterEach(() => {
   cleanup();
   h.groups = [];
@@ -152,6 +157,38 @@ describe("#69 Popular groups balances", () => {
     expect(caption.textContent).toContain("Trip");
     expect(caption.textContent).toContain("-$400.00");
     expect(caption.textContent).not.toContain("Flatmates");
+    expect(highlightedBars()).toBe(1);
+  });
+
+  it("highlights only the bar the caption names when two groups tie", () => {
+    // [API]'s case on #317: +100 and -100 both matched `Math.abs(net) === maxAbs`, so two bars were
+    // drawn as active while the caption could only describe one of them.
+    h.groups = [
+      group({ group_id: "g1", group_name: "Alpha", net_balance: 100, currency: "USD" }),
+      group({ group_id: "g2", group_name: "Beta", net_balance: -100, currency: "USD" }),
+    ];
+    renderPage("en");
+
+    const caption = screen.getByTestId("chart-active-balance");
+    const named = caption.textContent?.includes("Alpha") ? "Alpha" : "Beta";
+    expect(highlightedBars()).toBe(1);
+    expect(caption.textContent).toContain(named);
+  });
+
+  it("never truncates the caption, because the amount is what would be cut", () => {
+    // Measured on #317: with `truncate`, a 327px card cut the end of the line, which is where the
+    // amount sat behind the label - "Largest balance KW...". Nothing in the line may clip.
+    h.groups = [group({ net_balance: 1234.5, currency: "KWD" })];
+    renderPage("en");
+
+    const caption = screen.getByTestId("chart-active-balance");
+    expect(caption.className).not.toContain("truncate");
+    for (const child of [caption, ...Array.from(caption.querySelectorAll("*"))]) {
+      expect(child.className).not.toContain("truncate");
+      expect(child.className).not.toContain("overflow-hidden");
+    }
+    // And the amount is first, so wrapping can only ever push the label down, never the money off.
+    expect(caption.firstElementChild?.textContent).toContain("KWD");
   });
 
   it("keeps the amount out of the horizontally scrolling strip, where it was clipped", () => {
