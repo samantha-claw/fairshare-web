@@ -68,6 +68,8 @@ export function useGroupSettings(
     deleteConfirmText,
     supabase,
     router,
+    t,
+    toast,
   ]);
 
   const handleLeaveGroup = useCallback(async () => {
@@ -131,6 +133,7 @@ export function useGroupSettings(
     supabase,
     router,
     t,
+    toast,
     locale,
   ]);
 
