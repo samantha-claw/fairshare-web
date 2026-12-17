@@ -27,7 +27,7 @@ const data = {
   formerMembers: [],
   pendingSettlements: [],
   completedSettlements: [],
-  totalGroupExpenses: 0,
+  totalGroupExpensesMinor: 0,
 } as unknown as Parameters<typeof ExportButton>[0]["data"];
 
 afterEach(cleanup);

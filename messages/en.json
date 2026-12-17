@@ -897,6 +897,7 @@
     "allGroupExpenses": "All group expenses",
     "myBalance": "My Balance",
     "yourNetPosition": "Your net position",
+    "skippedNotice": "{count, plural, one {# expense could not be read exactly and is not included in this total} other {# expenses could not be read exactly and are not included in this total}}",
     "whoOwesWhom": "Who Owes Whom",
     "noBalances": "No balances yet. Add an expense to see balances.",
     "groupBalances": {

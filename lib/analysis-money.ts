@@ -6,7 +6,7 @@
  * round a value that was already wrong. These helpers convert each row once, sum integers, and
  * hand the formatter an exact minor amount.
  */
-import { MoneyError, toMinorUnits } from "@/lib/money";
+import { toMinorUnitsOrNull } from "@/lib/money";
 
 /**
  * One stored amount in minor units, or null when it cannot be read exactly.
@@ -19,13 +19,9 @@ export function readMinor(
   amount: number | string | null | undefined,
   currency: string
 ): number | null {
-  if (amount === null || amount === undefined) return null;
-  try {
-    return toMinorUnits(amount, currency);
-  } catch (error) {
-    if (error instanceof MoneyError) return null;
-    throw error;
-  }
+  // One implementation, in lib/money, so the analysis screen and the exports cannot disagree about
+  // which values are readable.
+  return toMinorUnitsOrNull(amount, currency);
 }
 
 export type MinorSum = {

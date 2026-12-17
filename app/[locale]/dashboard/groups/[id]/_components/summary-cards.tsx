@@ -4,14 +4,13 @@
 // 📦 IMPORTS
 // ==========================================
 import { useTranslations, useLocale } from "next-intl";
-import { formatCurrency } from "@/lib/utils";
-import { formatStoredAmount } from "@/lib/money";
+import { formatMoney, formatStoredAmount } from "@/lib/money";
 
 // ==========================================
 // 🧩 TYPES
 // ==========================================
 interface SummaryCardsProps {
-  totalGroupExpenses: number;
+  totalGroupExpensesMinor: number;
   myNetBalance: number;
   pendingCount: number;
   currency: string;
@@ -21,7 +20,7 @@ interface SummaryCardsProps {
 // 🎨 UI RENDER
 // ==========================================
 export function SummaryCards({
-  totalGroupExpenses,
+  totalGroupExpensesMinor,
   myNetBalance,
   pendingCount,
   currency,
@@ -41,7 +40,7 @@ export function SummaryCards({
           </div>
           <div>
             <p className="text-xs font-medium uppercase tracking-wide text-text-secondary">{t("totalExpenses")}</p>
-            <p className="text-xl font-bold text-text-primary">{formatCurrency(totalGroupExpenses, currency, locale)}</p>
+            <p className="text-xl font-bold text-text-primary">{formatMoney(totalGroupExpensesMinor, currency, locale)}</p>
           </div>
         </div>
       </div>

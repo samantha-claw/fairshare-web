@@ -99,7 +99,7 @@ function reportText(locale: string): string {
     formerMembers: [],
     pendingSettlements: [],
     completedSettlements: [],
-    totalGroupExpenses: 30,
+    totalGroupExpensesMinor: 30,
     currentUserId: ME,
     locale,
   });
