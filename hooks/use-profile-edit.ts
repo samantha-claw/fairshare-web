@@ -564,14 +564,17 @@ setUserId(user.id);
         // Auto-clear success after delay
         setTimeout(() => setSaveSuccess(false), 4000);
       }
-    } catch (err: any) {
+    } catch (err) {
       console.error("Save error:", err);
       // #100: the uniqueness check above cannot see a row the SELECT policy hides, so a name that is
       // taken can only be discovered by the unique index at update time. That comes back as 23505,
       // and showing its text puts "duplicate key value violates unique constraint" on screen.
-      const message = String(err?.message ?? "");
+      // #151: `catch (err)` types the binding as `unknown`, so the two fields this reads are narrowed
+      // once, here, instead of the catch binding being typed `any` to reach them.
+      const fields = (err ?? {}) as { message?: unknown; code?: unknown };
+      const message = String(fields.message ?? "");
       const usernameTaken =
-        err?.code === "23505" ||
+        fields.code === "23505" ||
         /duplicate key/i.test(message) ||
         /profiles_username/i.test(message);
 
