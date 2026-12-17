@@ -59,6 +59,12 @@ export default function DashboardPage() {
 
   const displayedGroups = getGroupsInRange(selectedRange, d.groups);
   const maxAbsBalance = Math.max(0, ...displayedGroups.map((g) => Math.abs(g.net_balance)));
+  // The same comparison the bar highlight uses, so the caption can never name a different group
+  // than the one drawn as active.
+  const activeGroup =
+    maxAbsBalance > 0
+      ? displayedGroups.find((g) => Math.abs(g.net_balance) === maxAbsBalance) ?? null
+      : null;
   // #103: zero on both sides has no split to show, so the card reads as an empty state instead of
   // handing the whole of nothing to "You owe".
   // #112: the bar is a ratio of owed to owe, which is only meaningful within one currency. When the
@@ -92,8 +98,24 @@ export default function DashboardPage() {
             {/* Financial View - Bar chart */}
             <div className="bg-surface rounded-2xl p-6 border border-border flex-1 flex flex-col relative min-h-[350px]">
               <div className="flex items-center justify-between mb-8">
-                <h2 className="text-lg font-bold text-text-primary">{t('dashboard.financialView')}</h2>
-                <div className="relative">
+                <div className="min-w-0">
+                  <h2 className="text-lg font-bold text-text-primary">{t('dashboard.financialView')}</h2>
+                  {/* The highlighted bar's amount lives here rather than in a bubble over the bar:
+                      the strip below scrolls horizontally, and a scroll container clips on both
+                      axes, so a bubble on the first or last bar was cut in half at narrow widths. */}
+                  {activeGroup && (
+                    // The amount comes first and nothing here truncates: a narrow card wraps this
+                    // line rather than cutting the end of it, which is where the amount used to be.
+                    <p className="mt-1 text-xs text-text-secondary" data-testid="chart-active-balance">
+                      <span className="font-medium text-text-primary">
+                        <bdi>{formatStoredAmount(activeGroup.net_balance, activeGroup.currency, locale)}</bdi>
+                      </span>{" "}
+                      <span className="text-text-tertiary">{activeGroup.group_name}</span>{" "}
+                      <span className="text-text-tertiary">{t('dashboard.largestBalance')}</span>
+                    </p>
+                  )}
+                </div>
+                <div className="relative shrink-0">
                   <select
                     value={selectedRange}
                     onChange={(e) => setSelectedRange(e.target.value)}
@@ -106,13 +128,15 @@ export default function DashboardPage() {
               </div>
 
               {/* Bar Chart */}
-              <div className="mt-16 flex-1 overflow-x-auto pb-2" style={{ WebkitOverflowScrolling: "touch" }}>
+              <div className="mt-4 flex-1 overflow-x-auto pb-2" style={{ WebkitOverflowScrolling: "touch" }}>
                 <div className="flex min-w-max items-end justify-end gap-1 sm:gap-2 md:gap-3 pb-6 pe-4">
                   {displayedGroups.map((group) => {
                     const height = Math.abs(group.net_balance) > 0
                       ? Math.min(Math.abs(group.net_balance) / 100, 80) + 20
                       : 30;
-                    const isActive = Math.abs(group.net_balance) === maxAbsBalance && maxAbsBalance > 0;
+                    // Same group the caption names, not "any group with the largest magnitude":
+                    // with a tie the old test highlighted two bars and described one of them.
+                    const isActive = activeGroup?.group_id === group.group_id;
 
                     return (
                       <div
@@ -122,13 +146,6 @@ export default function DashboardPage() {
                         }`}
                         style={{ height: `${height}%` }}
                       >
-                        {isActive && (
-                          <div data-testid="chart-tooltip" className="absolute -top-12 left-1/2 transform -translate-x-1/2 bg-surface text-text-primary px-3 py-1 rounded-lg text-xs font-bold shadow-md whitespace-nowrap">
-                            {group.net_balance > 0 ? "+" : ""}
-                            {formatStoredAmount(group.net_balance, group.currency, locale)}
-                            <div className="absolute -bottom-1 left-1/2 transform -translate-x-1/2 w-2 h-2 bg-surface rotate-45" />
-                          </div>
-                        )}
                         <div className="absolute -bottom-6 w-full truncate px-1 text-center text-xs text-text-secondary">
                           {group.group_name.slice(0, 3)}
                         </div>
