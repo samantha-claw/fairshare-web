@@ -134,16 +134,16 @@ describe("useProfile reads balances from the server (#36)", () => {
 
   it("derives the totals from those balances, not from a second computation", async () => {
     const p = await profile();
-    expect(p.stats.totalOwed).toBe(75);
-    expect(p.stats.totalOwes).toBe(25);
-    expect(p.stats.netBalance).toBe(50);
+    expect(p.stats.balanceTotals.owedToMe).toEqual([{ currency: "USD", minor: 7500 }]);
+    expect(p.stats.balanceTotals.iOwe).toEqual([{ currency: "USD", minor: 2500 }]);
+    expect(p.stats.balanceTotals.net).toEqual([{ currency: "USD", minor: 5000 }]);
   });
 
   it("keeps the other-currency bucket out of the balance and out of the totals", async () => {
     const p = await profile();
     // 75 + 40 would be the old mixed number; 75 is the USD bucket only.
     expect(p.groups[0].net_balance).toBe(75);
-    expect(p.stats.totalOwed).toBe(75);
+    expect(p.stats.balanceTotals.owedToMe).toEqual([{ currency: "USD", minor: 7500 }]);
   });
 
   it("never reads expense_splits or settlements, which is what the old arithmetic was built on", async () => {

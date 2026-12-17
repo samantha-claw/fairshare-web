@@ -12,7 +12,8 @@ import type {
   ProfileActivity,
   ProfileStats,
 } from "@/types/profile";
-import { profileTotals, readProfileGroups } from "@/lib/profile/balances";
+import { profileBalances, readProfileGroups } from "@/lib/profile/balances";
+import { balanceTotalsByCurrency } from "@/lib/currency-totals";
 
 // ==========================================
 // 🧩 TYPES
@@ -39,9 +40,7 @@ interface RecentExpenseRow {
 const createDefaultStats = (): ProfileStats => ({
   totalGroups: 0,
   totalExpensesPaid: 0,
-  totalOwed: 0,
-  totalOwes: 0,
-  netBalance: 0,
+  balanceTotals: balanceTotalsByCurrency([]),
 });
 
 export function useProfile(options: UseProfileOptions = {}) {
@@ -228,7 +227,7 @@ export function useProfile(options: UseProfileOptions = {}) {
           setStats({
             totalGroups: activeGroups ?? profileGroups.length,
             totalExpensesPaid: totalPaid,
-            ...profileTotals(profileGroups),
+            balanceTotals: profileBalances(profileGroups),
           });
 
           const { data: recentExpenses } = await supabase
