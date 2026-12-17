@@ -5,7 +5,7 @@ import { Link } from "@/i18n/navigation";
 import { motion } from "framer-motion";
 import { Avatar } from "@/components/ui/avatar";
 import { Spinner } from "@/components/ui/spinner";
-import { formatCurrency } from "@/lib/utils";
+import { formatStoredAmount } from "@/lib/money";
 import { formatTransfer, transferBuckets, payableAmount, type SimplifiedTransfer } from "@/lib/settle-plan";
 import { useTranslations, useLocale } from "next-intl";
 import {
@@ -177,7 +177,7 @@ export function SettleTab({
                   {/* Amount + Actions */}
                   <div className="flex items-center justify-between">
                     <p className="text-xl font-bold text-text-primary">
-                      {formatCurrency(s.amount, currency, locale)}
+                      {formatStoredAmount(s.amount, currency, locale)}
                     </p>
                     <div className="flex items-center gap-2">
                       {isReceiver && (

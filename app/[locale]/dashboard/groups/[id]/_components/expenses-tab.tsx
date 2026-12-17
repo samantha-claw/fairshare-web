@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslations, useLocale } from "next-intl";
 import { Link } from "@/i18n/navigation";
 import { motion, AnimatePresence } from "framer-motion";
-import { formatCurrency } from "@/lib/utils";
+import { formatStoredAmount } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { Avatar } from "@/components/ui/avatar";
 import { Receipt, Plus, Calendar, User, ChevronRight, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
@@ -315,7 +315,7 @@ export function ExpensesTab({
               {/* Amount */}
               <div className="text-right shrink-0">
                 <p className="text-lg font-bold text-text-primary">
-                  {formatCurrency(exp.amount, currency, locale)}
+                  {formatStoredAmount(exp.amount, currency, locale)}
                 </p>
               </div>
             </div>
