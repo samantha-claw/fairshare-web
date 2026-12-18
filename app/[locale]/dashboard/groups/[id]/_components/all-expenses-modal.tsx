@@ -8,6 +8,7 @@ import { Avatar } from "@/components/ui/avatar";
 import { formatStoredAmount } from "@/lib/money";
 import { useLocale, useTranslations } from "next-intl";
 import type { Expense } from "@/types/group";
+import { Banknote, Percent, Scale, Target, type LucideIcon } from "lucide-react";
 
 // ── Constants ───────────────────────────────────────────
 const PAGE_SIZE = 20;
@@ -43,40 +44,30 @@ function getAvatarColor(name: string): string {
 }
 
 // ── Split Badge ─────────────────────────────────────────
+// Stage 4 monochrome, the follow-up to #347 and #348. This badge carried four saturated colour pairs
+// in *light-mode* tokens - `bg-blue-50 text-blue-700` and friends - on a dark interface, plus the same
+// four emoji the split row used to have. It was the last place in the expense flow where colour was
+// decoration rather than data.
+//
+// The neutral token pair keeps the badge legible against every surface it appears on, and the glyph
+// carries the distinction the colour used to. `ring-border` rather than a coloured ring because the
+// pill is already distinguished by shape and weight.
 function SplitBadge({ type, t }: { type?: string; t: ReturnType<typeof useTranslations<"expensesTab">> }) {
   const normalizedType = (type || "equal").toLowerCase();
 
-  const config: Record<string, { label: string; style: string; icon: string }> =
-    {
-      equal: {
-        label: t("equal"),
-        style: "bg-blue-50 text-blue-700 ring-blue-200",
-        icon: "⚖️",
-      },
-      exact: {
-        label: t("exact"),
-        style: "bg-emerald-50 text-emerald-700 ring-emerald-200",
-        icon: "💰",
-      },
-      percentage: {
-        label: t("percent"),
-        style: "bg-purple-50 text-purple-700 ring-purple-200",
-        icon: "📊",
-      },
-      shares: {
-        label: t("sharesLabel"),
-        style: "bg-orange-50 text-orange-700 ring-orange-200",
-        icon: "🎯",
-      },
-    };
+  const config: Record<string, { label: string; Icon: LucideIcon }> = {
+    equal: { label: t("equal"), Icon: Scale },
+    exact: { label: t("exact"), Icon: Banknote },
+    percentage: { label: t("percent"), Icon: Percent },
+    shares: { label: t("sharesLabel"), Icon: Target },
+  };
 
-  const { label, style, icon } = config[normalizedType] || config.equal;
+  const { label, Icon } = config[normalizedType] || config.equal;
 
   return (
-    <span
-      className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ring-1 ring-inset ${style}`}
-    >
-      <span>{icon}</span> {label}
+    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-surface-2 px-2 py-0.5 text-[10px] font-bold text-text-secondary ring-1 ring-inset ring-border">
+      <Icon className="h-3 w-3 shrink-0" aria-hidden />
+      <span>{label}</span>
     </span>
   );
 }
