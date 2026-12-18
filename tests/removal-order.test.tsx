@@ -3,7 +3,7 @@
 // deleting it before the profile stops pointing at it means a failed update leaves a broken picture
 // plus an error, with the bytes already gone. These pin the order, not just the outcome.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, renderHook, waitFor } from "@testing-library/react";
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 
 const ME = "11111111-2222-3333-4444-555555555555";
 const PUBLIC_URL = `https://xyz.supabase.co/storage/v1/object/public/avatars/${ME}/profile_image`;
@@ -99,32 +99,43 @@ beforeEach(() => {
 
 afterEach(cleanup);
 
+/**
+ * #232's removal, driven to the point where the save has been attempted.
+ *
+ * The save runs inside `act` for the reason #273 gives: awaiting `handleSave` alone leaves its state
+ * updates queued, and this helper used to end on `waitFor(saving === false)`, which `saving` already
+ * satisfies before the save starts. The wait therefore returned without the render that carries the
+ * result, and the read after it could land on the pre-save snapshot. Main went red on exactly that
+ * gap: `errors.general` was `undefined` on the CI machine and always defined locally.
+ */
 async function removePicture() {
   const view = renderHook(() => useProfileEdit());
   await waitFor(() => expect(view.result.current.loading).toBe(false));
   view.result.current.handleAvatarRemove();
   await waitFor(() => expect(view.result.current.avatarRemoved).toBe(true));
-  await view.result.current.handleSave(save);
-  await waitFor(() => expect(view.result.current.saving).toBe(false));
+  await act(async () => {
+    await view.result.current.handleSave(save);
+  });
   return view;
 }
 
 describe("#232 removal order", () => {
   it("updates the profile before it removes the stored object", async () => {
-    await removePicture();
+    const view = await removePicture();
 
-    expect(h.order).toEqual(["update", "remove"]);
+    await waitFor(() => expect(h.order).toEqual(["update", "remove"]));
+    expect(view.result.current.errors.general).toBeFalsy();
   });
 
   it("leaves the object alone when the profile update fails", async () => {
     h.updateError = { message: "update failed" };
     const view = await removePicture();
 
+    // And the user is told the save failed rather than shown a success.
+    await waitFor(() => expect(view.result.current.errors.general).toBeTruthy());
     // The bytes are the thing that cannot be undone, so a failed update must not touch them.
     expect(h.remove).not.toHaveBeenCalled();
     expect(h.order).toEqual(["update"]);
-    // And the user is told the save failed rather than shown a success.
-    expect(view.result.current.errors.general).toBeTruthy();
     expect(view.result.current.saveSuccess).toBe(false);
   });
 
@@ -132,8 +143,8 @@ describe("#232 removal order", () => {
     h.remove.mockResolvedValue({ error: { message: "row-level security" } });
     const view = await removePicture();
 
+    await waitFor(() => expect(view.result.current.errors.avatar_url).toBe("avatar-delete-failed"));
     expect(h.order).toEqual(["update", "remove"]);
-    expect(view.result.current.errors.avatar_url).toBe("avatar-delete-failed");
     // The profile is clear either way: the picture is off the profile even when the file stays.
     expect(h.update.mock.calls[0][0].avatar_url).toBe("");
   });
