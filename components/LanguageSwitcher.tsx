@@ -3,7 +3,6 @@
 import { Globe } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { usePathname } from "next/navigation";
-import { routing } from "@/i18n/routing";
 
 const LOCALES = [
   { code: "en", label: "English" },

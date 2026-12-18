@@ -2,7 +2,7 @@
 
 import { useRouter } from "@/i18n/navigation";
 import { useTranslations } from "next-intl";
-import { Users, UserPlus, PlusCircle, ArrowLeft, Eye } from "lucide-react";
+import { Users, UserPlus, PlusCircle } from "lucide-react";
 import { EmptyState } from "./empty-state";
 import { AgentSplitIllustration } from "./agent-split-illustration";
 import {

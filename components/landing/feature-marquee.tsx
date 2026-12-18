@@ -1,6 +1,5 @@
 "use client";
 
-import { motion } from "framer-motion";
 import { useTranslations } from "next-intl";
 import { Users, Receipt, QrCode, Bell, TrendingUp, Wallet, Clock, Shield } from "lucide-react";
 import { InfiniteSlider } from "@/components/ui/infinite-slider";
