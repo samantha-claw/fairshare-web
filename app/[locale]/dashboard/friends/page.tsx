@@ -3,12 +3,13 @@
 // ==========================================
 // 📦 IMPORTS
 // ==========================================
-import { useRef, useState, useMemo } from "react";
+import { useState, useMemo } from "react";
 import { useRouter } from "@/i18n/navigation";
 import { useFriends } from "@/hooks/use-friends";
 import { PendingRequests } from "./_components/pending-requests";
 import { FriendsList } from "./_components/friends-list";
 import { FriendsEmptyState } from "@/components/ui/empty-states";
+import type { Friend } from "@/types/friend";
 import { HeartHandshake, UserCheck, UserPlus, Search, SortAsc, SortDesc } from "lucide-react";
 import { motion } from "framer-motion";
 import { useTranslations } from "next-intl";
@@ -79,8 +80,11 @@ export default function FriendsPage() {
           break;
         }
         case "recent": {
-          const aDate = (a as any).created_at || "";
-          const bDate = (b as any).created_at || "";
+          // #7: `get_my_friends` returns four columns and `created_at` is not one of them, so this
+          // sort currently leaves the order as it is. Naming the field here rather than casting to
+          // `any` keeps the gap visible: the day the RPC returns it, this becomes a typed read.
+          const aDate = (a as Friend & { created_at?: string }).created_at || "";
+          const bDate = (b as Friend & { created_at?: string }).created_at || "";
           comparison = new Date(bDate).getTime() - new Date(aDate).getTime();
           break;
         }

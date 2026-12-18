@@ -384,7 +384,7 @@ export function AllExpensesModal({
                           {formatStoredAmount(exp.amount, currency, locale)}
                         </p>
                         <div className="flex items-center">
-                          {visibleSplits.map((split: any, i: number) => {
+                          {visibleSplits.map((split, i) => {
                             const splitName =
                               split?.profiles?.display_name ||
                               split?.profiles?.full_name ||

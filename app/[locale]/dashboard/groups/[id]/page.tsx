@@ -11,7 +11,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { FloatingActionMenu } from "@/components/ui/floating-action-menu";
 import { createClient } from "@/lib/supabase/client";
-import { QrCode, Settings, Receipt, Handshake, Plus } from "lucide-react";
+import { QrCode, Settings, Receipt, Handshake } from "lucide-react";
 import { ExportButton } from "@/components/export-button";
 import type { GroupExportData } from "@/lib/export-shared";
 

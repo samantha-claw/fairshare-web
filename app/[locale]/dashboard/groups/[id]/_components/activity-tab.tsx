@@ -17,72 +17,6 @@ interface ActivityTabProps {
 }
 
 // ==========================================
-// 🎨 ACTIVITY ITEM COMPONENT
-// ==========================================
-interface ActivityItemCardProps {
-  type: "expense" | "settlement";
-  icon: React.ReactNode;
-  iconBg: string;
-  title: string;
-  subtitle: string;
-  amount: string;
-  amountColor: string;
-  date: string;
-  profiles: { from?: any; to?: any };
-}
-
-function ActivityItemCard({
-  type,
-  icon,
-  iconBg,
-  title,
-  subtitle,
-  amount,
-  amountColor,
-  date,
-  profiles,
-}: ActivityItemCardProps) {
-  return (
-    <motion.div
-      initial={{ opacity: 0, x: -20 }}
-      animate={{ opacity: 1, x: 0 }}
-      transition={{ type: "spring", stiffness: 200, damping: 20 }}
-      className="relative pl-10"
-    >
-      {/* Timeline connector */}
-      <div className="absolute left-[18px] top-10 bottom-0 w-px bg-border last:hidden" />
-
-      {/* Icon */}
-      <div className={`absolute left-0 top-0 flex h-9 w-9 items-center justify-center rounded-xl ${iconBg}`}>
-        {icon}
-      </div>
-
-      {/* Content Card */}
-      <div className="rounded-2xl border border-border bg-surface p-4 transition-all hover:border-border-2 hover:shadow-sm">
-        {/* Header */}
-        <div className="flex items-start justify-between gap-4 mb-3">
-          <div className="flex-1 min-w-0">
-            <h4 className="font-semibold text-text-primary mb-1">{title}</h4>
-            <p className="text-sm text-text-secondary">{subtitle}</p>
-          </div>
-          <div className="text-right shrink-0">
-            <p className={`text-lg font-bold ${amountColor}`}>{amount}</p>
-          </div>
-        </div>
-
-        {/* Footer */}
-        <div className="flex items-center gap-3 text-xs text-text-tertiary">
-          <div className="flex items-center gap-1">
-            <Calendar className="h-3 w-3" />
-            <span>{date}</span>
-          </div>
-        </div>
-      </div>
-    </motion.div>
-  );
-}
-
-// ==========================================
 // 🎨 UI RENDER
 // ==========================================
 export function ActivityTab({ allActivities, currency }: ActivityTabProps) {
@@ -117,7 +51,7 @@ export function ActivityTab({ allActivities, currency }: ActivityTabProps) {
             exp.name.toLowerCase().includes("settle up") ||
             exp.name.toLowerCase().includes("cash payment");
           const payerName = exp.profiles?.display_name || exp.profiles?.full_name || tCommon("someone");
-          const payerAvatar = (exp.profiles as any)?.avatar_url;
+          const payerAvatar = exp.profiles?.avatar_url || undefined;
 
           return (
             <motion.div

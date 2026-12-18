@@ -115,24 +115,6 @@ interface ExpensesTabProps {
   onViewAll?: () => void;
 }
 
-// ── Split Badge (standalone, owns its own translations) ──
-function SplitBadge({ type }: { type?: string }) {
-  const tCommon = useTranslations("common");
-  const normalizedType = (type || "equal").toLowerCase();
-  const config: Record<string, { label: string; className: string }> = {
-    equal: { label: tCommon("equal"), className: "bg-surface-2 text-text-secondary" },
-    exact: { label: tCommon("exact"), className: "bg-surface-2 text-text-secondary" },
-    percentage: { label: tCommon("percent"), className: "bg-surface-2 text-text-secondary" },
-    shares: { label: tCommon("sharesLabel"), className: "bg-surface-2 text-text-secondary" },
-  };
-  const { label, className } = config[normalizedType] || config.equal;
-  return (
-    <span className={cn("inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium", className)}>
-      {label}
-    </span>
-  );
-}
-
 // ==========================================
 // 🎨 UI RENDER
 // ==========================================
@@ -247,10 +229,10 @@ export function ExpensesTab({
       />
       {displayedExpenses.map((exp, index) => {
         const payerName = exp.profiles.display_name || exp.profiles.full_name || tCommon("unknown");
-        const payerAvatar = (exp.profiles as any)?.avatar_url || null;
-        const splits = (exp.expense_splits || []) as any[];
-        const splitParticipants = splits.map((s: any) => ({
-          id: s.user_id || s.id,
+        const payerAvatar = exp.profiles.avatar_url || undefined;
+        const splits = exp.expense_splits || [];
+        const splitParticipants = splits.map((s) => ({
+          id: s.user_id || s.id || "",
           name: s?.profiles?.display_name || s?.profiles?.full_name || tCommon("member"),
           avatar: s?.profiles?.avatar_url || undefined,
         }));
@@ -285,7 +267,7 @@ export function ExpensesTab({
                   <h3 className="font-semibold text-text-primary truncate">
                     {exp.name}
                   </h3>
-                  <SplitBadge type={(exp as any).split_type} />
+                  <SplitBadge type={exp.split_type} />
                 </div>
 
                 {/* Meta */}
