@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { formatStoredAmount } from "@/lib/money";
 import { useToast } from "@/hooks/use-toast";
+import { GROUP_HOLDS_MONEY_CODE, parseGroupMoneyDetail } from "@/lib/group-delete-guard";
 import { useTranslations, useLocale } from "next-intl";
 import type { Group, Balance } from "@/types/group";
 
@@ -45,6 +46,19 @@ export function useGroupSettings(
         .select("id");
 
       if (deleteError) {
+        // #250 — the database refuses to delete a group that still holds money, and says which way out
+        // applies with `P0252` rather than by matching prose. The counts come from `DETAIL`, so the
+        // reader is told what is in the way instead of a bare failure. A refusal whose counts cannot be
+        // read still gets its own sentence, because "delete failed" would read as a bug.
+        if (deleteError.code === GROUP_HOLDS_MONEY_CODE) {
+          const held = parseGroupMoneyDetail(deleteError.details);
+          toast.error(
+            held
+              ? t("groupSettings.deleteBlockedByMoney", held)
+              : t("groupSettings.deleteBlockedByMoneyNoCounts")
+          );
+          return;
+        }
         toast.error(t("groupSettings.deleteFailed"));
         return;
       }
