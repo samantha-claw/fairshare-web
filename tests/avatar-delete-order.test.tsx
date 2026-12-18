@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// #230 — the avatar upload uses one constant path per user (`${uid}/profile_image`, upsert: true),
+// #230 — the avatar upload used one constant path per user (`${uid}/profile_image`, upsert: true),
 // so a replacement overwrites the object in place. Deleting "the old avatar" after that upload
 // deletes the picture the user just chose. It is a silent no-op today only because there is no
 // storage policy on the bucket; the day one is applied it becomes silent data loss. These pin the
@@ -106,7 +106,7 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("#230 avatar object deletion", () => {
-  it("does not remove anything when the picture is replaced", async () => {
+  it("removes the previous object when the picture is replaced, never the new one", async () => {
     const { result } = await mountWithAvatar();
 
     const file = new File(["x"], "new.png", { type: "image/png" });
@@ -120,12 +120,18 @@ describe("#230 avatar object deletion", () => {
       await result.current.handleSave(save);
     });
 
-    // The upload landed on the constant path...
+    // #241: the upload goes to a key of its own, so the picture the profile already points at keeps
+    // its bytes until the profile has moved off it.
     expect(h.upload).toHaveBeenCalledTimes(1);
-    expect(h.upload.mock.calls[0][0]).toBe(`${ME}/profile_image`);
-    // ...and nothing deleted it afterwards. This is the assertion that fails on the pre-#230 code,
-    // which called remove([`${ME}/profile_image`]) right after the upload.
-    expect(h.remove).not.toHaveBeenCalled();
+    const uploadedTo = h.upload.mock.calls[0][0] as string;
+    expect(uploadedTo.startsWith(`${ME}/`)).toBe(true);
+    expect(uploadedTo).not.toBe(`${ME}/profile_image`);
+
+    // The object the profile has just stopped pointing at is the one removed...
+    expect(h.remove).toHaveBeenCalledTimes(1);
+    expect(h.remove).toHaveBeenCalledWith([`${ME}/profile_image`]);
+    // ...and never the key that was just uploaded. That is #230's bug, and it is still a bug.
+    expect(h.remove).not.toHaveBeenCalledWith([uploadedTo]);
     expect(result.current.errors.avatar_url).toBeUndefined();
   });
 
