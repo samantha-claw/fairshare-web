@@ -26,7 +26,7 @@ yarn-error.log*
 .env*.local
 
 # PWA files
-**/public/sw.js
+# #46: public/sw.js is a source file now, not a generated one - the service worker ships as written.
 **/public/workbox-*.js
 **/public/swe-worker-*.js
 **/public/fallback-*.js
