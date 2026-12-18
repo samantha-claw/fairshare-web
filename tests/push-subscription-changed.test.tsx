@@ -7,8 +7,14 @@
 // The listener is driven here the way the browser drives it: a real `message` event on a real
 // EventTarget standing in for `navigator.serviceWorker`. The assertions are about the rows that end
 // up in the database, not about whether an event handler exists.
+//
+// It is mounted in `PwaInstallRegistrar`, which the root layout renders on every page, because a
+// rotation usually happens with the settings page closed - a listener there would cover the one case
+// where the defect is least likely. These tests render the registrar, not the settings component.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, waitFor } from "@testing-library/react";
 
 const h = vi.hoisted(() => ({
   previous: "https://push.example.test/subscription/old",
@@ -47,7 +53,7 @@ vi.mock("@/lib/supabase/client", () => {
   return { createClient: () => client };
 });
 
-import { NotificationSettings } from "@/components/notification-settings";
+import { PwaInstallRegistrar } from "@/components/pwa/pwa-install";
 
 function makeChain() {
   const calls: { method: string; args: unknown[] }[] = [];
@@ -89,6 +95,26 @@ function postWorkerMessage(data: unknown) {
   serviceWorker.dispatchEvent(new MessageEvent("message", { data }));
 }
 
+describe("#46 the listener is mounted on every page, not just the settings page", () => {
+  it("is rendered by the root layout", () => {
+    // The wiring, not the behaviour: a rotation is a background event that usually happens with the
+    // settings page closed, so the component that listens has to be one the root layout mounts.
+    const layout = readFileSync(join(process.cwd(), "app", "layout.tsx"), "utf8");
+    expect(layout).toMatch(/PwaInstallRegistrar/);
+    expect(layout).toMatch(/<PwaInstallRegistrar\s*\/>/);
+  });
+
+  it("is not mounted from the settings component", () => {
+    // The settings page is where the toggle is, not where the worker is. A listener there covers the
+    // one case where a rotation is least likely.
+    const settings = readFileSync(
+      join(process.cwd(), "components", "notification-settings.tsx"),
+      "utf8"
+    );
+    expect(settings).not.toMatch(/addEventListener\(\s*["']message["']/);
+  });
+});
+
 describe("#46 a rotated push subscription is written back to the server", () => {
   beforeEach(() => {
     h.calls = [];
@@ -110,7 +136,7 @@ describe("#46 a rotated push subscription is written back to the server", () => 
   });
 
   it("stores the endpoint the browser actually holds and retires the one it replaced", async () => {
-    render(<NotificationSettings />);
+    render(<PwaInstallRegistrar />);
 
     postWorkerMessage({
       type: "push-subscription-changed",
@@ -145,7 +171,7 @@ describe("#46 a rotated push subscription is written back to the server", () => 
     // The message says the browser now holds `stale`, but the PushManager says otherwise. The row
     // written is the one the browser can actually receive on.
     h.subscription = liveSubscription(h.current);
-    render(<NotificationSettings />);
+    render(<PwaInstallRegistrar />);
 
     postWorkerMessage({
       type: "push-subscription-changed",
@@ -162,7 +188,7 @@ describe("#46 a rotated push subscription is written back to the server", () => 
 
   it("retires the row when the browser rotated to nothing", async () => {
     h.subscription = null;
-    render(<NotificationSettings />);
+    render(<PwaInstallRegistrar />);
 
     postWorkerMessage({
       type: "push-subscription-changed",
@@ -178,10 +204,7 @@ describe("#46 a rotated push subscription is written back to the server", () => 
   });
 
   it("ignores messages that are not a subscription change", async () => {
-    render(<NotificationSettings />);
-    // The mount read (#240) is not part of this: let it finish and start counting from there.
-    await waitFor(() => expect(h.calls.length).toBeGreaterThan(0));
-    h.calls = [];
+    render(<PwaInstallRegistrar />);
 
     postWorkerMessage({ type: "something-else", endpoint: h.current });
     postWorkerMessage("not an object");
@@ -204,7 +227,7 @@ describe("#46 a rotated push subscription is written back to the server", () => 
       return chain;
     });
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
-    render(<NotificationSettings />);
+    render(<PwaInstallRegistrar />);
 
     postWorkerMessage({
       type: "push-subscription-changed",
@@ -213,8 +236,12 @@ describe("#46 a rotated push subscription is written back to the server", () => 
     });
 
     await waitFor(() => expect(consoleError).toHaveBeenCalled());
-    // The settings UI still renders; a failed sync must not take the page down with it.
-    expect(screen.getByText("title")).toBeTruthy();
+    // The registrar renders nothing and must not throw out of the event handler: the page around it
+    // is unaffected, which is the property that matters for something mounted in the root layout.
+    expect(consoleError).toHaveBeenCalledWith(
+      expect.stringContaining("reconciling a rotated subscription failed"),
+      expect.anything()
+    );
     consoleError.mockRestore();
   });
 });

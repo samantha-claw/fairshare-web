@@ -14,8 +14,6 @@ import {
 } from "@/lib/push-notifications";
 import { createClient } from "@/lib/supabase/client";
 import {
-  readSubscriptionChanged,
-  reconcileRotatedSubscription,
   removeSubscription,
   storeSubscription,
 } from "@/lib/push-subscription-sync";
@@ -125,42 +123,6 @@ export function NotificationSettings() {
     return () => {
       mounted = false;
     };
-  }, []);
-
-  // #46 piece-2 — the browser can rotate a push subscription whenever it decides the old one is
-  // compromised, and the user never sees a prompt. The service worker re-subscribes and posts the
-  // change; with nothing listening, the row kept the endpoint the browser had just dropped, so every
-  // later push went nowhere and the toggle went on saying on.
-  useEffect(() => {
-    if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
-    const container = navigator.serviceWorker;
-    if (!container || typeof container.addEventListener !== "function") return;
-
-    async function onMessage(event: MessageEvent) {
-      const changed = readSubscriptionChanged(event.data);
-      if (!changed) return;
-      try {
-        // The browser is the source of truth, not the message: the row written is the subscription
-        // the PushManager actually holds now. The message only says which row to retire.
-        const current = await getCurrentSubscription();
-        const result = await reconcileRotatedSubscription(current, changed.previousEndpoint);
-        if (result === "synced") {
-          setSubscribed(true);
-          setUnsyncedEndpoint(null);
-        }
-        if (result === "cleared") {
-          setSubscribed(false);
-          setUnsyncedEndpoint(null);
-        }
-      } catch (err) {
-        // A failed sync must not take the settings page down: the listener runs outside any render,
-        // and an exception here would surface as an unhandled rejection nobody sees.
-        console.error("[Push] reconciling a rotated subscription failed:", err);
-      }
-    }
-
-    container.addEventListener("message", onMessage);
-    return () => container.removeEventListener("message", onMessage);
   }, []);
 
   async function handleToggle() {

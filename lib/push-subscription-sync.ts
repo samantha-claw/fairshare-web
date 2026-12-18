@@ -14,7 +14,13 @@ import { createClient } from "@/lib/supabase/client";
 export const SUBSCRIPTION_CHANGED = "push-subscription-changed";
 
 export interface SubscriptionChanged {
-  /** The endpoint the worker replaced, when it knows it. */
+  /**
+   * The endpoint the worker replaced, when it knows it.
+   *
+   * Null is expected, not a bug: a browser still running the pre-#342 worker posts a change with no
+   * `previousEndpoint`, so the new row is written and the old one is never retired. `skipWaiting`
+   * and `clients.claim` keep that window short, and the cost is one dead row per rotation inside it.
+   */
   previousEndpoint: string | null;
 }
 
