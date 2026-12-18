@@ -12,6 +12,7 @@ import {
 import { summarizeShares, type buildSharesDraft } from "@/lib/shares-edit";
 import { parseAmountInput } from "@/lib/amount-input";
 import { Avatar } from "@/components/ui/avatar";
+import { Banknote, Percent, Scale, Target, type LucideIcon } from "lucide-react";
 
 // ─── Money and percentage text ───
 // The split preview is read by the person splitting the bill, so its amounts are money in the group's
@@ -81,16 +82,21 @@ interface SplitTypeSelectorProps {
 
 // ─── Split type configuration (static, labels resolved inside component) ───
 
+// Stage 4 monochrome, the follow-up to #347. These four carried saturated emoji - a scale, a money
+// bag, a bar chart and a dartboard - which were the loudest colour left in the dialog once the
+// category chips went neutral, and emoji do not follow the theme, the font weight or the RTL
+// direction. Lucide glyphs inherit `currentColor`, so the selected chip still reads as selected and
+// the unselected ones stay quiet.
 const SPLIT_TYPE_VALUES: {
   value: SplitType;
-  icon: string;
+  Icon: LucideIcon;
   labelKey: string;
   hintKey: string;
 }[] = [
-  { value: "equal", icon: "⚖️", labelKey: "equal", hintKey: "equalHint" },
-  { value: "exact", icon: "💰", labelKey: "exact", hintKey: "exactHint" },
-  { value: "percentage", icon: "📊", labelKey: "percent", hintKey: "percentHint" },
-  { value: "shares", icon: "🎯", labelKey: "shares", hintKey: "sharesHint" },
+  { value: "equal", Icon: Scale, labelKey: "equal", hintKey: "equalHint" },
+  { value: "exact", Icon: Banknote, labelKey: "exact", hintKey: "exactHint" },
+  { value: "percentage", Icon: Percent, labelKey: "percent", hintKey: "percentHint" },
+  { value: "shares", Icon: Target, labelKey: "shares", hintKey: "sharesHint" },
 ];
 
 // ─── Helper: get member display name ───
@@ -367,7 +373,8 @@ export function SplitTypeSelector({
                 : "text-text-secondary hover:text-text-primary"
             }`}
           >
-            {st.icon} {st.label}
+            <st.Icon className="h-3.5 w-3.5" aria-hidden />
+            {st.label}
           </button>
         ))}
       </div>
