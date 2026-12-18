@@ -24,6 +24,7 @@ interface Harness {
   subscribed: any[];
   opened: string[];
   posted: any[];
+  windowClients: { url: string; focus?: () => void; postMessage: (m: any) => void }[];
 }
 
 function loadWorker(): Harness {
@@ -33,6 +34,7 @@ function loadWorker(): Harness {
   const subscribed: any[] = [];
   const opened: string[] = [];
   const posted: any[] = [];
+  const windowClients: { url: string; focus?: () => void; postMessage: (m: any) => void }[] = [];
 
   const self = {
     location: { origin: ORIGIN },
@@ -53,7 +55,7 @@ function loadWorker(): Harness {
     },
     clients: {
       claim: async () => {},
-      matchAll: async () => [],
+      matchAll: async () => windowClients,
       openWindow: async (url: string) => {
         opened.push(url);
         return null;
@@ -63,7 +65,7 @@ function loadWorker(): Harness {
 
   // The worker is plain JS served as-is from /public, so it is evaluated exactly as shipped.
   new Function("self", source)(self);
-  return { listeners, shown, subscribed, opened, posted };
+  return { listeners, shown, subscribed, opened, posted, windowClients };
 }
 
 /** Fire a handler and wait for the work it registered. */
@@ -191,11 +193,29 @@ describe("#46 a rotated subscription is handled honestly", () => {
     expect(h.subscribed).toHaveLength(0);
   });
 
-  it("re-subscribes with the old options and tells an open page", async () => {
+  it("re-subscribes with the old options and tells an open page which row to retire", async () => {
     const h = loadWorker();
     const options = { userVisibleOnly: true, applicationServerKey: "key" };
-    await fire(h, "pushsubscriptionchange", { oldSubscription: { options } });
+    const posts: any[] = [];
+    h.windowClients.push({
+      url: `${ORIGIN}/dashboard`,
+      postMessage: (message: any) => posts.push(message),
+    });
+
+    await fire(h, "pushsubscriptionchange", {
+      oldSubscription: { options, endpoint: `${ORIGIN}/old-endpoint` },
+    });
+
     expect(h.subscribed).toEqual([options]);
+    // The page cannot reconcile without the endpoint that was replaced: the old row would survive
+    // and every later push would go to an endpoint the browser has dropped.
+    expect(posts).toEqual([
+      {
+        type: "push-subscription-changed",
+        endpoint: `${ORIGIN}/new-endpoint`,
+        previousEndpoint: `${ORIGIN}/old-endpoint`,
+      },
+    ]);
   });
 });
 
