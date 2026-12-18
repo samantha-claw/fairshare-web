@@ -34,11 +34,13 @@ export function useGroupRealtime(groupId: string, refetch: () => void) {
         },
         handler
       )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "expense_splits" },
-        handler
-      )
+      // #44: there used to be a listener on `expense_splits` here, with no filter, so any split
+      // change anywhere refetched every open group. It is gone rather than filtered because the table
+      // has no `group_id` to filter on, and it is not needed: every write to `expense_splits` happens
+      // inside the same transaction as a write to its parent `expenses` row (add_expense inserts the
+      // expense before its splits, update_expense updates it before rewriting them, delete_expense
+      // removes it and the splits cascade), and that listener above is filtered by `group_id`. A split
+      // cannot change without the row this channel already watches changing with it.
       .on(
         "postgres_changes",
         {
