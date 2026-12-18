@@ -3,16 +3,25 @@
 // that matches no row with error: null, so a refused delete passed as success while the server kept
 // pushing to an endpoint the browser had already dropped.
 //
-// These tests render the real settings component and assert what the user would see: the success
-// line only when the row is actually gone, and the failure line when it is still on the server.
+// [UI]'s review found the second half of it: when the server refused, the catch still flipped the
+// toggle to off, so the screen ended in exactly the state the issue names — off, with the row alive
+// on the server and a message that faded after four seconds. These tests assert the state the user
+// ends in, not only the sentence they read: the toggle has to end where the server is, the failure
+// has to stay on screen, and the next attempt has to finish the job.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 const h = vi.hoisted(() => ({
   endpoint: "https://push.example.test/subscription/abc",
   from: vi.fn(),
-  // Every resolved chain, so a test can assert the delete asked for the rows it affected.
-  calls: [] as { methods: string[] }[],
+  // Every resolved chain, so a test can assert the delete asked for the rows it affected and which
+  // endpoint it acted on.
+  calls: [] as { methods: string[]; args: { method: string; args: unknown[] }[] }[],
+  // The browser's own subscription. A refused delete leaves the browser unsubscribed, which is why a
+  // retry has nothing to read from it.
+  subscription: { endpoint: "https://push.example.test/subscription/abc" } as {
+    endpoint: string;
+  } | null,
   // What the DELETE returns when it asks for its affected rows. Without `.select()` the mock answers
   // with no body at all, so dropping the guard fails a test rather than passing one.
   deleteResult: { data: [{ endpoint: "https://push.example.test/subscription/abc" }], error: null } as {
@@ -31,8 +40,13 @@ vi.mock("next-intl", () => ({
 vi.mock("@/lib/push-notifications", () => ({
   isPushSupported: () => true,
   getPermissionState: () => "granted",
-  getCurrentSubscription: async () => ({ endpoint: h.endpoint }),
-  unsubscribeFromPush: async () => true,
+  getCurrentSubscription: async () => h.subscription,
+  unsubscribeFromPush: async () => {
+    // The real helper reports false when the browser has no subscription left.
+    if (!h.subscription) return false;
+    h.subscription = null;
+    return true;
+  },
   subscribeToPush: async () => null,
   showTestNotification: () => {},
 }));
@@ -47,7 +61,7 @@ vi.mock("@/lib/supabase/client", () => {
   return { createClient: () => client };
 });
 
-import { NotificationSettings } from "@/components/notification-settings";
+import { NotificationSettings, messageFades } from "@/components/notification-settings";
 
 type Call = { method: string; args: unknown[] };
 
@@ -64,7 +78,7 @@ function makeChain() {
 
   (chain as { then?: unknown }).then = (resolve: (value: unknown) => unknown) => {
     const methods = calls.map((c) => c.method);
-    h.calls.push({ methods });
+    h.calls.push({ methods, args: calls });
 
     if (methods.includes("delete")) {
       const result = methods.includes("select") ? h.deleteResult : { data: null, error: null };
@@ -78,6 +92,15 @@ function makeChain() {
   return chain;
 }
 
+/** The endpoint the last delete acted on, from the chain's own recorded filters. */
+function deletedEndpoint() {
+  const deleted = h.calls.filter((call) => call.methods.includes("delete")).at(-1);
+  const filter = deleted?.args.find(
+    (call) => call.method === "eq" && call.args[0] === "endpoint"
+  );
+  return filter?.args[1];
+}
+
 async function turnNotificationsOff() {
   render(<NotificationSettings />);
 
@@ -89,6 +112,7 @@ async function turnNotificationsOff() {
 beforeEach(() => {
   h.from.mockReset();
   h.calls = [];
+  h.subscription = { endpoint: h.endpoint };
   h.deleteResult = { data: [{ endpoint: h.endpoint }], error: null };
   h.remaining = [];
   h.from.mockImplementation(() => makeChain());
@@ -96,6 +120,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
 });
 
 describe("#240 delete the push subscription, as the user sees it", () => {
@@ -104,6 +129,8 @@ describe("#240 delete the push subscription, as the user sees it", () => {
 
     await waitFor(() => expect(screen.getByText("disabled")).toBeTruthy());
     expect(screen.queryByText("errorDisable")).toBeNull();
+    // Off, and the toggle offers to turn them back on.
+    expect(screen.getByLabelText("enableAria")).toBeTruthy();
   });
 
   it("says it could not be disabled when the delete was refused and the row is still there", async () => {
@@ -116,6 +143,54 @@ describe("#240 delete the push subscription, as the user sees it", () => {
 
     await waitFor(() => expect(screen.getByText("errorDisable")).toBeTruthy());
     expect(screen.queryByText("disabled")).toBeNull();
+  });
+
+  it("leaves the toggle saying on when the server refused, because the server still has the row", async () => {
+    // [UI]'s finding: the browser really did unsubscribe, but the row is alive on the server, so the
+    // switch has to end where the server is rather than where the user clicked.
+    h.deleteResult = { data: [], error: null };
+    h.remaining = [{ endpoint: h.endpoint }];
+
+    await turnNotificationsOff();
+
+    await waitFor(() => expect(screen.getByText("errorDisable")).toBeTruthy());
+    expect(screen.getByLabelText("disableAria")).toBeTruthy();
+    expect(screen.queryByLabelText("enableAria")).toBeNull();
+  });
+
+  it("never lets the failure fade, because the state it explains is still on screen", async () => {
+    // jsdom keeps the exiting node under AnimatePresence, so a timer assertion on the rendered
+    // message would pass whether or not the rule is right. The rule is pinned instead: only a success
+    // line is cleared by the four-second timer.
+    expect(messageFades({ type: "success" })).toBe(true);
+    expect(messageFades({ type: "error" })).toBe(false);
+    expect(messageFades(null)).toBe(false);
+
+    h.deleteResult = { data: [], error: null };
+    h.remaining = [{ endpoint: h.endpoint }];
+
+    await turnNotificationsOff();
+    await waitFor(() => expect(screen.getByText("errorDisable")).toBeTruthy());
+    expect(screen.getByLabelText("disableAria")).toBeTruthy();
+  });
+
+  it("finishes the job on the next attempt, deleting the endpoint the refusal left behind", async () => {
+    h.deleteResult = { data: [], error: null };
+    h.remaining = [{ endpoint: h.endpoint }];
+
+    await turnNotificationsOff();
+    await waitFor(() => expect(screen.getByText("errorDisable")).toBeTruthy());
+
+    // The browser has no subscription now, so the retry can only work from the remembered endpoint.
+    expect(h.subscription).toBeNull();
+    h.deleteResult = { data: [{ endpoint: h.endpoint }], error: null };
+    h.calls = [];
+
+    fireEvent.click(screen.getByLabelText("disableAria"));
+
+    await waitFor(() => expect(screen.getByText("disabled")).toBeTruthy());
+    expect(deletedEndpoint()).toBe(h.endpoint);
+    expect(screen.getByLabelText("enableAria")).toBeTruthy();
   });
 
   it("says notifications are disabled when the row was already gone", async () => {

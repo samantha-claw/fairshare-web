@@ -14,6 +14,17 @@ import {
 } from "@/lib/push-notifications";
 import { createClient } from "@/lib/supabase/client";
 
+/**
+ * #240, [UI]'s finding: a success line may fade, because the state it describes is on the screen.
+ * A failure may not: when the server refused the delete the toggle stays where the server is, and the
+ * sentence explaining that disagreement is the only thing telling the user the two sides differ.
+ * Exported so a test can pin the rule; jsdom keeps the exiting node in the DOM, so a timer assertion
+ * on the message would pass either way.
+ */
+export function messageFades(message: { type: "success" | "error" } | null): boolean {
+  return message?.type === "success";
+}
+
 export function NotificationSettings() {
   const t = useTranslations("notificationSettings");
   const [supported, setSupported] = useState(false);
@@ -21,6 +32,10 @@ export function NotificationSettings() {
   const [loading, setLoading] = useState(false);
   const [permission, setPermission] = useState<NotificationPermission>("default");
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
+  // #240, [UI]'s finding: an endpoint whose server row a refused delete left behind. The browser
+  // unsubscribed, the row survived, so the toggle keeps saying on and the next attempt deletes this
+  // endpoint instead of starting over from a browser that no longer has a subscription.
+  const [unsyncedEndpoint, setUnsyncedEndpoint] = useState<string | null>(null);
 
   useEffect(() => {
     let mounted = true;
@@ -47,19 +62,35 @@ export function NotificationSettings() {
       if (subscribed) {
         // Unsubscribe
         const currentSubscription = await getCurrentSubscription();
-        const endpoint = currentSubscription?.endpoint ?? null;
-        const success = await unsubscribeFromPush();
-        if (success) {
-          try {
-            await removeSubscriptionFromServer(endpoint);
-            setSubscribed(false);
-            setMessage({ type: "success", text: t("disabled") });
-          } catch (err) {
-            console.error("[Push] remove from server failed:", err);
-            setSubscribed(false);
+        // An earlier attempt may already have unsubscribed the browser and had its server delete
+        // refused. That endpoint is remembered, so this attempt finishes that job rather than
+        // finding no subscription and giving up.
+        const endpoint = currentSubscription?.endpoint ?? unsyncedEndpoint;
+
+        if (!currentSubscription && !endpoint) {
+          setMessage({ type: "error", text: t("errorDisable") });
+          return;
+        }
+
+        if (currentSubscription) {
+          const browserUnsubscribed = await unsubscribeFromPush();
+          if (!browserUnsubscribed) {
             setMessage({ type: "error", text: t("errorDisable") });
+            return;
           }
-        } else {
+        }
+
+        try {
+          await removeSubscriptionFromServer(endpoint);
+          setUnsyncedEndpoint(null);
+          setSubscribed(false);
+          setMessage({ type: "success", text: t("disabled") });
+        } catch (err) {
+          console.error("[Push] remove from server failed:", err);
+          // The row survived on the server, so notifications are still on there. The toggle keeps
+          // saying on, because that is where the server is; the error line below explains it and
+          // stays until the next action.
+          setUnsyncedEndpoint(endpoint);
           setMessage({ type: "error", text: t("errorDisable") });
         }
       } else {
@@ -92,8 +123,13 @@ export function NotificationSettings() {
       setMessage({ type: "error", text: t("errorGeneric") });
     } finally {
       setLoading(false);
-      // Auto-clear message after 4s
-      setTimeout(() => setMessage(null), 4000);
+      // A success line can fade, because the state it describes is on the screen. A failure can
+      // leave the toggle where the server is, and the sentence explaining that disagreement must
+      // not disappear after four seconds while the state it explains is still there.
+      setTimeout(
+        () => setMessage((current) => (messageFades(current) ? null : current)),
+        4000
+      );
     }
   }
 
