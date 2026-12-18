@@ -3,6 +3,11 @@
 import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Download } from "lucide-react";
+import { getCurrentSubscription } from "@/lib/push-notifications";
+import {
+  readSubscriptionChanged,
+  reconcileRotatedSubscription,
+} from "@/lib/push-subscription-sync";
 
 export interface InstallPrompt extends Event {
   prompt(): Promise<unknown>;
@@ -45,6 +50,37 @@ export function PwaInstallRegistrar() {
     navigator.serviceWorker.register("/pwa-worker.js", { scope: "/" }).catch(() => {
       // Offline support is optional; a failed registration must not break the online app.
     });
+  }, []);
+
+  // #46 piece-2 — a rotated push subscription, handled where the worker is, not where the toggle is.
+  //
+  // The browser rotates a subscription whenever it decides the old one is compromised, and the user
+  // never sees a prompt: it is a background event that usually happens with the settings page
+  // closed. A listener on that page would cover the one case where the defect is least likely, so
+  // this lives in the root layout next to the registration and runs on every page.
+  //
+  // The row written is the subscription the PushManager holds now, read back from the browser. The
+  // message only says which row to retire.
+  useEffect(() => {
+    if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
+    const container = navigator.serviceWorker;
+    if (!container || typeof container.addEventListener !== "function") return;
+
+    async function onMessage(event: MessageEvent) {
+      const changed = readSubscriptionChanged(event.data);
+      if (!changed) return;
+      try {
+        const current = await getCurrentSubscription();
+        await reconcileRotatedSubscription(current, changed.previousEndpoint);
+      } catch (err) {
+        // This runs outside any render, so an exception here is an unhandled rejection nobody sees.
+        // A failed sync must not take the page down with it.
+        console.error("[Push] reconciling a rotated subscription failed:", err);
+      }
+    }
+
+    container.addEventListener("message", onMessage);
+    return () => container.removeEventListener("message", onMessage);
   }, []);
 
   return null;
