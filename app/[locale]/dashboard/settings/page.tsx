@@ -8,7 +8,6 @@ import { DeleteAccountDialog } from "./_components/delete-account-dialog";
 import { Settings, Mail, Lock, AlertTriangle, Loader2, Eye, EyeOff, Check, Shield } from "lucide-react";
 import { motion } from "framer-motion";
 import { useTranslations } from "next-intl";
-import { NotificationSettings } from "@/components/notification-settings";
 
 // ── Skeleton ────────────────────────────────────────────
 function PageSkeleton() {
@@ -303,21 +302,19 @@ export default function SettingsPage() {
           </motion.section>
 
           {/* ═══════════════════════════════════════════
-              SECTION 2 — Push Notifications
-          ═══════════════════════════════════════════ */}
-          <motion.section
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.15 }}
-            className="overflow-hidden rounded-2xl border border-border bg-surface shadow-sm"
-          >
-            {/* #75: this header repeated the title and description that NotificationSettings renders
-                itself, and it always said "inactive" while the component knows the real state. The
-                component's own header is the one heading for this setting. */}
-            <div className="px-6 py-5">
-              <NotificationSettings />
-            </div>
-          </motion.section>
+              SECTION 2 — Push Notifications: deliberately not rendered
+          ═══════════════════════════════════════════
+              The switch offered a feature that cannot work. The browser can now receive a push
+              (#341) and a rotated subscription is reconciled (#342), but nothing can send one:
+              `web-push` is imported nowhere, there is no sender and no VAPID private key, and the
+              owner's decision is that no secrets are issued this sprint.
+
+              So the switch is hidden rather than deleted. Hiding stops the app offering something
+              that only fails; deleting would throw away the receive path, the rotation listener and
+              #240's delete fix, all of which the post-sprint push work should start from rather than
+              re-fix. `components/notification-settings.tsx` and its tests stay for that issue.
+
+              Restoring it is this block plus the import. */}
 
           {/* ═══════════════════════════════════════════
               SECTION 3 — Change Password
