@@ -12,6 +12,7 @@ import {
 } from "@/hooks/use-profile-edit";
 import { Spinner } from "@/components/ui/spinner";
 import { Avatar } from "@/components/ui/avatar";
+import { AVATAR_ACCEPT } from "@/lib/avatar-file";
 import {
   User,
   AtSign,
@@ -295,7 +296,7 @@ export default function EditProfilePage() {
           <input
             ref={e.fileInputRef}
             type="file"
-            accept="image/*"
+            accept={AVATAR_ACCEPT}
             className="hidden"
             onChange={(ev) => {
               const file = ev.target.files?.[0] ?? null;
