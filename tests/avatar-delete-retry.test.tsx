@@ -188,7 +188,7 @@ describe("#238 a refused avatar delete is retried, not forgotten", () => {
     expect(window.localStorage.getItem(PENDING_KEY)).toBeNull();
   });
 
-  it("drops the pending delete when this save uploads a new picture", async () => {
+  it("retries the pending delete even when this save uploads a new picture", async () => {
     h.remove.mockResolvedValueOnce({ error: { message: "row-level security" } });
     const view = await removeAndSave();
     expect(window.localStorage.getItem(PENDING_KEY)).toBe(`${ME}/profile_image`);
@@ -199,10 +199,14 @@ describe("#238 a refused avatar delete is retried, not forgotten", () => {
     await view.result.current.handleSave(save);
     await waitFor(() => expect(view.result.current.saving).toBe(false));
 
-    // The upload overwrote the same constant path (#230), so the object the earlier delete owed is
-    // gone. Retrying it now would delete the picture the user just chose.
+    // Before #241 this save skipped the retry, because the upload overwrote the constant path and the
+    // object the earlier delete owed was already gone. Keys are per upload now, so the owed object is
+    // still there: skipping the retry would strand it for good.
     expect(h.upload).toHaveBeenCalledTimes(1);
-    expect(h.remove).toHaveBeenCalledTimes(1);
+    expect(h.remove).toHaveBeenCalledTimes(2);
+    expect(h.remove.mock.calls[1][0]).toEqual([`${ME}/profile_image`]);
+    expect((h.upload.mock.calls[0][0] as string)).not.toBe(`${ME}/profile_image`);
+
     await waitFor(() => expect(view.result.current.pendingAvatarRemoval).toBeNull());
     expect(window.localStorage.getItem(PENDING_KEY)).toBeNull();
   });

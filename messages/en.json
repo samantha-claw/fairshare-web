@@ -1263,6 +1263,8 @@
       "nameMismatch": "Please type the group name exactly to confirm deletion.",
       "deleteFailed": "Failed to delete group.",
     "deleteRefused": "The group could not be deleted. Refresh the page to see its current state.",
+    "deleteBlockedByMoney": "This group still holds money, so it cannot be deleted: {expenses, plural, =0 {no expenses} one {1 expense} other {# expenses}} and {settlements, plural, =0 {no settlements} one {1 settlement} other {# settlements}}. Delete or settle them first.",
+    "deleteBlockedByMoneyNoCounts": "This group still holds money, so it cannot be deleted. Delete or settle its expenses and settlements first.",
       "leaveFailed": "Failed to leave group.",
       "mustSettle": "You must settle your balances before leaving the group.",
       "stillOwed": "You are still owed {amount}.",
