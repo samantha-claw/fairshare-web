@@ -25,6 +25,41 @@ export function messageFades(message: { type: "success" | "error" } | null): boo
   return message?.type === "success";
 }
 
+/**
+ * #240: where the toggle starts, from the two sources of truth.
+ *
+ * The browser knows what this browser subscribed to; the server knows what it will push to. They
+ * disagree exactly when a delete was refused, and the screen used to trust the browser alone - so a
+ * reload after a refusal showed "off" while the row was still there and still being pushed to.
+ *
+ * `serverEndpoints` is null when the read failed, and a failed read must not invent either answer:
+ * that case falls back to the browser, which is what the component did before this existed.
+ */
+export function initialStateFor(input: {
+  browserEndpoint: string | null;
+  serverEndpoints: string[] | null;
+}): { subscribed: boolean; unsyncedEndpoint: string | null } {
+  const { browserEndpoint, serverEndpoints } = input;
+
+  if (serverEndpoints === null) {
+    return { subscribed: Boolean(browserEndpoint), unsyncedEndpoint: null };
+  }
+
+  if (browserEndpoint) {
+    // This browser's own row: on when the server will push to it. If it is missing, the app is not
+    // registered for this device and turning the toggle on re-registers it.
+    return { subscribed: serverEndpoints.includes(browserEndpoint), unsyncedEndpoint: null };
+  }
+
+  // No browser subscription but the server still holds rows: the browser really did unsubscribe and
+  // the row survived, so the account is still registered. The toggle says on, and the endpoint is
+  // remembered so turning it off deletes the row rather than starting from nothing.
+  return {
+    subscribed: serverEndpoints.length > 0,
+    unsyncedEndpoint: serverEndpoints.length > 0 ? serverEndpoints[0] : null,
+  };
+}
+
 export function NotificationSettings() {
   const t = useTranslations("notificationSettings");
   const [supported, setSupported] = useState(false);
@@ -41,13 +76,46 @@ export function NotificationSettings() {
     let mounted = true;
     setSupported(isPushSupported());
     setPermission(getPermissionState());
-    getCurrentSubscription()
-      .then((sub) => {
-        if (mounted) setSubscribed(!!sub);
-      })
-      .catch((err) => {
+
+    (async () => {
+      // #240: the browser's subscription and the server's row, both read before the toggle is shown.
+      // Neither read is allowed to throw out of here: a failed one is `null`, and `initialStateFor`
+      // treats that as "fall back to the other source" rather than guessing.
+      let browserEndpoint: string | null = null;
+      try {
+        const current = await getCurrentSubscription();
+        browserEndpoint = current?.endpoint ?? null;
+      } catch (err) {
         console.error("Error checking push subscription:", err);
-      });
+      }
+
+      let serverEndpoints: string[] | null = null;
+      try {
+        const supabase = createClient();
+        const {
+          data: { user },
+        } = await supabase.auth.getUser();
+        if (user) {
+          const { data, error } = await supabase
+            .from("push_subscriptions")
+            .select("endpoint")
+            .eq("user_id", user.id);
+          if (error) throw error;
+          serverEndpoints = ((data ?? []) as { endpoint?: string | null }[])
+            .map((row) => row.endpoint)
+            .filter((endpoint): endpoint is string => Boolean(endpoint));
+        }
+      } catch (err) {
+        console.error("Error reading push subscriptions:", err);
+        serverEndpoints = null;
+      }
+
+      if (!mounted) return;
+      const initial = initialStateFor({ browserEndpoint, serverEndpoints });
+      setSubscribed(initial.subscribed);
+      setUnsyncedEndpoint(initial.unsyncedEndpoint);
+    })();
+
     return () => {
       mounted = false;
     };
