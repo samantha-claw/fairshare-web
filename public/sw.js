@@ -33,10 +33,13 @@ self.addEventListener("push", (event) => {
   // dropping it silently, which would look to the user like the feature is broken again.
   let payload = {};
   try {
-    payload = event.data ? event.data.json() : {};
+    // `json()` returns null for a body of "null", and reading `.title` off null below would throw
+    // before the notification shows - the exact silent drop this handler exists to avoid.
+    payload = (event.data && event.data.json()) || {};
   } catch {
     payload = { body: event.data ? event.data.text() : "" };
   }
+  if (typeof payload !== "object") payload = { body: String(payload) };
 
   const title = payload.title || "FairShare";
   const options = {
@@ -78,9 +81,11 @@ self.addEventListener("pushsubscriptionchange", (event) => {
   // save write the new endpoint; there is no token here to write it with directly.
   event.waitUntil(
     (async () => {
-      const subscription = await self.registration.pushManager.subscribe(
-        event.oldSubscription ? event.oldSubscription.options : { userVisibleOnly: true }
-      );
+      // Without the old subscription there is no applicationServerKey to subscribe with. Subscribing
+      // anyway would produce an endpoint our server has no key for and cannot push to, so the honest
+      // thing is to do nothing and let a page with the key re-subscribe.
+      if (!event.oldSubscription) return;
+      const subscription = await self.registration.pushManager.subscribe(event.oldSubscription.options);
       const clientList = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
       for (const client of clientList) {
         client.postMessage({ type: "push-subscription-changed", endpoint: subscription.endpoint });
@@ -90,13 +95,24 @@ self.addEventListener("pushsubscriptionchange", (event) => {
 });
 
 /**
- * A same-origin path, or the default. Anything absolute, protocol-relative or with a scheme is
- * refused: the notification payload is written by whoever sends the push.
+ * A same-origin path, or the default.
+ *
+ * This is a parser decision, not a prefix list, and that is the whole point. A prefix check on "/"
+ * and "//" misses what the URL parser itself does: it strips ASCII tab, LF and CR anywhere in the
+ * input, so "/\t/evil.example/x" survives every prefix test and then resolves to a different origin
+ * once a browser parses it. Handing the string to the same parser the browser uses and comparing
+ * origins covers tabs, newlines, encoded separators and whatever the spec adds next, by construction.
+ *
+ * The push payload is written by whoever sends the push, so this is the only thing between it and
+ * openWindow.
  */
 function safePath(candidate) {
   if (typeof candidate !== "string" || candidate.length === 0) return DEFAULT_PATH;
-  if (!candidate.startsWith("/")) return DEFAULT_PATH;
-  if (candidate.startsWith("//")) return DEFAULT_PATH;
-  if (candidate.includes("\\")) return DEFAULT_PATH;
-  return candidate;
+  try {
+    const url = new URL(candidate, self.location.origin);
+    if (url.origin !== self.location.origin) return DEFAULT_PATH;
+    return url.pathname + url.search + url.hash;
+  } catch {
+    return DEFAULT_PATH;
+  }
 }
