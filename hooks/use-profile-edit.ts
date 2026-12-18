@@ -9,6 +9,7 @@ import { currentPathWithSearch, loginHref } from "@/lib/auth/login-href";
 import { createClient } from "@/lib/supabase/client";
 import { validate as zodValidate } from "@/lib/validate";
 import { profileEditSchema } from "@/lib/validations";
+import { avatarObjectPath, isOwnAvatarObject, newAvatarObjectPath } from "@/lib/avatar-path";
 
 // ==========================================
 // 🧩 TYPES
@@ -72,8 +73,15 @@ function readPendingAvatarRemoval(userId: string): string | null {
   if (!userId || typeof window === "undefined") return null;
   try {
     const value = window.localStorage.getItem(pendingAvatarRemovalKey(userId));
-    // A path outside this user's own prefix is not ours to delete, whatever put it there.
-    return value && value.startsWith(`${userId}/`) ? value : null;
+    if (!value) return null;
+    // A path outside this user's own prefix is not ours to delete, whatever put it there. Drop it
+    // rather than leaving it to be re-read on every visit: it is inert, but inert junk that looks
+    // like a pending delete is the kind of thing a later change mistakes for a real one.
+    if (!isOwnAvatarObject(value, userId)) {
+      window.localStorage.removeItem(pendingAvatarRemovalKey(userId));
+      return null;
+    }
+    return value;
   } catch {
     return null;
   }
@@ -342,16 +350,23 @@ setUserId(user.id);
 
   /* ── Upload Avatar to Supabase Storage ───────────── */
 
-  async function uploadAvatar(file: File, uid: string): Promise<string> {
-    // Use a constant path per user so upsert actually overwrites the same file
-    const filePath = `${uid}/profile_image`;
+  async function uploadAvatar(
+    file: File,
+    uid: string
+  ): Promise<{ url: string; path: string }> {
+    // #241: one key per upload, not one per user. The old path stays as it is until the profile has
+    // moved off it, so a save that fails leaves the previous picture intact and one unreferenced
+    // object to clean up, instead of a picture that silently changed for everyone else.
+    //
+    // `upsert: false` on purpose: a collision means something is wrong with the key, and overwriting
+    // would hide it. The caller keeps `path` so it can remove the object if the save does not land.
+    const filePath = newAvatarObjectPath(uid);
 
-    // Upload file to the 'avatars' bucket
     const { error: uploadError } = await supabase.storage
       .from("avatars")
       .upload(filePath, file, {
         cacheControl: "3600",
-        upsert: true,
+        upsert: false,
       });
 
     if (uploadError) throw uploadError;
@@ -361,28 +376,27 @@ setUserId(user.id);
       data: { publicUrl },
     } = supabase.storage.from("avatars").getPublicUrl(filePath);
 
-    // Append cache-busting param so browsers/CDNs fetch the new image
-    return `${publicUrl}?t=${Date.now()}`;
+    // No `?t=` cache-buster: a new key is already a new URL, and a stored URL with a timestamp in it
+    // is one more thing to parse on the way back out. URLs written before this change still carry
+    // one, and avatarObjectPath ignores the query.
+    return { url: publicUrl, path: filePath };
   }
 
   /* ── Stored Avatar Object ────────────────────────── */
 
   /**
-   * The stored path behind a Supabase avatar URL, or null when the picture is not ours (a Google or
-   * Gravatar URL) or the URL carries no path.
+   * Remove an object, but only one of this user's. A path outside their own prefix is not a failure:
+   * there is nothing of theirs to delete, and the profile is being moved off it either way. Saying
+   * "the picture could not be deleted" about someone else's object would be a lie with a scary face.
    */
-  function avatarObjectPath(avatarUrl: string): string | null {
-    if (!avatarUrl.includes("supabase.co")) return null;
-
-    try {
-      const url = new URL(avatarUrl);
-      const pathParts = url.pathname.split("/avatars/");
-      if (pathParts.length < 2 || !pathParts[1]) return null;
-      // Decode any URI-encoded characters (e.g. %20 -> space)
-      return decodeURIComponent(pathParts[1]);
-    } catch {
-      return null;
+  async function removeOwnAvatarObject(path: string | null): Promise<boolean> {
+    if (!isOwnAvatarObject(path, userId)) {
+      if (path) {
+        console.error("Refusing to delete an avatar object outside this user's prefix:", path);
+      }
+      return true;
     }
+    return removeAvatarObject(path);
   }
 
   /**
@@ -415,7 +429,7 @@ setUserId(user.id);
     if (avatarRemovalRetriedRef.current) return false;
     avatarRemovalRetriedRef.current = true;
 
-    if (await removeAvatarObject(filePath)) {
+    if (await removeOwnAvatarObject(filePath)) {
       setPendingAvatarRemoval(null);
       if (userId) forgetPendingAvatarRemoval(userId);
       setErrors((prev) => {
@@ -444,14 +458,23 @@ setUserId(user.id);
     setErrors({});
     setSaveSuccess(false);
 
+    // Declared outside the try because the catch has to clean up after a failed save (#241).
+    let uploadedObjectPath: string | null = null;
+    // Set once the profile row has actually moved. The catch removes `uploadedObjectPath` only while
+    // this is false: after the update lands, that object is what the profile points at, and deleting
+    // it would be the broken picture #232 exists to prevent. Nothing between the update and the end
+    // of the try throws today; the flag is here so it cannot start doing that unnoticed.
+    let profileUpdated = false;
+
     try {
       // #238: a leftover delete from an earlier save gets its attempt before anything else touches
-      // the avatar. It is skipped when this save uploads, because the upload overwrites the same
-      // constant path (#230) and the object the earlier delete owed is already gone.
-      let avatarDeleteFailed =
-        pendingAvatarRemoval && !avatarFile
-          ? !(await retryAvatarRemoval(pendingAvatarRemoval))
-          : false;
+      // the avatar. It used to be skipped when this save uploaded, because the upload overwrote the
+      // same constant path and the object the earlier delete owed was already gone. #241's per-upload
+      // key ends that: an upload cannot overwrite an object an earlier delete still owes, so the
+      // retry runs either way, and skipping it now would strand the object forever.
+      let avatarDeleteFailed = pendingAvatarRemoval
+        ? !(await retryAvatarRemoval(pendingAvatarRemoval))
+        : false;
 
       // Check username uniqueness if changed
       const normalized = buildNormalizedPayload();
@@ -478,22 +501,23 @@ setUserId(user.id);
       let finalAvatarUrl = normalized.avatar_url;
       // A stored object to remove, but only once the profile has stopped pointing at it (#232).
       let objectToRemove: string | null = null;
+      // The object the profile pointed at before this save, when this save replaces it (#241). It is
+      // reclaimed only after the update lands, so a failed save leaves the old picture's bytes alone.
+      // (`uploadedObjectPath`, the object this save created, is declared above the try so the catch
+      // can remove it when the update does not land.)
+      let previousObjectPath: string | null = null;
 
       if (avatarFile) {
-        // Upload new avatar
-        finalAvatarUrl = await uploadAvatar(avatarFile, userId);
+        // Upload new avatar, to a key of its own (#241).
+        const uploaded = await uploadAvatar(avatarFile, userId);
+        finalAvatarUrl = uploaded.url;
+        uploadedObjectPath = uploaded.path;
 
-        // #238: that upload just overwrote the constant path, so the object an earlier removal still
-        // owed is gone. Forgetting it here is what stops a later retry deleting the new picture.
-        if (pendingAvatarRemoval) {
-          setPendingAvatarRemoval(null);
-          forgetPendingAvatarRemoval(userId);
-        }
-
-        // #230: the upload path is a constant per user (`${uid}/profile_image`, upsert: true), so a
-        // replacement overwrites the previous object in place. There is no separate old file to
-        // remove, and deleting here would remove the picture that was just uploaded. If the stored
-        // path ever becomes per-upload, remove the *previous* path here, never the new one.
+        // #230 + #241: the previous object is now the one the profile is about to stop pointing at,
+        // so it is removed after the update lands - the previous path, never the new one. Before
+        // #241 the path was constant and the upload had already overwritten it, which is why this
+        // was "nothing to remove".
+        previousObjectPath = avatarObjectPath(originalData.avatar_url);
       } else if (avatarRemoved && originalData.avatar_url.trim()) {
         // Removal is the mirror case: the object is what the profile currently points at, so it is
         // removed after the update lands, never before. A failed update then destroys nothing and
@@ -521,10 +545,17 @@ setUserId(user.id);
 
       if (updateError) throw updateError;
       if (!updatedRow) throw new Error(PROFILE_UPDATE_FAILED);
+      profileUpdated = true;
+
+      // A replacement leaves the previous object unreferenced; a removal leaves the object the
+      // profile just let go of. Either way, only now is it safe to delete (#232).
+      if (uploadedObjectPath && previousObjectPath) {
+        objectToRemove = previousObjectPath;
+      }
 
       // The profile no longer points at the object, so removing it is safe now. A refusal (no
       // storage policy yet) or a throw is reported below, not swallowed.
-      if (objectToRemove && !(await removeAvatarObject(objectToRemove))) {
+      if (objectToRemove && !(await removeOwnAvatarObject(objectToRemove))) {
         avatarDeleteFailed = true;
         // #238: the path was a local, so a refusal used to erase the only record of an object that
         // still needs removing. Keep it in state and in storage, so the next save or visit retries.
@@ -566,6 +597,21 @@ setUserId(user.id);
       }
     } catch (err) {
       console.error("Save error:", err);
+
+      // #241: the upload landed but the profile did not, so this object is referenced by nothing.
+      // Removing it is what keeps a failed save from leaving bytes behind, and it is safe here in a
+      // way it is not after a successful update: the profile has not moved, so the picture on screen
+      // is still the old one.
+      if (uploadedObjectPath && !profileUpdated) {
+        if (!(await removeOwnAvatarObject(uploadedObjectPath)) && !pendingAvatarRemoval) {
+          // Storage refused. Keep the path so a later save or visit retries it (#238), but only when
+          // the slot is free: an object the profile might still point at outranks one it does not.
+          setPendingAvatarRemoval(uploadedObjectPath);
+          avatarRemovalRetriedRef.current = false;
+          rememberPendingAvatarRemoval(userId, uploadedObjectPath);
+        }
+      }
+
       // #100: the uniqueness check above cannot see a row the SELECT policy hides, so a name that is
       // taken can only be discovered by the unique index at update time. That comes back as 23505,
       // and showing its text puts "duplicate key value violates unique constraint" on screen.
