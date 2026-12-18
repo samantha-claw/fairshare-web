@@ -26,7 +26,6 @@ export function MembersTab({
   onOpenQRModal,
 }: MembersTabProps) {
   const t = useTranslations("membersTab");
-  const tCommon = useTranslations("common");
 
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [menuOpenId, setMenuOpenId] = useState<string | null>(null);

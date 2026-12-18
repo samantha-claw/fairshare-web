@@ -161,7 +161,6 @@ function NotificationCard({
 export default function NotificationsPage() {
   const router = useRouter();
   const t = useTranslations();
-  const locale = useLocale();
   const supabase = createClient();
 
   const toast = useToast();

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { useRouter, Link } from "@/i18n/navigation";
+import { Link } from "@/i18n/navigation";
 import { Mail, Lock, ArrowRight, Loader2, Eye, EyeOff, AlertCircle } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { createClient } from "@/lib/supabase/client";
@@ -10,7 +10,6 @@ import { useTranslations } from "next-intl";
 import { DeletionNoticeBanner } from "@/components/auth/deletion-notice-banner";
 
 export default function LoginPage() {
-  const router = useRouter();
   const { signIn, loading, error, clearError } = useAuth();
   const t = useTranslations();
   const [email, setEmail] = useState("");

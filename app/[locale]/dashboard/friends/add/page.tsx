@@ -3,13 +3,11 @@
 // ==========================================
 // 📦 IMPORTS
 // ==========================================
-import { useRouter, Link } from "@/i18n/navigation";
+import { Link } from "@/i18n/navigation";
 import { useFriends } from "@/hooks/use-friends";
 import { Spinner } from "@/components/ui/spinner";
-import { Avatar } from "@/components/ui/avatar";
-import { FriendsEmptyState } from "@/components/ui/empty-states";
 import { useTranslations } from "next-intl";
-import { ArrowLeft, UserPlus, Search, X, Clock, AtSign, Check } from "lucide-react";
+import { ArrowLeft, UserPlus, Search, X, Clock, AtSign } from "lucide-react";
 import { motion } from "framer-motion";
 import type { SearchResultUser } from "@/types/friend";
 
@@ -199,7 +197,6 @@ function SearchUserCard({
 // 🎨 UI RENDER — PAGE
 // ==========================================
 export default function AddFriendsPage() {
-  const router = useRouter();
   const f = useFriends();
   const t = useTranslations("addFriendsPage");
 
