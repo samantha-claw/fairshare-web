@@ -278,9 +278,9 @@ export function ExpenseModal({
                       <option key={member.id} value={member.id}>
                         {member.id === currentUserId
                           ? tCommon("you")
-                          : (member as any).display_name ||
-                            (member as any).name ||
-                            (member as any).full_name ||
+                          : member.display_name ||
+                            member.name ||
+                            member.full_name ||
                             tCommon("unknown")}
                       </option>
                     ))}

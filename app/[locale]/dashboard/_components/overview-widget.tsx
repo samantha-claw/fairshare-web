@@ -2,20 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { Link } from "@/i18n/navigation";
-import {
-  TrendingDown,
-  TrendingUp,
-  Eye,
-  EyeOff,
-  ArrowUpRight,
-  ArrowDownRight,
-  Receipt,
-  Sparkles,
-  ArrowRight,
-  HandCoins,
-  PieChart as PieIcon,
-  Plus,
-} from "lucide-react";
+import { TrendingDown, TrendingUp, Eye, EyeOff, ArrowUpRight, ArrowDownRight, Sparkles, ArrowRight, HandCoins, PieChart as PieIcon, Plus } from "lucide-react";
 import { motion } from "framer-motion";
 import { useLocale, useTranslations } from "next-intl";
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from "recharts";

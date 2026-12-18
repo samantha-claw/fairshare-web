@@ -2,7 +2,7 @@
 
 import { useState, useMemo } from "react";
 import { useRouter } from "@/i18n/navigation";
-import { Users, Search, ArrowUpDown, SortAsc, SortDesc } from "lucide-react";
+import { Users, Search, SortAsc, SortDesc } from "lucide-react";
 import { useDashboard } from "@/hooks/use-dashboard";
 import { GroupsBentoGrid } from "@/app/[locale]/dashboard/_components/groups-bento-grid";
 import { GroupsEmptyState } from "@/components/ui/empty-states";

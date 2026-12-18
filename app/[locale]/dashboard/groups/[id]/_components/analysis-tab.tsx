@@ -80,6 +80,17 @@ const SPENDER_COLORS = [
 ];
 
 // ── Custom Tooltip ──
+/**
+ * What recharts hands a tooltip: the entry for the hovered point, with its own `payload` carrying the
+ * row the chart was built from. Named rather than `any[]` so the two fields this reads are checked.
+ */
+type ChartTooltipItem = {
+  name?: string;
+  /** The chart's values are minor units, which is what `formatMoney` takes. */
+  value?: number;
+  payload?: { label?: string; name?: string };
+};
+
 function ChartTooltip({
   active,
   payload,
@@ -87,12 +98,15 @@ function ChartTooltip({
   locale,
 }: {
   active?: boolean;
-  payload?: any[];
+  payload?: ChartTooltipItem[];
   currency: string;
   locale: string;
 }) {
   if (!active || !payload?.length) return null;
   const item = payload[0];
+  // A point with no value has nothing to say; recharts does not produce one, and showing "$0.00" for
+  // a missing value would be a number the chart never had.
+  if (item.value === undefined) return null;
   return (
     <div className="rounded-xl border border-border bg-surface/95 backdrop-blur-sm px-3.5 py-2.5 shadow-xl shadow-black/10">
       <p className="text-xs font-medium text-text-secondary">
@@ -463,7 +477,7 @@ export function AnalysisTab({
   const splitTypeData = useMemo(() => {
     const map = new Map<string, number>();
     filteredExpenses.forEach((e) => {
-      const st = (e as any).split_type || "equal";
+      const st = e.split_type || "equal";
       map.set(st, (map.get(st) || 0) + 1);
     });
     const colors: Record<string, string> = {
@@ -497,12 +511,7 @@ export function AnalysisTab({
       payerEntry.paid += expenseMinor;
       memberMap.set(expense.paid_by, payerEntry);
 
-      const splits = ((expense as any).expense_splits || []) as Array<{
-        user_id: string;
-        amount?: number;
-        split_amount?: number;
-        owed_amount?: number;
-      }>;
+      const splits = expense.expense_splits || [];
       // Display-only: an expense split evenly across its rows, rounded once in minor units and never
       // summed. The real split is on the row itself, which is read exactly below.
       const fallbackShare = averageMinor(expenseMinor, splits.length);

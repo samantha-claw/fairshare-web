@@ -30,6 +30,9 @@ export interface Member {
   username: string;
   full_name: string;
   display_name: string;
+  // The expense form reads a `name` before it falls back to the profile fields; some call sites pass
+  // a member shape that carries it, so it is optional here rather than reached for with a cast.
+  name?: string | null;
   avatar_url: string;
   profiles: {
     username: string;
@@ -88,8 +91,19 @@ export interface Expense {
   paid_by: string;
   category?: ExpenseCategory;
   split_type?: string;
-  profiles: { full_name: string; username: string; display_name: string };
-  expense_splits?: { user_id: string; amount?: number; percentage?: number | string | null; shares?: number | string | null }[];
+  profiles: { full_name: string; username: string; display_name: string; avatar_url?: string | null };
+  // #7: the split rows come back embedded, with the profile of each member and the two amount
+  // columns different RPCs use. Naming them is what removed the `any`s that read them.
+  expense_splits?: {
+    id?: string;
+    user_id: string;
+    amount?: number;
+    split_amount?: number;
+    owed_amount?: number;
+    percentage?: number | string | null;
+    shares?: number | string | null;
+    profiles?: { display_name?: string | null; full_name?: string | null; avatar_url?: string | null } | null;
+  }[];
 }
 
 export interface SearchResult {
