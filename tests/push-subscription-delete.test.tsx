@@ -30,6 +30,9 @@ const h = vi.hoisted(() => ({
   },
   // What the re-read finds when the delete matched nothing.
   remaining: [] as unknown[],
+  // #240: what the mount's read of `push_subscriptions` finds. The toggle now starts from the server,
+  // so these tests need the browser's endpoint registered there or there is no toggle to click.
+  serverRows: [] as { endpoint: string }[],
 }));
 
 vi.mock("next-intl", () => ({
@@ -85,8 +88,10 @@ function makeChain() {
       return Promise.resolve(result).then(resolve);
     }
 
-    // The re-read of the row the delete failed to remove.
-    return Promise.resolve({ data: h.remaining, error: null }).then(resolve);
+    // A read filtered by `user_id` is the mount asking the server what it holds; anything else is the
+    // re-read of the row the delete failed to remove.
+    const byUser = calls.some((c) => c.method === "eq" && c.args[0] === "user_id");
+    return Promise.resolve({ data: byUser ? h.serverRows : h.remaining, error: null }).then(resolve);
   };
 
   return chain;
@@ -115,6 +120,9 @@ beforeEach(() => {
   h.subscription = { endpoint: h.endpoint };
   h.deleteResult = { data: [{ endpoint: h.endpoint }], error: null };
   h.remaining = [];
+  // The toggle starts from the server now, so the browser's endpoint has to be registered there for
+  // these tests to have a toggle to click at all.
+  h.serverRows = [{ endpoint: h.endpoint }];
   h.from.mockImplementation(() => makeChain());
 });
 
