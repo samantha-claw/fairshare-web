@@ -114,52 +114,50 @@ export function useAuth() {
         if (latestCheckRef.current !== trimmed) return;
 
         try {
-          const { data: existing, error: lookupErr } = await supabase
-            .from("profiles")
-            .select("id")
-            .eq("username", trimmed)
-            .maybeSingle();
+          // #62: `profiles` is readable only by an authenticated role, so querying it from the
+          // register page returned zero rows for every name and every name read as available. The
+          // question is now asked of the one function that can answer it before a session exists
+          // (20261212350000), and it answers with a boolean and nothing else.
+          const { data: available, error: lookupErr } = await supabase.rpc(
+            "username_available",
+            { _username: trimmed }
+          );
 
           if (latestCheckRef.current !== trimmed) return;
 
-          if (lookupErr && lookupErr.code !== "PGRST116") {
+          if (lookupErr || typeof available !== "boolean") {
+            // An error, or a shape we do not understand, is not "available". Saying so is the whole
+            // point of the issue: a green tick that means nothing is worse than no tick.
             setUsernameStatus("error");
             return;
           }
 
-          if (existing) {
-            setUsernameStatus("taken");
-
-            const candidates = generateCandidates(trimmed);
-
-            const { data: takenRows, error } = await supabase
-              .from("profiles")
-              .select("username")
-              .in("username", candidates);
-
-            if (error) {
-              // Bail out early if the verification query fails
-              if (latestCheckRef.current === trimmed) {
-                setUsernameStatus("error");
-              }
-              return;
-            }
-
-            if (latestCheckRef.current !== trimmed) return;
-
-            const takenSet = new Set(
-              takenRows?.map((r: { username: string }) => r.username) ?? []
-            );
-
-            const verified = candidates
-              .filter((c) => !takenSet.has(c))
-              .slice(0, 3);
-
-            setUsernameSuggestions(verified);
-          } else {
+          if (available) {
             setUsernameStatus("available");
             setUsernameSuggestions([]);
+            return;
           }
+
+          setUsernameStatus("taken");
+
+          // Suggestions are asked the same question one name at a time. Reading `profiles.username`
+          // in bulk was the other blind query, and it would have been a way to enumerate usernames
+          // the moment any policy let it through. Six candidates, three kept: enough to offer a
+          // choice without turning a keystroke into a burst of calls.
+          const candidates = generateCandidates(trimmed).slice(0, 6);
+          const answers = await Promise.all(
+            candidates.map((candidate) =>
+              supabase.rpc("username_available", { _username: candidate })
+            )
+          );
+
+          if (latestCheckRef.current !== trimmed) return;
+
+          const free = candidates
+            .filter((_, index) => answers[index]?.data === true && !answers[index]?.error)
+            .slice(0, 3);
+
+          setUsernameSuggestions(free);
         } catch {
           if (latestCheckRef.current === trimmed) {
             setUsernameStatus("error");
@@ -278,13 +276,14 @@ export function useAuth() {
           return;
         }
 
-        const { data: existingUser, error: lookupError } = await supabase
-          .from("profiles")
-          .select("id")
-          .eq("username", username.trim().toLowerCase())
-          .maybeSingle();
+        // #62: the same question the indicator asks, asked once more at submission so a name taken
+        // while the form was open is caught before an auth user is created for it.
+        const { data: available, error: lookupError } = await supabase.rpc(
+          "username_available",
+          { _username: username.trim().toLowerCase() }
+        );
 
-        if (lookupError && lookupError.code !== "PGRST116") {
+        if (lookupError || typeof available !== "boolean") {
           setError({
             message: "Unable to verify username. Please try again.",
             field: "username",
@@ -293,7 +292,7 @@ export function useAuth() {
           return;
         }
 
-        if (existingUser) {
+        if (!available) {
           setUsernameStatus("taken");
           setError({
             message:
@@ -318,12 +317,23 @@ export function useAuth() {
 
         if (signUpError) {
           let friendlyMessage = signUpError.message;
+          let field: AuthError["field"] = "general";
           if (signUpError.message.includes("already registered")) {
             friendlyMessage =
               "An account with this email already exists. Try signing in instead.";
+          } else if (
+            // #62: a name taken between the check and the insert loses the race on the unique index.
+            // The constraint is on `username`, so the name in the error is what makes this the
+            // username's failure rather than the email's - both are 23505 on the same insert.
+            (signUpError.code === "23505" || /duplicate key/i.test(signUpError.message)) &&
+            /username/i.test(signUpError.message)
+          ) {
+            friendlyMessage =
+              "This username was just taken. Please choose another one.";
+            field = "username";
           }
 
-          setError({ message: friendlyMessage, field: "general" });
+          setError({ message: friendlyMessage, field });
           setLoading(false);
           return;
         }
