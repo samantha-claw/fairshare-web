@@ -46,11 +46,43 @@ export const CATEGORY_COLOR_MAP = CATEGORY_COLORS;
 interface CategoryIconProps extends LucideProps {
   category: ExpenseCategory | string;
   showBackground?: boolean;
+  /**
+   * How the icon is coloured.
+   *
+   * `category` (the default) keeps the per-category hue. That is right where the colour carries
+   * meaning: the pie chart and the analysis bars use the same hue for the same category, so the
+   * reader can match a slice to a legend.
+   *
+   * `inherit` drops the hue and uses `currentColor`, for the places where the colour is decoration.
+   * The category picker in the expense dialog is one: ten saturated hues in a two-row grid say
+   * nothing a reader can use, and they are the least monochrome surface in the app (AGENTS.md:
+   * "Monochrome"). The glyph still distinguishes the options, and the selected chip keeps its own
+   * surface and border, so nothing is lost by dropping the colour there.
+   */
+  tone?: "category" | "inherit";
 }
 
-export function CategoryIcon({ category, showBackground = false, ...props }: CategoryIconProps) {
+export function CategoryIcon({
+  category,
+  showBackground = false,
+  tone = "category",
+  ...props
+}: CategoryIconProps) {
   const Icon = CATEGORY_ICON_MAP[category as ExpenseCategory] || Package;
   const color = CATEGORY_COLORS[category as ExpenseCategory] || "#6b7280";
+
+  if (tone === "inherit") {
+    // No inline colour at all: `currentColor` comes from the button's text colour, so the icon
+    // follows the chip's own state instead of fighting it.
+    if (showBackground) {
+      return (
+        <div className="flex items-center justify-center rounded-xl bg-surface-2">
+          <Icon {...props} />
+        </div>
+      );
+    }
+    return <Icon {...props} />;
+  }
 
   if (showBackground) {
     return (

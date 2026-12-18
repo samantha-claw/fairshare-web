@@ -256,7 +256,7 @@ export function ExpenseModal({
                           : "border-border bg-surface text-text-secondary hover:border-border-2 hover:text-text-primary"
                       }`}
                     >
-                      <CategoryIcon category={cat.value} className="h-3.5 w-3.5" />
+                      <CategoryIcon category={cat.value} tone="inherit" className="h-3.5 w-3.5" />
                       <span>{tCategory(cat.value)}</span>
                     </button>
                   ))}
