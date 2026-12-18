@@ -92,6 +92,38 @@ export function declineSucceeded(deleted: readonly unknown[] | null | undefined)
   return Array.isArray(deleted) && deleted.length > 0;
 }
 
+// #240 — cancelling an outgoing request treated "no error" as "cancelled", because a DELETE that
+// matches no row comes back with error: null. Zero rows is three different situations, and only the
+// caller can tell them apart by re-reading the row it tried to delete: the row was removed (the
+// delete returns it), the row is no longer pending because the other side answered it first, or the
+// delete was refused and the request is still there. The message must name the one that happened.
+export type CancelOutcome = "cancelled" | "no-longer-pending" | "refused";
+
+export function cancelOutcome(
+  deleted: readonly unknown[] | null | undefined,
+  currentStatus: string | null | undefined
+): CancelOutcome {
+  if (Array.isArray(deleted) && deleted.length > 0) return "cancelled";
+  // Still pending after a delete that matched nothing: the database refused the delete, so the
+  // request is exactly where it was and the screen has to say the cancel failed.
+  if (currentStatus === "pending") return "refused";
+  return "no-longer-pending";
+}
+
+// #240 — the same read for removing a friend. Zero rows on the delete is either a friendship that
+// was already gone, which is the end state the user asked for, or a refused delete that would put
+// the friend back on the next reload after "Friend removed". The re-read decides which.
+export type RemoveOutcome = "removed" | "already-gone" | "refused";
+
+export function removeOutcome(
+  deleted: readonly unknown[] | null | undefined,
+  remainingRows: readonly unknown[] | null | undefined
+): RemoveOutcome {
+  if (Array.isArray(deleted) && deleted.length > 0) return "removed";
+  if (Array.isArray(remainingRows) && remainingRows.length > 0) return "refused";
+  return "already-gone";
+}
+
 // #141 — is this request still in the pending index? Used after a failed accept, to tell "the
 // request is gone" apart from "the call failed and the request is still there to retry".
 export function indexHasRequest(index: ReadonlyMap<string, string>, requestId: string): boolean {
