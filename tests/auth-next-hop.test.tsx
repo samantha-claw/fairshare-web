@@ -22,10 +22,9 @@ vi.mock("@/i18n/navigation", () => {
 vi.mock("@/lib/supabase/client", () => ({
   createClient: () => ({
     auth: { signInWithPassword: h.signInWithPassword, signUp: h.signUp, signOut: h.signOut },
-    // signUp checks the username is still free before creating the account.
-    from: () => ({
-      select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null, error: null }) }) }),
-    }),
+    // #62: signUp checks the username is still free before creating the account, through the one
+    // function that can answer before a session exists. `true` means the name is free.
+    rpc: async () => ({ data: true, error: null }),
   }),
 }));
 
