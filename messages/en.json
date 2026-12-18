@@ -1129,6 +1129,9 @@
     "celebrateMessage": "All settled up! \ud83c\udf89",
     "balanceChanged": "Your balance in this group changed. Refresh and try again.",
     "nothingToSettle": "You do not owe anything in this group, so there is nothing to settle.",
+    "pendingCap": "You already have {pending} in settlement requests waiting for approval here. You can add {room} more.",
+    "pendingCapNoRoom": "You already have {pending} in settlement requests waiting for approval here, which already covers what you owe.",
+    "pendingCapUnknown": "You already have settlement requests waiting for approval here, so this one cannot be added yet.",
     "cancelFailed": "Could not cancel that request. Refresh and try again."
   },
   "settleTab": {
@@ -1260,6 +1263,8 @@
       "nameMismatch": "Please type the group name exactly to confirm deletion.",
       "deleteFailed": "Failed to delete group.",
     "deleteRefused": "The group could not be deleted. Refresh the page to see its current state.",
+    "deleteBlockedByMoney": "This group still holds money, so it cannot be deleted: {expenses, plural, =0 {no expenses} one {1 expense} other {# expenses}} and {settlements, plural, =0 {no settlements} one {1 settlement} other {# settlements}}. Delete or settle them first.",
+    "deleteBlockedByMoneyNoCounts": "This group still holds money, so it cannot be deleted. Delete or settle its expenses and settlements first.",
       "leaveFailed": "Failed to leave group.",
       "mustSettle": "You must settle your balances before leaving the group.",
       "stillOwed": "You are still owed {amount}.",

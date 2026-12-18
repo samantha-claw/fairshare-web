@@ -1,0 +1,92 @@
+// #250 — the app's reading of `P0252`, the code `guard_group_delete` raises when a group still holds
+// money. Two things are tested here: that the counts are read exactly or not at all, and that the
+// sentence the reader ends up with is real in both catalogs, with the ICU plurals parsed rather than
+// trusted.
+import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { createTranslator } from "next-intl";
+import { GROUP_HOLDS_MONEY_CODE, parseGroupMoneyDetail } from "@/lib/group-delete-guard";
+
+describe("P0252's DETAIL, as the app reads it", () => {
+  it("is the code the migration raises", () => {
+    const sql = readFileSync(
+      join(process.cwd(), "supabase/migrations/20261217220000_guard_group_delete.sql"),
+      "utf8"
+    );
+    // If the database half ever changes the code, this fails here rather than silently in a toast.
+    expect(sql).toContain(`ERRCODE = '${GROUP_HOLDS_MONEY_CODE}'`);
+  });
+
+  it("reads both counts out of the string the trigger sends", () => {
+    expect(parseGroupMoneyDetail("expenses=2 settlements=1")).toEqual({
+      expenses: 2,
+      settlements: 1,
+    });
+    expect(parseGroupMoneyDetail("expenses=0 settlements=7")).toEqual({
+      expenses: 0,
+      settlements: 7,
+    });
+  });
+
+  it("reads them whatever order, spacing or case they arrive in", () => {
+    expect(parseGroupMoneyDetail("  settlements=3   EXPENSES=4 ")).toEqual({
+      expenses: 4,
+      settlements: 3,
+    });
+  });
+
+  it("returns null rather than a number it had to guess", () => {
+    for (const details of [
+      null,
+      undefined,
+      "",
+      "expenses=2",
+      "settlements=1",
+      "expenses=two settlements=1",
+      "expenses=-2 settlements=1",
+      "expenses=2.5 settlements=1",
+      "expenses=2 settlements=abc",
+      `expenses=${"9".repeat(400)} settlements=1`,
+      "expenses= settlements=1",
+    ]) {
+      expect(parseGroupMoneyDetail(details), String(details)).toBeNull();
+    }
+  });
+});
+
+describe("the sentence the reader gets", () => {
+  const catalogs = ["en", "ar"] as const;
+
+  const translate = (locale: (typeof catalogs)[number]) => {
+    const messages = JSON.parse(
+      readFileSync(join(process.cwd(), "messages", `${locale}.json`), "utf8")
+    );
+    return createTranslator({ locale, messages });
+  };
+
+  it.each(catalogs)("renders the counts in %s, including none", (locale) => {
+    const t = translate(locale);
+    const none = t("toasts.groupSettings.deleteBlockedByMoney", { expenses: 0, settlements: 0 });
+    const one = t("toasts.groupSettings.deleteBlockedByMoney", { expenses: 1, settlements: 1 });
+    const many = t("toasts.groupSettings.deleteBlockedByMoney", { expenses: 9, settlements: 4 });
+
+    // The numbers reached the sentence, and the plural branch changed with them.
+    expect(none).not.toBe(one);
+    expect(one).not.toBe(many);
+    expect(many).toContain("9");
+    expect(many).toContain("4");
+    // Nothing raw leaked through: no placeholder, no SQLSTATE, no database prose.
+    expect(none).not.toMatch(/[{}]|P0252|holds money and cannot be deleted/);
+    expect(many).not.toMatch(/[{}]|P0252/);
+  });
+
+  it.each(catalogs)("has a sentence for a refusal whose counts cannot be read in %s", (locale) => {
+    const t = translate(locale);
+    const sentence = t("toasts.groupSettings.deleteBlockedByMoneyNoCounts");
+    expect(sentence.length).toBeGreaterThan(30);
+    expect(sentence).not.toMatch(/[{}]|P0252/);
+    // It still has to say what is in the way, not just that something failed.
+    expect(sentence).not.toBe(t("toasts.groupSettings.deleteFailed"));
+  });
+});

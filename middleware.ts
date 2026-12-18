@@ -1,5 +1,12 @@
 import createMiddleware from "next-intl/middleware";
+import type { NextRequest } from "next/server";
 import { routing } from "./i18n/routing";
+import {
+  buildContentSecurityPolicy,
+  generateNonce,
+  setRequestSecurityHeaders,
+  setResponseSecurityHeaders,
+} from "./lib/security-headers";
 
 // #31: there used to be an in-memory rate limiter here - 10 requests a minute per IP for paths
 // containing /login, /register or /forgot-password. It could not slow down a single auth attempt:
@@ -11,10 +18,24 @@ import { routing } from "./i18n/routing";
 
 const intlMiddleware = createMiddleware(routing);
 
-export async function middleware(request: any) {
+export async function middleware(request: NextRequest) {
+  // #32: a nonce per request, so the CSP can refuse inline scripts without 'unsafe-inline'. The
+  // other security headers are static and come from next.config.mjs.
+  const nonce = generateNonce();
+  const policy = buildContentSecurityPolicy({
+    nonce,
+    supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL,
+    isDev: process.env.NODE_ENV !== "production",
+  });
+
+  // On the request first: the intl middleware copies this request's headers into the request it
+  // forwards, and Next stamps the inline scripts it renders with the nonce it finds in the request's
+  // own CSP header. Moving this after the call below leaves every page without a usable nonce.
+  setRequestSecurityHeaders(request, nonce, policy);
+
   // Locale routing only. Anything that needs to count or refuse a request belongs where the
   // request actually lands, not here.
-  return intlMiddleware(request);
+  return setResponseSecurityHeaders(intlMiddleware(request), nonce, policy);
 }
 
 export const config = {

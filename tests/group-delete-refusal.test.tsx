@@ -148,6 +148,43 @@ describe("#240 group delete, as the user sees it", () => {
     expect(h.replace).not.toHaveBeenCalled();
   });
 
+  it("says what is in the way when the group still holds money", async () => {
+    // #250: the trigger refuses the delete and sends the counts in DETAIL.
+    h.deleteResult = {
+      data: null,
+      error: { code: "P0252", details: "expenses=2 settlements=1", message: "This group still holds money" },
+    };
+
+    await deleteThroughTheModal();
+
+    await waitFor(() => expect(screen.getByText("groupSettings.deleteBlockedByMoney")).toBeTruthy());
+    // The generic failure would read as a bug; this is a refusal with a reason.
+    expect(screen.queryByText("groupSettings.deleteFailed")).toBeNull();
+    expect(h.replace).not.toHaveBeenCalled();
+  });
+
+  it("still names the reason when the refusal carries no readable counts", async () => {
+    h.deleteResult = { data: null, error: { code: "P0252", details: null, message: "refused" } };
+
+    await deleteThroughTheModal();
+
+    await waitFor(() =>
+      expect(screen.getByText("groupSettings.deleteBlockedByMoneyNoCounts")).toBeTruthy()
+    );
+    expect(screen.queryByText("groupSettings.deleteFailed")).toBeNull();
+    expect(h.replace).not.toHaveBeenCalled();
+  });
+
+  it("keeps the plain failure message for an error that is not the guard", async () => {
+    h.deleteResult = { data: null, error: { code: "42501", message: "permission denied" } };
+
+    await deleteThroughTheModal();
+
+    await waitFor(() => expect(screen.getByText("groupSettings.deleteFailed")).toBeTruthy());
+    expect(screen.queryByText("groupSettings.deleteBlockedByMoney")).toBeNull();
+    expect(h.replace).not.toHaveBeenCalled();
+  });
+
   it.each(["en", "ar"])("does not claim the group still exists in the %s message", async (locale) => {
     const { readFileSync } = await import("node:fs");
     const { join } = await import("node:path");
@@ -167,7 +204,12 @@ describe("#240 group delete, as the user sees it", () => {
     const messages = JSON.parse(
       readFileSync(join(process.cwd(), "messages", `${locale}.json`), "utf8")
     );
-    for (const key of ["deleteFailed", "deleteRefused"]) {
+    for (const key of [
+      "deleteFailed",
+      "deleteRefused",
+      "deleteBlockedByMoney",
+      "deleteBlockedByMoneyNoCounts",
+    ]) {
       expect(typeof messages.toasts.groupSettings[key], `${locale}: ${key}`).toBe("string");
     }
   });

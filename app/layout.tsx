@@ -1,9 +1,11 @@
 import { Inter, IBM_Plex_Sans_Arabic } from "next/font/google";
+import { headers } from "next/headers";
 import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getMessages } from "next-intl/server";
 import { ToastProvider } from "@/providers/toast-provider";
 import { ThemeProvider } from "@/providers/theme-provider";
 import { PwaInstallRegistrar } from "@/components/pwa/pwa-install";
+import { NONCE_HEADER } from "@/lib/security-headers";
 import "./globals.css";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
@@ -21,6 +23,11 @@ export default async function RootLayout({
   const locale = await getLocale();
   const messages = await getMessages();
   const isRtl = locale === "ar";
+  // #32: the nonce middleware.ts generated for this response. Every inline script below has to carry
+  // it, because the CSP's script-src has no 'unsafe-inline'. A script added here without it is
+  // silently blocked by the browser, which is why tests/security-headers-middleware.test.ts counts
+  // the inline scripts against the nonces.
+  const nonce = headers().get(NONCE_HEADER) ?? undefined;
 
   return (
     <html
@@ -31,11 +38,13 @@ export default async function RootLayout({
     >
       <head>
         <script
+          nonce={nonce}
           dangerouslySetInnerHTML={{
             __html: `(function(){try{var t=localStorage.getItem('theme');var d=window.matchMedia('(prefers-color-scheme: dark)').matches;if(t==='dark'||(t===null&&d)){document.documentElement.classList.add('dark');}}catch(e){}})();`,
           }}
         />
         <script
+          nonce={nonce}
           dangerouslySetInnerHTML={{
             __html: `(function(){window.__fairshareInstallPrompt=null;window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();window.__fairshareInstallPrompt=e;window.dispatchEvent(new Event('fairshare:installprompt'));});window.addEventListener('appinstalled',function(){window.__fairshareInstallPrompt=null;window.dispatchEvent(new Event('fairshare:installprompt'));});})();`,
           }}

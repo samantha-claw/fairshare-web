@@ -18,9 +18,6 @@ export function InfiniteSlider({
   gap = 48,
   className,
 }: InfiniteSliderProps) {
-  // We need to duplicate the content for seamless looping
-  const content = children;
-  
   return (
     <div className={cn("overflow-hidden", className)}>
       <motion.div
