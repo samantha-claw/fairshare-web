@@ -1,10 +1,9 @@
 "use client";
 
-import { useState, useEffect } from "react";
 import { usePathname } from "@/i18n/navigation";
 import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
-import { Globe, LayoutDashboard, Users, FolderOpen, Settings, LogOut, Sun, Moon, User, Bell } from "lucide-react";
+import { LayoutDashboard, Users, FolderOpen, Settings, LogOut, Sun, Moon, User, Bell } from "lucide-react";
 import { useTheme } from "@/providers/theme-provider";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 
@@ -28,18 +27,12 @@ function isActive(pathname: string, href: string): boolean {
   return pathname.startsWith(href);
 }
 
-export function Sidebar({ displayName, avatarUrl, onSignOut, isMobile = false }: SidebarProps) {
+// `avatarUrl` is part of the props the shell passes but the sidebar renders initials, not the picture.
+// It stays in `SidebarProps` so callers keep one shape; it is not destructured because nothing here uses it.
+export function Sidebar({ displayName, onSignOut, isMobile = false }: SidebarProps) {
   const pathname = usePathname();
   const { isDark, toggle } = useTheme();
   const t = useTranslations();
-  const initials = displayName
-    ? displayName
-        .split(" ")
-        .map((w) => w[0])
-        .join("")
-        .slice(0, 2)
-        .toUpperCase()
-    : "U";
 
   return (
     <aside
@@ -75,7 +68,7 @@ export function Sidebar({ displayName, avatarUrl, onSignOut, isMobile = false }:
                 }`}
               >
                 <Icon className="h-4 w-4 flex-shrink-0" />
-                {t(translationKey as any)}
+                {t(translationKey)}
               </Link>
             );
           })}

@@ -4,6 +4,7 @@
 // 📦 IMPORTS
 // ==========================================
 import { useState, useEffect, useRef, useCallback } from "react";
+import type { Html5Qrcode } from "html5-qrcode";
 import { useRouter } from "@/i18n/navigation";
 import { useTranslations } from "next-intl";
 import { scannedJoinTarget } from "@/lib/join/invite-link";
@@ -45,7 +46,7 @@ export function QRScannerModal({
   const [errorMessage, setErrorMessage] = useState("");
   const [scannedValue, setScannedValue] = useState("");
 
-  const scannerRef = useRef<any>(null);
+  const scannerRef = useRef<Html5Qrcode | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
   const t = useTranslations("qrScannerModal");
@@ -178,7 +179,7 @@ export function QRScannerModal({
         );
 
         if (mounted) setState("scanning");
-      } catch (err: any) {
+      } catch (err) {
         if (!mounted) return;
         console.error("Scanner init error:", err);
 
@@ -190,9 +191,9 @@ export function QRScannerModal({
           setErrorMessage(permissionMsg);
         } else {
           setState("error");
-          setErrorMessage(
-            err?.message || failedCamera
-          );
+          // `catch (err)` types the binding as `unknown`, so the message is read once, here.
+          const message = err instanceof Error ? err.message : "";
+          setErrorMessage(message || failedCamera);
         }
       }
     };

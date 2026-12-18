@@ -29,6 +29,19 @@ interface JoinGroupConfirmModalProps {
   token?: string | null;
 }
 
+/**
+ * The fields this modal reads off a group preview. It arrives from two places - the token RPC and the
+ * legacy `groups` select - so it is typed by what is read, not by either query's shape.
+ */
+interface GroupPreview {
+  id: string;
+  name: string;
+  currency?: string | null;
+  owner_id?: string | null;
+  owner_display_name?: string | null;
+  member_count?: number | null;
+}
+
 interface GroupInfo {
   id: string;
   name: string;
@@ -90,7 +103,7 @@ export function JoinGroupConfirmModal({
           .eq("user_id", user.id)
           .maybeSingle();
 
-        let groupData: any = null;
+        let groupData: GroupPreview | null = null;
 
         if (token) {
           // SECURE PATH: Validate token via RPC
@@ -121,11 +134,13 @@ export function JoinGroupConfirmModal({
             return;
           }
 
+          // The RPC's declared return type is the database's, which the client sees as `unknown`:
+          // this is the one place the modal says which fields it expects back.
           groupData =
             typeof rpcResult === "object" && !Array.isArray(rpcResult)
-              ? rpcResult
+              ? (rpcResult as GroupPreview)
               : Array.isArray(rpcResult) && rpcResult.length > 0
-                ? rpcResult[0]
+                ? (rpcResult[0] as GroupPreview)
                 : null;
 
           if (!groupData) {
@@ -149,13 +164,22 @@ export function JoinGroupConfirmModal({
           groupData = group;
         }
 
+        // Both branches above return when they find nothing, but each assignment happens inside its
+        // own block, so the narrowing is done once here, in the scope that reads the value.
+        if (!groupData) {
+          setState("invalid_token");
+          setErrorMsg(t("invalidTokenMsg"));
+          return;
+        }
+        const preview = groupData;
+
         // Already a member
         if (existing) {
           setState("already_member");
           setGroupInfo({
-            id: groupData.id,
-            name: groupData.name,
-            currency: groupData.currency || "USD",
+            id: preview.id,
+            name: preview.name,
+            currency: preview.currency || "USD",
             memberCount: 0,
             ownerName: "",
           });
@@ -168,8 +192,8 @@ export function JoinGroupConfirmModal({
         // "No members yet" on a group with members. The direct count stays only as the fallback for
         // the legacy no-token path, where no RPC has answered and the caller can read the table.
         let memberCount: number | null = null;
-        const rpcMemberCount = Number(groupData.member_count);
-        if (groupData.member_count !== null && groupData.member_count !== undefined && Number.isFinite(rpcMemberCount)) {
+        const rpcMemberCount = Number(preview.member_count);
+        if (preview.member_count !== null && preview.member_count !== undefined && Number.isFinite(rpcMemberCount)) {
           memberCount = rpcMemberCount;
         } else {
           const { count } = await supabase
@@ -185,24 +209,24 @@ export function JoinGroupConfirmModal({
         // direct read stays as the fallback for the legacy no-token path, where nothing supplies it.
         let ownerName = t("unknownOwner");
         const rpcOwnerName =
-          typeof groupData.owner_display_name === "string"
-            ? groupData.owner_display_name.trim()
+          typeof preview.owner_display_name === "string"
+            ? preview.owner_display_name.trim()
             : "";
         if (rpcOwnerName) {
           ownerName = rpcOwnerName;
-        } else if (groupData.owner_id) {
+        } else if (preview.owner_id) {
           const { data: ownerProfile } = await supabase
             .from("profiles")
             .select("display_name")
-            .eq("id", groupData.owner_id)
+            .eq("id", preview.owner_id)
             .single();
           ownerName = ownerProfile?.display_name || t("unknownOwner");
         }
 
         setGroupInfo({
-          id: groupData.id,
-          name: groupData.name,
-          currency: groupData.currency || "USD",
+          id: preview.id,
+          name: preview.name,
+          currency: preview.currency || "USD",
           memberCount: memberCount ?? 0,
           ownerName,
         });
@@ -256,10 +280,12 @@ export function JoinGroupConfirmModal({
         router.push(`/dashboard/groups/${groupId}`);
         router.refresh();
       }, 1500);
-    } catch (err: any) {
+    } catch (err) {
       console.error("Join error:", err);
       setState("error");
-      setErrorMsg(err.message || t("failedToJoin"));
+      // `catch (err)` is `unknown`; read the message once rather than annotating the binding `any`.
+      const message = err instanceof Error ? err.message : "";
+      setErrorMsg(message || t("failedToJoin"));
     }
   }, [supabase, groupId, token, router, onClose]);
 
