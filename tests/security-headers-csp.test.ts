@@ -150,7 +150,18 @@ describe("#32 every remote origin in the source is allowed by the policy", () =>
     const hosts = new Set<string>();
     for (const file of SCANNED_DIRS.flatMap(sourceFiles)) {
       const source = fs.readFileSync(path.join(process.cwd(), file), "utf8");
-      for (const match of source.matchAll(/https:\/\/([a-zA-Z0-9.-]+)/g)) {
+      // Comment-only lines are skipped: a URL in a comment is not fetched or rendered, and several
+      // guards in lib/ name a hostile lookalike host to explain what they refuse (for example
+      // lib/avatar-path.ts explains why a host is matched exactly rather than as a substring). A host
+      // in real code still counts.
+      const code = source
+        .split("\n")
+        .filter((line) => {
+          const trimmed = line.trim();
+          return !(trimmed.startsWith("//") || trimmed.startsWith("*") || trimmed.startsWith("/*"));
+        })
+        .join("\n");
+      for (const match of code.matchAll(/https:\/\/([a-zA-Z0-9.-]+)/g)) {
         hosts.add(match[1]);
       }
     }
