@@ -12,6 +12,7 @@ import {
 import { summarizeShares, type buildSharesDraft } from "@/lib/shares-edit";
 import { parseAmountInput } from "@/lib/amount-input";
 import { Avatar } from "@/components/ui/avatar";
+import { Banknote, Percent, Scale, Target, type LucideIcon } from "lucide-react";
 
 // ─── Money and percentage text ───
 // The split preview is read by the person splitting the bill, so its amounts are money in the group's
@@ -81,16 +82,21 @@ interface SplitTypeSelectorProps {
 
 // ─── Split type configuration (static, labels resolved inside component) ───
 
+// Stage 4 monochrome, the follow-up to #347. These four carried saturated emoji - a scale, a money
+// bag, a bar chart and a dartboard - which were the loudest colour left in the dialog once the
+// category chips went neutral, and emoji do not follow the theme, the font weight or the RTL
+// direction. Lucide glyphs inherit `currentColor`, so the selected chip still reads as selected and
+// the unselected ones stay quiet.
 const SPLIT_TYPE_VALUES: {
   value: SplitType;
-  icon: string;
+  Icon: LucideIcon;
   labelKey: string;
   hintKey: string;
 }[] = [
-  { value: "equal", icon: "⚖️", labelKey: "equal", hintKey: "equalHint" },
-  { value: "exact", icon: "💰", labelKey: "exact", hintKey: "exactHint" },
-  { value: "percentage", icon: "📊", labelKey: "percent", hintKey: "percentHint" },
-  { value: "shares", icon: "🎯", labelKey: "shares", hintKey: "sharesHint" },
+  { value: "equal", Icon: Scale, labelKey: "equal", hintKey: "equalHint" },
+  { value: "exact", Icon: Banknote, labelKey: "exact", hintKey: "exactHint" },
+  { value: "percentage", Icon: Percent, labelKey: "percent", hintKey: "percentHint" },
+  { value: "shares", Icon: Target, labelKey: "shares", hintKey: "sharesHint" },
 ];
 
 // ─── Helper: get member display name ───
@@ -361,13 +367,18 @@ export function SplitTypeSelector({
             type="button"
             onClick={() => handleTypeChange(st.value)}
             title={st.hint}
-            className={`flex-1 rounded-lg px-2 py-2 text-xs font-semibold transition-all whitespace-nowrap min-w-0 ${
+            className={`inline-flex flex-1 items-center justify-center gap-1 rounded-lg px-2 py-2 text-xs font-semibold transition-all whitespace-nowrap min-w-0 ${
               splitType === st.value
                 ? "bg-surface text-text-primary shadow-sm"
                 : "text-text-secondary hover:text-text-primary"
             }`}
           >
-            {st.icon} {st.label}
+            {/* #348 review: JSX drops whitespace that contains a newline, so the emoji's literal
+                space did not survive the swap to a component. `inline-flex items-center gap-1` with
+                the label in a span is the same pattern the category chips one row above use, so the
+                two rows of the same dialog agree instead of differing by one PR. */}
+            <st.Icon className="h-3.5 w-3.5 shrink-0" aria-hidden />
+            <span>{st.label}</span>
           </button>
         ))}
       </div>
