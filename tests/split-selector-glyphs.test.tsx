@@ -70,6 +70,26 @@ describe("the split type row is monochrome", () => {
     }
   });
 
+  // #348 review: the glyph and the label must not touch. JSX drops whitespace containing a newline,
+  // so the emoji's literal space did not survive the swap to a component - the chip rendered as
+  // `<svg/>equal`. This drives the fix that was actually needed: the row is a flex container with a
+  // gap, and the label is its own element, so there is a gap even if the CSS gap is ever removed by
+  // a class change, and the assertion fails if the structure regresses.
+  it("separates the glyph from the label instead of running them together", () => {
+    const { container } = renderSelector();
+    for (const button of Array.from(container.querySelectorAll("button")).slice(0, 4)) {
+      const classes = button.className;
+      expect(classes, "the chip must lay out as a flex row").toContain("inline-flex");
+      expect(classes, "the glyph and the label need a gap between them").toContain("gap-1");
+      expect(classes, "the glyph must be centred against the word, not on its baseline").toContain(
+        "items-center"
+      );
+      const label = button.querySelector("span");
+      expect(label, "the label must be its own element").toBeTruthy();
+      expect(label?.textContent).toBeTruthy();
+    }
+  });
+
   // This one is a guard on the rendered output rather than on my code: lucide marks its icons
   // `aria-hidden` by default, so removing the attribute from the JSX does not fail it. It is here so
   // that a future icon set which does not default to decorative still gets caught — a screen reader

@@ -367,14 +367,18 @@ export function SplitTypeSelector({
             type="button"
             onClick={() => handleTypeChange(st.value)}
             title={st.hint}
-            className={`flex-1 rounded-lg px-2 py-2 text-xs font-semibold transition-all whitespace-nowrap min-w-0 ${
+            className={`inline-flex flex-1 items-center justify-center gap-1 rounded-lg px-2 py-2 text-xs font-semibold transition-all whitespace-nowrap min-w-0 ${
               splitType === st.value
                 ? "bg-surface text-text-primary shadow-sm"
                 : "text-text-secondary hover:text-text-primary"
             }`}
           >
-            <st.Icon className="h-3.5 w-3.5" aria-hidden />
-            {st.label}
+            {/* #348 review: JSX drops whitespace that contains a newline, so the emoji's literal
+                space did not survive the swap to a component. `inline-flex items-center gap-1` with
+                the label in a span is the same pattern the category chips one row above use, so the
+                two rows of the same dialog agree instead of differing by one PR. */}
+            <st.Icon className="h-3.5 w-3.5 shrink-0" aria-hidden />
+            <span>{st.label}</span>
           </button>
         ))}
       </div>
