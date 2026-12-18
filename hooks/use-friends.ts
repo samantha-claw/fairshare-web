@@ -9,7 +9,7 @@ import { currentPathWithSearch, loginHref } from "@/lib/auth/login-href";
 import { createClient } from "@/lib/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { useTranslations } from "next-intl";
-import { declineSucceeded } from "@/lib/friend-requests";
+import { declineSucceeded, cancelOutcome, removeOutcome } from "@/lib/friend-requests";
 import { validate } from "@/lib/validate";
 import { friendSearchSchema } from "@/lib/validations";
 import { combineSearchResults, shouldLookupExactUsername } from "@/lib/friend-search";
@@ -283,20 +283,55 @@ type OutgoingRequestRow = {
   async function handleCancelRequest(requestId: string) {
     setCancellingId(requestId);
     try {
-      const { error } = await supabase
+      // #240 — a delete that matches no row comes back with no error, so the affected rows are asked
+      // for. Zero rows is not "cancelled": it can be a request the other side accepted a moment ago,
+      // or a delete the database refused. The toast used to claim the first of those either way,
+      // while a refused row stayed pending and the row disappeared from the list anyway.
+      const { data: deleted, error } = await supabase
         .from("friendships")
         .delete()
         .eq("id", requestId)
         .eq("requester_id", currentUserId!)
-        .eq("status", "pending");
+        .eq("status", "pending")
+        .select("id");
 
       if (error) {
         toast.error(t("friends.cancelFailed"));
         return;
       }
 
+      // Only a zero-row delete needs the second read, and only it can tell a refusal apart from a
+      // request that was answered elsewhere.
+      let currentStatus: string | null = null;
+      if (!deleted?.length) {
+        const { data: row, error: readError } = await supabase
+          .from("friendships")
+          .select("status")
+          .eq("id", requestId)
+          .maybeSingle();
+
+        if (readError) {
+          toast.error(t("friends.cancelFailed"));
+          return;
+        }
+        currentStatus = (row as { status?: string } | null)?.status ?? null;
+      }
+
+      const outcome = cancelOutcome(deleted, currentStatus);
+
+      if (outcome === "refused") {
+        // The row is still pending: it stays in the list, because it is still an outgoing request.
+        toast.error(t("friends.cancelFailed"));
+        return;
+      }
+
       setOutgoingRequests((prev) => prev.filter((r) => r.request_id !== requestId));
-      toast.success(t("friends.requestCancelled"));
+
+      if (outcome === "cancelled") {
+        toast.success(t("friends.requestCancelled"));
+      } else {
+        toast.info(tn("requestNoLongerPending"));
+      }
     } catch {
       toast.error(t("friends.unexpectedError"));
     } finally {
@@ -391,15 +426,41 @@ type OutgoingRequestRow = {
     if (!confirmed) return;
 
     try {
-      const { error } = await supabase
+      // #240 — the delete's affected rows are asked for. Zero rows is either a friendship that was
+      // already gone, which is the end state the user asked for, or a delete the database refused,
+      // where the friendship came back on the next reload after "Friend removed".
+      const { data: deleted, error } = await supabase
         .from("friendships")
         .delete()
         .or(
           `and(requester_id.eq.${currentUserId},receiver_id.eq.${friendId}),and(requester_id.eq.${friendId},receiver_id.eq.${currentUserId})`
         )
-        .eq("status", "accepted");
+        .eq("status", "accepted")
+        .select("id");
 
       if (error) throw error;
+
+      let remaining: unknown[] | null = null;
+      if (!deleted?.length) {
+        const { data: stillThere, error: readError } = await supabase
+          .from("friendships")
+          .select("id")
+          .or(
+            `and(requester_id.eq.${currentUserId},receiver_id.eq.${friendId}),and(requester_id.eq.${friendId},receiver_id.eq.${currentUserId})`
+          )
+          .eq("status", "accepted");
+
+        if (readError) throw readError;
+        remaining = stillThere;
+      }
+
+      if (removeOutcome(deleted, remaining) === "refused") {
+        // The friendship is still there: leave it in the list rather than removing a row the
+        // database kept.
+        toast.error(t("friends.removeFailed"));
+        return;
+      }
+
       setFriends((prev) => prev.filter((f) => f.friend_id !== friendId));
       toast.success(t("friends.removed"));
     } catch {
