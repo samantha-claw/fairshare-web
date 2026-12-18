@@ -10,6 +10,7 @@ import { createClient } from "@/lib/supabase/client";
 import { validate as zodValidate } from "@/lib/validate";
 import { profileEditSchema } from "@/lib/validations";
 import { avatarObjectPath, isOwnAvatarObject, newAvatarObjectPath } from "@/lib/avatar-path";
+import { validateAvatarFile } from "@/lib/avatar-file";
 
 // ==========================================
 // 🧩 TYPES
@@ -248,17 +249,18 @@ setUserId(user.id);
     }
 
     if (file) {
-      // Validate file type
-      if (!file.type.startsWith("image/")) {
+      // #33: the same list the bucket enforces, not `image/*`. A file the bucket will refuse is
+      // refused here with a message about the file, instead of after an upload with a message about
+      // the save.
+      const problem = validateAvatarFile(file);
+      if (problem === "type") {
         setErrors((prev) => ({
           ...prev,
           avatar_url: "Please select a valid image file.",
         }));
         return;
       }
-
-      // Validate file size (max 5MB)
-      if (file.size > 5 * 1024 * 1024) {
+      if (problem === "size") {
         setErrors((prev) => ({
           ...prev,
           avatar_url: "Image must be under 5MB.",
