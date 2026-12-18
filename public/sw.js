@@ -88,7 +88,13 @@ self.addEventListener("pushsubscriptionchange", (event) => {
       const subscription = await self.registration.pushManager.subscribe(event.oldSubscription.options);
       const clientList = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
       for (const client of clientList) {
-        client.postMessage({ type: "push-subscription-changed", endpoint: subscription.endpoint });
+        client.postMessage({
+          type: "push-subscription-changed",
+          endpoint: subscription.endpoint,
+          // The page needs to know which row to retire. Without it the old endpoint stays in
+          // push_subscriptions and every later push goes to an endpoint the browser has dropped.
+          previousEndpoint: event.oldSubscription.endpoint,
+        });
       }
     })()
   );

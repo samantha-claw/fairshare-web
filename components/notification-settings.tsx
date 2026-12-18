@@ -13,6 +13,12 @@ import {
   showTestNotification,
 } from "@/lib/push-notifications";
 import { createClient } from "@/lib/supabase/client";
+import {
+  readSubscriptionChanged,
+  reconcileRotatedSubscription,
+  removeSubscription,
+  storeSubscription,
+} from "@/lib/push-subscription-sync";
 
 /**
  * #240, [UI]'s finding: a success line may fade, because the state it describes is on the screen.
@@ -121,6 +127,42 @@ export function NotificationSettings() {
     };
   }, []);
 
+  // #46 piece-2 — the browser can rotate a push subscription whenever it decides the old one is
+  // compromised, and the user never sees a prompt. The service worker re-subscribes and posts the
+  // change; with nothing listening, the row kept the endpoint the browser had just dropped, so every
+  // later push went nowhere and the toggle went on saying on.
+  useEffect(() => {
+    if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
+    const container = navigator.serviceWorker;
+    if (!container || typeof container.addEventListener !== "function") return;
+
+    async function onMessage(event: MessageEvent) {
+      const changed = readSubscriptionChanged(event.data);
+      if (!changed) return;
+      try {
+        // The browser is the source of truth, not the message: the row written is the subscription
+        // the PushManager actually holds now. The message only says which row to retire.
+        const current = await getCurrentSubscription();
+        const result = await reconcileRotatedSubscription(current, changed.previousEndpoint);
+        if (result === "synced") {
+          setSubscribed(true);
+          setUnsyncedEndpoint(null);
+        }
+        if (result === "cleared") {
+          setSubscribed(false);
+          setUnsyncedEndpoint(null);
+        }
+      } catch (err) {
+        // A failed sync must not take the settings page down: the listener runs outside any render,
+        // and an exception here would surface as an unhandled rejection nobody sees.
+        console.error("[Push] reconciling a rotated subscription failed:", err);
+      }
+    }
+
+    container.addEventListener("message", onMessage);
+    return () => container.removeEventListener("message", onMessage);
+  }, []);
+
   async function handleToggle() {
     if (loading) return;
     setLoading(true);
@@ -202,52 +244,12 @@ export function NotificationSettings() {
   }
 
   async function saveSubscriptionToServer(subscription: PushSubscription) {
-    const supabase = createClient();
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return;
-
-    const sub = subscription.toJSON();
-    const { error } = await supabase.from("push_subscriptions").upsert(
-      {
-        user_id: user.id,
-        endpoint: sub.endpoint,
-        p256dh: sub.keys?.p256dh,
-        auth: sub.keys?.auth,
-        user_agent: navigator.userAgent,
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: "user_id,endpoint" }
-    );
-
-    if (error) throw error;
+    await storeSubscription(subscription);
   }
 
   async function removeSubscriptionFromServer(endpoint: string | null) {
     if (!endpoint) throw new Error("Missing push subscription endpoint");
-
-    const supabase = createClient();
-    // #240 — a delete that matches no row comes back with no error, so the affected rows are asked
-    // for. Zero rows is either a row that was already gone, which needs nothing, or a delete the
-    // database refused, in which case the server keeps pushing to an endpoint this browser has
-    // dropped and the toggle still said "disabled". The row is re-read to tell the two apart.
-    const { data: removed, error } = await supabase
-      .from("push_subscriptions")
-      .delete()
-      .eq("endpoint", endpoint)
-      .select("endpoint");
-
-    if (error) throw error;
-    if (removed?.length) return;
-
-    const { data: stillThere, error: readError } = await supabase
-      .from("push_subscriptions")
-      .select("endpoint")
-      .eq("endpoint", endpoint);
-
-    if (readError) throw readError;
-    if (stillThere?.length) {
-      throw new Error("push subscription delete matched no row and the row is still there");
-    }
+    await removeSubscription(endpoint);
   }
 
   if (!supported) {
