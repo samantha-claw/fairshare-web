@@ -31,6 +31,16 @@ const SECURITY_HEADERS = [
 const nextConfig = {
   reactStrictMode: true,
 
+  // #97, interim hardening. This app never imports `next/image` - the three image surfaces
+  // (`profile-header.tsx`, `all-expenses-modal.tsx`, `components/ui/avatar.tsx`) use raw <img> tags -
+  // so the optimizer behind `/_next/image` serves nothing here, and an endpoint that accepts a remote
+  // URL and fetches it server-side is surface with no consumer. With `unoptimized` set, next-server
+  // answers 404 for that route instead of proxying. The full fix for #97 is not this: the endpoint
+  // stays reachable while `unoptimized` is the only guard, which is why this is recorded as interim.
+  images: {
+    unoptimized: true,
+  },
+
   async headers() {
     return [
       {
