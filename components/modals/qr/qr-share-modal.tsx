@@ -8,6 +8,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { useRef } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { Modal } from "@/components/ui/modal";
+import { Button } from "@/components/ui/button";
 import type { GroupInvite } from "@/types/group";
 import {
   X,
@@ -17,7 +18,6 @@ import {
   Share2,
   Wallet,
   RefreshCw,
-  Loader2,
   ShieldAlert,
 } from "lucide-react";
 
@@ -160,8 +160,6 @@ export function QRShareModal({
     onClose();
   }, [showResetConfirm, onClose]);
 
-  const gradientFrom = type === "group" ? "from-indigo-600" : "from-purple-600";
-  const gradientTo = type === "group" ? "to-blue-600" : "to-pink-600";
   const showResetButton = isOwner && type === "group" && onResetToken && hasLink;
   const expiryLabel = invite?.expires_at
     ? new Date(invite.expires_at).toLocaleDateString(locale === "ar" ? "ar-SA" : "en-US", {
@@ -173,25 +171,27 @@ export function QRShareModal({
 
   return (
     <Modal isOpen={isOpen} onClose={handleClose} title={title} maxWidth="sm">
-      {/* ── Gradient Header ── */}
-      <div
-        className={`relative bg-gradient-to-br ${gradientFrom} ${gradientTo} px-6 pb-12 pt-6`}
-      >
+      {/* ── Header ── */}
+      {/* Stage 4 monochrome: this was a saturated indigo→blue or purple→pink gradient with white
+          text on top, which is the loudest thing in a group page every member opens. A neutral
+          surface with the app's own text tokens keeps the header distinct by shape and spacing
+          instead of by hue. */}
+      <div className="relative border-b border-border bg-surface-2 px-6 pb-12 pt-6">
         <button
           onClick={handleClose}
-          className="absolute end-4 top-4 flex h-8 w-8 items-center justify-center rounded-full bg-surface/20 text-white/80 backdrop-blur-sm transition-colors hover:bg-surface/30 hover:text-white"
+          className="absolute end-4 top-4 flex h-8 w-8 items-center justify-center rounded-full bg-surface/60 text-text-secondary backdrop-blur-sm transition-colors hover:bg-surface hover:text-text-primary"
         >
           <X className="h-4 w-4" />
         </button>
 
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-surface/20 backdrop-blur-sm">
-            <Wallet className="h-5 w-5 text-white" />
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-surface">
+            <Wallet className="h-5 w-5 text-text-primary" />
           </div>
           <div className="min-w-0">
-            <h2 className="truncate text-lg font-bold text-white">{title}</h2>
+            <h2 className="truncate text-lg font-bold text-text-primary">{title}</h2>
             {subtitle && (
-              <p className="truncate text-sm text-white/70">{subtitle}</p>
+              <p className="truncate text-sm text-text-secondary">{subtitle}</p>
             )}
           </div>
         </div>
@@ -202,7 +202,7 @@ export function QRShareModal({
         <div className="relative z-10 -mt-6 px-6">
           <div
             ref={qrRef}
-            className="mx-auto flex w-fit items-center justify-center rounded-2xl border-4 border-white bg-surface p-5 shadow-lg"
+            className="mx-auto flex w-fit items-center justify-center rounded-2xl border-4 border-border bg-surface p-5 shadow-lg"
           >
             <QRCodeSVG
               value={value}
@@ -228,23 +228,15 @@ export function QRShareModal({
                 : t("managedByOwner")}
             </p>
             {isOwner && onResetToken && (
-              <button
+              <Button
                 onClick={() => (invite?.active ? setShowResetConfirm(true) : handleResetToken())}
                 disabled={resetting}
-                className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 py-3 text-sm font-semibold text-white shadow-sm transition-all hover:opacity-95 active:scale-[0.99] disabled:opacity-60"
+                loading={resetting}
+                className="mt-4 w-full"
               >
-                {resetting ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    {t("resetting")}
-                  </>
-                ) : (
-                  <>
-                    <RefreshCw className="h-4 w-4" />
-                    {t("createLink")}
-                  </>
-                )}
-              </button>
+                {!resetting && <RefreshCw className="h-4 w-4" />}
+                {resetting ? t("resetting") : t("createLink")}
+              </Button>
             )}
           </div>
         </div>
@@ -252,9 +244,9 @@ export function QRShareModal({
 
       {/* ── Reset Success Toast ── */}
       {resetSuccess && (
-        <div className="mx-6 mt-4 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 transition-all">
-          <Check className="h-4 w-4 shrink-0 text-emerald-600" />
-          <p className="text-xs font-medium text-emerald-700">
+        <div className="mx-6 mt-4 flex items-center gap-2 rounded-xl border border-border bg-surface-2 px-3 py-2.5 transition-all">
+          <Check className="h-4 w-4 shrink-0 text-positive" />
+          <p className="text-xs font-medium text-text-secondary">
             {t("resetSuccess")}
           </p>
         </div>
@@ -269,8 +261,8 @@ export function QRShareModal({
             onClick={handleCopy}
             className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition-all ${
               copied
-                ? "bg-emerald-100 text-emerald-600"
-                : "bg-gray-200 text-text-secondary hover:bg-gray-300"
+                ? "bg-positive/10 text-positive"
+                : "bg-surface-2 text-text-secondary hover:bg-surface"
             }`}
           >
             {copied ? (
@@ -288,7 +280,7 @@ export function QRShareModal({
         <div className="mx-6 mt-3">
           <button
             onClick={() => setShowResetConfirm(true)}
-            className="flex w-full items-center justify-center gap-2 rounded-xl border border-red-100 bg-red-50/50 py-2.5 text-xs font-semibold text-red-600 transition-all hover:border-red-200 hover:bg-red-50 active:scale-[0.99]"
+            className="flex w-full items-center justify-center gap-2 rounded-xl border border-border bg-surface py-2.5 text-xs font-semibold text-negative transition-all hover:bg-surface-2 active:scale-[0.99]"
           >
             <RefreshCw className="h-3.5 w-3.5" />
             {t("resetButton")}
@@ -299,46 +291,42 @@ export function QRShareModal({
       {/* ── Reset Confirmation Panel ── */}
       {showResetButton && showResetConfirm && (
         <div className="mx-6 mt-3">
-          <div className="rounded-2xl border border-red-200 bg-red-50 p-4">
+          <div className="rounded-2xl border border-border bg-surface-2 p-4">
             <div className="mb-3 flex items-start gap-2.5">
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-red-100">
-                <ShieldAlert className="h-4 w-4 text-red-600" />
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-surface">
+                <ShieldAlert className="h-4 w-4 text-negative" />
               </div>
               <div className="min-w-0">
-                <p className="text-sm font-bold text-red-900">
+                <p className="text-sm font-bold text-text-primary">
                   {t("resetConfirmTitle")}
                 </p>
-                <p className="mt-0.5 text-xs leading-relaxed text-red-600/80">
+                <p className="mt-0.5 text-xs leading-relaxed text-text-secondary">
                   {t("resetConfirmBody")}
                 </p>
               </div>
             </div>
 
             <div className="flex gap-2">
-              <button
+              <Button
+                variant="secondary"
+                size="sm"
                 onClick={() => setShowResetConfirm(false)}
                 disabled={resetting}
-                className="flex flex-1 items-center justify-center rounded-xl border border-red-200 bg-surface py-2.5 text-xs font-semibold text-text-secondary transition-colors hover:bg-surface-2 disabled:opacity-50"
+                className="flex-1"
               >
                 {t("resetCancel")}
-              </button>
-              <button
+              </Button>
+              <Button
+                variant="danger"
+                size="sm"
                 onClick={handleResetToken}
                 disabled={resetting}
-                className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-red-600 py-2.5 text-xs font-semibold text-white shadow-sm transition-all hover:bg-red-700 active:scale-[0.98] disabled:opacity-60"
+                loading={resetting}
+                className="flex-1"
               >
-                {resetting ? (
-                  <>
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    {t("resetting")}
-                  </>
-                ) : (
-                  <>
-                    <RefreshCw className="h-3.5 w-3.5" />
-                    {t("resetConfirm")}
-                  </>
-                )}
-              </button>
+                {!resetting && <RefreshCw className="h-3.5 w-3.5" />}
+                {resetting ? t("resetting") : t("resetConfirm")}
+              </Button>
             </div>
           </div>
         </div>
@@ -347,42 +335,25 @@ export function QRShareModal({
       {/* ── Action Buttons ── */}
       {hasLink && (
       <div className="flex gap-2 px-6 pb-6 pt-4">
-        <button
-          onClick={handleCopy}
-          className={`flex flex-1 items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold transition-all ${
-            copied
-              ? "bg-emerald-50 text-emerald-700"
-              : "bg-surface-2 text-text-primary hover:bg-gray-200"
-          }`}
-        >
-          {copied ? (
-            <>
-              <Check className="h-4 w-4" />
-              {t("copied")}
-            </>
-          ) : (
-            <>
-              <Copy className="h-4 w-4" />
-              {t("copyLink")}
-            </>
-          )}
-        </button>
+        <Button variant="secondary" onClick={handleCopy} className="flex-1">
+          {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+          {copied ? t("copied") : t("copyLink")}
+        </Button>
 
-        <button
+        <Button
+          variant="secondary"
           onClick={handleDownload}
-          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-surface-2 text-text-secondary transition-colors hover:bg-gray-200"
           title={t("downloadQr")}
+          className="w-12 shrink-0 px-0"
+          aria-label={t("downloadQr")}
         >
           <Download className="h-4 w-4" />
-        </button>
+        </Button>
 
-        <button
-          onClick={handleNativeShare}
-          className={`flex flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r ${gradientFrom} ${gradientTo} py-3 text-sm font-semibold text-white shadow-lg transition-all hover:shadow-xl active:scale-[0.98]`}
-        >
+        <Button variant="primary" onClick={handleNativeShare} className="flex-1">
           <Share2 className="h-4 w-4" />
           {t("share")}
-        </button>
+        </Button>
       </div>
       )}
     </Modal>

@@ -14,8 +14,11 @@ const VARIANT_CLASSES = {
     "bg-text-primary text-surface hover:opacity-90 shadow-button-primary",
   secondary:
     "border border-border bg-surface text-text-primary shadow-button hover:bg-surface-2",
+  // Stage 4: the destructive variant rides the app's own negative token. It was `bg-red-600` /
+  // `hover:bg-red-700`, two fixed-palette steps that ignore the theme, so every surface that
+  // adopted this primitive inherited a palette red it could not see in its own diff.
   danger:
-    "bg-red-600 text-white shadow-button hover:bg-red-700",
+    "bg-negative text-white shadow-button hover:opacity-90",
   ghost:
     "text-text-secondary hover:bg-surface-2 hover:text-text-primary",
 } as const;
