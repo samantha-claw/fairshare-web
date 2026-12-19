@@ -18,6 +18,11 @@ import {
   indexIncomingRequests,
   type FriendRequestAction,
 } from "@/lib/friend-requests";
+import {
+  applyRead,
+  markAllNotificationsRead,
+  markNotificationRead,
+} from "@/lib/notification-reads";
 
 interface Notification {
   id: string;
@@ -330,15 +335,25 @@ export default function NotificationsPage() {
 
   // Mark single notification as read
   const markAsRead = async (id: string) => {
-    const { error } = await supabase.from("notifications").update({ is_read: true }).eq("id", id);
-    if (!error) {
-      setNotifications((prev) =>
-        prev.map((n) => (n.id === id ? { ...n, is_read: true } : n))
-      );
-      void refreshUnread.current?.();
-    } else {
+    // #240 — only the rows the update matched are marked read, so a write that reached nothing leaves
+    // the row unread on screen instead of disagreeing with the server until the next load.
+    let markedIds: string[];
+    try {
+      markedIds = await markNotificationRead(supabase, id);
+    } catch (error) {
       console.error("Failed to mark notification as read:", error);
+      return;
     }
+
+    if (!markedIds.length) {
+      // The row is gone or it is not this user's to read. Nothing is claimed; the count is re-read so
+      // the badge shows what the server has.
+      void refreshUnread.current?.();
+      return;
+    }
+
+    setNotifications((prev) => applyRead(prev, markedIds));
+    void refreshUnread.current?.();
   };
 
   // Read the pending list again, and hand it back so a failed call can tell "the request is gone"
@@ -420,22 +435,24 @@ export default function NotificationsPage() {
   // Mark all as read
   const markAllAsRead = async () => {
     if (!userId) return;
-    const visibleIds = new Set(notifications.map((n) => n.id));
 
-    const { error } = await supabase
-      .from("notifications")
-      .update({ is_read: true })
-      .eq("user_id", userId)
-      .eq("is_read", false);
-
-    if (error) {
+    // #240 — the rows the bulk update actually matched, not every row on screen. A zero-row result
+    // marks nothing and must not say otherwise.
+    let markedIds: string[];
+    try {
+      markedIds = await markAllNotificationsRead(supabase, userId);
+    } catch (error) {
       console.error("Failed to mark all notifications as read:", error);
-    } else {
-      setNotifications((prev) => prev.map((n) =>
-        visibleIds.has(n.id) ? { ...n, is_read: true } : n
-      ));
-      void refreshUnread.current?.();
+      return;
     }
+
+    if (!markedIds.length) {
+      void refreshUnread.current?.();
+      return;
+    }
+
+    setNotifications((prev) => applyRead(prev, markedIds));
+    void refreshUnread.current?.();
   };
 
   if (loading) return <PageSkeleton />;

@@ -13,6 +13,7 @@ import type {
   ProfileStats,
 } from "@/types/profile";
 import { profileBalances, readProfileGroups } from "@/lib/profile/balances";
+import { cancelOutgoingRequest } from "@/lib/friend-requests";
 import { balanceTotalsByCurrency } from "@/lib/currency-totals";
 
 // ==========================================
@@ -309,13 +310,25 @@ export function useProfile(options: UseProfileOptions = {}) {
 
     setIsProcessing(true);
     try {
-      const { error } = await supabase
-        .from("friendships")
-        .delete()
-        .or(
-          `and(requester_id.eq.${currentUserId},receiver_id.eq.${targetUserId}),and(requester_id.eq.${targetUserId},receiver_id.eq.${currentUserId})`
-        );
-      if (error) throw error;
+      // #240 — the write asks for the rows it matched and re-reads the row when it matched none, so a
+      // cancel that landed nowhere is never reported as a relationship that no longer exists. The
+      // filter is the request the button means: mine, to this person, still pending.
+      const outcome = await cancelOutgoingRequest(supabase, currentUserId, targetUserId);
+
+      if (outcome === "refused") {
+        // Still pending: the request is exactly where it was, so the cancel failed.
+        toast.error(t("profile.cancelRequestFailed"));
+        return;
+      }
+
+      if (outcome === "no-longer-pending") {
+        // Answered or withdrawn elsewhere a moment ago. Say that, and render what the row actually is
+        // instead of claiming there is no relationship.
+        toast.info(t("notifications.requestNoLongerPending"));
+        await fetchData();
+        return;
+      }
+
       setFriendStatus("none");
       setFriendshipDirection(null);
     } catch (err) {
