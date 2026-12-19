@@ -160,7 +160,14 @@ export function QRShareModal({
     onClose();
   }, [showResetConfirm, onClose]);
 
-  const showResetButton = isOwner && type === "group" && onResetToken && hasLink;
+  // #354: two owner paths that used to share one condition. `canReset` is whether this viewer may
+  // mint a link at all; `showResetButton` is whether the inline "Reset invite link" trigger makes
+  // sense, which needs a link to reset. Gating the confirmation panel on the second one meant that
+  // an owner with an ACTIVE invite but no token in hand clicked "Create Invite Link", the handler
+  // asked for confirmation, and nothing rendered, because the panel required a link that did not
+  // exist yet. The panel follows the first condition.
+  const canReset = Boolean(isOwner && type === "group" && onResetToken);
+  const showResetButton = canReset && hasLink;
   const expiryLabel = invite?.expires_at
     ? new Date(invite.expires_at).toLocaleDateString(locale === "ar" ? "ar-SA" : "en-US", {
         month: "long",
@@ -293,7 +300,7 @@ export function QRShareModal({
       )}
 
       {/* ── Reset Confirmation Panel ── */}
-      {showResetButton && showResetConfirm && (
+      {canReset && showResetConfirm && (
         <div className="mx-6 mt-3">
           <div className="rounded-2xl border border-border bg-surface-2 p-4">
             <div className="mb-3 flex items-start gap-2.5">
