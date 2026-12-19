@@ -118,10 +118,10 @@ function CurrencyDropdown({
         }}
         className={`flex w-full items-center gap-3 rounded-2xl border bg-surface-2/50 px-4 py-3 text-start text-sm transition-all duration-200 focus:bg-surface focus:outline-none focus:ring-2 ${
           error
-            ? "border-negative focus:border-negative focus:ring-negative/20"
+            ? "border-negative focus:border-negative focus:ring-negative"
             : open
               ? "border-border-border-2 bg-surface ring-2 ring-border"
-              : "border-border hover:border-border-2 focus:border-border-border-2 focus:ring-border"
+              : "border-border hover:border-border-2 focus:border-text-secondary focus:ring-text-secondary"
         }`}
       >
         <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-surface-2 text-lg">
@@ -155,7 +155,7 @@ function CurrencyDropdown({
                 value={search}
                 onChange={(ev) => setSearch(ev.target.value)}
                 placeholder={t('groups.searchPlaceholder')}
-                className="w-full rounded-xl border border-border bg-surface-2 py-2 ps-9 pe-3 text-sm text-text-primary placeholder:text-text-tertiary focus:border-border-border-2 focus:bg-surface focus:outline-none focus:ring-2 focus:ring-border"
+                className="w-full rounded-xl border border-border bg-surface-2 py-2 ps-9 pe-3 text-sm text-text-primary placeholder:text-text-tertiary focus:border-text-secondary focus:bg-surface focus:outline-none focus:ring-2 focus:ring-text-secondary"
                 autoFocus
               />
             </div>
@@ -400,8 +400,8 @@ export default function CreateGroupPage() {
                     disabled={g.saving}
                     className={`block w-full rounded-2xl border bg-surface-2/50 py-3 ps-11 pe-4 text-sm text-text-primary placeholder:text-text-tertiary transition-all duration-200 focus:bg-surface focus:outline-none focus:ring-2 disabled:cursor-not-allowed disabled:opacity-50 ${
                       g.errors.name
-                        ? "border-negative focus:border-negative focus:ring-negative/20"
-                        : "border-border focus:border-border-border-2 focus:ring-border"
+                        ? "border-negative focus:border-negative focus:ring-negative"
+                        : "border-border focus:border-text-secondary focus:ring-text-secondary"
                     }`}
                   />
                 </div>
@@ -453,8 +453,8 @@ export default function CreateGroupPage() {
                     disabled={g.saving}
                     className={`block w-full resize-none rounded-2xl border bg-surface-2/50 py-3 ps-11 pe-4 text-sm text-text-primary placeholder:text-text-tertiary transition-all duration-200 focus:bg-surface focus:outline-none focus:ring-2 disabled:cursor-not-allowed disabled:opacity-50 ${
                       g.errors.description
-                        ? "border-negative focus:border-negative focus:ring-negative/20"
-                        : "border-border focus:border-border-border-2 focus:ring-border"
+                        ? "border-negative focus:border-negative focus:ring-negative"
+                        : "border-border focus:border-text-secondary focus:ring-text-secondary"
                     }`}
                   />
                 </div>
@@ -569,7 +569,7 @@ export default function CreateGroupPage() {
                       onChange={(ev) => g.setFriendSearch(ev.target.value)}
                       placeholder={t('groups.searchFriendsPlaceholder')}
                       disabled={g.saving}
-                      className="w-full rounded-xl border border-border bg-surface-2/50 py-2.5 ps-10 pe-4 text-sm text-text-primary placeholder:text-text-tertiary transition-all focus:border-border-border-2 focus:bg-surface focus:outline-none focus:ring-2 focus:ring-border disabled:cursor-not-allowed disabled:opacity-50"
+                      className="w-full rounded-xl border border-border bg-surface-2/50 py-2.5 ps-10 pe-4 text-sm text-text-primary placeholder:text-text-tertiary transition-all focus:border-text-secondary focus:bg-surface focus:outline-none focus:ring-2 focus:ring-text-secondary disabled:cursor-not-allowed disabled:opacity-50"
                     />
                   </div>
                 )}

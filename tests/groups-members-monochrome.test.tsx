@@ -167,7 +167,12 @@ describe("the group and membership surfaces carry no palette colour", () => {
     );
     const input = container.querySelector("input[type=text]") as HTMLInputElement;
     fireEvent.change(input, { target: { value: "ki" } });
-    expect(input.className).toContain("focus:ring-border-2");
-    expect(input.className).not.toMatch(/focus:ring-blue/);
+    // The token changed once already: the sweep first landed on `ring-border-2`, which is a grey
+    // but only 1.53:1 on white, so the field's focus became invisible. What matters is not which
+    // token it is but that the ring clears 3:1 - `tests/focus-ring-contrast.test.ts` measures that
+    // for every focus token in these files, in both themes. This line only pins the pair the fix
+    // chose, so a later edit cannot quietly go back to a ring that measures as nothing.
+    expect(input.className).toContain("focus:ring-text-secondary");
+    expect(input.className).not.toMatch(/focus:ring-(blue|border|border-2)/);
   });
 });

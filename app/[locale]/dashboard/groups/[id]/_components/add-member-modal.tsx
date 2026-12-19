@@ -97,7 +97,7 @@ export function AddMemberModal({
               placeholder={t("searchFriendsPlaceholder")}
               value={searchTerm}
               onChange={(e) => onSearchTermChange(e.target.value)}
-              className="block w-full rounded-lg border border-border bg-surface py-2.5 pl-10 pr-10 text-sm placeholder:text-text-tertiary shadow-sm focus:border-border-2 focus:outline-none focus:ring-1 focus:ring-border-2"
+              className="block w-full rounded-lg border border-border bg-surface py-2.5 pl-10 pr-10 text-sm placeholder:text-text-tertiary shadow-sm focus:border-text-secondary focus:outline-none focus:ring-1 focus:ring-text-secondary"
               autoFocus
             />
             {searchTerm.trim() && (
