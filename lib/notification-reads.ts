@@ -59,25 +59,6 @@ export async function markAllNotificationsRead(
 }
 
 /**
- * Whether the ids a bulk mark returned account for everything that was unread.
- *
- * #364 — Supabase returns at most 1,000 rows for a response by default (PostgREST `db-max-rows`, a
- * server-side limit a client `.limit()` cannot raise), so the `RETURNING` set of the bulk update can
- * be a prefix of what it matched. The rows past the cap are read on the server and still unread on
- * screen, and because the count query then reads 0, the header says "all caught up" over visible
- * dots. When the returned ids do not account for the unread count the caller already holds, the
- * window has to be re-read instead of patched.
- *
- * A null count means the count query failed, so nothing proves the ids are complete and the answer
- * is the same: re-read.
- */
-export function bulkReadIsComplete(markedCount: number, unreadBefore: number | null): boolean {
-  if (markedCount === 0) return true; // nothing was marked, so there is nothing to reconcile
-  if (unreadBefore === null) return false;
-  return markedCount >= unreadBefore;
-}
-
-/**
  * The 50 newest notifications for this user, with the actor join the page renders. `rows` is null
  * when the read failed, and `error` carries the failure so the caller can log what PostgREST said
  * rather than only that something went wrong - the diagnostic the inline query used to print before
