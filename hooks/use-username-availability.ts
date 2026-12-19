@@ -52,6 +52,10 @@ export function useUsernameAvailability(
         return;
       }
 
+      // `ownUsername` is null until the profile loads, and in that window the own-name guard cannot
+      // fire, so a user could briefly see their own name read as taken. The page renders a skeleton
+      // until the profile arrives, so that window is not reachable from the form - recorded here so
+      // the next person does not have to work out whether it is a bug.
       if (own && trimmed === own) {
         // Their own name is not a conflict, and it is not news either.
         setStatus("own");

@@ -17,6 +17,8 @@ const h = vi.hoisted(() => ({
   taken: new Set(["khalid", "sara", "omar"]),
   locale: "en" as "en" | "ar",
   availabilityCalls: [] as string[],
+  /** When set, the availability RPC fails with this instead of answering. */
+  rpcError: null as null | { message: string },
 }));
 
 const catalogs = vi.hoisted(() => ({
@@ -81,6 +83,7 @@ vi.mock("@/lib/supabase/client", () => {
       if (fn !== "username_available") return { data: null, error: null };
       const name = (args._username ?? "").toLowerCase();
       h.availabilityCalls.push(name);
+      if (h.rpcError) return { data: null, error: h.rpcError };
       return { data: !h.taken.has(name), error: null };
     },
     storage: { from: () => ({ upload: vi.fn(), remove: vi.fn(), getPublicUrl: () => ({ data: { publicUrl: "" } }) }) },
@@ -182,5 +185,22 @@ describe("#366 the profile form says what a username is while it is being typed"
     await waitFor(() => expect(input.value).toBe(chosen));
     expect(screen.queryByText("Username is taken.")).toBeNull();
     expect(screen.getByText("Username is available!")).toBeTruthy();
+  });
+
+  it("says the lookup failed when the RPC errors, rather than calling the name free", async () => {
+    // #62's defect one layer down: an answer the client cannot read must never render as a green
+    // tick. The code already does this; this is the witness that would notice if it stopped.
+    h.locale = "en";
+    h.rpcError = { message: "permission denied for function username_available" };
+
+    render(<EditProfilePage />);
+    await screen.findByDisplayValue(OWN_USERNAME);
+
+    typeUsername("brand_new_name");
+
+    const errorSentence = lookup(catalogs.en as Record<string, unknown>, "auth.register.usernameError");
+    await waitFor(() => expect(screen.getByText(errorSentence)).toBeTruthy(), { timeout: 4000 });
+    expect(screen.queryByText("Username is available!")).toBeNull();
+    expect(screen.queryByText("Username is taken.")).toBeNull();
   });
 });
