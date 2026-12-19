@@ -92,7 +92,7 @@ describe("#40 create-group error messages", () => {
     expect(page).toContain("createGroupErrorLabel(g.errors.general, t)");
 
     const slot = page.match(
-      /<p className="text-sm font-medium text-rose-700">\s*([\s\S]*?)\s*<\/p>/
+      /<p className="text-sm font-medium text-negative">\s*([\s\S]*?)\s*<\/p>/
     );
     expect(slot, "the error slot paragraph is missing").not.toBeNull();
     expect(slot![1].trim()).toBe("{generalError}");
