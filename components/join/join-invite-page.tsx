@@ -15,7 +15,7 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { AlertTriangle, Loader2, Users } from "lucide-react";
+import { AlertTriangle, Loader2 } from "lucide-react";
 import { useRouter } from "@/i18n/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { JoinGroupConfirmModal } from "@/components/modals/join-group-confirm-modal";
@@ -138,15 +138,11 @@ export function JoinInvitePage() {
 
   if (state === "invitee" && shown?.groupId && shown.token) {
     return (
-      // The modal is a bottom sheet on mobile and a centered dialog on desktop, and it blurs the page
-      // behind its scrim, so this state keeps a plain surface rather than putting content behind it.
-      <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-surface-2 px-4 py-12">
-        <div className="flex flex-col items-center gap-3 text-center">
-          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-surface shadow-sm">
-            <Users className="h-6 w-6 text-text-primary" />
-          </div>
-          <h1 className="text-xl font-bold text-text-primary">{t("title")}</h1>
-        </div>
+      // #357: the modal draws its own icon and heading and covers the viewport from sm up, so this
+      // state contributes a plain surface and nothing else. It used to draw a second icon and heading
+      // here as well; on mobile the sheet is bottom-anchored, so the duplicate sat dimmed behind the
+      // scrim and the first thing an invited visitor saw was an empty screen.
+      <div className="min-h-screen bg-surface-2">
         <JoinGroupConfirmModal
           isOpen
           onClose={goToGroups}
