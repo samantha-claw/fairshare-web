@@ -19,6 +19,8 @@ const h = vi.hoisted(() => ({
   windowReads: 0,
   unread: 3,
   updateReturns: [] as Array<{ id: string }>,
+  /** When set, the window read fails with this, the way PostgREST would report it. */
+  windowError: null as null | { message: string },
 }));
 
 vi.mock("next-intl", () => ({
@@ -61,6 +63,7 @@ vi.mock("@/lib/supabase/client", () => {
         }
         if (state.count) return Promise.resolve({ count: h.unread, error: null }).then(resolve);
         h.windowReads += 1;
+        if (h.windowError) return Promise.resolve({ data: null, error: h.windowError }).then(resolve);
         return Promise.resolve({ data: h.window, error: null }).then(resolve);
       },
     };
@@ -104,6 +107,7 @@ afterEach(() => {
   h.windowReads = 0;
   h.unread = 3;
   h.updateReturns = [];
+  h.windowError = null;
 });
 
 describe("#364 whether the ids a bulk mark returned account for what was unread", () => {
@@ -164,5 +168,19 @@ describe("#364 the page re-reads the window when the update returns a truncated 
     // The ids covered the unread set, so the screen is patched and no extra read is made.
     await waitFor(() => expect(screen.queryAllByTitle("notifications.markAsRead")).toHaveLength(0));
     expect(h.windowReads).toBe(1);
+  });
+
+  it("logs what the server said when the window read fails, not only that it failed", async () => {
+    // Extracting the window read must not cost the diagnostic: the inline query used to print the
+    // PostgREST error, and a bare "Failed to fetch notifications" would hide the reason.
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    h.windowError = { message: "permission denied for table notifications" };
+
+    render(<NotificationsPage />);
+
+    await waitFor(() =>
+      expect(errorSpy).toHaveBeenCalledWith("Failed to fetch notifications:", h.windowError)
+    );
+    errorSpy.mockRestore();
   });
 });

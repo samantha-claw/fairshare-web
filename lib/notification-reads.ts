@@ -78,13 +78,15 @@ export function bulkReadIsComplete(markedCount: number, unreadBefore: number | n
 }
 
 /**
- * The 50 newest notifications for this user, with the actor join the page renders, or null when the
- * read failed. Extracted so the first load and the post-bulk-mark reconciliation cannot drift apart.
+ * The 50 newest notifications for this user, with the actor join the page renders. `rows` is null
+ * when the read failed, and `error` carries the failure so the caller can log what PostgREST said
+ * rather than only that something went wrong - the diagnostic the inline query used to print before
+ * this was extracted.
  */
 export async function fetchNotificationWindow(
   supabase: SupabaseClient,
   userId: string
-): Promise<Record<string, unknown>[] | null> {
+): Promise<{ rows: Record<string, unknown>[] | null; error: unknown }> {
   const { data, error } = await supabase
     .from("notifications")
     .select("*, actor:actor_id(display_name, avatar_url)")
@@ -92,6 +94,6 @@ export async function fetchNotificationWindow(
     .order("created_at", { ascending: false })
     .limit(50);
 
-  if (error) return null;
-  return (data ?? []) as Record<string, unknown>[];
+  if (error) return { rows: null, error };
+  return { rows: (data ?? []) as Record<string, unknown>[], error: null };
 }

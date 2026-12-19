@@ -209,12 +209,12 @@ export default function NotificationsPage() {
       if (cancelled) return;
       setUserId(user.id);
 
-      const rows = await fetchNotificationWindow(supabase, user.id);
+      const { rows, error: windowError } = await fetchNotificationWindow(supabase, user.id);
 
       if (cancelled) return;
 
       if (!rows) {
-        console.error("Failed to fetch notifications");
+        console.error("Failed to fetch notifications:", windowError);
       } else {
         setNotifications(rows as unknown as Notification[]);
       }
@@ -459,8 +459,9 @@ export default function NotificationsPage() {
     // already re-read the count as zero. When the ids do not account for what was unread, re-read
     // the window instead of patching it.
     if (!bulkReadIsComplete(markedIds.length, unreadBefore)) {
-      const rows = await fetchNotificationWindow(supabase, userId);
+      const { rows, error: windowError } = await fetchNotificationWindow(supabase, userId);
       if (rows) setNotifications(rows as unknown as Notification[]);
+      else console.error("Failed to re-read notifications after a bulk mark:", windowError);
     }
   };
 
