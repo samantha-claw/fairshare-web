@@ -41,10 +41,16 @@ export function Button({
   disabled,
   children,
   className = "",
+  // Defaults to `button`, not the HTML default of `submit`. A design-system button that submits
+  // the nearest form when someone forgets the attribute is a bug waiting for its first form: the
+  // sweep is about to put this primitive inside the group-create, add-member and settings forms,
+  // and a stray submit there would reload the page mid-flow. Callers that want a submit say so.
+  type = "button",
   ...props
 }: ButtonProps) {
   return (
     <button
+      type={type}
       disabled={disabled || loading}
       className={`inline-flex items-center justify-center font-semibold rounded-xl transition-all duration-200 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${className}`}
       {...props}
