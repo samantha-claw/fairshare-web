@@ -253,7 +253,7 @@ export default function AddFriendsPage() {
               placeholder={t("placeholder")}
               aria-label={t("searchUsers")}
               autoFocus
-              className="block w-full rounded-2xl border border-border bg-surface py-4 pl-12 pr-12 text-base text-text-primary placeholder:text-text-tertiary transition-all duration-200 focus:border-border-2 focus:outline-none focus:ring-2 focus:ring-border/30"
+              className="block w-full rounded-2xl border border-border bg-surface py-4 pl-12 pr-12 text-base text-text-primary placeholder:text-text-tertiary transition-all duration-200 focus:border-text-secondary focus:outline-none focus:ring-2 focus:ring-text-secondary"
             />
             {hasQuery && (
               <button

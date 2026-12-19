@@ -208,7 +208,7 @@ export default function ForgotPasswordPage() {
                   aria-describedby={error ? "recovery-error" : undefined}
                   required
                   minLength={6}
-                  className="w-full rounded-xl border border-border bg-surface py-3.5 ps-12 pe-12 text-sm text-text-primary outline-none transition-all placeholder:text-text-tertiary focus:border-border-2 focus:ring-2 focus:ring-border/30"
+                  className="w-full rounded-xl border border-border bg-surface py-3.5 ps-12 pe-12 text-sm text-text-primary outline-none transition-all placeholder:text-text-tertiary focus:border-text-secondary focus:ring-2 focus:ring-text-secondary"
                 />
                 <button
                   type="button"
@@ -239,7 +239,7 @@ export default function ForgotPasswordPage() {
                   aria-describedby={error ? "recovery-error" : undefined}
                   required
                   minLength={6}
-                  className="w-full rounded-xl border border-border bg-surface py-3.5 ps-12 pe-12 text-sm text-text-primary outline-none transition-all placeholder:text-text-tertiary focus:border-border-2 focus:ring-2 focus:ring-border/30"
+                  className="w-full rounded-xl border border-border bg-surface py-3.5 ps-12 pe-12 text-sm text-text-primary outline-none transition-all placeholder:text-text-tertiary focus:border-text-secondary focus:ring-2 focus:ring-text-secondary"
                 />
                 <button
                   type="button"
@@ -289,7 +289,7 @@ export default function ForgotPasswordPage() {
                   aria-describedby={error ? "forgot-error" : undefined}
                   aria-invalid={Boolean(error)}
                   required
-                  className="w-full rounded-xl border border-border bg-surface py-3.5 ps-12 pe-4 text-sm text-text-primary outline-none transition-all placeholder:text-text-tertiary focus:border-border-2 focus:ring-2 focus:ring-border/30"
+                  className="w-full rounded-xl border border-border bg-surface py-3.5 ps-12 pe-4 text-sm text-text-primary outline-none transition-all placeholder:text-text-tertiary focus:border-text-secondary focus:ring-2 focus:ring-text-secondary"
                 />
               </div>
             </div>

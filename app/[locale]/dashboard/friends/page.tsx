@@ -201,7 +201,7 @@ export default function FriendsPage() {
                       placeholder={t('friends.searchPlaceholder')}
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
-                      className="w-full rounded-lg border border-border bg-surface py-2 ps-9 pe-3 text-sm text-text-primary placeholder:text-text-tertiary focus:border-border-2 focus:outline-none"
+                      className="w-full rounded-lg border border-border bg-surface py-2 ps-9 pe-3 text-sm text-text-primary placeholder:text-text-tertiary focus:border-text-secondary focus:outline-none focus:ring-2 focus:ring-text-secondary"
                     />
                   </div>
 
