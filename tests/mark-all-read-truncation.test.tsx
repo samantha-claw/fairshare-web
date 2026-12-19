@@ -4,10 +4,12 @@
 // them. Before this fix the screen applied that prefix, re-read the count as 0, and rendered
 // "You're all caught up" over rows still showing their unread dot until the page was reloaded.
 //
-// Two levels, because the bug lived in the wiring and not only in the decision:
-//   1. `bulkReadIsComplete` decides whether the returned ids account for what was unread.
-//   2. The page, rendered against a scripted client, has to re-read the window when they do not -
-//      which is the half the #362 review flagged as untested, since those cases drove the lib only.
+// #367 removed the decision that used to sit in front of the re-read. It compared the returned ids
+// against `unreadCount` in page state, and that count is refreshed by the realtime subscription - so
+// on a suspended tab or a phone that slept it can be stale-low, and a truncated set passes as
+// complete. The page now re-reads the window after every bulk mark, which leaves nothing to decide:
+// these cases drive the rendered page and assert the re-read happens whether the returned set looks
+// complete or not.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
@@ -87,7 +89,6 @@ vi.mock("@/lib/supabase/client", () => {
 });
 
 import NotificationsPage from "@/app/[locale]/dashboard/notifications/page";
-import { bulkReadIsComplete } from "@/lib/notification-reads";
 
 const row = (id: string, isRead: boolean) => ({
   id,
@@ -108,25 +109,6 @@ afterEach(() => {
   h.unread = 3;
   h.updateReturns = [];
   h.windowError = null;
-});
-
-describe("#364 whether the ids a bulk mark returned account for what was unread", () => {
-  it("is complete when every unread row came back", () => {
-    expect(bulkReadIsComplete(3, 3)).toBe(true);
-    expect(bulkReadIsComplete(4, 3)).toBe(true);
-  });
-
-  it("is not complete when the returned ids are a prefix of the unread set", () => {
-    expect(bulkReadIsComplete(1, 3)).toBe(false);
-  });
-
-  it("is not complete when the count could not be read, because nothing proves the set is whole", () => {
-    expect(bulkReadIsComplete(5, null)).toBe(false);
-  });
-
-  it("is complete when nothing was marked, since there is nothing to reconcile", () => {
-    expect(bulkReadIsComplete(0, 3)).toBe(true);
-  });
 });
 
 describe("#364 the page re-reads the window when the update returns a truncated set", () => {
@@ -153,7 +135,10 @@ describe("#364 the page re-reads the window when the update returns a truncated 
     await waitFor(() => expect(screen.queryAllByTitle("notifications.markAsRead")).toHaveLength(0));
   });
 
-  it("does not re-read the list when the returned ids account for every unread row", async () => {
+  it("re-reads the window even when the returned ids look complete, because the count may be stale", async () => {
+    // The ids cover what the screen believed was unread, which is exactly the case the old decision
+    // treated as "nothing to reconcile". A dropped realtime channel is what makes that belief wrong,
+    // so the re-read has to happen anyway.
     h.window = [row("n1", false), row("n2", false)];
     h.unread = 2;
     h.updateReturns = [{ id: "n1" }, { id: "n2" }];
@@ -163,11 +148,29 @@ describe("#364 the page re-reads the window when the update returns a truncated 
     await screen.findAllByTitle("notifications.markAsRead");
     await screen.findByText("notifications.unread");
 
+    h.window = [row("n1", true), row("n2", true)];
     fireEvent.click(screen.getByText("notifications.markAllRead"));
 
-    // The ids covered the unread set, so the screen is patched and no extra read is made.
+    await waitFor(() => expect(h.windowReads).toBe(2));
     await waitFor(() => expect(screen.queryAllByTitle("notifications.markAsRead")).toHaveLength(0));
-    expect(h.windowReads).toBe(1);
+  });
+
+  it("re-reads the window after a zero-row bulk mark too, instead of trusting an unchanged screen", async () => {
+    // Nothing matched, so nothing is marked locally - but the screen still has to agree with the
+    // server, which is the whole point of re-reading rather than patching.
+    h.window = [row("n1", false)];
+    h.unread = 1;
+    h.updateReturns = [];
+
+    render(<NotificationsPage />);
+    await waitFor(() => expect(h.windowReads).toBe(1));
+    await screen.findByText("notifications.unread");
+
+    h.window = [row("n1", true)];
+    fireEvent.click(screen.getByText("notifications.markAllRead"));
+
+    await waitFor(() => expect(h.windowReads).toBe(2));
+    await waitFor(() => expect(screen.queryAllByTitle("notifications.markAsRead")).toHaveLength(0));
   });
 
   it("logs what the server said when the window read fails, not only that it failed", async () => {
