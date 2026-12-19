@@ -13,6 +13,7 @@
 // the row predates the account and no request exists at all. The live Dev test account carries
 // exactly that case, a friend request notification ten months old with no row behind it.
 
+import type { SupabaseClient } from "@supabase/supabase-js";
 import type { PendingRequest } from "@/types/friend";
 
 export type FriendRequestAction =
@@ -108,6 +109,42 @@ export function cancelOutcome(
   // request is exactly where it was and the screen has to say the cancel failed.
   if (currentStatus === "pending") return "refused";
   return "no-longer-pending";
+}
+
+// #240 — cancelling an outgoing request, as the profile page does it.
+//
+// The delete is filtered to the request the button means: mine, to this person, still pending. Without
+// the status filter a cancel clicked after the other side accepted deleted the friendship itself, and
+// the screen then rendered "no relationship". A delete that matches no row comes back with no error,
+// so the row is re-read and `cancelOutcome` names which of the three situations happened.
+export async function cancelOutgoingRequest(
+  supabase: SupabaseClient,
+  requesterId: string,
+  receiverId: string
+): Promise<CancelOutcome> {
+  const { data: deleted, error } = await supabase
+    .from("friendships")
+    .delete()
+    .eq("requester_id", requesterId)
+    .eq("receiver_id", receiverId)
+    .eq("status", "pending")
+    .select("id");
+
+  if (error) throw error;
+
+  if (deleted?.length) return "cancelled";
+
+  const { data: row, error: readError } = await supabase
+    .from("friendships")
+    .select("status")
+    .or(
+      `and(requester_id.eq.${requesterId},receiver_id.eq.${receiverId}),and(requester_id.eq.${receiverId},receiver_id.eq.${requesterId})`
+    )
+    .maybeSingle();
+
+  if (readError) throw readError;
+
+  return cancelOutcome(deleted, (row as { status?: string } | null)?.status ?? null);
 }
 
 // #240 — the same read for removing a friend. Zero rows on the delete is either a friendship that
