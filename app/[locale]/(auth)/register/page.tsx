@@ -101,18 +101,18 @@ export default function RegisterPage() {
 
   // ── Derived: border class for username input ──
   const getUsernameBorderClass = (): string => {
-    if (username.length === 0) return "border-border focus:border-border-2 focus:ring-border/30";
-    if (usernameFormatValid === false) return "border-negative/50 focus:border-negative focus:ring-negative/30";
+    if (username.length === 0) return "border-border focus:border-text-secondary focus:ring-text-secondary";
+    if (usernameFormatValid === false) return "border-negative/50 focus:border-negative focus:ring-negative";
     switch (usernameStatus) {
       case "available":
-        return "border-positive/50 focus:border-positive focus:ring-positive/30";
+        return "border-positive/50 focus:border-positive focus:ring-positive";
       case "taken":
       case "error":
-        return "border-negative/50 focus:border-negative focus:ring-negative/30";
+        return "border-negative/50 focus:border-negative focus:ring-negative";
       case "checking":
-        return "border-amber-500/50 focus:border-amber-500 focus:ring-amber-500/30";
+        return "border-amber-500/50 focus:border-amber-500 focus:ring-amber-700";
       default:
-        return "border-border focus:border-border-2 focus:ring-border/30";
+        return "border-border focus:border-text-secondary focus:ring-text-secondary";
     }
   };
 
@@ -292,7 +292,7 @@ export default function RegisterPage() {
                 aria-describedby="fullName-error"
                 aria-invalid={fullNameHasError}
                 required
-                className="w-full rounded-xl border border-border bg-surface py-3.5 ps-12 pe-4 text-sm text-text-primary outline-none transition-all placeholder:text-text-tertiary focus:border-border-2 focus:ring-2 focus:ring-border/30"
+                className="w-full rounded-xl border border-border bg-surface py-3.5 ps-12 pe-4 text-sm text-text-primary outline-none transition-all placeholder:text-text-tertiary focus:border-text-secondary focus:ring-2 focus:ring-text-secondary"
               />
             </div>
             {fullNameErrorMessage && (
@@ -404,7 +404,7 @@ export default function RegisterPage() {
                 aria-describedby="email-error"
                 aria-invalid={emailHasError}
                 required
-                className="w-full rounded-xl border border-border bg-surface py-3.5 ps-12 pe-4 text-sm text-text-primary outline-none transition-all placeholder:text-text-tertiary focus:border-border-2 focus:ring-2 focus:ring-border/30"
+                className="w-full rounded-xl border border-border bg-surface py-3.5 ps-12 pe-4 text-sm text-text-primary outline-none transition-all placeholder:text-text-tertiary focus:border-text-secondary focus:ring-2 focus:ring-text-secondary"
               />
             </div>
             {emailErrorMessage && (
@@ -435,7 +435,7 @@ export default function RegisterPage() {
                 aria-invalid={passwordHasError}
                 required
                 minLength={6}
-                className="w-full rounded-xl border border-border bg-surface py-3.5 ps-12 pe-12 text-sm text-text-primary outline-none transition-all placeholder:text-text-tertiary focus:border-border-2 focus:ring-2 focus:ring-border/30"
+                className="w-full rounded-xl border border-border bg-surface py-3.5 ps-12 pe-12 text-sm text-text-primary outline-none transition-all placeholder:text-text-tertiary focus:border-text-secondary focus:ring-2 focus:ring-text-secondary"
               />
               <button
                 type="button"
@@ -491,10 +491,10 @@ export default function RegisterPage() {
                 minLength={6}
                 className={`w-full rounded-xl border bg-surface py-3.5 ps-12 pe-20 text-sm text-text-primary outline-none transition-all placeholder:text-text-tertiary focus:ring-2 ${
                   confirmPasswordMatch === null
-                    ? "border-border focus:border-border-2 focus:ring-border/30"
+                    ? "border-border focus:border-text-secondary focus:ring-text-secondary"
                     : confirmPasswordMatch
-                    ? "border-positive/50 focus:border-positive focus:ring-positive/30"
-                    : "border-negative/50 focus:border-negative focus:ring-negative/30"
+                    ? "border-positive/50 focus:border-positive focus:ring-positive"
+                    : "border-negative/50 focus:border-negative focus:ring-negative"
                 }`}
               />
               <div className="absolute end-4 top-1/2 flex -translate-y-1/2 items-center gap-2">
