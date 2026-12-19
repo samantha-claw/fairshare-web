@@ -71,7 +71,7 @@ describe("#41 the name field and its counter agree", () => {
 
     const span = counter(container);
     expect(span?.textContent?.trim()).toBe(`${GROUP_NAME_MAX_LENGTH}/${GROUP_NAME_MAX_LENGTH}`);
-    expect(span?.className).not.toContain("text-rose-500");
+    expect(span?.className).not.toContain("text-negative");
   });
 
   it("warns only past the limit, which typing cannot reach because maxLength truncates", async () => {
@@ -88,6 +88,6 @@ describe("#41 the name field and its counter agree", () => {
 
     const span = counter(container);
     expect(span?.textContent?.trim()).toBe(`${GROUP_NAME_MAX_LENGTH + 1}/${GROUP_NAME_MAX_LENGTH}`);
-    expect(span?.className).toContain("text-rose-500");
+    expect(span?.className).toContain("text-negative");
   });
 });

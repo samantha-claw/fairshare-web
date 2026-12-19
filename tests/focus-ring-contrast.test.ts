@@ -7,10 +7,12 @@
 // A colour-family matcher cannot see any of that. This file measures what a person sees: the
 // contrast of every focus ring against the surface it sits on, in both themes, at 3:1.
 //
-// What it covers: the nine files #359 names. What it does not cover: `groups/new/page.tsx`, which
-// has the same defect and is fixed in #358 (in review); it joins this list when #358 merges, and
-// the pre-existing `focus:ring-blue-500` on the settle modal's amount field, which passes at 3.68:1
-// and is left for a deliberate replacement rather than this sweep.
+// What it covers: the nine files #359 names and the five group files #358 sweeps - fourteen in all.
+// This file is the union of the two copies that were written in parallel, #359's nine-file copy and
+// #358's five-file copy, rather than one replacing the other, so every file either change measured
+// stays measured. What it does not cover: the pre-existing `focus:ring-blue-500` on the settle
+// modal's amount field, which passes at 3.68:1 and is left for a deliberate replacement rather than
+// this sweep.
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -26,6 +28,12 @@ const FILES = [
   "app/[locale]/dashboard/friends/page.tsx",
   "app/[locale]/dashboard/friends/add/page.tsx",
   "app/[locale]/dashboard/friends/_components/add-friend-search.tsx",
+  // #358's five, kept when the two copies were merged: nothing else measures these.
+  "app/[locale]/dashboard/groups/new/page.tsx",
+  "app/[locale]/dashboard/groups/[id]/_components/add-member-modal.tsx",
+  "app/[locale]/dashboard/groups/[id]/_components/settings-modal.tsx",
+  "app/[locale]/dashboard/groups/[id]/_components/members-card.tsx",
+  "app/[locale]/dashboard/groups/[id]/_components/members-tab.tsx",
 ];
 
 /** The surfaces a field in these files can sit on. */
@@ -87,7 +95,7 @@ function focusTokens(source: string): { kind: string; token: string; line: numbe
 
 const { light, dark } = readPalette();
 
-describe("focus rings on the auth and settings forms are visible", () => {
+describe("focus rings on the auth, settings and group forms are visible", () => {
   it("the palette this test reads is the real one", () => {
     expect(light.surface).toBe("#FFFFFF");
     expect(light["surface-2"]).toBe("#F7F7F7");
