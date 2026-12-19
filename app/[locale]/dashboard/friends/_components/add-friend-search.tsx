@@ -109,7 +109,7 @@ export const AddFriendSearch = forwardRef<AddFriendSearchHandle, AddFriendSearch
               value={searchTerm}
               onChange={(e) => onSearchTermChange(e.target.value)}
               placeholder={t("placeholder")}
-              className="block w-full rounded-xl border border-border bg-surface py-3 pl-11 pr-11 text-sm text-text-primary placeholder-muted-foreground transition-all duration-200 focus:border-border-2 focus:outline-none focus:ring-2 focus:ring-border/30"
+              className="block w-full rounded-xl border border-border bg-surface py-3 pl-11 pr-11 text-sm text-text-primary placeholder-muted-foreground transition-all duration-200 focus:border-text-secondary focus:outline-none focus:ring-2 focus:ring-text-secondary"
             />
             {hasQuery && (
               <button

@@ -3,6 +3,7 @@
 // ==========================================
 // 📦 IMPORTS
 // ==========================================
+import { Button } from "@/components/ui/button";
 import { useCreateGroup } from "@/hooks/use-create-group";
 import { createGroupErrorLabel } from "@/lib/groups/create-group-error";
 import { GROUP_NAME_MAX_LENGTH } from "@/lib/validations";
@@ -36,9 +37,9 @@ import { useTranslations } from "next-intl";
 
 function CreateGroupSkeleton() {
   return (
-    <div className="min-h-screen bg-gradient-to-br from-gray-50 via-white to-indigo-50/30">
+    <div className="min-h-screen bg-surface-2">
       <div className="mx-auto max-w-2xl animate-pulse px-4 py-8 sm:px-6">
-        <div className="mb-8 h-6 w-48 rounded-lg bg-gray-200" />
+        <div className="mb-8 h-6 w-48 rounded-lg bg-border" />
         <div className="rounded-3xl border border-border bg-surface p-8 shadow-sm">
           <div className="space-y-6">
             <div className="h-12 rounded-2xl bg-surface-2" />
@@ -117,10 +118,10 @@ function CurrencyDropdown({
         }}
         className={`flex w-full items-center gap-3 rounded-2xl border bg-surface-2/50 px-4 py-3 text-start text-sm transition-all duration-200 focus:bg-surface focus:outline-none focus:ring-2 ${
           error
-            ? "border-rose-300 focus:border-rose-400 focus:ring-rose-100"
+            ? "border-negative focus:border-negative focus:ring-negative"
             : open
               ? "border-border-border-2 bg-surface ring-2 ring-border"
-              : "border-border hover:border-gray-300 focus:border-border-border-2 focus:ring-border"
+              : "border-border hover:border-border-2 focus:border-text-secondary focus:ring-text-secondary"
         }`}
       >
         <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-surface-2 text-lg">
@@ -144,7 +145,7 @@ function CurrencyDropdown({
 
       {/* Dropdown Panel */}
       {open && (
-        <div className="absolute start-0 end-0 top-full z-50 mt-2 overflow-hidden rounded-2xl border border-border bg-surface shadow-xl shadow-gray-200/50">
+        <div className="absolute start-0 end-0 top-full z-50 mt-2 overflow-hidden rounded-2xl border border-border bg-surface shadow-xl">
           {/* Search inside dropdown */}
           <div className="border-b border-border p-3">
             <div className="relative">
@@ -154,7 +155,7 @@ function CurrencyDropdown({
                 value={search}
                 onChange={(ev) => setSearch(ev.target.value)}
                 placeholder={t('groups.searchPlaceholder')}
-                className="w-full rounded-xl border border-border bg-surface-2 py-2 ps-9 pe-3 text-sm text-text-primary placeholder-gray-400 focus:border-border-border-2 focus:bg-surface focus:outline-none focus:ring-2 focus:ring-border"
+                className="w-full rounded-xl border border-border bg-surface-2 py-2 ps-9 pe-3 text-sm text-text-primary placeholder:text-text-tertiary focus:border-text-secondary focus:bg-surface focus:outline-none focus:ring-2 focus:ring-text-secondary"
                 autoFocus
               />
             </div>
@@ -222,7 +223,7 @@ function CurrencyDropdown({
       )}
 
       {error && (
-        <p className="mt-1.5 flex items-center gap-1 text-xs font-medium text-rose-600">
+        <p className="mt-1.5 flex items-center gap-1 text-xs font-medium text-negative">
           <AlertCircle className="h-3 w-3" />
           {error}
         </p>
@@ -253,7 +254,7 @@ function FriendCard({ friend, isSelected, onToggle }: FriendCardProps) {
       onClick={onToggle}
       className={`group relative flex flex-col items-center gap-2 rounded-2xl border-2 p-4 transition-all duration-200 ${
         isSelected
-          ? "border-emerald-400 bg-emerald-50/50 shadow-md shadow-emerald-100/50"
+          ? "border-positive bg-positive-bg"
           : "border-transparent bg-surface-2/50 hover:border-border hover:bg-surface hover:shadow-sm"
       }`}
     >
@@ -261,8 +262,8 @@ function FriendCard({ friend, isSelected, onToggle }: FriendCardProps) {
       <div
         className={`absolute -end-1.5 -top-1.5 flex h-6 w-6 items-center justify-center rounded-full transition-all duration-200 ${
           isSelected
-            ? "scale-100 bg-emerald-500 shadow-lg shadow-emerald-200"
-            : "scale-0 bg-gray-300"
+            ? "scale-100 bg-positive"
+            : "scale-0 bg-border-2"
         }`}
       >
         <Check className="h-3.5 w-3.5 text-surface" />
@@ -272,8 +273,8 @@ function FriendCard({ friend, isSelected, onToggle }: FriendCardProps) {
       <div
         className={`relative rounded-full p-0.5 transition-all duration-200 ${
           isSelected
-            ? "ring-2 ring-emerald-400 ring-offset-2"
-            : "ring-2 ring-transparent group-hover:ring-gray-200 group-hover:ring-offset-1"
+            ? "ring-2 ring-positive ring-offset-2"
+            : "ring-2 ring-transparent group-hover:ring-border-2 group-hover:ring-offset-1"
         }`}
       >
         <Avatar
@@ -287,14 +288,14 @@ function FriendCard({ friend, isSelected, onToggle }: FriendCardProps) {
       <div className="w-full text-center">
         <p
           className={`truncate text-xs font-semibold transition-colors ${
-            isSelected ? "text-emerald-700" : "text-text-primary"
+            isSelected ? "text-text-primary" : "text-text-primary"
           }`}
         >
           {friend.display_name}
         </p>
         <p
           className={`truncate text-[10px] transition-colors ${
-            isSelected ? "text-emerald-500" : "text-text-tertiary"
+            isSelected ? "text-text-secondary" : "text-text-tertiary"
           }`}
         >
           @{friend.username}
@@ -321,7 +322,7 @@ export default function CreateGroupPage() {
   if (g.loading) return <CreateGroupSkeleton />;
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-gray-50 via-white to-indigo-50/30">
+    <div className="min-h-screen bg-surface-2">
       <div className="mx-auto max-w-2xl px-4 py-6 sm:px-6 sm:py-8">
         {/* ── Main Form Card ───────────────────────── */}
         <div className="relative overflow-hidden rounded-3xl border border-border bg-surface shadow-sm">
@@ -332,7 +333,7 @@ export default function CreateGroupPage() {
           <div className="relative bg-gradient-to-br from-text-primary via-text-secondary to-border px-8 pb-8 pt-8">
             {/* Decorative */}
             <div className="absolute -end-8 -top-8 h-32 w-32 rounded-full bg-surface/10 blur-xl" />
-            <div className="absolute bottom-4 start-1/4 h-16 w-16 rounded-full bg-purple-400/15 blur-lg" />
+            <div className="absolute bottom-4 start-1/4 h-16 w-16 rounded-full bg-surface/10 blur-lg" />
 
             <div className="relative flex items-center gap-3">
               <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-surface/20 backdrop-blur-sm">
@@ -356,9 +357,9 @@ export default function CreateGroupPage() {
           >
             {/* General Error */}
             {g.errors.general && (
-              <div className="mb-6 flex items-center gap-2 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3">
-                <AlertCircle className="h-4 w-4 flex-shrink-0 text-rose-500" />
-                <p className="text-sm font-medium text-rose-700">
+              <div className="mb-6 flex items-center gap-2 rounded-2xl border border-negative/40 bg-negative-bg px-4 py-3">
+                <AlertCircle className="h-4 w-4 flex-shrink-0 text-negative" />
+                <p className="text-sm font-medium text-negative">
                   {generalError}
                 </p>
               </div>
@@ -370,12 +371,12 @@ export default function CreateGroupPage() {
                 <label className="mb-2 flex items-center justify-between">
                   <span className="flex items-center gap-1.5 text-sm font-semibold text-text-primary">
                     {t('groups.groupNameLabel')}
-                    <span className="text-rose-400">*</span>
+                    <span className="text-text-secondary">*</span>
                   </span>
                   <span
                     className={`text-[10px] font-medium ${
                       g.name.length > GROUP_NAME_MAX_LENGTH
-                        ? "text-rose-500"
+                        ? "text-negative"
                         : "text-text-tertiary"
                     }`}
                   >
@@ -386,7 +387,7 @@ export default function CreateGroupPage() {
                   <div className="pointer-events-none absolute start-4 top-1/2 -translate-y-1/2">
                     <Type
                       className={`h-4 w-4 ${
-                        g.errors.name ? "text-rose-400" : "text-text-tertiary"
+                        g.errors.name ? "text-negative" : "text-text-tertiary"
                       }`}
                     />
                   </div>
@@ -397,15 +398,15 @@ export default function CreateGroupPage() {
                     placeholder={t('groups.groupNamePlaceholder')}
                     maxLength={GROUP_NAME_MAX_LENGTH}
                     disabled={g.saving}
-                    className={`block w-full rounded-2xl border bg-surface-2/50 py-3 ps-11 pe-4 text-sm text-text-primary placeholder-gray-400 transition-all duration-200 focus:bg-surface focus:outline-none focus:ring-2 disabled:cursor-not-allowed disabled:opacity-50 ${
+                    className={`block w-full rounded-2xl border bg-surface-2/50 py-3 ps-11 pe-4 text-sm text-text-primary placeholder:text-text-tertiary transition-all duration-200 focus:bg-surface focus:outline-none focus:ring-2 disabled:cursor-not-allowed disabled:opacity-50 ${
                       g.errors.name
-                        ? "border-rose-300 focus:border-rose-400 focus:ring-rose-100"
-                        : "border-border focus:border-border-border-2 focus:ring-border"
+                        ? "border-negative focus:border-negative focus:ring-negative"
+                        : "border-border focus:border-text-secondary focus:ring-text-secondary"
                     }`}
                   />
                 </div>
                 {g.errors.name && (
-                  <p className="mt-1.5 flex items-center gap-1 text-xs font-medium text-rose-600">
+                  <p className="mt-1.5 flex items-center gap-1 text-xs font-medium text-negative">
                     <AlertCircle className="h-3 w-3" />
                     {g.errors.name}
                   </p>
@@ -426,7 +427,7 @@ export default function CreateGroupPage() {
                   <span
                     className={`text-[10px] font-medium ${
                       g.description.length > 500
-                        ? "text-rose-500"
+                        ? "text-negative"
                         : "text-text-tertiary"
                     }`}
                   >
@@ -438,7 +439,7 @@ export default function CreateGroupPage() {
                     <FileText
                       className={`h-4 w-4 ${
                         g.errors.description
-                          ? "text-rose-400"
+                          ? "text-negative"
                           : "text-text-tertiary"
                       }`}
                     />
@@ -450,15 +451,15 @@ export default function CreateGroupPage() {
                     rows={3}
                     maxLength={500}
                     disabled={g.saving}
-                    className={`block w-full resize-none rounded-2xl border bg-surface-2/50 py-3 ps-11 pe-4 text-sm text-text-primary placeholder-gray-400 transition-all duration-200 focus:bg-surface focus:outline-none focus:ring-2 disabled:cursor-not-allowed disabled:opacity-50 ${
+                    className={`block w-full resize-none rounded-2xl border bg-surface-2/50 py-3 ps-11 pe-4 text-sm text-text-primary placeholder:text-text-tertiary transition-all duration-200 focus:bg-surface focus:outline-none focus:ring-2 disabled:cursor-not-allowed disabled:opacity-50 ${
                       g.errors.description
-                        ? "border-rose-300 focus:border-rose-400 focus:ring-rose-100"
-                        : "border-border focus:border-border-border-2 focus:ring-border"
+                        ? "border-negative focus:border-negative focus:ring-negative"
+                        : "border-border focus:border-text-secondary focus:ring-text-secondary"
                     }`}
                   />
                 </div>
                 {g.errors.description && (
-                  <p className="mt-1.5 flex items-center gap-1 text-xs font-medium text-rose-600">
+                  <p className="mt-1.5 flex items-center gap-1 text-xs font-medium text-negative">
                     <AlertCircle className="h-3 w-3" />
                     {g.errors.description}
                   </p>
@@ -539,7 +540,7 @@ export default function CreateGroupPage() {
                           type="button"
                           onClick={() => g.toggleFriend(id)}
                           disabled={g.saving}
-                          className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 py-1 ps-1 pe-2.5 text-xs font-medium text-emerald-700 transition-all hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50"
+                          className="inline-flex items-center gap-1 rounded-full border border-border bg-surface-2 py-1 ps-1 pe-2.5 text-xs font-medium text-text-primary transition-all hover:bg-surface disabled:cursor-not-allowed disabled:opacity-50"
                         >
                           {/* Decorative: the friend's name is the next node in this chip, so the
                               avatar is hidden from screen readers to avoid announcing it twice. */}
@@ -551,7 +552,7 @@ export default function CreateGroupPage() {
                             />
                           </span>
                           {friend.display_name}
-                          <X className="h-3 w-3 text-emerald-500" />
+                          <X className="h-3 w-3 text-text-secondary" />
                         </button>
                       );
                     })}
@@ -568,7 +569,7 @@ export default function CreateGroupPage() {
                       onChange={(ev) => g.setFriendSearch(ev.target.value)}
                       placeholder={t('groups.searchFriendsPlaceholder')}
                       disabled={g.saving}
-                      className="w-full rounded-xl border border-border bg-surface-2/50 py-2.5 ps-10 pe-4 text-sm text-text-primary placeholder-gray-400 transition-all focus:border-border-border-2 focus:bg-surface focus:outline-none focus:ring-2 focus:ring-border disabled:cursor-not-allowed disabled:opacity-50"
+                      className="w-full rounded-xl border border-border bg-surface-2/50 py-2.5 ps-10 pe-4 text-sm text-text-primary placeholder:text-text-tertiary transition-all focus:border-text-secondary focus:bg-surface focus:outline-none focus:ring-2 focus:ring-text-secondary disabled:cursor-not-allowed disabled:opacity-50"
                     />
                   </div>
                 )}
@@ -576,7 +577,7 @@ export default function CreateGroupPage() {
                 {/* Friends Grid */}
                 {g.friends.length === 0 ? (
                   <div className="rounded-2xl border border-dashed border-border bg-surface-2/50 px-6 py-8 text-center">
-                    <Users className="mx-auto mb-2 h-8 w-8 text-gray-300" />
+                    <Users className="mx-auto mb-2 h-8 w-8 text-text-tertiary" />
                     <p className="text-sm font-medium text-text-secondary">
                       {t('groups.noFriendsYet')}
                     </p>
@@ -586,7 +587,7 @@ export default function CreateGroupPage() {
                   </div>
                 ) : g.filteredFriends.length === 0 ? (
                   <div className="rounded-2xl border border-dashed border-border bg-surface-2/50 px-6 py-6 text-center">
-                    <Search className="mx-auto mb-2 h-6 w-6 text-gray-300" />
+                    <Search className="mx-auto mb-2 h-6 w-6 text-text-tertiary" />
                     <p className="text-sm text-text-secondary">
                       {t('groups.noFriendsMatch', { search: g.friendSearch })}
                     </p>
@@ -605,7 +606,7 @@ export default function CreateGroupPage() {
                 )}
 
                 {g.errors.friends && (
-                  <p className="mt-2 flex items-center gap-1 text-xs font-medium text-rose-600">
+                  <p className="mt-2 flex items-center gap-1 text-xs font-medium text-negative">
                     <AlertCircle className="h-3 w-3" />
                     {g.errors.friends}
                   </p>
@@ -631,22 +632,13 @@ export default function CreateGroupPage() {
             {/* ── Action Buttons ─────────────────── */}
             <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-between">
               {/* Left: Cancel */}
-              <button
-                type="button"
-                onClick={g.handleCancel}
-                disabled={g.saving}
-                className="inline-flex items-center gap-2 rounded-2xl border border-border bg-surface px-5 py-2.5 text-sm font-semibold text-text-secondary transition-all duration-200 hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-50"
-              >
+              <Button variant="secondary" type="button" onClick={g.handleCancel} disabled={g.saving}>
                 <ArrowLeft className="h-4 w-4 rtl:rotate-180" />
                 {t('common.cancel')}
-              </button>
+              </Button>
 
               {/* Right: Create */}
-              <button
-                type="submit"
-                disabled={g.saving}
-                className="inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r bg-text-primary px-6 py-2.5 text-sm font-semibold text-surface shadow-lg shadow-text-primary/10 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-xl hover:shadow-text-primary/15 disabled:translate-y-0 disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none"
-              >
+              <Button variant="primary" type="submit" loading={g.saving} disabled={g.saving}>
                 {g.saving ? (
                   <>
                     <Spinner className="h-4 w-4" />
@@ -658,7 +650,7 @@ export default function CreateGroupPage() {
                     {t('groups.createButton')}
                   </>
                 )}
-              </button>
+              </Button>
             </div>
           </form>
         </div>

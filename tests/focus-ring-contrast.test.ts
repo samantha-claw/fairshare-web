@@ -1,0 +1,165 @@
+// #359. Thirty-five focus rings on the auth and settings forms sat below the WCAG 2.4.11 threshold
+// and eight fields rendered no focus state at all. The rings were the app's own border grey at 30%
+// opacity (`ring-border/30`, 1.07:1) or at full strength (`ring-border`, 1.27:1), which is the same
+// colour as the field they are drawn around; the eight had `border-border-border-2` and
+// `ring-border-border`, utilities that name colours no theme defines, so nothing was generated.
+//
+// A colour-family matcher cannot see any of that. This file measures what a person sees: the
+// contrast of every focus ring against the surface it sits on, in both themes, at 3:1.
+//
+// What it covers: the nine files #359 names and the five group files #358 sweeps - fourteen in all.
+// This file is the union of the two copies that were written in parallel, #359's nine-file copy and
+// #358's five-file copy, rather than one replacing the other, so every file either change measured
+// stays measured. What it does not cover: the pre-existing `focus:ring-blue-500` on the settle
+// modal's amount field, which passes at 3.68:1 and is left for a deliberate replacement rather than
+// this sweep.
+import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+const ROOT = process.cwd();
+const FILES = [
+  "app/[locale]/(auth)/register/page.tsx",
+  "app/[locale]/(auth)/login/page.tsx",
+  "app/[locale]/(auth)/forgot-password/page.tsx",
+  "app/[locale]/dashboard/profile/edit/page.tsx",
+  "app/[locale]/dashboard/settings/page.tsx",
+  "app/[locale]/dashboard/groups/[id]/_components/settle-modal.tsx",
+  "app/[locale]/dashboard/friends/page.tsx",
+  "app/[locale]/dashboard/friends/add/page.tsx",
+  "app/[locale]/dashboard/friends/_components/add-friend-search.tsx",
+  // #358's five, kept when the two copies were merged: nothing else measures these.
+  "app/[locale]/dashboard/groups/new/page.tsx",
+  "app/[locale]/dashboard/groups/[id]/_components/add-member-modal.tsx",
+  "app/[locale]/dashboard/groups/[id]/_components/settings-modal.tsx",
+  "app/[locale]/dashboard/groups/[id]/_components/members-card.tsx",
+  "app/[locale]/dashboard/groups/[id]/_components/members-tab.tsx",
+];
+
+/** The surfaces a field in these files can sit on. */
+const BACKGROUNDS = ["surface", "surface-2"] as const;
+
+/**
+ * Palette colours still used as focus rings, at Tailwind's own values. Everything else comes from
+ * globals.css. `amber-500` is deliberately absent: at 2.15:1 on white it cannot carry a focus ring,
+ * which is why the checking state uses `amber-700` (5.02:1 on white, 3.39:1 on the dark surface).
+ */
+const PALETTE: Record<string, string> = {
+  "blue-500": "#3B82F6",
+  "amber-700": "#B45309",
+};
+
+type Palette = Record<string, string>;
+
+function readPalette(): { light: Palette; dark: Palette } {
+  const css = readFileSync(join(ROOT, "app/[locale]/globals.css"), "utf8");
+  const grab = (block: string): Palette => {
+    const out: Palette = {};
+    for (const m of block.matchAll(/--([a-z0-9-]+):\s*(#[0-9a-fA-F]{6})\b/g)) out[m[1]] = m[2];
+    return out;
+  };
+  const rootBlock = css.slice(css.indexOf(":root {"), css.indexOf("html.dark {"));
+  const darkBlock = css.slice(css.indexOf("html.dark {"), css.indexOf("@theme inline"));
+  const light = { ...PALETTE, ...grab(rootBlock) };
+  const dark = { ...light, ...grab(darkBlock) }; // html.dark inherits what it does not override
+  return { light, dark };
+}
+
+function channel(v: number): number {
+  const s = v / 255;
+  return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+}
+
+function luminance(hex: string): number {
+  const n = parseInt(hex.replace("#", ""), 16);
+  return 0.2126 * channel((n >> 16) & 255) + 0.7152 * channel((n >> 8) & 255) + 0.0722 * channel(n & 255);
+}
+
+function contrast(fg: string, bg: string): number {
+  const a = luminance(fg);
+  const b = luminance(bg);
+  const [hi, lo] = a > b ? [a, b] : [b, a];
+  return Math.round(((hi + 0.05) / (lo + 0.05)) * 100) / 100;
+}
+
+function focusTokens(source: string): { kind: string; token: string; line: number; raw: string }[] {
+  const found: { kind: string; token: string; line: number; raw: string }[] = [];
+  source.split("\n").forEach((text, i) => {
+    for (const m of text.matchAll(/focus:(ring|border)-([a-z0-9][a-z0-9-]*)(\/\d+)?/g)) {
+      if (m[1] === "ring" && /^\d+$/.test(m[2])) continue; // ring widths
+      found.push({ kind: m[1], token: m[2], line: i + 1, raw: m[0] + (m[3] ?? "") });
+    }
+  });
+  return found;
+}
+
+const { light, dark } = readPalette();
+
+describe("focus rings on the auth, settings and group forms are visible", () => {
+  it("the palette this test reads is the real one", () => {
+    expect(light.surface).toBe("#FFFFFF");
+    expect(light["surface-2"]).toBe("#F7F7F7");
+    expect(light["text-secondary"]).toBe("#666666");
+    expect(light.negative).toBe("#DC2626");
+    expect(light.positive).toBe("#16A34A");
+    expect(dark.surface).toBe("#1C1C1C");
+    expect(dark["surface-2"]).toBe("#222222");
+    expect(dark["text-secondary"]).toBe("#888888");
+  });
+
+  it("uses no opacity modifier on a focus ring", () => {
+    const offenders = FILES.flatMap((file) =>
+      focusTokens(readFileSync(join(ROOT, file), "utf8"))
+        .filter((t) => t.kind === "ring" && t.raw.includes("/"))
+        .map((t) => `${file}:${t.line} ${t.raw}`),
+    );
+    expect(offenders).toEqual([]);
+  });
+
+  it("gives every focused field a ring, so no border has to carry the signal alone", () => {
+    // `friends/page.tsx` was the last field with a focus border and no ring: on a keyboard it showed
+    // a border 1.53:1 away from the unfocused one and nothing else.
+    const offenders = FILES.flatMap((file) =>
+      readFileSync(join(ROOT, file), "utf8")
+        .split("\n")
+        .map((text, i) => ({ text, line: i + 1 }))
+        .filter(({ text }) => text.includes("focus:border-") && !text.includes("focus:ring-"))
+        .map(({ line }) => `${file}:${line}`),
+    );
+    expect(offenders).toEqual([]);
+  });
+
+  for (const file of FILES) {
+    it(`${file.split("/").slice(-2).join("/")} clears 3:1 in both themes`, () => {
+      const failures: string[] = [];
+      for (const { kind, token, line, raw } of focusTokens(readFileSync(join(ROOT, file), "utf8"))) {
+        if (kind !== "ring") continue; // the ring is the indicator; borders are checked by the rule above
+        for (const theme of ["light", "dark"] as const) {
+          const palette = theme === "light" ? light : dark;
+          const fg = palette[token];
+          if (!fg) {
+            failures.push(`${line} ${raw}: no --${token} in ${theme} theme`);
+            continue;
+          }
+          for (const bgToken of BACKGROUNDS) {
+            const ratio = contrast(fg, palette[bgToken]);
+            if (ratio < 3) {
+              failures.push(`${line} ${raw} on bg-${bgToken} (${theme}): ${fg} vs ${palette[bgToken]} = ${ratio}:1`);
+            }
+          }
+        }
+      }
+      expect(failures).toEqual([]);
+    });
+  }
+
+  it("the rings this fix chose clear the line and the ones it replaced do not", () => {
+    expect(contrast(light["text-secondary"], light.surface)).toBeGreaterThanOrEqual(3);
+    expect(contrast(dark["text-secondary"], dark.surface)).toBeGreaterThanOrEqual(3);
+    expect(contrast(light.negative, light.surface)).toBeGreaterThanOrEqual(3);
+    expect(contrast(light.positive, light.surface)).toBeGreaterThanOrEqual(3);
+    expect(contrast(PALETTE["amber-700"], light.surface)).toBeGreaterThanOrEqual(3);
+    expect(contrast(dark["border"], dark.surface)).toBeLessThan(3);
+    expect(contrast(light.border, light.surface)).toBeLessThan(3);
+  });
+});

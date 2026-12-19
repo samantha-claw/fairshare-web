@@ -104,8 +104,8 @@ function InputField({
           aria-describedby={error ? `${fieldName}-error` : undefined}
           className={`block w-full rounded-2xl border bg-surface-2/50 py-3 pl-11 pr-4 text-sm text-text-primary placeholder-gray-400 transition-all duration-200 focus:bg-surface focus:outline-none focus:ring-2 disabled:cursor-not-allowed disabled:opacity-50 ${
             error
-              ? "border-rose-300 focus:border-rose-400 focus:ring-rose-100"
-              : "border-border focus:border-border-border-2 focus:ring-border"
+              ? "border-rose-300 focus:border-rose-400 focus:ring-negative"
+              : "border-border focus:border-text-secondary focus:ring-text-secondary"
           }`}
         />
       </div>
@@ -183,8 +183,8 @@ function TextAreaField({
           aria-describedby={error ? `${fieldName}-error` : undefined}
           className={`block w-full resize-none rounded-2xl border bg-surface-2/50 py-3 pl-11 pr-4 text-sm text-text-primary placeholder-gray-400 transition-all duration-200 focus:bg-surface focus:outline-none focus:ring-2 ${
             error
-              ? "border-rose-300 focus:border-rose-400 focus:ring-rose-100"
-              : "border-border focus:border-border-border-2 focus:ring-border"
+              ? "border-rose-300 focus:border-rose-400 focus:ring-negative"
+              : "border-border focus:border-text-secondary focus:ring-text-secondary"
           }`}
         />
       </div>
@@ -307,7 +307,7 @@ export default function EditProfilePage() {
           <button
             type="button"
             onClick={e.triggerFileInput}
-            className="group -mt-16 relative rounded-full bg-surface p-2 shadow-xl transition-all duration-200 hover:shadow-2xl focus:outline-none focus:ring-4 focus:ring-border-border"
+            className="group -mt-16 relative rounded-full bg-surface p-2 shadow-xl transition-all duration-200 hover:shadow-2xl focus:outline-none focus:ring-4 focus:ring-text-secondary"
             aria-label={t("changeProfilePhoto")}
           >
             <Avatar

@@ -149,7 +149,7 @@ export default function LoginPage() {
                 aria-describedby="email-error"
                 aria-invalid={error?.field === "email"}
                 required
-                className="w-full rounded-xl border border-border bg-surface py-3.5 ps-12 pe-4 text-sm text-text-primary outline-none transition-all placeholder:text-text-tertiary focus:border-border-2 focus:ring-2 focus:ring-border/30"
+                className="w-full rounded-xl border border-border bg-surface py-3.5 ps-12 pe-4 text-sm text-text-primary outline-none transition-all placeholder:text-text-tertiary focus:border-text-secondary focus:ring-2 focus:ring-text-secondary"
               />
             </div>
             {error?.field === "email" && (
@@ -179,7 +179,7 @@ export default function LoginPage() {
                 aria-describedby="password-error"
                 aria-invalid={error?.field === "password"}
                 required
-                className="w-full rounded-xl border border-border bg-surface py-3.5 ps-12 pe-12 text-sm text-text-primary outline-none transition-all placeholder:text-text-tertiary focus:border-border-2 focus:ring-2 focus:ring-border/30"
+                className="w-full rounded-xl border border-border bg-surface py-3.5 ps-12 pe-12 text-sm text-text-primary outline-none transition-all placeholder:text-text-tertiary focus:border-text-secondary focus:ring-2 focus:ring-text-secondary"
               />
               <button
                 type="button"
