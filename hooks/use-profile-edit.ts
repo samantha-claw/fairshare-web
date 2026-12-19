@@ -672,6 +672,8 @@ setUserId(user.id);
   return {
     // State
     loading,
+    // #366 — the username the form loaded, so the availability check can tell "taken" from "mine".
+    originalUsername: originalData.username,
     saving,
     errors,
     formData,
