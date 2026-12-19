@@ -20,6 +20,8 @@ import {
 } from "@/lib/friend-requests";
 import {
   applyRead,
+  bulkReadIsComplete,
+  fetchNotificationWindow,
   markAllNotificationsRead,
   markNotificationRead,
 } from "@/lib/notification-reads";
@@ -207,19 +209,14 @@ export default function NotificationsPage() {
       if (cancelled) return;
       setUserId(user.id);
 
-      const { data, error } = await supabase
-        .from("notifications")
-        .select("*, actor:actor_id(display_name, avatar_url)")
-        .eq("user_id", user.id)
-        .order("created_at", { ascending: false })
-        .limit(50);
+      const rows = await fetchNotificationWindow(supabase, user.id);
 
       if (cancelled) return;
 
-      if (error) {
-        console.error("Failed to fetch notifications:", error);
-      } else if (data) {
-        setNotifications(data as Notification[]);
+      if (!rows) {
+        console.error("Failed to fetch notifications");
+      } else {
+        setNotifications(rows as unknown as Notification[]);
       }
 
       const pending = await supabase.rpc("get_incoming_friend_requests");
@@ -438,6 +435,9 @@ export default function NotificationsPage() {
 
     // #240 — the rows the bulk update actually matched, not every row on screen. A zero-row result
     // marks nothing and must not say otherwise.
+    // #364 — what was unread before the write decides whether the returned ids can be trusted to be
+    // the whole set.
+    const unreadBefore = unreadCount;
     let markedIds: string[];
     try {
       markedIds = await markAllNotificationsRead(supabase, userId);
@@ -453,6 +453,15 @@ export default function NotificationsPage() {
 
     setNotifications((prev) => applyRead(prev, markedIds));
     void refreshUnread.current?.();
+
+    // #364 — the update marks every matching row read on the server, but the ids it returns are
+    // capped, so a user with more unread rows than the cap would keep dots under a header that has
+    // already re-read the count as zero. When the ids do not account for what was unread, re-read
+    // the window instead of patching it.
+    if (!bulkReadIsComplete(markedIds.length, unreadBefore)) {
+      const rows = await fetchNotificationWindow(supabase, userId);
+      if (rows) setNotifications(rows as unknown as Notification[]);
+    }
   };
 
   if (loading) return <PageSkeleton />;

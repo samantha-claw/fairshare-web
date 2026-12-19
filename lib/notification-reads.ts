@@ -57,3 +57,41 @@ export async function markAllNotificationsRead(
   if (error) throw error;
   return readIds(data);
 }
+
+/**
+ * Whether the ids a bulk mark returned account for everything that was unread.
+ *
+ * #364 — Supabase returns at most 1,000 rows for a response by default (PostgREST `db-max-rows`, a
+ * server-side limit a client `.limit()` cannot raise), so the `RETURNING` set of the bulk update can
+ * be a prefix of what it matched. The rows past the cap are read on the server and still unread on
+ * screen, and because the count query then reads 0, the header says "all caught up" over visible
+ * dots. When the returned ids do not account for the unread count the caller already holds, the
+ * window has to be re-read instead of patched.
+ *
+ * A null count means the count query failed, so nothing proves the ids are complete and the answer
+ * is the same: re-read.
+ */
+export function bulkReadIsComplete(markedCount: number, unreadBefore: number | null): boolean {
+  if (markedCount === 0) return true; // nothing was marked, so there is nothing to reconcile
+  if (unreadBefore === null) return false;
+  return markedCount >= unreadBefore;
+}
+
+/**
+ * The 50 newest notifications for this user, with the actor join the page renders, or null when the
+ * read failed. Extracted so the first load and the post-bulk-mark reconciliation cannot drift apart.
+ */
+export async function fetchNotificationWindow(
+  supabase: SupabaseClient,
+  userId: string
+): Promise<Record<string, unknown>[] | null> {
+  const { data, error } = await supabase
+    .from("notifications")
+    .select("*, actor:actor_id(display_name, avatar_url)")
+    .eq("user_id", userId)
+    .order("created_at", { ascending: false })
+    .limit(50);
+
+  if (error) return null;
+  return (data ?? []) as Record<string, unknown>[];
+}
