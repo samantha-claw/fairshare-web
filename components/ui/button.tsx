@@ -9,16 +9,21 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   children: ReactNode;
 }
 
+// Stage 4 slice 0: the variants used to carry `shadow-button` / `shadow-button-primary`, and neither
+// token exists anywhere in the theme (there is no `--shadow-*` in app/[locale]/globals.css, and no
+// Tailwind config file to define one). They compiled to nothing, so removing them changes no pixel.
+// If the primitive should have a shadow, that is a design decision with a value attached, not a
+// class string waiting for a token.
 const VARIANT_CLASSES = {
   primary:
-    "bg-text-primary text-surface hover:opacity-90 shadow-button-primary",
+    "bg-text-primary text-surface hover:opacity-90",
   secondary:
-    "border border-border bg-surface text-text-primary shadow-button hover:bg-surface-2",
+    "border border-border bg-surface text-text-primary hover:bg-surface-2",
   // Stage 4: the destructive variant rides the app's own negative token. It was `bg-red-600` /
   // `hover:bg-red-700`, two fixed-palette steps that ignore the theme, so every surface that
   // adopted this primitive inherited a palette red it could not see in its own diff.
   danger:
-    "bg-negative text-white shadow-button hover:opacity-90",
+    "bg-negative text-white hover:opacity-90",
   ghost:
     "text-text-secondary hover:bg-surface-2 hover:text-text-primary",
 } as const;
