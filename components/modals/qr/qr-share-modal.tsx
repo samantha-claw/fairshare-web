@@ -210,6 +210,10 @@ export function QRShareModal({
               level="H"
               includeMargin
               bgColor="#ffffff"
+              // Fixed on purpose, and it must stay fixed. This is a dark indigo on a white card,
+              // which is what a camera needs to read the code. Tokenising it to `text-primary`
+              // would render a light-on-dark code in the dark theme: some phones read that, some
+              // do not, and the failure looks like a broken invite rather than a theme change.
               fgColor="#1e1b4b"
             />
           </div>

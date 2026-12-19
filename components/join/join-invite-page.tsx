@@ -19,6 +19,7 @@ import { AlertTriangle, Loader2, Users } from "lucide-react";
 import { useRouter } from "@/i18n/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { JoinGroupConfirmModal } from "@/components/modals/join-group-confirm-modal";
+import { Button } from "@/components/ui/button";
 import { JOIN_PATH, buildLoginHref, readInvite, type JoinInvite } from "@/lib/join/invite-link";
 import { recallInvite, rememberInvite } from "@/lib/join/invite-store";
 
@@ -170,13 +171,9 @@ export function JoinInvitePage() {
         <p className="mt-2 text-sm leading-relaxed text-text-secondary">
           {t(incomplete ? "incompleteBody" : "invalidBody")}
         </p>
-        <button
-          type="button"
-          onClick={goToGroups}
-          className="mt-5 w-full rounded-xl bg-text-primary py-3 text-sm font-semibold text-surface transition-opacity hover:opacity-90"
-        >
+        <Button variant="primary" size="lg" onClick={goToGroups} className="mt-5 w-full">
           {t("backToGroups")}
-        </button>
+        </Button>
       </div>
     </div>
   );

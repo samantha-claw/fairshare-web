@@ -8,6 +8,7 @@ import { useRouter } from "@/i18n/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { useTranslations } from "next-intl";
 import { Modal } from "@/components/ui/modal";
+import { Button } from "@/components/ui/button";
 import {
   Users,
   Loader2,
@@ -317,7 +318,7 @@ export function JoinGroupConfirmModal({
       {state === "ready" && groupInfo && (
         <div className="px-6 py-8">
           <div className="text-center">
-            <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-indigo-50">
+            <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-surface-2">
               <Users className="h-8 w-8 text-text-primary" />
             </div>
             <h2 className="text-xl font-bold text-text-primary">{t("joinGroupTitle")}</h2>
@@ -345,9 +346,9 @@ export function JoinGroupConfirmModal({
             </p>
 
             {token && (
-              <div className="mt-3 flex items-center gap-1.5 rounded-lg bg-emerald-50 px-2.5 py-1.5">
-                <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
-                <span className="text-[11px] font-medium text-emerald-700">
+              <div className="mt-3 flex items-center gap-1.5 rounded-lg bg-positive-bg px-2.5 py-1.5">
+                <ShieldCheck className="h-3.5 w-3.5 text-positive" />
+                <span className="text-[11px] font-medium text-positive">
                   {t("verifiedInvite")}
                 </span>
               </div>
@@ -355,19 +356,13 @@ export function JoinGroupConfirmModal({
           </div>
 
           <div className="mt-6 flex gap-3">
-            <button
-              onClick={handleClose}
-              className="flex-1 rounded-xl border border-border bg-surface py-3 text-sm font-semibold text-text-primary transition-colors hover:bg-surface-2"
-            >
+            <Button variant="secondary" size="lg" onClick={handleClose} className="flex-1">
               {t("cancel")}
-            </button>
-            <button
-              onClick={handleJoin}
-              className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 py-3 text-sm font-semibold text-white shadow-lg shadow-indigo-500/25 transition-all hover:shadow-xl active:scale-[0.98]"
-            >
+            </Button>
+            <Button variant="primary" size="lg" onClick={handleJoin} className="flex-1">
               <LogIn className="h-4 w-4" />
               {t("joinGroup")}
-            </button>
+            </Button>
           </div>
         </div>
       )}
@@ -383,8 +378,8 @@ export function JoinGroupConfirmModal({
       {/* ── Success ── */}
       {state === "success" && (
         <div className="flex flex-col items-center justify-center px-6 py-16">
-          <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-emerald-50">
-            <CheckCircle2 className="h-8 w-8 text-emerald-600" />
+          <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-positive-bg">
+            <CheckCircle2 className="h-8 w-8 text-positive" />
           </div>
           <h3 className="text-lg font-bold text-text-primary">{t("successTitle")}</h3>
           <p className="mt-1 text-sm text-text-secondary">
@@ -396,7 +391,7 @@ export function JoinGroupConfirmModal({
       {/* ── Already Member ── */}
       {state === "already_member" && groupInfo && (
         <div className="px-6 py-8 text-center">
-          <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-blue-50">
+          <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-surface-2">
             <Users className="h-8 w-8 text-text-primary" />
           </div>
           <h3 className="text-lg font-bold text-text-primary">
@@ -405,20 +400,17 @@ export function JoinGroupConfirmModal({
           <p className="mt-1 text-sm text-text-secondary">
             {t("alreadyInGroup", { name: groupInfo.name })}
           </p>
-          <button
-            onClick={handleGoToGroup}
-            className="mt-5 w-full rounded-xl bg-text-primary py-3 text-sm font-semibold text-white transition-colors hover:bg-indigo-700"
-          >
+          <Button variant="primary" size="lg" onClick={handleGoToGroup} className="mt-5 w-full">
             {t("goToGroup")}
-          </button>
+          </Button>
         </div>
       )}
 
       {/* ── Invalid Token ── */}
       {state === "invalid_token" && (
         <div className="px-6 py-8 text-center">
-          <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-amber-50">
-            <ShieldAlert className="h-8 w-8 text-amber-500" />
+          <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-surface-2">
+            <ShieldAlert className="h-8 w-8 text-text-secondary" />
           </div>
           <h3 className="text-lg font-bold text-text-primary">
             {t("invalidInvite")}
@@ -426,29 +418,23 @@ export function JoinGroupConfirmModal({
           <p className="mt-2 max-w-xs text-sm leading-relaxed text-text-secondary">
             {errorMsg}
           </p>
-          <button
-            onClick={handleClose}
-            className="mt-5 w-full rounded-xl bg-surface-2 py-3 text-sm font-semibold text-text-primary transition-colors hover:bg-gray-200"
-          >
+          <Button variant="secondary" size="lg" onClick={handleClose} className="mt-5 w-full">
             {t("close")}
-          </button>
+          </Button>
         </div>
       )}
 
       {/* ── Error ── */}
       {state === "error" && (
         <div className="px-6 py-8 text-center">
-          <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-red-50">
-            <AlertCircle className="h-8 w-8 text-red-500" />
+          <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-negative-bg">
+            <AlertCircle className="h-8 w-8 text-negative" />
           </div>
           <h3 className="text-lg font-bold text-text-primary">{t("unableToJoin")}</h3>
           <p className="mt-2 text-sm text-text-secondary">{errorMsg}</p>
-          <button
-            onClick={handleClose}
-            className="mt-5 w-full rounded-xl bg-surface-2 py-3 text-sm font-semibold text-text-primary transition-colors hover:bg-gray-200"
-          >
+          <Button variant="secondary" size="lg" onClick={handleClose} className="mt-5 w-full">
             {t("close")}
-          </button>
+          </Button>
         </div>
       )}
     </Modal>
