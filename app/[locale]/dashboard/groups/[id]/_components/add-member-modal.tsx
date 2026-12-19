@@ -1,5 +1,6 @@
 "use client";
 
+import { Button } from "@/components/ui/button";
 import { Link } from "@/i18n/navigation";
 import { Modal } from "@/components/ui/modal";
 import { Avatar } from "@/components/ui/avatar";
@@ -96,7 +97,7 @@ export function AddMemberModal({
               placeholder={t("searchFriendsPlaceholder")}
               value={searchTerm}
               onChange={(e) => onSearchTermChange(e.target.value)}
-              className="block w-full rounded-lg border border-gray-300 bg-surface py-2.5 pl-10 pr-10 text-sm placeholder-gray-400 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+              className="block w-full rounded-lg border border-border bg-surface py-2.5 pl-10 pr-10 text-sm placeholder:text-text-tertiary shadow-sm focus:border-border-2 focus:outline-none focus:ring-1 focus:ring-border-2"
               autoFocus
             />
             {searchTerm.trim() && (
@@ -126,7 +127,7 @@ export function AddMemberModal({
         {/* Section Label */}
         <div className="mb-3 flex items-center gap-2">
           <svg
-            className="h-4 w-4 text-amber-500"
+            className="h-4 w-4 text-text-secondary"
             fill="none"
             viewBox="0 0 24 24"
             strokeWidth={1.5}
@@ -156,9 +157,9 @@ export function AddMemberModal({
           </div>
         ) : invitableFriends.length === 0 ? (
           <div className="rounded-lg border border-dashed border-border bg-surface-2/50 px-4 py-6 text-center">
-            <div className="mx-auto mb-2 flex h-10 w-10 items-center justify-center rounded-full bg-green-50">
+            <div className="mx-auto mb-2 flex h-10 w-10 items-center justify-center rounded-full bg-surface-2">
               <svg
-                className="h-5 w-5 text-green-500"
+                className="h-5 w-5 text-text-secondary"
                 fill="none"
                 viewBox="0 0 24 24"
                 strokeWidth={1.5}
@@ -195,7 +196,7 @@ export function AddMemberModal({
             {filteredFriends.map((friend) => (
               <li
                 key={friend.friend_id}
-                className="flex items-center justify-between rounded-lg border border-border bg-surface-2/50 p-3 transition-all hover:border-blue-200 hover:bg-blue-50/30"
+                className="flex items-center justify-between rounded-lg border border-border bg-surface-2/50 p-3 transition-all hover:border-border-2 hover:bg-surface-2"
               >
                 <Link
                   href={`/dashboard/profile/${friend.friend_id}`}
@@ -220,10 +221,12 @@ export function AddMemberModal({
                     </p>
                   </div>
                 </Link>
-                <button
+                <Button
+                  variant="primary"
+                  size="sm"
                   onClick={() => onAddMember(friend.friend_id)}
-                  disabled={addingMember === friend.friend_id}
-                  className="ml-3 inline-flex shrink-0 items-center gap-1 rounded-md bg-text-primary px-3 py-1.5 text-xs font-medium text-white shadow-sm transition-all duration-200 hover:opacity-90 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
+                  loading={addingMember === friend.friend_id}
+                  className="ml-3 shrink-0"
                 >
                   {addingMember === friend.friend_id ? (
                     <Spinner className="h-3.5 w-3.5" />
@@ -243,7 +246,7 @@ export function AddMemberModal({
                     </svg>
                   )}
                   {addingMember === friend.friend_id ? t("adding") : tCommon("add")}
-                </button>
+                </Button>
               </li>
             ))}
           </ul>
@@ -251,7 +254,7 @@ export function AddMemberModal({
 
         {/* Hint */}
         {!loadingFriends && invitableFriends.length > 0 && (
-          <div className="mt-5 rounded-lg border border-indigo-100 bg-indigo-50/50 px-4 py-3 text-center">
+          <div className="mt-5 rounded-lg border border-border bg-surface-2 px-4 py-3 text-center">
             <p className="text-xs text-text-primary">
               {t("inviteHint")}
             </p>
@@ -261,12 +264,9 @@ export function AddMemberModal({
 
       {/* ── Footer ── */}
       <div className="border-t border-border bg-surface-2 px-6 py-3">
-        <button
-          onClick={onClose}
-          className="w-full rounded-lg py-2 text-sm font-medium text-text-secondary transition-colors hover:text-text-primary"
-        >
+        <Button variant="ghost" size="md" onClick={onClose} className="w-full">
           {tCommon("close")}
-        </button>
+        </Button>
       </div>
     </Modal>
   );

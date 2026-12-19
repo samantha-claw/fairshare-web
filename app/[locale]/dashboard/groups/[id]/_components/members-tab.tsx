@@ -158,7 +158,7 @@ export function MembersTab({
                         t("unknownUser")}
                     </h3>
                     {isGroupOwner && (
-                      <Crown className="h-4 w-4 text-amber-500 shrink-0" />
+                      <Crown className="h-4 w-4 text-text-secondary shrink-0" />
                     )}
                   </div>
                   <p className="text-sm text-text-secondary truncate">

@@ -1,5 +1,6 @@
 "use client";
 
+import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { Spinner } from "@/components/ui/spinner";
 import { formatStoredAmount } from "@/lib/money";
@@ -89,10 +90,10 @@ export function SettingsModal({
         </div>
 
         {isOwner ? (
-          <div className="rounded-xl border border-red-200 bg-red-50/50 p-5">
+          <div className="rounded-xl border border-border bg-surface-2 p-5">
             <div className="mb-3 flex items-center gap-2">
               <svg
-                className="h-5 w-5 text-red-600"
+                className="h-5 w-5 text-negative"
                 fill="none"
                 viewBox="0 0 24 24"
                 strokeWidth={1.5}
@@ -104,12 +105,12 @@ export function SettingsModal({
                   d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z"
                 />
               </svg>
-              <h4 className="text-sm font-bold text-red-800">{t("dangerZone")}</h4>
+              <h4 className="text-sm font-bold text-text-primary">{t("dangerZone")}</h4>
             </div>
-            <p className="mb-4 text-xs text-red-700">
+            <p className="mb-4 text-xs text-text-secondary">
               {t("deleteWarning")}
             </p>
-            <label className="mb-2 block text-xs font-medium text-red-700">
+            <label className="mb-2 block text-xs font-medium text-text-secondary">
               {t("typeToConfirm", { name: group.name })}
             </label>
             <input
@@ -117,12 +118,14 @@ export function SettingsModal({
               value={deleteConfirmText}
               onChange={(e) => onDeleteConfirmTextChange(e.target.value)}
               placeholder={group.name}
-              className="mb-3 w-full rounded-lg border border-red-300 bg-surface p-2.5 text-sm text-red-900 placeholder-red-300 focus:border-red-500 focus:outline-none focus:ring-1 focus:ring-red-500"
+              className="mb-3 w-full rounded-lg border border-border bg-surface p-2.5 text-sm text-text-primary placeholder:text-text-tertiary focus:border-negative focus:outline-none focus:ring-1 focus:ring-negative/30"
             />
-            <button
+            <Button
+              variant="danger"
               onClick={onDeleteGroup}
               disabled={deletingGroup || deleteConfirmText !== group.name}
-              className="w-full rounded-lg bg-red-600 py-2.5 text-sm font-medium text-white transition-colors hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+              loading={deletingGroup}
+              className="w-full"
             >
               {deletingGroup ? (
                 <span className="inline-flex items-center gap-2">
@@ -131,7 +134,7 @@ export function SettingsModal({
               ) : (
                 t("deletePermanently")
               )}
-            </button>
+            </Button>
           </div>
         ) : (
           <div className="rounded-xl border border-border bg-surface-2/50 p-5">
@@ -153,9 +156,9 @@ export function SettingsModal({
             </div>
 
             {!canLeave ? (
-              <div className="mb-4 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5">
+              <div className="mb-4 flex items-start gap-2 rounded-lg border border-border bg-surface px-3 py-2.5">
                 <svg
-                  className="mt-0.5 h-4 w-4 shrink-0 text-amber-500"
+                  className="mt-0.5 h-4 w-4 shrink-0 text-text-secondary"
                   fill="none"
                   viewBox="0 0 24 24"
                   strokeWidth={1.5}
@@ -167,7 +170,7 @@ export function SettingsModal({
                     d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z"
                   />
                 </svg>
-                <p className="text-xs text-amber-800">
+                <p className="text-xs text-text-secondary">
                   {t("settleFirst")}{" "}
                   {myNetBalance > 0
                     ? t("settleFirstOwed", { amount: formatStoredAmount(myNetBalance, group.currency, locale) })
@@ -180,10 +183,12 @@ export function SettingsModal({
               </p>
             )}
 
-            <button
+            <Button
+              variant="danger"
               onClick={onLeaveGroup}
               disabled={leavingGroup || !canLeave}
-              className="w-full rounded-lg bg-red-600 py-2.5 text-sm font-medium text-white transition-colors hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+              loading={leavingGroup}
+              className="w-full"
               title={!canLeave ? t("settleFirstTitle") : undefined}
             >
               {leavingGroup ? (
@@ -193,19 +198,16 @@ export function SettingsModal({
               ) : (
                 t("leaveGroup")
               )}
-            </button>
+            </Button>
           </div>
         )}
       </div>
 
       {/* ── Footer ── */}
       <div className="border-t border-border bg-surface-2 px-6 py-3">
-        <button
-          onClick={handleClose}
-          className="w-full rounded-lg py-2 text-sm font-medium text-text-secondary hover:text-text-primary"
-        >
+        <Button variant="ghost" size="md" onClick={handleClose} className="w-full">
           {tCommon("close")}
-        </button>
+        </Button>
       </div>
     </Modal>
   );
