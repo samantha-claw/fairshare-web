@@ -58,7 +58,7 @@ function PasswordInput({
         disabled={disabled}
         autoComplete="new-password"
         aria-describedby={ariaDescribedBy}
-        className="w-full rounded-xl border border-border bg-surface py-2.5 ps-4 pe-11 text-sm text-text-primary shadow-sm transition-all duration-200 placeholder:text-text-tertiary focus:border-border-2 focus:outline-none focus:ring-2 focus:ring-border/30 disabled:cursor-not-allowed disabled:opacity-50"
+        className="w-full rounded-xl border border-border bg-surface py-2.5 ps-4 pe-11 text-sm text-text-primary shadow-sm transition-all duration-200 placeholder:text-text-tertiary focus:border-text-secondary focus:outline-none focus:ring-2 focus:ring-text-secondary disabled:cursor-not-allowed disabled:opacity-50"
       />
       <button
         type="button"
@@ -269,7 +269,7 @@ export default function SettingsPage() {
                     placeholder={t('settings.newEmailPlaceholder')}
                     disabled={isUpdatingEmail}
                     autoComplete="email"
-                    className="w-full rounded-xl border border-border bg-surface px-4 py-2.5 text-sm text-text-primary shadow-sm transition-all duration-200 placeholder:text-text-tertiary focus:border-border-2 focus:outline-none focus:ring-2 focus:ring-border/30 disabled:cursor-not-allowed disabled:opacity-50"
+                    className="w-full rounded-xl border border-border bg-surface px-4 py-2.5 text-sm text-text-primary shadow-sm transition-all duration-200 placeholder:text-text-tertiary focus:border-text-secondary focus:outline-none focus:ring-2 focus:ring-text-secondary disabled:cursor-not-allowed disabled:opacity-50"
                   />
                 </div>
                 <div className="flex items-start gap-2 rounded-lg bg-surface-2 p-3">
@@ -283,7 +283,7 @@ export default function SettingsPage() {
                 <button
                   type="submit"
                   disabled={isUpdatingEmail || !newEmail.trim()}
-                  className="inline-flex items-center gap-2 rounded-xl bg-text-primary px-5 py-2.5 text-sm font-semibold text-surface shadow-sm transition-all duration-200 hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-border/30 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50"
+                  className="inline-flex items-center gap-2 rounded-xl bg-text-primary px-5 py-2.5 text-sm font-semibold text-surface shadow-sm transition-all duration-200 hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-text-secondary active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50"
                 >
                   {isUpdatingEmail ? (
                     <>
@@ -399,7 +399,7 @@ export default function SettingsPage() {
                 <button
                   type="submit"
                   disabled={isUpdatingPassword || !passwordLongEnough || !passwordsMatch}
-                  className="inline-flex items-center gap-2 rounded-xl bg-text-primary px-5 py-2.5 text-sm font-semibold text-surface shadow-sm transition-all duration-200 hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-border/30 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50"
+                  className="inline-flex items-center gap-2 rounded-xl bg-text-primary px-5 py-2.5 text-sm font-semibold text-surface shadow-sm transition-all duration-200 hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-text-secondary active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50"
                 >
                   {isUpdatingPassword ? (
                     <>
