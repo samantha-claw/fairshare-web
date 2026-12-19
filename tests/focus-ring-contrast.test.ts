@@ -7,12 +7,15 @@
 // A colour-family matcher cannot see any of that. This file measures what a person sees: the
 // contrast of every focus ring against the surface it sits on, in both themes, at 3:1.
 //
-// What it covers: the nine files #359 names and the five group files #358 sweeps - fourteen in all.
-// This file is the union of the two copies that were written in parallel, #359's nine-file copy and
-// #358's five-file copy, rather than one replacing the other, so every file either change measured
-// stays measured. What it does not cover: the pre-existing `focus:ring-blue-500` on the settle
-// modal's amount field, which passes at 3.68:1 and is left for a deliberate replacement rather than
-// this sweep.
+// What it covers: the nine files #359 names and three of the five group files #358 sweeps - twelve in
+// all, and twelve that actually contain a focus ring to measure. The union of the two copies that
+// were written in parallel kept every file either change fixed, but two of the five had no focus
+// utility at all: `members-card.tsx` and `members-tab.tsx` rely on the browser's own focus outline
+// because nothing in them removes it, so a per-file test over them asserted an empty list against an
+// empty list. They are not listed, and the guard below fails the run if any listed file ever goes
+// quiet the same way. What this file does not cover: the pre-existing `focus:ring-blue-500` on the
+// settle modal's amount field, which passes at 3.68:1 and is left for a deliberate replacement
+// rather than this sweep.
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -28,12 +31,13 @@ const FILES = [
   "app/[locale]/dashboard/friends/page.tsx",
   "app/[locale]/dashboard/friends/add/page.tsx",
   "app/[locale]/dashboard/friends/_components/add-friend-search.tsx",
-  // #358's five, kept when the two copies were merged: nothing else measures these.
+  // #358's group files, kept when the two copies were merged: nothing else measures these.
+  // `members-card.tsx` and `members-tab.tsx` are deliberately absent - they contain no focus utility
+  // and keep the browser's outline, so listing them measured nothing. If either ever gains one,
+  // or removes the outline, it belongs back in this list.
   "app/[locale]/dashboard/groups/new/page.tsx",
   "app/[locale]/dashboard/groups/[id]/_components/add-member-modal.tsx",
   "app/[locale]/dashboard/groups/[id]/_components/settings-modal.tsx",
-  "app/[locale]/dashboard/groups/[id]/_components/members-card.tsx",
-  "app/[locale]/dashboard/groups/[id]/_components/members-tab.tsx",
 ];
 
 /** The surfaces a field in these files can sit on. */
@@ -127,6 +131,17 @@ describe("focus rings on the auth, settings and group forms are visible", () => 
         .map(({ line }) => `${file}:${line}`),
     );
     expect(offenders).toEqual([]);
+  });
+
+  it("every listed file has a focus ring to measure, so no entry can pass over an empty set", () => {
+    // A file listed here that contains no focus utility makes its own test vacuous: an empty list of
+    // failures over an empty list of tokens. Two entries sat like that in the union of #358 and #359
+    // until this guard existed, while the header said fourteen files were measured.
+    const silent = FILES.filter((file) => {
+      const source = readFileSync(join(ROOT, file), "utf8");
+      return focusTokens(source).filter((token) => token.kind === "ring").length === 0;
+    });
+    expect(silent).toEqual([]);
   });
 
   for (const file of FILES) {
