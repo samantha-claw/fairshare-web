@@ -35,8 +35,13 @@ const nextConfig = {
   // (`profile-header.tsx`, `all-expenses-modal.tsx`, `components/ui/avatar.tsx`) use raw <img> tags -
   // so the optimizer behind `/_next/image` serves nothing here, and an endpoint that accepts a remote
   // URL and fetches it server-side is surface with no consumer. With `unoptimized` set, next-server
-  // answers 404 for that route instead of proxying. The full fix for #97 is not this: the endpoint
-  // stays reachable while `unoptimized` is the only guard, which is why this is recorded as interim.
+  // answers 404 for that route instead of proxying.
+  //
+  // This is a switch, not a fix. The handler that fetches a caller-supplied URL is still compiled
+  // into next@14.2.35, and this flag is one config line away from being removed - by a future
+  // `images` edit, by a template copied in, or by someone who needs `next/image` and flips it back.
+  // The upgrade that removes the handler is the fix; this is what stops the endpoint answering in
+  // the meantime, and it should be read as interim.
   images: {
     unoptimized: true,
   },
