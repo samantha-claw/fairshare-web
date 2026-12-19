@@ -20,7 +20,6 @@ import {
 } from "@/lib/friend-requests";
 import {
   applyRead,
-  bulkReadIsComplete,
   fetchNotificationWindow,
   markAllNotificationsRead,
   markNotificationRead,
@@ -435,9 +434,6 @@ export default function NotificationsPage() {
 
     // #240 — the rows the bulk update actually matched, not every row on screen. A zero-row result
     // marks nothing and must not say otherwise.
-    // #364 — what was unread before the write decides whether the returned ids can be trusted to be
-    // the whole set.
-    const unreadBefore = unreadCount;
     let markedIds: string[];
     try {
       markedIds = await markAllNotificationsRead(supabase, userId);
@@ -446,23 +442,18 @@ export default function NotificationsPage() {
       return;
     }
 
-    if (!markedIds.length) {
-      void refreshUnread.current?.();
-      return;
-    }
-
-    setNotifications((prev) => applyRead(prev, markedIds));
+    if (markedIds.length) setNotifications((prev) => applyRead(prev, markedIds));
     void refreshUnread.current?.();
 
-    // #364 — the update marks every matching row read on the server, but the ids it returns are
-    // capped, so a user with more unread rows than the cap would keep dots under a header that has
-    // already re-read the count as zero. When the ids do not account for what was unread, re-read
-    // the window instead of patching it.
-    if (!bulkReadIsComplete(markedIds.length, unreadBefore)) {
-      const { rows, error: windowError } = await fetchNotificationWindow(supabase, userId);
-      if (rows) setNotifications(rows as unknown as Notification[]);
-      else console.error("Failed to re-read notifications after a bulk mark:", windowError);
-    }
+    // #364 and #367 — the update marks every matching row read on the server, but the ids it returns
+    // are capped at the response limit, so the returned set can be a prefix of what it matched. #364
+    // decided whether to reconcile by comparing that set against the unread count in state, which is
+    // wrong when the realtime channel has dropped and the count is stale-low: a truncated set would
+    // pass as complete. This re-reads the window after every bulk mark instead, marked ids or not,
+    // so nothing about the screen depends on a number the client was told rather than read.
+    const { rows, error: windowError } = await fetchNotificationWindow(supabase, userId);
+    if (rows) setNotifications(rows as unknown as Notification[]);
+    else console.error("Failed to re-read notifications after a bulk mark:", windowError);
   };
 
   if (loading) return <PageSkeleton />;
