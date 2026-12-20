@@ -4,6 +4,7 @@ import { useState, useCallback, useRef, useEffect } from "react";
 import { usePathname, useRouter } from "@/i18n/navigation";
 import { currentPathWithSearch, loginHref } from "@/lib/auth/login-href";
 import { createClient } from "@/lib/supabase/client";
+import { checkUsernameAvailable, suggestUsernames } from "@/lib/username-availability";
 import { validate } from "@/lib/validate";
 import { safeNextPath } from "@/lib/auth/safe-next";
 import { signInSchema, signUpSchema } from "@/lib/validations";
@@ -42,7 +43,8 @@ export type UsernameStatus =
   | "error";
 
 // ─── Suggestion Generator ─────────────────────────────────────
-function generateCandidates(base: string): string[] {
+// Exported since #366: the profile form offers the same kind of alternatives from the same helper.
+export function generateCandidates(base: string): string[] {
   const shortYear = String(new Date().getFullYear()).slice(2);
   const rand2 = () => Math.floor(Math.random() * 90) + 10;
   const rand3 = () => Math.floor(Math.random() * 900) + 100;
@@ -116,16 +118,14 @@ export function useAuth() {
         try {
           // #62: `profiles` is readable only by an authenticated role, so querying it from the
           // register page returned zero rows for every name and every name read as available. The
-          // question is now asked of the one function that can answer it before a session exists
-          // (20261212350000), and it answers with a boolean and nothing else.
-          const { data: available, error: lookupErr } = await supabase.rpc(
-            "username_available",
-            { _username: trimmed }
-          );
+          // question is asked of the one function that can answer it before a session exists
+          // (20261212350000). #366 moved the call into `lib/username-availability` so the profile
+          // form asks exactly the same question.
+          const available = await checkUsernameAvailable(supabase, trimmed);
 
           if (latestCheckRef.current !== trimmed) return;
 
-          if (lookupErr || typeof available !== "boolean") {
+          if (available === null) {
             // An error, or a shape we do not understand, is not "available". Saying so is the whole
             // point of the issue: a green tick that means nothing is worse than no tick.
             setUsernameStatus("error");
@@ -140,22 +140,11 @@ export function useAuth() {
 
           setUsernameStatus("taken");
 
-          // Suggestions are asked the same question one name at a time. Reading `profiles.username`
-          // in bulk was the other blind query, and it would have been a way to enumerate usernames
-          // the moment any policy let it through. Six candidates, three kept: enough to offer a
-          // choice without turning a keystroke into a burst of calls.
-          const candidates = generateCandidates(trimmed).slice(0, 6);
-          const answers = await Promise.all(
-            candidates.map((candidate) =>
-              supabase.rpc("username_available", { _username: candidate })
-            )
-          );
+          // Suggestions are asked the same question one name at a time, in the shared helper, so the
+          // profile form offers the same kind of alternatives this page does.
+          const free = await suggestUsernames(supabase, trimmed, generateCandidates);
 
           if (latestCheckRef.current !== trimmed) return;
-
-          const free = candidates
-            .filter((_, index) => answers[index]?.data === true && !answers[index]?.error)
-            .slice(0, 3);
 
           setUsernameSuggestions(free);
         } catch {

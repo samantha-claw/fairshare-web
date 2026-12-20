@@ -64,7 +64,7 @@ export function MembersCard({
             {isOwner && m.id !== group.owner_id && (
               <button
                 onClick={() => onRemoveMember(m.id, m.display_name || m.username)}
-                className="shrink-0 rounded-md px-2 py-1 text-xs font-medium text-negative opacity-0 transition-all group-hover:opacity-100 hover:bg-negative-bg"
+                className="shrink-0 rounded-md px-2 py-1 text-xs font-medium text-negative opacity-100 transition-all hover:bg-negative-bg sm:opacity-0 sm:group-hover:opacity-100 sm:focus:opacity-100"
               >
                 {t("remove")}
               </button>

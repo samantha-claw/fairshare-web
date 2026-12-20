@@ -13,6 +13,9 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 import { Avatar } from "@/components/ui/avatar";
 import { AVATAR_ACCEPT } from "@/lib/avatar-file";
+import { createClient } from "@/lib/supabase/client";
+import { useUsernameAvailability } from "@/hooks/use-username-availability";
+import { generateCandidates } from "@/hooks/use-auth";
 import {
   User,
   AtSign,
@@ -235,6 +238,12 @@ function EditSkeleton() {
 
 export default function EditProfilePage() {
   const e = useProfileEdit();
+
+  // #366 — the username field checks while typing, the way the signup form does. The hook is given
+  // the name the form loaded so the person's own username reads as "own" rather than "taken": the
+  // availability question answers false for it, because the row it finds is theirs.
+  const supabase = createClient();
+  const usernameCheck = useUsernameAvailability(supabase, e.originalUsername ?? null, generateCandidates);
   const t = useTranslations("profileEdit");
   // The catalog sentence for a taken name already exists for signup; the rename path reuses it so
   // the two surfaces cannot drift apart.
@@ -401,7 +410,10 @@ export default function EditProfilePage() {
               label={t("username")}
               icon={AtSign}
               value={e.formData.username}
-              onChange={(v) => e.updateField("username", v)}
+              onChange={(v) => {
+                e.updateField("username", v);
+                usernameCheck.check(v);
+              }}
               placeholder={t("usernamePlaceholder")}
               error={
                 e.errors.username === USERNAME_TAKEN
@@ -412,6 +424,55 @@ export default function EditProfilePage() {
               required
               maxLength={30}
             />
+
+            {usernameCheck.status === "checking" && (
+              <p className="text-[11px] text-text-tertiary">{tAuth("usernameChecking")}</p>
+            )}
+            {usernameCheck.status === "available" && (
+              <div className="flex items-center gap-1.5">
+                <Check className="h-3 w-3 text-positive" />
+                <p className="text-[11px] text-positive">{tAuth("usernameAvailable")}</p>
+              </div>
+            )}
+            {usernameCheck.status === "error" && (
+              <div className="flex items-center gap-1.5">
+                <AlertCircle className="h-3 w-3 text-negative" />
+                <p className="text-[11px] text-negative">{tAuth("usernameError")}</p>
+              </div>
+            )}
+            {usernameCheck.status === "taken" && (
+              <div className="space-y-2">
+                <div className="flex items-center gap-1.5">
+                  <AlertCircle className="h-3 w-3 text-negative" />
+                  <p className="text-[11px] text-negative">{tAuth("usernameTaken")}</p>
+                </div>
+                {usernameCheck.suggestions.length > 0 && (
+                  <div className="rounded-xl border border-border bg-surface-2 p-3">
+                    <div className="mb-2 flex items-center gap-1.5">
+                      <Sparkles className="h-3 w-3 text-text-primary" />
+                      <p className="text-[11px] font-medium text-text-secondary">
+                        {tAuth("availableAlternatives")}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {usernameCheck.suggestions.map((suggestion) => (
+                        <button
+                          key={suggestion}
+                          type="button"
+                          onClick={() => {
+                            e.updateField("username", suggestion);
+                            usernameCheck.choose();
+                          }}
+                          className="rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-medium text-text-primary transition-all hover:bg-surface-2 hover:shadow-sm active:scale-95"
+                        >
+                          @{suggestion}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Full Name */}
             <InputField
