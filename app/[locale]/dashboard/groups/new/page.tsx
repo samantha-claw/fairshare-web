@@ -156,6 +156,15 @@ function CurrencyDropdown({
           <button
             type="button"
             aria-haspopup="listbox"
+            onKeyDown={(event) => {
+              // A native button turns Enter and Space into a click, but the popover's open state
+              // is driven from pointer events, so the keyboard path is spelled out rather than
+              // assumed. preventDefault stops the click from toggling it straight back shut.
+              if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                if (!open) setOpen(true);
+              }
+            }}
             className={`flex w-full items-center gap-3 rounded-2xl border bg-surface-2/50 px-4 py-3 text-start text-sm transition-all duration-200 focus:bg-surface focus:outline-none focus:ring-2 ${
               error
                 ? "border-negative focus:border-negative focus:ring-negative"
@@ -164,9 +173,6 @@ function CurrencyDropdown({
                   : "border-border hover:border-border-2 focus:border-text-secondary focus:ring-text-secondary"
             }`}
           >
-            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-surface-2 text-lg">
-              {selectedCurrency.flag}
-            </div>
             <div className="flex-1">
               <p className="font-semibold text-text-primary">{selectedCurrency.code}</p>
               <p className="text-xs text-text-secondary">{labelFor(selectedCurrency)}</p>
@@ -252,7 +258,6 @@ function CurrencyDropdown({
                           : "hover:bg-surface-2"
                       }`}
                     >
-                      <span className="text-lg">{c.flag}</span>
                       <div className="flex-1">
                         <p className="text-sm font-medium text-text-primary">
                           {c.code}

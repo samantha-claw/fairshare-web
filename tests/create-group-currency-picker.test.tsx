@@ -87,6 +87,20 @@ describe("#383 the currency picker without a mouse", () => {
     expect(search.getAttribute("aria-controls")).toBe(listbox!.id);
   });
 
+  it("opens from the keyboard, which is how a keyboard user gets in at all", async () => {
+    const container = await renderPage();
+    const button = trigger(container);
+    button.focus();
+
+    await act(async () => {
+      fireEvent.keyDown(button, { key: "Enter", code: "Enter" });
+    });
+
+    expect(document.querySelector('[role="listbox"]'), "Enter did not open the picker").not.toBeNull();
+    expect(trigger(container).getAttribute("aria-expanded")).toBe("true");
+    expect(document.activeElement?.getAttribute("role")).toBe("combobox");
+  });
+
   it("closes on Escape and gives focus back to the trigger", async () => {
     const container = await renderPage();
     const button = trigger(container);
