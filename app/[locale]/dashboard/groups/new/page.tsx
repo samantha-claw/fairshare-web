@@ -24,8 +24,9 @@ import {
   ChevronDown,
   X,
 } from "lucide-react";
-import { useState, useRef, useEffect } from "react";
-import { useTranslations } from "next-intl";
+import { useState, useRef, useId, useMemo } from "react";
+import { useLocale, useTranslations } from "next-intl";
+import { Popover } from "radix-ui";
 
 // ==========================================
 // 🔧 HELPERS
@@ -74,156 +75,215 @@ function CurrencyDropdown({
 }: CurrencyDropdownProps) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
+  const [activeIndex, setActiveIndex] = useState(0);
   const t = useTranslations();
-  const dropdownRef = useRef<HTMLDivElement>(null);
+  const locale = useLocale();
+  const searchRef = useRef<HTMLInputElement>(null);
+  const listboxId = useId();
 
-  // Close on outside click
-  useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
-      if (
-        dropdownRef.current &&
-        !dropdownRef.current.contains(event.target as Node)
-      ) {
-        setOpen(false);
-        setSearch("");
-      }
+  // The twenty names in CURRENCIES are English. Reading them from the runtime's own CLDR data
+  // gives every locale a real name without forty hand-written catalog entries, and the English
+  // label stays as the fallback for a runtime that cannot build a DisplayNames.
+  const displayNames = useMemo(() => {
+    try {
+      return new Intl.DisplayNames([locale], { type: "currency" });
+    } catch {
+      return null;
     }
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
+  }, [locale]);
+
+  const labelFor = (currency: { code: string; label: string }) =>
+    displayNames?.of(currency.code) ?? currency.label;
 
   const filtered = currencies.filter((c) => {
     const q = search.toLowerCase().trim();
     if (!q) return true;
     return (
       c.code.toLowerCase().includes(q) ||
-      c.label.toLowerCase().includes(q)
+      labelFor(c).toLowerCase().includes(q)
     );
   });
 
+  // Opening starts the highlight on the currency already chosen; closing drops the query so the
+  // next open shows the whole list again.
+  function handleOpenChange(next: boolean) {
+    setOpen(next);
+    if (next) {
+      const index = currencies.findIndex((c) => c.code === selected);
+      setActiveIndex(index < 0 ? 0 : index);
+    } else {
+      setSearch("");
+    }
+  }
+
+  function choose(code: string) {
+    onSelect(code);
+    setOpen(false);
+    setSearch("");
+  }
+
+  // The list is a listbox the search field drives, so focus never leaves the field: arrows move
+  // aria-activedescendant and Enter takes the highlighted option.
+  function handleSearchKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      if (filtered.length === 0) return;
+      const step = event.key === "ArrowDown" ? 1 : -1;
+      setActiveIndex((current) =>
+        Math.min(filtered.length - 1, Math.max(0, current + step))
+      );
+      return;
+    }
+    if (event.key === "Enter") {
+      event.preventDefault();
+      const choice = filtered[activeIndex];
+      if (choice) choose(choice.code);
+    }
+  }
+
+  const activeOption = filtered[activeIndex];
+
   return (
-    <div className="relative" ref={dropdownRef}>
+    <div className="relative">
       <label className="mb-2 flex items-center gap-1.5">
         <span className="text-sm font-semibold text-text-primary">
           {t('groups.groupCurrency')}
         </span>
       </label>
 
-      {/* Trigger Button */}
-      <button
-        type="button"
-        onClick={() => {
-          setOpen(!open);
-          setSearch("");
-        }}
-        className={`flex w-full items-center gap-3 rounded-2xl border bg-surface-2/50 px-4 py-3 text-start text-sm transition-all duration-200 focus:bg-surface focus:outline-none focus:ring-2 ${
-          error
-            ? "border-negative focus:border-negative focus:ring-negative"
-            : open
-              ? "border-border-border-2 bg-surface ring-2 ring-border"
-              : "border-border hover:border-border-2 focus:border-text-secondary focus:ring-text-secondary"
-        }`}
-      >
-        <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-surface-2 text-lg">
-          {selectedCurrency.flag}
-        </div>
-        <div className="flex-1">
-          <p className="font-semibold text-text-primary">{selectedCurrency.code}</p>
-          <p className="text-xs text-text-secondary">{selectedCurrency.label}</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <span className="rounded-lg bg-surface-2 px-2 py-0.5 text-xs font-medium text-text-secondary">
-            {selectedCurrency.symbol}
-          </span>
-          <ChevronDown
-            className={`h-4 w-4 text-text-tertiary transition-transform duration-200 ${
-              open ? "rotate-180" : ""
+      <Popover.Root open={open} onOpenChange={handleOpenChange}>
+        <Popover.Trigger asChild>
+          <button
+            type="button"
+            aria-haspopup="listbox"
+            onKeyDown={(event) => {
+              // A native button turns Enter and Space into a click, but the popover's open state
+              // is driven from pointer events, so the keyboard path is spelled out rather than
+              // assumed. preventDefault stops the click from toggling it straight back shut.
+              if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                // The same open path the pointer takes, so the highlight starts on the currency
+                // already chosen rather than on the first row: a keyboard user who opens and
+                // presses Enter again must confirm what the trigger shows, not replace it.
+                if (!open) handleOpenChange(true);
+              }
+            }}
+            className={`flex w-full items-center gap-3 rounded-2xl border bg-surface-2/50 px-4 py-3 text-start text-sm transition-all duration-200 focus:bg-surface focus:outline-none focus:ring-2 ${
+              error
+                ? "border-negative focus:border-negative focus:ring-negative"
+                : open
+                  ? "border-border-2 bg-surface ring-2 ring-border"
+                  : "border-border hover:border-border-2 focus:border-text-secondary focus:ring-text-secondary"
             }`}
-          />
-        </div>
-      </button>
-
-      {/* Dropdown Panel */}
-      {open && (
-        <div className="absolute start-0 end-0 top-full z-50 mt-2 overflow-hidden rounded-2xl border border-border bg-surface shadow-xl">
-          {/* Search inside dropdown */}
-          <div className="border-b border-border p-3">
-            <div className="relative">
-              <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-tertiary" />
-              <input
-                type="text"
-                value={search}
-                onChange={(ev) => setSearch(ev.target.value)}
-                placeholder={t('groups.searchPlaceholder')}
-                className="w-full rounded-xl border border-border bg-surface-2 py-2 ps-9 pe-3 text-sm text-text-primary placeholder:text-text-tertiary focus:border-text-secondary focus:bg-surface focus:outline-none focus:ring-2 focus:ring-text-secondary"
-                autoFocus
+          >
+            <div className="flex-1">
+              <p className="font-semibold text-text-primary">{selectedCurrency.code}</p>
+              <p className="text-xs text-text-secondary">{labelFor(selectedCurrency)}</p>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="rounded-lg bg-surface-2 px-2 py-0.5 text-xs font-medium text-text-secondary">
+                {selectedCurrency.symbol}
+              </span>
+              <ChevronDown
+                className={`h-4 w-4 text-text-secondary transition-transform duration-200 ${
+                  open ? "rotate-180" : ""
+                }`}
               />
             </div>
-          </div>
+          </button>
+        </Popover.Trigger>
 
-          {/* Options */}
-          <div className="max-h-64 overflow-y-auto p-2">
-            {filtered.length === 0 ? (
-              <p className="px-3 py-4 text-center text-sm text-text-tertiary">
-                {t('groups.noCurrenciesFound')}
-              </p>
-            ) : (
-              filtered.map((c) => {
-                const isSelected = c.code === selected;
-                return (
-                  <button
-                    key={c.code}
-                    type="button"
-                    onClick={() => {
-                      onSelect(c.code);
-                      setOpen(false);
-                      setSearch("");
-                    }}
-                    className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-start transition-all duration-150 ${
-                      isSelected
-                        ? "bg-surface-2 text-text-primary"
-                        : "text-text-primary hover:bg-surface-2"
-                    }`}
-                  >
-                    <span className="text-lg">{c.flag}</span>
-                    <div className="flex-1">
-                      <p
-                        className={`text-sm font-medium ${
-                          isSelected ? "text-text-primary" : "text-text-primary"
-                        }`}
-                      >
-                        {c.code}
-                      </p>
-                      <p
-                        className={`text-xs ${
-                          isSelected ? "text-text-primary" : "text-text-tertiary"
-                        }`}
-                      >
-                        {c.label}
-                      </p>
-                    </div>
-                    <span
-                      className={`rounded-md px-1.5 py-0.5 text-xs font-medium ${
-                        isSelected
-                          ? "bg-border text-text-primary"
-                          : "bg-surface-2 text-text-secondary"
+        {/* Portalled so the list paints above the fixed bottom bar instead of behind it, and
+            Radix flips it above the trigger when the space below runs out. */}
+        <Popover.Portal>
+          <Popover.Content
+            sideOffset={8}
+            align="start"
+            collisionPadding={12}
+            className="z-[60] flex max-h-[var(--radix-popover-content-available-height)] w-[var(--radix-popover-trigger-width)] flex-col overflow-hidden rounded-2xl border border-border bg-surface shadow-xl outline-none"
+            onOpenAutoFocus={(event) => {
+              event.preventDefault();
+              searchRef.current?.focus();
+            }}
+          >
+            <div className="border-b border-border p-3">
+              <div className="relative">
+                <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-secondary" />
+                <input
+                  ref={searchRef}
+                  type="text"
+                  role="combobox"
+                  aria-expanded="true"
+                  aria-controls={listboxId}
+                  aria-autocomplete="list"
+                  aria-activedescendant={
+                    activeOption ? `${listboxId}-${activeOption.code}` : undefined
+                  }
+                  value={search}
+                  onChange={(ev) => {
+                    setSearch(ev.target.value);
+                    setActiveIndex(0);
+                  }}
+                  onKeyDown={handleSearchKeyDown}
+                  placeholder={t('groups.searchCurrenciesPlaceholder')}
+                  className="w-full rounded-xl border border-border bg-surface-2 py-2 ps-9 pe-3 text-sm text-text-primary placeholder:text-text-secondary focus:border-text-secondary focus:bg-surface focus:outline-none focus:ring-2 focus:ring-text-secondary"
+                />
+              </div>
+            </div>
+
+            <div
+              id={listboxId}
+              role="listbox"
+              aria-label={t('groups.groupCurrency')}
+              className="min-h-0 flex-1 overflow-y-auto p-2"
+            >
+              {filtered.length === 0 ? (
+                <p className="px-3 py-4 text-center text-sm text-text-secondary">
+                  {t('groups.noCurrenciesFound')}
+                </p>
+              ) : (
+                filtered.map((c, index) => {
+                  const isSelected = c.code === selected;
+                  const isActive = index === activeIndex;
+                  return (
+                    <button
+                      key={c.code}
+                      id={`${listboxId}-${c.code}`}
+                      type="button"
+                      role="option"
+                      aria-selected={isSelected}
+                      tabIndex={-1}
+                      onMouseEnter={() => setActiveIndex(index)}
+                      onClick={() => choose(c.code)}
+                      className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-start transition-all duration-150 ${
+                        isActive || isSelected
+                          ? "bg-surface-2"
+                          : "hover:bg-surface-2"
                       }`}
                     >
-                      {c.symbol}
-                    </span>
-                    {isSelected && (
-                      <CheckCircle2 className="h-4 w-4 text-text-primary" />
-                    )}
-                  </button>
-                );
-              })
-            )}
-          </div>
-        </div>
-      )}
+                      <div className="flex-1">
+                        <p className="text-sm font-medium text-text-primary">
+                          {c.code}
+                        </p>
+                        <p className="text-xs text-text-secondary">{labelFor(c)}</p>
+                      </div>
+                      <span className="rounded-md bg-surface-2 px-1.5 py-0.5 text-xs font-medium text-text-secondary">
+                        {c.symbol}
+                      </span>
+                      {isSelected && (
+                        <CheckCircle2 className="h-4 w-4 text-text-primary" />
+                      )}
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          </Popover.Content>
+        </Popover.Portal>
+      </Popover.Root>
 
       {error && (
-        <p className="mt-1.5 flex items-center gap-1 text-xs font-medium text-negative">
+        <p className="mt-1.5 flex items-center gap-1 text-xs font-medium text-text-danger">
           <AlertCircle className="h-3 w-3" />
           {error}
         </p>
@@ -252,6 +312,7 @@ function FriendCard({ friend, isSelected, onToggle }: FriendCardProps) {
     <button
       type="button"
       onClick={onToggle}
+      aria-pressed={isSelected}
       className={`group relative flex flex-col items-center gap-2 rounded-2xl border-2 p-4 transition-all duration-200 ${
         isSelected
           ? "border-positive bg-positive-bg"
@@ -294,9 +355,8 @@ function FriendCard({ friend, isSelected, onToggle }: FriendCardProps) {
           {friend.display_name}
         </p>
         <p
-          className={`truncate text-[10px] transition-colors ${
-            isSelected ? "text-text-secondary" : "text-text-tertiary"
-          }`}
+          dir="ltr"
+          className="truncate text-[10px] text-text-secondary transition-colors"
         >
           @{friend.username}
         </p>
@@ -330,7 +390,7 @@ export default function CreateGroupPage() {
           <div className="absolute -bottom-16 -start-16 h-40 w-40 rounded-full bg-gradient-to-tr from-surface-2/30 to-border/20 blur-2xl" />
 
           {/* Header Banner */}
-          <div className="relative bg-gradient-to-br from-text-primary via-text-secondary to-border px-8 pb-8 pt-8">
+          <div className="relative bg-text-primary px-8 pb-8 pt-8">
             {/* Decorative */}
             <div className="absolute -end-8 -top-8 h-32 w-32 rounded-full bg-surface/10 blur-xl" />
             <div className="absolute bottom-4 start-1/4 h-16 w-16 rounded-full bg-surface/10 blur-lg" />
@@ -343,7 +403,7 @@ export default function CreateGroupPage() {
                 <h1 className="text-xl font-bold text-surface">
                   {t('groups.createTitle')}
                 </h1>
-                <p className="text-sm text-text-secondary">
+                <p className="text-sm text-surface/80">
                   {t('groups.createSubtitle')}
                 </p>
               </div>
@@ -359,7 +419,7 @@ export default function CreateGroupPage() {
             {g.errors.general && (
               <div className="mb-6 flex items-center gap-2 rounded-2xl border border-negative/40 bg-negative-bg px-4 py-3">
                 <AlertCircle className="h-4 w-4 flex-shrink-0 text-negative" />
-                <p className="text-sm font-medium text-negative">
+                <p role="alert" className="text-sm font-medium text-text-danger">
                   {generalError}
                 </p>
               </div>
@@ -376,8 +436,8 @@ export default function CreateGroupPage() {
                   <span
                     className={`text-[10px] font-medium ${
                       g.name.length > GROUP_NAME_MAX_LENGTH
-                        ? "text-negative"
-                        : "text-text-tertiary"
+                        ? "text-text-danger"
+                        : "text-text-secondary"
                     }`}
                   >
                     {g.name.length}/{GROUP_NAME_MAX_LENGTH}
@@ -398,7 +458,9 @@ export default function CreateGroupPage() {
                     placeholder={t('groups.groupNamePlaceholder')}
                     maxLength={GROUP_NAME_MAX_LENGTH}
                     disabled={g.saving}
-                    className={`block w-full rounded-2xl border bg-surface-2/50 py-3 ps-11 pe-4 text-sm text-text-primary placeholder:text-text-tertiary transition-all duration-200 focus:bg-surface focus:outline-none focus:ring-2 disabled:cursor-not-allowed disabled:opacity-50 ${
+                    aria-invalid={g.errors.name ? true : undefined}
+                    aria-describedby={g.errors.name ? "group-name-error" : undefined}
+                    className={`block w-full rounded-2xl border bg-surface-2/50 py-3 ps-11 pe-4 text-sm text-text-primary placeholder:text-text-secondary transition-all duration-200 focus:bg-surface focus:outline-none focus:ring-2 disabled:cursor-not-allowed disabled:opacity-50 ${
                       g.errors.name
                         ? "border-negative focus:border-negative focus:ring-negative"
                         : "border-border focus:border-text-secondary focus:ring-text-secondary"
@@ -406,13 +468,17 @@ export default function CreateGroupPage() {
                   />
                 </div>
                 {g.errors.name && (
-                  <p className="mt-1.5 flex items-center gap-1 text-xs font-medium text-negative">
+                  <p
+                    id="group-name-error"
+                    role="alert"
+                    className="mt-1.5 flex items-center gap-1 text-xs font-medium text-text-danger"
+                  >
                     <AlertCircle className="h-3 w-3" />
                     {g.errors.name}
                   </p>
                 )}
                 {!g.errors.name && (
-                  <p className="mt-1.5 text-xs text-text-tertiary">
+                  <p className="mt-1.5 text-xs text-text-secondary">
                     {t('groups.nameHint')}
                   </p>
                 )}
@@ -427,8 +493,8 @@ export default function CreateGroupPage() {
                   <span
                     className={`text-[10px] font-medium ${
                       g.description.length > 500
-                        ? "text-negative"
-                        : "text-text-tertiary"
+                        ? "text-text-danger"
+                        : "text-text-secondary"
                     }`}
                   >
                     {g.description.length}/500
@@ -451,7 +517,11 @@ export default function CreateGroupPage() {
                     rows={3}
                     maxLength={500}
                     disabled={g.saving}
-                    className={`block w-full resize-none rounded-2xl border bg-surface-2/50 py-3 ps-11 pe-4 text-sm text-text-primary placeholder:text-text-tertiary transition-all duration-200 focus:bg-surface focus:outline-none focus:ring-2 disabled:cursor-not-allowed disabled:opacity-50 ${
+                    aria-invalid={g.errors.description ? true : undefined}
+                    aria-describedby={
+                      g.errors.description ? "group-description-error" : undefined
+                    }
+                    className={`block w-full resize-none rounded-2xl border bg-surface-2/50 py-3 ps-11 pe-4 text-sm text-text-primary placeholder:text-text-secondary transition-all duration-200 focus:bg-surface focus:outline-none focus:ring-2 disabled:cursor-not-allowed disabled:opacity-50 ${
                       g.errors.description
                         ? "border-negative focus:border-negative focus:ring-negative"
                         : "border-border focus:border-text-secondary focus:ring-text-secondary"
@@ -459,13 +529,17 @@ export default function CreateGroupPage() {
                   />
                 </div>
                 {g.errors.description && (
-                  <p className="mt-1.5 flex items-center gap-1 text-xs font-medium text-negative">
+                  <p
+                    id="group-description-error"
+                    role="alert"
+                    className="mt-1.5 flex items-center gap-1 text-xs font-medium text-text-danger"
+                  >
                     <AlertCircle className="h-3 w-3" />
                     {g.errors.description}
                   </p>
                 )}
                 {!g.errors.description && (
-                  <p className="mt-1.5 text-xs text-text-tertiary">
+                  <p className="mt-1.5 text-xs text-text-secondary">
                     {t('groups.descriptionHint')}
                   </p>
                 )}
@@ -494,7 +568,7 @@ export default function CreateGroupPage() {
                       <h3 className="text-sm font-bold text-text-primary">
                         {t('groups.addFriends')}
                       </h3>
-                      <p className="text-xs text-text-tertiary">
+                      <p className="text-xs text-text-secondary">
                         {g.selectedFriendIds.length > 0
                           ? `${g.selectedFriendIds.length} ${t('common.selected')}`
                           : t('groups.addFriendsHint')}
@@ -569,7 +643,7 @@ export default function CreateGroupPage() {
                       onChange={(ev) => g.setFriendSearch(ev.target.value)}
                       placeholder={t('groups.searchFriendsPlaceholder')}
                       disabled={g.saving}
-                      className="w-full rounded-xl border border-border bg-surface-2/50 py-2.5 ps-10 pe-4 text-sm text-text-primary placeholder:text-text-tertiary transition-all focus:border-text-secondary focus:bg-surface focus:outline-none focus:ring-2 focus:ring-text-secondary disabled:cursor-not-allowed disabled:opacity-50"
+                      className="w-full rounded-xl border border-border bg-surface-2/50 py-2.5 ps-10 pe-4 text-sm text-text-primary placeholder:text-text-secondary transition-all focus:border-text-secondary focus:bg-surface focus:outline-none focus:ring-2 focus:ring-text-secondary disabled:cursor-not-allowed disabled:opacity-50"
                     />
                   </div>
                 )}
@@ -581,7 +655,7 @@ export default function CreateGroupPage() {
                     <p className="text-sm font-medium text-text-secondary">
                       {t('groups.noFriendsYet')}
                     </p>
-                    <p className="mt-1 text-xs text-text-tertiary">
+                    <p className="mt-1 text-xs text-text-secondary">
                       {t('groups.noFriendsHint')}
                     </p>
                   </div>
@@ -606,7 +680,10 @@ export default function CreateGroupPage() {
                 )}
 
                 {g.errors.friends && (
-                  <p className="mt-2 flex items-center gap-1 text-xs font-medium text-negative">
+                  <p
+                    role="alert"
+                    className="mt-2 flex items-center gap-1 text-xs font-medium text-text-danger"
+                  >
                     <AlertCircle className="h-3 w-3" />
                     {g.errors.friends}
                   </p>
@@ -621,10 +698,12 @@ export default function CreateGroupPage() {
             <div className="mb-6 flex items-start gap-2.5 rounded-2xl border border-border bg-surface-2/50 px-4 py-3">
               <Coins className="mt-0.5 h-4 w-4 flex-shrink-0 text-text-primary" />
               <p className="text-xs leading-relaxed text-text-primary">
-                {t('groups.summaryNote', {
+                {t('groups.summaryNotePrefix', {
                   currency: `${g.selectedCurrency.code} (${g.selectedCurrency.symbol})`,
+                })}{' '}
+                {t('groups.friendsAdded', {
                   count: g.selectedFriendIds.length,
-                  friends: t(`groups.friend`, { count: g.selectedFriendIds.length }),
+                  countText: String(g.selectedFriendIds.length),
                 })}
               </p>
             </div>
