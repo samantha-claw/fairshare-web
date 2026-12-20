@@ -7,6 +7,12 @@
 // A colour-family matcher cannot see any of that. This file measures what a person sees: the
 // contrast of every focus ring against the surface it sits on, in both themes, at 3:1.
 //
+// #375 adds the other half: the global `*:focus-visible` outline, which is the only focus indicator on
+// every control that sets no ring of its own. It borrowed `--border-2`, a border grey at 1.26:1 in
+// dark and 1.53:1 in light, so the app-wide indicator was invisible while every ring this file
+// measured was fine. jsdom applies no cascade from globals.css, so the case below reads the rule and
+// resolves the token it names - the same fact as a computed outline, one step earlier.
+//
 // What it covers: the nine files #359 names and three of the five group files #358 sweeps - twelve in
 // all, and twelve that actually contain a focus ring to measure. The union of the two copies that
 // were written in parallel kept every file either change fixed, but two of the five had no focus
@@ -167,6 +173,48 @@ describe("focus rings on the auth, settings and group forms are visible", () => 
       expect(failures).toEqual([]);
     });
   }
+
+  it("the global focus outline names a focus token rather than a border colour (#375)", () => {
+    // The rule, not a class assertion: whatever it points at is what a keyboard user sees on every
+    // control that sets no ring, so it has to be a token that was chosen for focus.
+    const css = readFileSync(join(ROOT, "app/[locale]/globals.css"), "utf8");
+    const rule = css.match(/\*:focus-visible\s*\{[^}]*\}/);
+    expect(rule, "globals.css has no *:focus-visible rule").toBeTruthy();
+
+    const outline = rule![0].match(/outline:\s*([^;]+);/);
+    expect(outline, "the *:focus-visible rule sets no outline").toBeTruthy();
+    expect(outline![1].trim()).toMatch(/^2px solid var\(--focus-ring\)$/);
+  });
+
+  it("the global focus outline clears 3:1 on every surface it can be drawn on (#375)", () => {
+    const failures: string[] = [];
+    for (const theme of ["light", "dark"] as const) {
+      const palette = theme === "light" ? light : dark;
+      const fg = palette["focus-ring"];
+      if (!fg) {
+        failures.push(`no --focus-ring in ${theme} theme`);
+        continue;
+      }
+      // Every surface a focused control can sit on, including the page background the outline is
+      // drawn against wherever it is not inside a card.
+      for (const bgToken of ["background", ...BACKGROUNDS]) {
+        const ratio = contrast(fg, palette[bgToken]);
+        if (ratio < 3) {
+          failures.push(`${theme}: --focus-ring ${fg} on --${bgToken} ${palette[bgToken]} = ${ratio}:1`);
+        }
+      }
+    }
+    expect(failures).toEqual([]);
+  });
+
+  it("the border token the outline used to borrow does not clear the line (#375)", () => {
+    // This is why the outline has its own token: the two themes' border greys are what it used to be
+    // drawn in, and neither can carry a focus indicator.
+    expect(contrast(light["border-2"], light.surface)).toBeLessThan(3);
+    expect(contrast(dark["border-2"], dark.surface)).toBeLessThan(3);
+    expect(contrast(light["border-2"], light.background)).toBeLessThan(3);
+    expect(contrast(dark["border-2"], dark.background)).toBeLessThan(3);
+  });
 
   it("the rings this fix chose clear the line and the ones it replaced do not", () => {
     expect(contrast(light["text-secondary"], light.surface)).toBeGreaterThanOrEqual(3);
