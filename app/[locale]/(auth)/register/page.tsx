@@ -20,6 +20,7 @@ import {
 import { motion } from "framer-motion";
 import { useAuth } from "@/hooks/use-auth";
 import { useTranslations } from "next-intl";
+import { USERNAME_PATTERN, USERNAME_STRIP } from "@/lib/username-availability";
 
 export default function RegisterPage() {
   const t = useTranslations();
@@ -46,7 +47,7 @@ export default function RegisterPage() {
 
   // Local format validation (instant, no DB)
   const [usernameFormatValid, setUsernameFormatValid] = useState<boolean | null>(null);
-  const usernameRegex = /^[a-z0-9_]{3,30}$/;
+  // #373: the rule lives in lib/username-availability.ts, not here.
 
   // Live confirm-password match indicator
   const confirmPasswordMatch: boolean | null =
@@ -74,7 +75,7 @@ export default function RegisterPage() {
 
   // ── Username input handler ──
   const handleUsernameChange = (e: ChangeEvent<HTMLInputElement>) => {
-    const raw = e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, "");
+    const raw = e.target.value.toLowerCase().replace(USERNAME_STRIP, "");
     setUsername(raw);
     if (error) clearError();
     if (raw.length === 0) {
@@ -82,7 +83,7 @@ export default function RegisterPage() {
       resetUsernameCheck();
       return;
     }
-    const isFormatValid = usernameRegex.test(raw);
+    const isFormatValid = USERNAME_PATTERN.test(raw);
     setUsernameFormatValid(isFormatValid);
     if (isFormatValid) {
       checkUsername(raw);

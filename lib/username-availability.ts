@@ -9,8 +9,22 @@
 // two different notions of what is available. The state machines stay in their hooks.
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+/**
+ * The username alphabet, written once (#373). Every rule below is built from this string, so the
+ * signup form, the profile form, the zod schemas and the input sanitiser cannot drift apart: before
+ * this, the same character class was written out in seven files and the only thing keeping them
+ * together was that nobody had edited one of them.
+ */
+export const USERNAME_CHARSET_CLASS = "a-z0-9_";
+
+/** The alphabet alone, for the zod schemas that enforce the length bound with `.min()` and `.max()`. */
+export const USERNAME_CHARSET = new RegExp(`^[${USERNAME_CHARSET_CLASS}]+$`);
+
 /** Lowercase letters, numbers and underscores, 3 to 30 - the rule both forms enforce. */
-export const USERNAME_PATTERN = /^[a-z0-9_]{3,30}$/;
+export const USERNAME_PATTERN = new RegExp(`^[${USERNAME_CHARSET_CLASS}]{3,30}$`);
+
+/** Anything outside the alphabet, for the register form's as-you-type sanitiser. */
+export const USERNAME_STRIP = new RegExp(`[^${USERNAME_CHARSET_CLASS}]`, "g");
 
 /** What the server says about a name: true, false, or null when it could not be answered. */
 export async function checkUsernameAvailable(

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { isSupportedCurrency } from "@/lib/money";
+import { USERNAME_CHARSET } from "@/lib/username-availability";
 
 // ── Auth ──────────────────────────────────────────────────────
 export const signInSchema = z.object({
@@ -17,7 +18,7 @@ export const signUpSchema = z.object({
     .string()
     .min(3, "Username must be at least 3 characters.")
     .max(30, "Username must be under 30 characters.")
-    .regex(/^[a-z0-9_]+$/, "Username can only contain lowercase letters, numbers, and underscores."),
+    .regex(USERNAME_CHARSET, "Username can only contain lowercase letters, numbers, and underscores."),
   fullName: z
     .string()
     .max(100, "Full name must be under 100 characters.")
@@ -55,7 +56,7 @@ export const profileEditSchema = z.object({
       .string()
       .min(3, "Username must be at least 3 characters.")
       .max(30, "Username must be under 30 characters.")
-      .regex(/^[a-z0-9_]+$/, "Username can only contain lowercase letters, numbers, and underscores.")
+      .regex(USERNAME_CHARSET, "Username can only contain lowercase letters, numbers, and underscores.")
   ),
   full_name: z
     .string()
@@ -257,7 +258,7 @@ export const friendSearchSchema = z.object({
     .string()
     .min(1, "Please enter a username to search.")
     .max(30, "Search query too long.")
-    .regex(/^[a-z0-9_]+$/, "Search by username only (lowercase letters, numbers, underscores)."),
+    .regex(USERNAME_CHARSET, "Search by username only (lowercase letters, numbers, underscores)."),
 });
 
 // ── Inferred Types ────────────────────────────────────────────
