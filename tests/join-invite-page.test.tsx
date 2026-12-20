@@ -79,6 +79,32 @@ describe("/join page states (#45)", () => {
     expect(h.replace.mock.calls.flat().join(" ")).not.toContain(TOKEN);
   });
 
+  it("renders the invite modal and nothing of its own behind it (#357)", async () => {
+    h.search.value = `?id=${GROUP}&token=${TOKEN}`;
+    signedIn();
+
+    render(<JoinRoute />);
+
+    // The invitee state is the one under test: the modal is mounted and open.
+    const modal = await screen.findByTestId("join-modal");
+    expect(modal.getAttribute("data-open")).toBe("true");
+
+    // And the page contributes no heading of its own. It used to draw an icon and an <h1> here, which
+    // the modal's scrim then dimmed into what looked like an empty screen on mobile.
+    expect(screen.queryByRole("heading")).toBeNull();
+    expect(screen.queryByText("joinPage.title")).toBeNull();
+
+    // The assertion above is only worth something if this page can render a heading at all, so the
+    // next state is the contrast: the same query finds the heading the incomplete state owns. It uses
+    // a different group id, because the invitee render above remembered this one for the tab (#34)
+    // and asking for it again would put the modal back.
+    cleanup();
+    h.search.value = `?id=${OTHER_GROUP}`;
+    render(<JoinRoute />);
+    const heading = await screen.findByRole("heading");
+    expect(heading.textContent).toBe("joinPage.incompleteTitle");
+  });
+
   it("sends a signed-out visitor to login with this invite as next, and mounts nothing", async () => {
     h.search.value = `?id=${GROUP}&token=${TOKEN}`;
     signedOut();
