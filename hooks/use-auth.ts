@@ -4,7 +4,7 @@ import { useState, useCallback, useRef, useEffect } from "react";
 import { usePathname, useRouter } from "@/i18n/navigation";
 import { currentPathWithSearch, loginHref } from "@/lib/auth/login-href";
 import { createClient } from "@/lib/supabase/client";
-import { checkUsernameAvailable, suggestUsernames } from "@/lib/username-availability";
+import { USERNAME_PATTERN, checkUsernameAvailable, suggestUsernames } from "@/lib/username-availability";
 import { validate } from "@/lib/validate";
 import { safeNextPath } from "@/lib/auth/safe-next";
 import { signInSchema, signUpSchema } from "@/lib/validations";
@@ -65,8 +65,7 @@ export function generateCandidates(base: string): string[] {
     `${base}_${shortYear}`,
   ]);
 
-  const regex = /^[a-z0-9_]{3,30}$/;
-  return [...candidates].filter((c) => regex.test(c));
+  return [...candidates].filter((c) => USERNAME_PATTERN.test(c));
 }
 
 // ─── Hook ─────────────────────────────────────────────────────
@@ -99,9 +98,8 @@ export function useAuth() {
       if (debounceRef.current) clearTimeout(debounceRef.current);
 
       const trimmed = username.trim().toLowerCase();
-      const usernameRegex = /^[a-z0-9_]{3,30}$/;
 
-      if (!trimmed || !usernameRegex.test(trimmed)) {
+      if (!trimmed || !USERNAME_PATTERN.test(trimmed)) {
         setUsernameStatus("idle");
         setUsernameSuggestions([]);
         latestCheckRef.current = "";
