@@ -24,7 +24,6 @@ vi.mock("@/i18n/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
 }));
 
-import { MembersCard } from "@/app/[locale]/dashboard/groups/[id]/_components/members-card";
 import { AddMemberModal } from "@/app/[locale]/dashboard/groups/[id]/_components/add-member-modal";
 import { SettingsModal } from "@/app/[locale]/dashboard/groups/[id]/_components/settings-modal";
 
@@ -33,7 +32,6 @@ const OWNED = [
   "app/[locale]/dashboard/groups/new/page.tsx",
   "app/[locale]/dashboard/groups/[id]/_components/add-member-modal.tsx",
   "app/[locale]/dashboard/groups/[id]/_components/settings-modal.tsx",
-  "app/[locale]/dashboard/groups/[id]/_components/members-card.tsx",
   "app/[locale]/dashboard/groups/[id]/_components/members-tab.tsx",
 ];
 
@@ -88,24 +86,6 @@ describe("the group and membership surfaces carry no palette colour", () => {
     const source = stripComments(readFileSync(join(root, rel), "utf8"));
     const offenders = [...(source.match(PALETTE_ANY) ?? []), ...(source.match(PALETTE_ARBITRARY) ?? [])];
     expect(offenders, `palette utilities still present in ${rel}: ${[...new Set(offenders)].join(", ")}`).toEqual([]);
-  });
-
-  it("members card renders on tokens, with the add action on the primitive", () => {
-    const { container } = render(
-      <MembersCard
-        members={[member as never, { ...member, id: "m2", username: "kim", display_name: "Kim" } as never]}
-        group={group as never}
-        isOwner
-        onOpenAddModal={() => {}}
-        onRemoveMember={() => {}}
-      />
-    );
-    const { ours, avatar } = chromaticOutsideAvatar(container);
-    expect(ours).toEqual([]);
-    // the exclusion is live: the shared avatar really does render a palette gradient here
-    expect(avatar.length).toBeGreaterThan(0);
-    const buttons = Array.from(container.querySelectorAll("button")).map((b) => b.className);
-    expect(buttons.some((c) => /\bbg-text-primary\b/.test(c) && /active:scale-\[0\.98\]/.test(c))).toBe(true);
   });
 
   it("add-member modal renders on tokens, with the add action on the primitive", () => {
