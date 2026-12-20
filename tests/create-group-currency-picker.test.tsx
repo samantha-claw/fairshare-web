@@ -3,8 +3,8 @@
 // options, Escape must close it and hand focus back to the trigger, and choosing an option must
 // reach the page. These assertions drive the rendered page rather than reading its source, because
 // the picker's ARIA comes from Radix Popover and would otherwise be a claim about a library.
-import { describe, expect, it, vi, beforeAll } from "vitest";
-import { act, fireEvent, render } from "@testing-library/react";
+import { describe, expect, it, vi, beforeAll, afterEach } from "vitest";
+import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 
 vi.mock("@/i18n/navigation", () => {
   const router = { push: () => {}, replace: () => {}, refresh: () => {} };
@@ -33,6 +33,13 @@ vi.mock("@/lib/supabase/client", () => {
 });
 
 import CreateGroupPage from "@/app/[locale]/dashboard/groups/new/page";
+
+// Nothing here unmounts for us: the config sets no globals and no setup file, so Testing Library's
+// automatic cleanup never registers. Without this, every case in this file leaves its tree mounted
+// and the document-level lookups below can find a previous case's listbox.
+afterEach(() => {
+  cleanup();
+});
 
 // Radix's popper measures its anchor with ResizeObserver, which jsdom does not implement.
 beforeAll(() => {
@@ -164,7 +171,14 @@ describe("#383 the currency picker without a mouse", () => {
 
     expect(document.querySelector('[role="listbox"]'), "Escape left the list open").toBeNull();
     expect(trigger(container).getAttribute("aria-expanded")).toBe("false");
-    expect(document.activeElement).toBe(trigger(container));
+
+    // Radix restores focus in a timer, not in the same tick: in a browser the sequence is list
+    // closed with focus on body, then focus on the trigger one macrotask later. Reading
+    // activeElement straight after act() therefore races the restore and sees body on a slower
+    // machine. This waits for the restore rather than assuming it already happened.
+    await waitFor(() => {
+      expect(document.activeElement).toBe(trigger(container));
+    });
   });
 
   it("takes the highlighted option with Enter, and the trigger shows it", async () => {
