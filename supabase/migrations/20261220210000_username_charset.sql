@@ -47,7 +47,7 @@ AS $function$
 $function$;
 
 COMMENT ON FUNCTION public.username_charset_ok(text) IS
-  '#382: the username alphabet, in one place. public.username_available() reads it; a column-level rule, if the owner asks for one, would use the same function.';
+  '#382: the username alphabet, in one place. public.username_available() reads it; a column-level rule, if the owner asks for one, would use the same function. The app keeps its own copy in lib/username-availability.ts (USERNAME_CHARSET_CLASS) - a change to either side needs the other, and tests/username-alphabet-sql-parity.test.ts fails until both agree.';
 
 REVOKE ALL ON FUNCTION public.username_charset_ok(text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.username_charset_ok(text) TO authenticated;
