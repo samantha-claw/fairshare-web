@@ -1360,10 +1360,5 @@
     "deniedHint": "To enable, click the lock icon in your address bar and allow notifications",
     "enableAria": "Enable push notifications",
     "disableAria": "Disable push notifications"
-  },
-  "membersCard": {
-    "title": "Members",
-    "owner": "Owner",
-    "remove": "Remove"
   }
 }
