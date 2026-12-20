@@ -13,6 +13,10 @@
   --border: #E4E4E4;
   --border-2: #D1D1D1;
 
+  /* Focus (#375). Its own token, not a border: the outline is the only focus indicator on any
+     control that sets no ring of its own, and a border grey cannot carry that signal. */
+  --focus-ring: #666666;
+
   /* Text */
   --text-primary: #111111;
   --text-secondary: #666666;
@@ -40,6 +44,7 @@ html.dark {
   --surface-2: #222222;
   --border: #2A2A2A;
   --border-2: #333333;
+  --focus-ring: #888888;
   --text-primary: #F0F0F0;
   --text-secondary: #888888;
   --text-tertiary: #555555;
@@ -63,6 +68,7 @@ html.dark {
   --color-surface-2: var(--surface-2);
   --color-border: var(--border);
   --color-border-2: var(--border-2);
+  --color-focus-ring: var(--focus-ring);
   --color-text-primary: var(--text-primary);
   --color-text-secondary: var(--text-secondary);
   --color-text-tertiary: var(--text-tertiary);
@@ -104,7 +110,7 @@ body {
    🎨 FOCUS — neutral outline, NO green glow
    ========================================== */
 *:focus-visible {
-  outline: 2px solid var(--border-2);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 
