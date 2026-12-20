@@ -500,6 +500,10 @@
     "membersCount": "{count} Member{count, plural, =1 {} other {s}}",
     "createdLabel": "Created"
   },
+  "groupActions": {
+    "addExpense": "Add Expense",
+    "settleUp": "Settle Up"
+  },
   "groupDetail": {
     "share": "Share",
     "subtitle": "Expenses, balances and settlements",

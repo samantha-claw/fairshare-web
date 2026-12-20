@@ -64,7 +64,10 @@ export function FloatingActionMenu({
               damping: 20,
               delay: 0.05,
             }}
-            className="absolute bottom-16 right-0"
+            // #346: `right-0` inside an `end-4` root put the menu off the left edge in Arabic - the
+            // physical property anchored to the FAB's right while the FAB itself sits on the left, so
+            // both items hung 40px outside a 390px viewport. Same shape as #73, one level in.
+            className="absolute bottom-16 end-0"
           >
             <div className="flex flex-col items-end gap-2">
               {options.map((option, index) => (
@@ -78,7 +81,9 @@ export function FloatingActionMenu({
                     delay: index * 0.05,
                   }}
                   onClick={option.onClick}
-                  className="flex items-center gap-2 rounded-xl bg-surface border border-border px-4 py-2.5 text-sm font-medium text-text-primary shadow-lg backdrop-blur-sm transition-all hover:bg-surface-2"
+                  // #346: the labels are actions now ("Add Expense", "Settle Up") rather than the short
+                  // tab names, and at 390 wide they wrapped onto two lines inside a right-anchored pill.
+                  className="flex items-center gap-2 whitespace-nowrap rounded-xl bg-surface border border-border px-4 py-2.5 text-sm font-medium text-text-primary shadow-lg backdrop-blur-sm transition-all hover:bg-surface-2"
                 >
                   {option.Icon}
                   <span>{option.label}</span>

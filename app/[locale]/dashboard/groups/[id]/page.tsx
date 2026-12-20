@@ -150,14 +150,18 @@ export default function GroupDetailsPage() {
       : "";
 
   /* ── FAB Options ─────────────────────────────────────── */
+  // #346: these are actions, not the tabs above them. Reusing `groupTabs.*` made the primary action
+  // read "Expenses", which is navigation, and it duplicated the tab name two rows up. The pair lives
+  // in its own `groupActions` block so both languages say what the action does: Arabic `balances.settleUp`
+  // is "تسوية" against a tab that reads "التسوية", which is the same collision in another alphabet.
   const fabOptions = [
     {
-      label: t('groupTabs.expenses'),
+      label: t('groupActions.addExpense'),
       onClick: expenseCtl.openAddExpenseModal,
       Icon: <Receipt className="h-4 w-4" />,
     },
     {
-      label: t('groupTabs.settle'),
+      label: t('groupActions.settleUp'),
       onClick: settleCtl.openSettleUpModal,
       Icon: <Handshake className="h-4 w-4" />,
     },
