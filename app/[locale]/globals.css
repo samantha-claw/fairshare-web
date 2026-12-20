@@ -27,6 +27,9 @@
   --positive-bg: rgba(22, 163, 74, 0.08);
   --negative: #DC2626;
   --negative-bg: rgba(220, 38, 38, 0.08);
+  /* Error copy. --negative is also a button background under light text, so a dark-mode
+     value that clears 4.5:1 would have washed those buttons out; text gets its own token. */
+  --text-danger: #DC2626;
 
   /* Sidebar (theme-aware) */
   --sidebar-bg: #F2F2F2;
@@ -48,6 +51,7 @@ html.dark {
   --text-primary: #F0F0F0;
   --text-secondary: #888888;
   --text-tertiary: #555555;
+  --text-danger: #F87171;
 
   /* Sidebar (dark mode) */
   --sidebar-bg: #141414;
@@ -72,6 +76,7 @@ html.dark {
   --color-text-primary: var(--text-primary);
   --color-text-secondary: var(--text-secondary);
   --color-text-tertiary: var(--text-tertiary);
+  --color-text-danger: var(--text-danger);
   --color-positive: var(--positive);
   --color-positive-bg: var(--positive-bg);
   --color-negative: var(--negative);

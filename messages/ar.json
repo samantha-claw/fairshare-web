@@ -575,6 +575,7 @@
     "subtitle": "كل مجموعاتك في مكان واحد",
     "newGroup": "مجموعة جديدة",
     "searchPlaceholder": "البحث في المجموعات...",
+    "searchCurrenciesPlaceholder": "البحث عن عملة...",
     "sortByName": "الاسم",
     "sortByActivity": "النشاط الأخير",
     "sortByCashflow": "التدفق المالي",
@@ -605,8 +606,8 @@
     "noFriendsYet": "لا أصدقاء بعد",
     "noFriendsHint": "أضف أصدقاء أولاً، ثم ادعُهم إلى المجموعات.",
     "noFriendsMatch": "لا أصدقاء يطابقون \"{search}\"",
-    "summaryNote": "جميع النفقات في هذه المجموعة ستُتتبع بـ {currency}. يمكنك تغيير العملة لاحقاً في إعدادات المجموعة. {count} {friends} سيُضافون تلقائياً.",
-    "friend": "{count, plural, =1 {صديق} =2 {صديقان} few {أصدقاء} many {صديقًا} other {صديق}}",
+    "summaryNotePrefix": "جميع النفقات في هذه المجموعة ستُتتبع بـ {currency}. يمكنك تغيير العملة لاحقاً في إعدادات المجموعة.",
+    "friendsAdded": "{count, plural, zero {لن يُضاف أي صديق تلقائياً.} one {سيُضاف صديق واحد تلقائياً.} two {سيُضاف صديقان تلقائياً.} few {سيُضاف {countText} أصدقاء تلقائياً.} many {سيُضاف {countText} صديقاً تلقائياً.} other {سيُضاف {countText} صديق تلقائياً.}}",
     "creating": "جاري الإنشاء…",
     "createButton": "إنشاء المجموعة",
     "noCurrenciesFound": "لا توجد عملات",
@@ -1359,10 +1360,5 @@
     "deniedHint": "لتفعيلها، انقر على أيقونة القفل في شريط العنوان واسمح بالإشعارات",
     "enableAria": "تفعيل الإشعارات",
     "disableAria": "إيقاف الإشعارات"
-  },
-  "membersCard": {
-    "title": "الأعضاء",
-    "owner": "المالك",
-    "remove": "إزالة"
   }
 }

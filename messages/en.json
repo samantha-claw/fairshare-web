@@ -575,6 +575,7 @@
     "subtitle": "All your groups in one place",
     "newGroup": "New Group",
     "searchPlaceholder": "Search groups...",
+    "searchCurrenciesPlaceholder": "Search currencies...",
     "sortByName": "Name",
     "sortByActivity": "Recent Activity",
     "sortByCashflow": "Cash Flow",
@@ -605,8 +606,8 @@
     "noFriendsYet": "No friends yet",
     "noFriendsHint": "Add friends first, then invite them to groups.",
     "noFriendsMatch": "No friends match \"{search}\"",
-    "summaryNote": "All expenses in this group will be tracked in {currency}. You can change the currency later in group settings. {count} {friends} will be added automatically.",
-    "friend": "{count, plural, =1 {friend} other {friends}}",
+    "summaryNotePrefix": "All expenses in this group will be tracked in {currency}. You can change the currency later in group settings.",
+    "friendsAdded": "{count, plural, one {1 friend will be added automatically.} other {{countText} friends will be added automatically.}}",
     "creating": "Creating\u2026",
     "createButton": "Create Group",
     "noCurrenciesFound": "No currencies found",
@@ -1359,10 +1360,5 @@
     "deniedHint": "To enable, click the lock icon in your address bar and allow notifications",
     "enableAria": "Enable push notifications",
     "disableAria": "Disable push notifications"
-  },
-  "membersCard": {
-    "title": "Members",
-    "owner": "Owner",
-    "remove": "Remove"
   }
 }
