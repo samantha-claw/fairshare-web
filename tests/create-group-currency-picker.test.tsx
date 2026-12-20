@@ -58,16 +58,23 @@ function trigger(container: HTMLElement): HTMLButtonElement {
 }
 
 async function renderPage() {
-  const { container } = render(<CreateGroupPage />);
+  const { container, unmount } = render(<CreateGroupPage />);
   await act(async () => {
     await Promise.resolve();
   });
-  return container;
+  return { container, unmount };
+}
+
+function highlightedOption(container: HTMLElement): string | null {
+  const search = container.ownerDocument.querySelector('input[role="combobox"]');
+  const id = search?.getAttribute("aria-activedescendant");
+  if (!id) return null;
+  return container.ownerDocument.getElementById(id)?.textContent?.replace(/\s+/g, " ").trim() ?? null;
 }
 
 describe("#383 the currency picker without a mouse", () => {
   it("opens onto a listbox of options, with focus in the search field", async () => {
-    const container = await renderPage();
+    const { container } = await renderPage();
     const button = trigger(container);
     expect(button.getAttribute("aria-expanded")).toBe("false");
 
@@ -88,7 +95,7 @@ describe("#383 the currency picker without a mouse", () => {
   });
 
   it("opens from the keyboard, which is how a keyboard user gets in at all", async () => {
-    const container = await renderPage();
+    const { container } = await renderPage();
     const button = trigger(container);
     button.focus();
 
@@ -101,8 +108,48 @@ describe("#383 the currency picker without a mouse", () => {
     expect(document.activeElement?.getAttribute("role")).toBe("combobox");
   });
 
+  // The trigger shows USD. Opening must put the highlight on USD, or a keyboard user who opens
+  // with Enter and presses Enter again silently changes the group's currency to the first row.
+  it("highlights the currency already chosen, whichever way it was opened", async () => {
+    const pointer = await renderPage();
+    await act(async () => {
+      fireEvent.click(trigger(pointer.container));
+    });
+    const afterPointer = highlightedOption(pointer.container);
+    expect(afterPointer, "the pointer open highlighted nothing").not.toBeNull();
+    expect(afterPointer).toContain("USD");
+    pointer.unmount();
+
+    const keyboard = await renderPage();
+    const button = trigger(keyboard.container);
+    button.focus();
+    await act(async () => {
+      fireEvent.keyDown(button, { key: "Enter", code: "Enter" });
+    });
+    const afterKeyboard = highlightedOption(keyboard.container);
+
+    expect(afterKeyboard).toBe(afterPointer);
+  });
+
+  // The portal is the fix for the panel sitting behind the fixed bottom bar. Without these two
+  // assertions the suite stays green if someone deletes Popover.Portal to simplify the JSX.
+  it("keeps the list out of the page's own tree, and takes it with it on unmount", async () => {
+    const { container, unmount } = await renderPage();
+    await act(async () => {
+      fireEvent.click(trigger(container));
+    });
+
+    const listbox = document.querySelector('[role="listbox"]');
+    expect(listbox).not.toBeNull();
+    expect(container.contains(listbox), "the list is rendered inside the page, not portalled").toBe(false);
+
+    unmount();
+    expect(document.querySelector('[role="listbox"]'), "the list outlived the page").toBeNull();
+    expect(document.querySelector('[role="option"]')).toBeNull();
+  });
+
   it("closes on Escape and gives focus back to the trigger", async () => {
-    const container = await renderPage();
+    const { container } = await renderPage();
     const button = trigger(container);
 
     await act(async () => {
@@ -121,7 +168,7 @@ describe("#383 the currency picker without a mouse", () => {
   });
 
   it("takes the highlighted option with Enter, and the trigger shows it", async () => {
-    const container = await renderPage();
+    const { container } = await renderPage();
     const button = trigger(container);
 
     await act(async () => {

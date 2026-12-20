@@ -162,7 +162,10 @@ function CurrencyDropdown({
               // assumed. preventDefault stops the click from toggling it straight back shut.
               if (event.key === "Enter" || event.key === " ") {
                 event.preventDefault();
-                if (!open) setOpen(true);
+                // The same open path the pointer takes, so the highlight starts on the currency
+                // already chosen rather than on the first row: a keyboard user who opens and
+                // presses Enter again must confirm what the trigger shows, not replace it.
+                if (!open) handleOpenChange(true);
               }
             }}
             className={`flex w-full items-center gap-3 rounded-2xl border bg-surface-2/50 px-4 py-3 text-start text-sm transition-all duration-200 focus:bg-surface focus:outline-none focus:ring-2 ${
