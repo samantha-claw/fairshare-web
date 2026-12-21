@@ -1,0 +1,101 @@
+// @vitest-environment jsdom
+// #400: the fix has two halves and this covers the half the mapping test could not - what actually
+// reaches the screen. A rejected save used to put the exception's own words in the form's error
+// banner, so a person read "TypeError: Failed to fetch".
+//
+// This renders the page with the hook's error state controlled and asserts the banner text: the
+// translated sentence for a code we know, and never the raw string, whatever string it is.
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, render, screen } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
+const h = vi.hoisted(() => ({ errors: {} as Record<string, string> }));
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }),
+  usePathname: () => "/en/dashboard/profile/edit",
+  useSearchParams: () => new URLSearchParams(),
+}));
+vi.mock("@/i18n/navigation", () => ({
+  Link: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  usePathname: () => "/en/dashboard/profile/edit",
+}));
+vi.mock("@/lib/supabase/client", () => ({ createClient: () => ({}) }));
+vi.mock("@/hooks/use-username-availability", () => ({
+  useUsernameAvailability: () => ({ state: "idle", suggestions: [], check: vi.fn(), choose: vi.fn() }),
+}));
+vi.mock("@/hooks/use-auth", () => ({ generateCandidates: () => [] }));
+vi.mock("@/hooks/use-profile-edit", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/hooks/use-profile-edit")>();
+  return {
+    ...actual,
+    useProfileEdit: () => ({
+      formData: {
+        display_name: "khaled",
+        username: "7play_519",
+        full_name: "khaled",
+        bio: "",
+        avatar_url: "",
+      },
+      errors: h.errors,
+      saving: false,
+      saveSuccess: false,
+      updateField: vi.fn(),
+      handleSave: vi.fn(),
+      handleReset: vi.fn(),
+      handleAvatarChange: vi.fn(),
+      handleAvatarRemove: vi.fn(),
+      avatarPreview: null,
+      avatarPreviewUrl: null,
+      avatarFile: null,
+      avatarRemoved: false,
+      loading: false,
+      avatarUploading: false,
+      originalData: {},
+    }),
+  };
+});
+
+import EditProfilePage from "@/app/[locale]/dashboard/profile/edit/page";
+import { PROFILE_SAVE_FAILED, PROFILE_UPDATE_FAILED } from "@/hooks/use-profile-edit";
+
+const messages = JSON.parse(readFileSync(resolve(process.cwd(), "messages/en.json"), "utf8"));
+
+function renderPage(errors: Record<string, string>) {
+  h.errors = errors;
+  return render(
+    <NextIntlClientProvider locale="en" messages={messages}>
+      <EditProfilePage />
+    </NextIntlClientProvider>
+  );
+}
+
+afterEach(cleanup);
+
+describe("#400 the save-error banner shows our sentence and never the exception", () => {
+  it("renders the translated sentence for the save-failed code", () => {
+    renderPage({ general: PROFILE_SAVE_FAILED });
+
+    expect(screen.getByText(messages.profileEdit.profileSaveFailed)).toBeTruthy();
+  });
+
+  it("still renders the update-failed sentence for its own code", () => {
+    renderPage({ general: PROFILE_UPDATE_FAILED });
+
+    expect(screen.getByText(messages.profileEdit.profileUpdateFailed)).toBeTruthy();
+  });
+
+  it("never puts a raw exception message on the screen", () => {
+    // What the hook would set if the fallback ever came back: the browser's own words.
+    const raw = "TypeError: Failed to fetch";
+    const { container } = renderPage({ general: raw });
+
+    expect(container.textContent).not.toContain("TypeError");
+    expect(container.textContent).not.toContain("Failed to fetch");
+    // And the reader still gets a sentence they can act on.
+    expect(screen.getByText(messages.profileEdit.profileSaveFailed)).toBeTruthy();
+  });
+});

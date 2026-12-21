@@ -8,7 +8,6 @@ import {
   useProfileEdit,
   USERNAME_TAKEN,
   AVATAR_DELETE_FAILED,
-  PROFILE_SAVE_FAILED,
   PROFILE_UPDATE_FAILED,
 } from "@/hooks/use-profile-edit";
 import { Spinner } from "@/components/ui/spinner";
@@ -373,11 +372,12 @@ export default function EditProfilePage() {
             <div className="mb-6 flex items-center gap-2 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3">
               <AlertCircle className="h-4 w-4 flex-shrink-0 text-rose-500" />
               <p className="text-sm font-medium text-rose-700">
+                {/* #400: only our own sentences reach this line. A code we know gets its sentence,
+                    and anything else - a stray string, an exception that slipped through - gets the
+                    generic one rather than being printed. */}
                 {e.errors.general === PROFILE_UPDATE_FAILED
                   ? t("profileUpdateFailed")
-                  : e.errors.general === PROFILE_SAVE_FAILED
-                  ? t("profileSaveFailed")
-                  : e.errors.general}
+                  : t("profileSaveFailed")}
               </p>
             </div>
           )}
