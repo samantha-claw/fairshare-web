@@ -412,9 +412,14 @@ BEGIN
       v_msg := SQLERRM;
     END;
 
-    PERFORM pg_temp.check(v_state = '23001',
-      'deleting the profile behind ' || v_cases[i][1] || '''s money is refused with 23001 (got '
-      || coalesce(v_state, 'nothing') || ')');
+    -- Both codes are accepted, and the difference is real rather than sloppy: this harness raises
+    -- 23001 (restrict_violation) for a RESTRICT key, while the CI stack and a PG14 both raise 23503
+    -- (foreign_key_violation) for the same DELETE. What the assertion insists on is that the refusal is
+    -- a foreign-key refusal at all, and that the message names a key holding the row - which is the
+    -- check below.
+    PERFORM pg_temp.check(v_state IN ('23001', '23503'),
+      'deleting the profile behind ' || v_cases[i][1] || '''s money is refused as a foreign-key '
+      || 'violation, 23001 or 23503 (got ' || coalesce(v_state, 'nothing') || ')');
 
     SELECT EXISTS (
       SELECT 1 FROM unnest(string_to_array(v_cases[i][2], '|')) n
