@@ -2,6 +2,16 @@ import { z } from "zod";
 import { isPinnedCurrency } from "@/lib/currencies";
 import { USERNAME_CHARSET } from "@/lib/username-availability";
 
+// No eval, on purpose (#337). Zod's fast path probes `new Function` and then compiles a validator
+// with it. The app's CSP allows scripts only by nonce and never 'unsafe-eval', so both calls are
+// blocked, and a blocked call is reported as a `securitypolicyviolation` even though zod swallows
+// the throw and falls back to the interpreter - so the parse works and the console fills with
+// violations that read like a broken policy. `jitless` skips the probe and the compile. It is set
+// here because this module is where the schemas are built, and it runs before any of them parses;
+// zod keeps the flag on `globalThis`, so it covers every bundled copy. The server pays the same
+// interpreter cost, which does not matter at these schema sizes.
+z.config({ jitless: true });
+
 // ── Auth ──────────────────────────────────────────────────────
 export const signInSchema = z.object({
   email: z

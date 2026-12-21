@@ -13,6 +13,7 @@ import {
   supabaseOrigins,
 } from "@/lib/security-headers";
 import { directiveValue, hasRemoteOrigin, isAllowedBy } from "./fixtures/csp";
+import { httpsHosts } from "./fixtures/source-scan";
 
 const NONCE = "dGVzdC1ub25jZS0xMjM0";
 const SUPABASE = "https://abcdefghijklmnop.supabase.co";
@@ -127,14 +128,30 @@ describe("#32 the CSP keeps the app's images, fonts and framing rules", () => {
   });
 });
 
-describe("#32 every remote origin in the source is allowed by the policy", () => {
-  // The guard that bites: add a remote image, stylesheet or fetch to a new host and this fails
-  // until the host is added to lib/security-headers.ts (or to IGNORED_HOSTS with a reason).
+describe("#32 every remote origin in the source is allowed by the directive that needs it", () => {
+  // The guard that bites: add a remote image, stylesheet or font on a new host and this fails until
+  // the host is classified below and allowed by that directive in lib/security-headers.ts.
   const SCANNED_DIRS = ["app", "components", "hooks", "lib", "providers", "contexts"];
   const IGNORED_HOSTS = new Set<string>([
     // Nothing ignored today. Add a host here only for a URL that is not fetched or rendered, such
     // as one in a comment, and say why next to it.
   ]);
+
+  // Which directive has to carry each host, from what the code does with it (#337). A host is not
+  // "allowed" because some directive allows it: the browser consults the one directive that governs
+  // the request, so a font host that appears only in img-src is a broken page, not a covered host.
+  // The union of the three carriers used to be checked here, which could not tell the difference.
+  const HOST_DIRECTIVE: Record<string, string[]> = {
+    // Group cover art, rendered in <img src> in groups-bento-grid.tsx.
+    "images.unsplash.com": ["img-src"],
+    // Fallback avatars, rendered in <img src> in friend-card.tsx and friends/add/page.tsx.
+    "api.dicebear.com": ["img-src"],
+    // The Material Icons stylesheet linked in app/layout.tsx.
+    "fonts.googleapis.com": ["style-src"],
+    // The font files that stylesheet pulls in.
+    "fonts.gstatic.com": ["font-src"],
+  };
+  const REMOTE_CARRIERS = ["img-src", "style-src", "font-src"];
 
   function sourceFiles(dir: string): string[] {
     const full = path.join(process.cwd(), dir);
@@ -150,33 +167,45 @@ describe("#32 every remote origin in the source is allowed by the policy", () =>
     const hosts = new Set<string>();
     for (const file of SCANNED_DIRS.flatMap(sourceFiles)) {
       const source = fs.readFileSync(path.join(process.cwd(), file), "utf8");
-      // Comment-only lines are skipped: a URL in a comment is not fetched or rendered, and several
-      // guards in lib/ name a hostile lookalike host to explain what they refuse (for example
-      // lib/avatar-path.ts explains why a host is matched exactly rather than as a substring). A host
-      // in real code still counts.
-      const code = source
-        .split("\n")
-        .filter((line) => {
-          const trimmed = line.trim();
-          return !(trimmed.startsWith("//") || trimmed.startsWith("*") || trimmed.startsWith("/*"));
-        })
-        .join("\n");
-      for (const match of code.matchAll(/https:\/\/([a-zA-Z0-9.-]+)/g)) {
-        hosts.add(match[1]);
-      }
+      // Comments are stripped rather than skipped by line prefix (#337): a URL in a trailing comment
+      // is not a host the app uses, and a URL inside a multi-line string is, even when its line
+      // starts with `//`. tests/source-scan.test.ts pins both directions.
+      for (const host of httpsHosts(source)) hosts.add(host);
     }
 
-    // Matched against the directives that may carry a remote origin, using the CSP host-source rules
-    // rather than a substring of the whole policy: a host in the wrong directive is not "allowed".
     const source = policy();
-    const carriers = ["img-src", "style-src", "font-src"].map((name) =>
-      directiveValue(source, name)
-    );
-    const missing = [...hosts]
-      .filter((host) => !IGNORED_HOSTS.has(host))
-      .filter((host) => !carriers.some((directive) => isAllowedBy(directive, `https://${host}/x`)));
 
+    // A host has to be classified before it can be checked. Without this, a host nobody has thought
+    // about would pass as long as any of the three directives happened to allow it.
+    const unclassified = [...hosts].filter(
+      (host) => !IGNORED_HOSTS.has(host) && !HOST_DIRECTIVE[host]
+    );
+    expect(
+      unclassified,
+      "classify each host in HOST_DIRECTIVE with the directive that carries it, then allow it there in lib/security-headers.ts"
+    ).toEqual([]);
+
+    // Each host has to be allowed by the directive that actually carries it. Matched with the CSP
+    // host-source rules rather than a substring of the whole policy.
+    const missing = [...hosts]
+      .filter((host) => !IGNORED_HOSTS.has(host) && HOST_DIRECTIVE[host])
+      .flatMap((host) =>
+        HOST_DIRECTIVE[host]
+          .filter((name) => !isAllowedBy(directiveValue(source, name), `https://${host}/x`))
+          .map((name) => `${host} is used as ${name}, which does not allow it`)
+      );
     expect(missing).toEqual([]);
+
+    // And the other way round: a host sitting in a directive that does not use it widens the policy
+    // for nothing. This is the check the union of carriers could not make.
+    const stray = [...hosts]
+      .filter((host) => HOST_DIRECTIVE[host])
+      .flatMap((host) =>
+        REMOTE_CARRIERS.filter((name) => !HOST_DIRECTIVE[host].includes(name))
+          .filter((name) => isAllowedBy(directiveValue(source, name), `https://${host}/x`))
+          .map((name) => `${host} is in ${name}, which does not use it`)
+      );
+    expect(stray).toEqual([]);
 
     // And the sharp end: nothing the app names may reach script-src, which is where a wrong entry
     // turns a policy into a hole. Its only entries are the nonce, 'self' and (in development) eval.
