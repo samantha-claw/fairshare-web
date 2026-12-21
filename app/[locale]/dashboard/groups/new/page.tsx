@@ -6,6 +6,7 @@
 import { Button } from "@/components/ui/button";
 import { useCreateGroup } from "@/hooks/use-create-group";
 import { createGroupErrorLabel } from "@/lib/groups/create-group-error";
+import type { Currency } from "@/lib/currencies";
 import { GROUP_NAME_MAX_LENGTH } from "@/lib/validations";
 import { Spinner } from "@/components/ui/spinner";
 import { Avatar } from "@/components/ui/avatar";
@@ -59,9 +60,10 @@ function CreateGroupSkeleton() {
 // ==========================================
 
 interface CurrencyDropdownProps {
-  currencies: { code: string; label: string; symbol: string; flag: string }[];
+  // Read-only because it is the app's single pinned list (#391), not a copy the dropdown may edit.
+  currencies: readonly Currency[];
   selected: string;
-  selectedCurrency: { code: string; label: string; symbol: string; flag: string };
+  selectedCurrency: Currency;
   onSelect: (code: string) => void;
   error?: string;
 }
