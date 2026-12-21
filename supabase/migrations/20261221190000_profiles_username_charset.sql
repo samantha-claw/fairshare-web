@@ -2,9 +2,17 @@
 --
 -- THE DECISION, AND WHOSE IT IS. #387 moved the alphabet into `public.username_charset_ok(text)` and
 -- pointed `public.username_available(text)` at it, and deliberately stopped there: a column-level rule
--- makes `Khaled` unstorable, which is a product decision rather than a drift fix. Mustafa ruled on
--- 2026-12-21 that the CHECK goes on, as this separate follow-up, and that #387 stays the drift half
--- only. This migration is that ruling and nothing else.
+-- makes `Khaled` unstorable, which is a product decision rather than a drift fix. The decision to put
+-- it on the column is LEAD's, taken within the standing delegation over development, the Dev Copy and
+-- the backlog - not Production, real user data, secrets or billing - so it needs no owner's words of
+-- its own. The attribution of a direct owner ruling for it is unverified from this lane, and does not
+-- affect the decision either way: what this migration implements is the delegated call.
+--
+-- ORDER, AND WHY IT IS 190000. This runs after `20261221180000_username_normalise`, and that order is
+-- what makes the rule safe for new signups: the trigger now normalises every generated name into this
+-- alphabet, so the CHECK refuses only what no path should have written. The fallback the normaliser
+-- produces (`user_` plus eight hex digits) and the suffixed name at the 30-character bound (23 + 1 +
+-- 6) are both inside this rule, and the suite pins exactly that.
 --
 -- WHY IT MATTERS EVEN THOUGH THE RPC ALREADY REFUSES. `username_available` is a check a caller may
 -- skip. `handle_new_user()`, the backfill, an import, an admin statement or a future integration can
