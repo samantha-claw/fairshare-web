@@ -345,7 +345,7 @@ function DashboardCategoryChart({
 // ═══════════════════════════════════════════════════
 //  🕒 RECENT ACTIVITY LIST
 // ═══════════════════════════════════════════════════
-function RecentActivityList({
+export function RecentActivityList({
   expenses,
   currency,
 }: {
@@ -388,7 +388,12 @@ function RecentActivityList({
       <div className="space-y-1.5">
         {expenses.slice(0, 5).map((exp, i) => {
           const info = getCategoryInfo(exp.category);
-          const expCurrency = exp.currency || currency;
+          // #398: the row's own currency first, then its group's. The RPC nests it under
+          // `expense_group` (migration 20261217063000 added it for exactly this), so the bare
+          // `exp.currency` never exists and the widget's single display currency used to win for
+          // every row - which relabelled a USD expense as SDG the moment a second-currency group
+          // existed. `??` and not `||`: an empty string is a value to skip past, not to coerce.
+          const expCurrency = exp.currency ?? exp.expense_group?.currency ?? currency;
           const date = new Date(exp.created_at);
           const now = new Date();
           const diffMs = now.getTime() - date.getTime();
