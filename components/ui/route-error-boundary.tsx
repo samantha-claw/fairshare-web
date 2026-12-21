@@ -34,31 +34,42 @@ export function RouteErrorBoundary({
           {t("errorLoading", { context: t(`context_${context}`) })}
         </p>
 
-        {/* 🚨 شاشة كشف التفاصيل (Debugger) 🚨 */}
-        <details className="mt-4 w-full rounded-xl bg-red-50 p-4 text-left border border-red-200" open>
-          <summary className="cursor-pointer text-sm font-bold text-red-700 outline-none">
-            🚨 {t("errorDetails")}
-          </summary>
-          <div className="mt-3 text-xs text-red-900">
-            <p className="font-bold border-b border-red-200 pb-1 mb-2">{t("message")}</p>
-            <p className="whitespace-pre-wrap font-mono mb-4 text-sm font-semibold">{error.message}</p>
+        {/* 🚨 شاشة كشف التفاصيل (Debugger) 🚨 — local builds only. In production the raw
+            exception is internal: it names files, modules and stored values, and the person reading
+            the screen can do nothing with it. What they get instead is the digest, which is the one
+            piece that lets support find the matching server log. */}
+        {isDev && (
+          <details className="mt-4 w-full rounded-xl bg-red-50 p-4 text-left border border-red-200" open>
+            <summary className="cursor-pointer text-sm font-bold text-red-700 outline-none">
+              🚨 {t("errorDetails")}
+            </summary>
+            <div className="mt-3 text-xs text-red-900">
+              <p className="font-bold border-b border-red-200 pb-1 mb-2">{t("message")}</p>
+              <p className="whitespace-pre-wrap font-mono mb-4 text-sm font-semibold">{error.message}</p>
 
-            {isDev && error.stack && (
-              <>
-                <p className="font-bold border-b border-red-200 pb-1 mb-2">{t("stackTrace")}</p>
-                <pre className="max-h-60 overflow-auto whitespace-pre-wrap font-mono bg-surface p-3 rounded border border-red-100">
-                  {error.stack}
-                </pre>
-              </>
-            )}
+              {error.stack && (
+                <>
+                  <p className="font-bold border-b border-red-200 pb-1 mb-2">{t("stackTrace")}</p>
+                  <pre className="max-h-60 overflow-auto whitespace-pre-wrap font-mono bg-surface p-3 rounded border border-red-100">
+                    {error.stack}
+                  </pre>
+                </>
+              )}
 
-            {isDev && error.digest && (
-              <p className="mt-4 font-mono text-text-secondary border-t border-red-200 pt-2">
-                {t("digest")} {error.digest}
-              </p>
-            )}
-          </div>
-        </details>
+              {error.digest && (
+                <p className="mt-4 font-mono text-text-secondary border-t border-red-200 pt-2">
+                  {t("digest")} {error.digest}
+                </p>
+              )}
+            </div>
+          </details>
+        )}
+
+        {!isDev && error.digest && (
+          <p className="mt-4 font-mono text-xs text-text-secondary">
+            {t("digest")} {error.digest}
+          </p>
+        )}
 
         <div className="mt-6 flex gap-3">
           <button

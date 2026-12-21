@@ -9,6 +9,7 @@ import { currentPathWithSearch, loginHref } from "@/lib/auth/login-href";
 import { createClient } from "@/lib/supabase/client";
 import { validate } from "@/lib/validate";
 import { createGroupSchema } from "@/lib/validations";
+import { CURRENCIES, currencyFor } from "@/lib/currencies";
 import {
   GROUP_CREATE_FAILED,
   GROUP_MEMBER_ACCOUNT_DELETED,
@@ -18,13 +19,6 @@ import {
 // ==========================================
 // 🧩 TYPES
 // ==========================================
-
-interface Currency {
-  code: string;
-  label: string;
-  symbol: string;
-  flag: string;
-}
 
 interface Friend {
   id: string;
@@ -40,33 +34,6 @@ interface FormErrors {
   friends?: string;
   general?: string;
 }
-
-// ==========================================
-// 💱 CURRENCIES
-// ==========================================
-
-const CURRENCIES: Currency[] = [
-  { code: "SDG", label: "Sudanese Pound", symbol: "ج.س", flag: "🇸🇩" },
-  { code: "EGP", label: "Egyptian Pound", symbol: "ج.م", flag: "🇪🇬" },
-  { code: "USD", label: "US Dollar", symbol: "$", flag: "🇺🇸" },
-  { code: "EUR", label: "Euro", symbol: "€", flag: "🇪🇺" },
-  { code: "GBP", label: "British Pound", symbol: "£", flag: "🇬🇧" },
-  { code: "SAR", label: "Saudi Riyal", symbol: "ر.س", flag: "🇸🇦" },
-  { code: "AED", label: "UAE Dirham", symbol: "د.إ", flag: "🇦🇪" },
-  { code: "CAD", label: "Canadian Dollar", symbol: "C$", flag: "🇨🇦" },
-  { code: "AUD", label: "Australian Dollar", symbol: "A$", flag: "🇦🇺" },
-  { code: "JPY", label: "Japanese Yen", symbol: "¥", flag: "🇯🇵" },
-  { code: "INR", label: "Indian Rupee", symbol: "₹", flag: "🇮🇳" },
-  { code: "BRL", label: "Brazilian Real", symbol: "R$", flag: "🇧🇷" },
-  { code: "MXN", label: "Mexican Peso", symbol: "Mex$", flag: "🇲🇽" },
-  { code: "CHF", label: "Swiss Franc", symbol: "CHF", flag: "🇨🇭" },
-  { code: "TRY", label: "Turkish Lira", symbol: "₺", flag: "🇹🇷" },
-  { code: "KWD", label: "Kuwaiti Dinar", symbol: "د.ك", flag: "🇰🇼" },
-  { code: "QAR", label: "Qatari Riyal", symbol: "ر.ق", flag: "🇶🇦" },
-  { code: "OMR", label: "Omani Rial", symbol: "ر.ع", flag: "🇴🇲" },
-  { code: "BHD", label: "Bahraini Dinar", symbol: "د.ب", flag: "🇧🇭" },
-  { code: "JOD", label: "Jordanian Dinar", symbol: "د.ا", flag: "🇯🇴" },
-];
 
 // #40 — creation failures are reported as codes and the create page translates them. They live in
 // lib/groups/create-group-error.ts so the mapping can be tested without rendering the page.
@@ -142,7 +109,7 @@ export function useCreateGroup() {
     );
   });
 
-  const selectedCurrency = CURRENCIES.find((c) => c.code === currency) || CURRENCIES[0];
+  const selectedCurrency = currencyFor(currency);
 
   /* ── Init: Get user + friends ────────────────────── */
 
