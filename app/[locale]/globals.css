@@ -17,10 +17,15 @@
      control that sets no ring of its own, and a border grey cannot carry that signal. */
   --focus-ring: #666666;
 
-  /* Text */
+  /* Text. Secondary and tertiary both carry body copy, so both have to clear 4.5:1 on every
+     surface they actually sit on, not just --surface: --surface-2, the 50% surface-2 tint, and
+     the --positive-bg / --negative-bg washes. Tertiary used to be #999999 (2.52:1 worst case,
+     2.66:1 on the Settled pill) and secondary #666666 sat at 5.09:1 worst case, which left no
+     room for a compliant step below it, so both moved. The step between them compresses from
+     20 L* to 7 L*; that is the cost of the floor and it is the point of the change. */
   --text-primary: #111111;
-  --text-secondary: #666666;
-  --text-tertiary: #999999;
+  --text-secondary: #5A5A5A;
+  --text-tertiary: #6B6B6B;
 
   /* Accent — used only for financial positive/negative */
   --positive: #16A34A;
@@ -48,9 +53,12 @@ html.dark {
   --border: #2A2A2A;
   --border-2: #333333;
   --focus-ring: #888888;
+  /* Same reasoning as light. #888888 was already under 4.5:1 here (4.49 on --surface-2, 4.35 on
+     --positive-bg, 4.05 on the Settled pill), so secondary moves up to carry a compliant
+     tertiary underneath it. Worst case is now 5.90:1 secondary, 4.96:1 tertiary, step 5.3 L*. */
   --text-primary: #F0F0F0;
-  --text-secondary: #888888;
-  --text-tertiary: #555555;
+  --text-secondary: #A0A0A0;
+  --text-tertiary: #929292;
   --text-danger: #F87171;
 
   /* Sidebar (dark mode) */

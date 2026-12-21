@@ -162,7 +162,7 @@ export function MembersTab({
                     )}
                   </div>
                   <p className="text-sm text-text-secondary truncate">
-                    @{member.username}
+                    <bdi dir="ltr">@{member.username}</bdi>
                   </p>
                 </div>
               </Link>

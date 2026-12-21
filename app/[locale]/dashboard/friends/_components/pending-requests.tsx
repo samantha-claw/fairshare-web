@@ -125,7 +125,7 @@ export function PendingRequests({
                             {name}
                           </Link>
                           <p className="truncate text-xs text-text-secondary">
-                            @{req.sender_username} · {timeAgo(req.created_at, (k, v) => t(k, v as Record<string, number>), locale)}
+                            <bdi dir="ltr">@{req.sender_username}</bdi> · {timeAgo(req.created_at, (k, v) => t(k, v as Record<string, number>), locale)}
                           </p>
                         </div>
                         <div className="flex items-center gap-1.5">

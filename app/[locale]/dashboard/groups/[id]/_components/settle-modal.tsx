@@ -82,7 +82,7 @@ export function SettleModal({
                         <Avatar src={m.avatar_url} name={m.display_name || m.username} size="sm" />
                         <div className="min-w-0">
                           <p className="truncate text-sm font-medium text-text-primary">{m.display_name || m.full_name || m.username}</p>
-                          <p className="truncate text-xs text-text-secondary">@{m.username}</p>
+                          <p className="truncate text-xs text-text-secondary"><bdi dir="ltr">@{m.username}</bdi></p>
                         </div>
                       </label>
                     ))

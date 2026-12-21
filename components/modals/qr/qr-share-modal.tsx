@@ -197,8 +197,13 @@ export function QRShareModal({
           </div>
           <div className="min-w-0">
             <h2 className="truncate text-lg font-bold text-text-primary">{title}</h2>
+            {/* A handle starts with "@" and must stay left-to-right even here, while a group's
+                subtitle ("3 members · USD", in Arabic) must follow the page. Deciding per subtitle
+                keeps both callers right without a second prop. */}
             {subtitle && (
-              <p className="truncate text-sm text-text-secondary">{subtitle}</p>
+              <p className="truncate text-sm text-text-secondary">
+                {subtitle.startsWith("@") ? <bdi dir="ltr">{subtitle}</bdi> : subtitle}
+              </p>
             )}
           </div>
         </div>
