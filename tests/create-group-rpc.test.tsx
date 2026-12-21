@@ -20,6 +20,7 @@ const h = vi.hoisted(() => ({
   rpc: vi.fn(),
   tables: [] as string[],
   friends: false,
+  readError: null as unknown,
   result: { data: null as unknown, error: null as unknown },
 }));
 
@@ -53,7 +54,7 @@ vi.mock("@/lib/supabase/client", () => {
             ? [{ id: FRIEND, display_name: "Sam", username: "sam", avatar_url: "" }]
             : [];
       (chain as { then?: unknown }).then = (resolve: (value: unknown) => unknown) =>
-        Promise.resolve({ data: rows, error: null }).then(resolve);
+        Promise.resolve({ data: rows, error: h.readError }).then(resolve);
       return chain;
     },
   };
@@ -63,6 +64,7 @@ vi.mock("@/lib/supabase/client", () => {
 import {
   useCreateGroup,
   GROUP_CREATE_FAILED,
+  GROUP_FRIENDS_LOAD_FAILED,
   GROUP_MEMBER_ACCOUNT_DELETED,
   GROUP_OUTCOME_UNCONFIRMED,
 } from "@/hooks/use-create-group";
@@ -91,6 +93,7 @@ beforeEach(() => {
   h.rpc.mockReset();
   h.tables.length = 0;
   h.friends = false;
+  h.readError = null;
   h.result = { data: GROUP_ID, error: null };
   h.rpc.mockImplementation(async () => h.result);
 });
@@ -217,6 +220,17 @@ describe("#41 group creation goes through create_group", () => {
 
     expect(h.push).not.toHaveBeenCalled();
     expect(result.current.errors.general).toBe(GROUP_OUTCOME_UNCONFIRMED);
+  });
+
+  it("reports a failed friends load as a code, not an English sentence (#212)", async () => {
+    // The page translates whatever reaches `errors.general`. This failure happens before any group is
+    // attempted, so it must not borrow a creation message either - it says the list did not load.
+    h.readError = { code: "PGRST000", message: "TypeError: Failed to fetch" };
+
+    const { result } = renderHook(() => useCreateGroup());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    expect(result.current.errors.general).toBe(GROUP_FRIENDS_LOAD_FAILED);
   });
 
   it("keeps the form usable after a failed creation, so the user can retry", async () => {

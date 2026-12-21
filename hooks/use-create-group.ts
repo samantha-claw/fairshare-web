@@ -12,6 +12,7 @@ import { createGroupSchema } from "@/lib/validations";
 import { CURRENCIES, currencyFor } from "@/lib/currencies";
 import {
   GROUP_CREATE_FAILED,
+  GROUP_FRIENDS_LOAD_FAILED,
   GROUP_MEMBER_ACCOUNT_DELETED,
   GROUP_OUTCOME_UNCONFIRMED,
 } from "@/lib/groups/create-group-error";
@@ -37,7 +38,12 @@ interface FormErrors {
 
 // #40 — creation failures are reported as codes and the create page translates them. They live in
 // lib/groups/create-group-error.ts so the mapping can be tested without rendering the page.
-export { GROUP_CREATE_FAILED, GROUP_MEMBER_ACCOUNT_DELETED, GROUP_OUTCOME_UNCONFIRMED };
+export {
+  GROUP_CREATE_FAILED,
+  GROUP_FRIENDS_LOAD_FAILED,
+  GROUP_MEMBER_ACCOUNT_DELETED,
+  GROUP_OUTCOME_UNCONFIRMED,
+};
 
 // `assert_account_not_deleted` is the one guard that raises a code of its own: SQLSTATE 23514 with the
 // message sentinel below. 23514 is generic check_violation, so the message has to match too - a
@@ -179,7 +185,9 @@ export function useCreateGroup() {
       setFriends(friendsList);
     } catch (err) {
       console.error("Failed to load friends:", err);
-      setErrors({ general: "Failed to load your friends list." });
+      // A code, not a sentence: the page translates whatever sits on this slot, and a literal here
+      // is English on /ar (#212).
+      setErrors({ general: GROUP_FRIENDS_LOAD_FAILED });
     } finally {
       setFriendsLoading(false);
     }
