@@ -70,6 +70,19 @@ function normalizeCurrency(currency: string): string {
   return code;
 }
 
+/**
+ * The code a *display* formatter may render, or null when this runtime's table does not know it.
+ *
+ * `formatMoney` is presentation and must not take a page down: a group stored with a code this
+ * runtime cannot format still has to render, so it falls back to the code as text. Everything that
+ * does arithmetic - `currencyExponent`, `toMinorUnits`, `fromMinorUnits`, `allocate` - keeps
+ * throwing, because a guessed exponent would silently change what an amount means.
+ */
+function displayCurrency(currency: string): string | null {
+  const code = typeof currency === "string" ? currency.trim().toUpperCase() : "";
+  return SUPPORTED_SET.has(code) ? code : null;
+}
+
 const exponentCache = new Map<string, number>();
 
 /** How many decimal places the currency's smallest unit has: 2 for USD and EGP, 0 for JPY, 3 for KWD. */
@@ -271,14 +284,50 @@ function signPrefix(locale: string, currency: string): string {
 }
 
 /**
+ * The text for an amount whose currency this runtime does not know: the amount at two decimals with
+ * the code beside it, so the reader sees both the number and why it is not a symbol.
+ */
+function formatUnknownCurrency(value: bigint, currency: string, locale: string): string {
+  const raw = typeof currency === "string" && currency.trim() ? currency.trim() : "?";
+  const negative = value < ZERO;
+  const absolute = negative ? -value : value;
+  const scale = pow10(2);
+  const whole = absolute / scale;
+  const fraction = absolute % scale;
+
+  try {
+    const separator = new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+      .formatToParts(BigInt(0))
+      .find((part) => part.type === "decimal")?.value ?? ".";
+    const wholeText = new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format(whole);
+    const fractionText = new Intl.NumberFormat(locale, {
+      useGrouping: false,
+      minimumIntegerDigits: 2,
+      maximumFractionDigits: 0,
+    }).format(fraction);
+    return `${negative ? "-" : ""}${wholeText}${separator}${fractionText} ${raw}`;
+  } catch {
+    // A locale the runtime cannot resolve is no reason to lose the amount either.
+    const wholeText = whole.toString();
+    const fractionText = fraction.toString().padStart(2, "0");
+    return `${negative ? "-" : ""}${wholeText}.${fractionText} ${raw}`;
+  }
+}
+
+/**
  * Format for display. Intl supplies grouping, the currency symbol and the sign placement; the digits
  * are exact integers handed to it as BigInt, so nothing is divided by a power of ten as a float and
  * nothing is rounded on the way out.
+ *
+ * A code this runtime does not know renders as the amount plus the code rather than throwing: this is
+ * the one place in the module that tolerates an unknown currency, because presentation must not take
+ * a page down.
  */
 export function formatMoney(minor: MinorUnits, currency: string, locale = "en-US"): string {
-  const code = normalizeCurrency(currency);
-  const exponent = currencyExponent(code);
   const value = toBigIntMinor(minor);
+  const code = displayCurrency(currency);
+  if (code === null) return formatUnknownCurrency(value, currency, locale);
+  const exponent = currencyExponent(code);
 
   // The sign comes from the amount, never from the formatted whole part: the whole part of an amount
   // under one major unit is 0, and negating it is still 0, which is how -5 USD became $0.05.
