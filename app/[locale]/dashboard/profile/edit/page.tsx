@@ -8,6 +8,7 @@ import {
   useProfileEdit,
   USERNAME_TAKEN,
   AVATAR_DELETE_FAILED,
+  PROFILE_LOAD_FAILED,
   PROFILE_UPDATE_FAILED,
 } from "@/hooks/use-profile-edit";
 import { Spinner } from "@/components/ui/spinner";
@@ -377,6 +378,8 @@ export default function EditProfilePage() {
                     generic one rather than being printed. */}
                 {e.errors.general === PROFILE_UPDATE_FAILED
                   ? t("profileUpdateFailed")
+                  : e.errors.general === PROFILE_LOAD_FAILED
+                  ? t("profileLoadFailed")
                   : t("profileSaveFailed")}
               </p>
             </div>

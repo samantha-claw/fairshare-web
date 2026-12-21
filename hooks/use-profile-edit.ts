@@ -56,6 +56,11 @@ export const PROFILE_UPDATE_FAILED = "profile-update-failed";
 // console, the same way the route boundary handles it. Before this, the page printed the browser's
 // own words ("TypeError: Failed to fetch") in the error banner.
 export const PROFILE_SAVE_FAILED = "profile-save-failed";
+// #400 review: `general` is not only a save slot. A profile that fails to load used to put an English
+// literal here, which the page then showed untranslated - and with the banner mapping anything
+// unrecognised to the save sentence, it would have claimed a save had been lost. Its own code keeps
+// both true: the sentence matches the failure, and it is translated.
+export const PROFILE_LOAD_FAILED = "profile-load-failed";
 
 /**
  * #400: which code a failed save turns into, decided once so the page never has to see the exception.
@@ -213,7 +218,7 @@ setUserId(user.id);
       }
     } catch (err) {
       console.error("Failed to load profile:", err);
-      setErrors({ general: "Failed to load your profile data." });
+      setErrors({ general: PROFILE_LOAD_FAILED });
     } finally {
       setLoading(false);
     }

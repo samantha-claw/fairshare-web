@@ -60,7 +60,7 @@ vi.mock("@/hooks/use-profile-edit", async (importOriginal) => {
 });
 
 import EditProfilePage from "@/app/[locale]/dashboard/profile/edit/page";
-import { PROFILE_SAVE_FAILED, PROFILE_UPDATE_FAILED } from "@/hooks/use-profile-edit";
+import { PROFILE_LOAD_FAILED, PROFILE_SAVE_FAILED, PROFILE_UPDATE_FAILED } from "@/hooks/use-profile-edit";
 
 const messages = JSON.parse(readFileSync(resolve(process.cwd(), "messages/en.json"), "utf8"));
 
@@ -86,6 +86,15 @@ describe("#400 the save-error banner shows our sentence and never the exception"
     renderPage({ general: PROFILE_UPDATE_FAILED });
 
     expect(screen.getByText(messages.profileEdit.profileUpdateFailed)).toBeTruthy();
+  });
+
+  it("tells a load failure that the load failed, not that a save was lost", () => {
+    // The banner's fallback claims a save was not saved. A profile that failed to load must not get
+    // that sentence - nothing was saved because nothing was attempted.
+    renderPage({ general: PROFILE_LOAD_FAILED });
+
+    expect(screen.getByText(messages.profileEdit.profileLoadFailed)).toBeTruthy();
+    expect(screen.queryByText(messages.profileEdit.profileSaveFailed)).toBeNull();
   });
 
   it("never puts a raw exception message on the screen", () => {
