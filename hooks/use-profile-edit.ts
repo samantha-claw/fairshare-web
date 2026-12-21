@@ -10,7 +10,7 @@ import { createClient } from "@/lib/supabase/client";
 import { validate as zodValidate } from "@/lib/validate";
 import { profileEditSchema } from "@/lib/validations";
 import { avatarObjectPath, isOwnAvatarObject, newAvatarObjectPath } from "@/lib/avatar-path";
-import { validateAvatarFile } from "@/lib/avatar-file";
+import { isAvatarTranscodeType, prepareAvatarForUpload, validateAvatarFile } from "@/lib/avatar-file";
 
 // ==========================================
 // 🧩 TYPES
@@ -45,6 +45,14 @@ export const USERNAME_TAKEN = "username-taken";
  * this code, so the residue is on screen instead of in a console line nobody reads.
  */
 export const AVATAR_DELETE_FAILED = "avatar-delete-failed";
+
+/**
+ * #345: the chosen photo is a HEIC/HEIF this browser cannot decode, so it cannot be converted to a
+ * format other people can see. Its own code because it is its own situation: the file is a valid
+ * image and it came from our own accepted list, so the "not a valid image file" sentence would be
+ * false, and the user needs to be told what to do instead (save it as JPEG or PNG, or pick another).
+ */
+export const AVATAR_CANNOT_CONVERT = "avatar-cannot-convert";
 
 /**
  * #238: the update reported no error and changed no row, so the profile still points at the picture.
@@ -274,6 +282,36 @@ setUserId(user.id);
 
   /* ── Avatar File Selection ───────────────────────── */
 
+  /** Commit a chosen (or converted) file: state, preview, and clearing the previous message. */
+  function applyAvatarFile(chosen: File) {
+    setAvatarFile(chosen);
+    setAvatarRemoved(false);
+    setAvatarPreviewUrl(URL.createObjectURL(chosen));
+
+    // Clear any avatar errors
+    if (errors.avatar_url) {
+      setErrors((prev) => {
+        const next = { ...prev };
+        delete next.avatar_url;
+        return next;
+      });
+    }
+    if (saveSuccess) setSaveSuccess(false);
+  }
+
+  /** The messages the picker can show about a chosen file, in one place. */
+  function setAvatarFileProblem(problem: "type" | "size" | "cannot-convert") {
+    setErrors((prev) => ({
+      ...prev,
+      avatar_url:
+        problem === "size"
+          ? "Image must be under 5MB."
+          : problem === "cannot-convert"
+            ? AVATAR_CANNOT_CONVERT
+            : "Please select a valid image file.",
+    }));
+  }
+
   function handleAvatarSelect(file: File | null) {
     // Revoke previous preview URL
     if (avatarPreviewUrl) {
@@ -286,34 +324,30 @@ setUserId(user.id);
       // refused here with a message about the file, instead of after an upload with a message about
       // the save.
       const problem = validateAvatarFile(file);
-      if (problem === "type") {
-        setErrors((prev) => ({
-          ...prev,
-          avatar_url: "Please select a valid image file.",
-        }));
-        return;
-      }
-      if (problem === "size") {
-        setErrors((prev) => ({
-          ...prev,
-          avatar_url: "Image must be under 5MB.",
-        }));
+      if (problem) {
+        setAvatarFileProblem(problem);
         return;
       }
 
-      setAvatarFile(file);
-      setAvatarRemoved(false);
-      const previewUrl = URL.createObjectURL(file);
-      setAvatarPreviewUrl(previewUrl);
-
-      // Clear any avatar errors
-      if (errors.avatar_url) {
-        setErrors((prev) => {
-          const next = { ...prev };
-          delete next.avatar_url;
-          return next;
+      // #345: a HEIC or HEIF is converted before it is stored, so the picture other people fetch is a
+      // format their browser can render. Only those two formats take this path; everything the app
+      // already accepted is stored exactly as it was chosen, synchronously, as before.
+      if (isAvatarTranscodeType(file.type)) {
+        void prepareAvatarForUpload(file).then((prepared) => {
+          if (!prepared.ok) {
+            // A file this browser cannot decode is refused, not uploaded and left invisible to
+            // everyone but the person who chose it - and it gets its own code, because it is a valid
+            // image that our own picker offered. The page turns the code into a sentence that says
+            // what to do about it.
+            setAvatarFileProblem(prepared.problem === "size" ? "size" : "cannot-convert");
+            return;
+          }
+          applyAvatarFile(prepared.file);
         });
+        return;
       }
+
+      applyAvatarFile(file);
     } else {
       setAvatarFile(null);
     }

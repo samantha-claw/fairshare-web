@@ -60,14 +60,20 @@ vi.mock("@/hooks/use-profile-edit", async (importOriginal) => {
 });
 
 import EditProfilePage from "@/app/[locale]/dashboard/profile/edit/page";
-import { PROFILE_LOAD_FAILED, PROFILE_SAVE_FAILED, PROFILE_UPDATE_FAILED } from "@/hooks/use-profile-edit";
+import {
+  AVATAR_CANNOT_CONVERT,
+  PROFILE_LOAD_FAILED,
+  PROFILE_SAVE_FAILED,
+  PROFILE_UPDATE_FAILED,
+} from "@/hooks/use-profile-edit";
 
 const messages = JSON.parse(readFileSync(resolve(process.cwd(), "messages/en.json"), "utf8"));
+const arabic = JSON.parse(readFileSync(resolve(process.cwd(), "messages/ar.json"), "utf8"));
 
-function renderPage(errors: Record<string, string>) {
+function renderPage(errors: Record<string, string>, locale: "en" | "ar" = "en") {
   h.errors = errors;
   return render(
-    <NextIntlClientProvider locale="en" messages={messages}>
+    <NextIntlClientProvider locale={locale} messages={locale === "ar" ? arabic : messages}>
       <EditProfilePage />
     </NextIntlClientProvider>
   );
@@ -106,5 +112,33 @@ describe("#400 the save-error banner shows our sentence and never the exception"
     expect(container.textContent).not.toContain("Failed to fetch");
     // And the reader still gets a sentence they can act on.
     expect(screen.getByText(messages.profileEdit.profileSaveFailed)).toBeTruthy();
+  });
+});
+
+// #345: a HEIC this browser cannot convert is not an invalid file - it is a valid photo our own
+// picker offered. The code the hook sets gets its own sentence, in both languages, and the sentence
+// tells the user what to do rather than only that it failed.
+describe("#345 the unconvertible-photo message says what to do, in both languages", () => {
+  it("renders the sentence for the cannot-convert code, not the invalid-file one", () => {
+    renderPage({ avatar_url: AVATAR_CANNOT_CONVERT });
+
+    expect(screen.getByText(messages.profileEdit.avatarCannotConvert)).toBeTruthy();
+    expect(screen.queryByText("Please select a valid image file.")).toBeNull();
+  });
+
+  it("says it in Arabic too", () => {
+    renderPage({ avatar_url: AVATAR_CANNOT_CONVERT }, "ar");
+
+    expect(screen.getByText(arabic.profileEdit.avatarCannotConvert)).toBeTruthy();
+  });
+
+  it("tells the user what to do about it", () => {
+    const sentence = messages.profileEdit.avatarCannotConvert as string;
+    expect(sentence).toMatch(/JPEG|PNG/);
+  });
+
+  it("never shows the raw code", () => {
+    const { container } = renderPage({ avatar_url: AVATAR_CANNOT_CONVERT });
+    expect(container.textContent).not.toContain(AVATAR_CANNOT_CONVERT);
   });
 });

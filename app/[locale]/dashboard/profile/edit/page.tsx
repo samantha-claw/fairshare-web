@@ -7,6 +7,7 @@ import { useTranslations } from "next-intl";
 import {
   useProfileEdit,
   USERNAME_TAKEN,
+  AVATAR_CANNOT_CONVERT,
   AVATAR_DELETE_FAILED,
   PROFILE_LOAD_FAILED,
   PROFILE_UPDATE_FAILED,
@@ -361,7 +362,9 @@ export default function EditProfilePage() {
               <AlertCircle className="h-3 w-3" />
               {e.errors.avatar_url === AVATAR_DELETE_FAILED
                 ? t("avatarDeleteFailed")
-                : e.errors.avatar_url}
+                : e.errors.avatar_url === AVATAR_CANNOT_CONVERT
+                  ? t("avatarCannotConvert")
+                  : e.errors.avatar_url}
             </p>
           )}
         </div>

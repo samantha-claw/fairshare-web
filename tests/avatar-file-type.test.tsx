@@ -62,7 +62,7 @@ vi.mock("@/lib/supabase/client", () => {
   return { createClient: () => client };
 });
 
-import { useProfileEdit } from "@/hooks/use-profile-edit";
+import { AVATAR_CANNOT_CONVERT, useProfileEdit } from "@/hooks/use-profile-edit";
 
 async function mount() {
   const view = renderHook(() => useProfileEdit());
@@ -84,7 +84,25 @@ beforeEach(() => {
   URL.revokeObjectURL = vi.fn();
 });
 
-afterEach(cleanup);
+/** Stand in for a browser that can decode HEIC: a bitmap and a canvas that produces a JPEG. */
+function stubHeicDecoder(size = { width: 2000, height: 1500 }) {
+  vi.stubGlobal(
+    "createImageBitmap",
+    vi.fn(async () => ({ ...size, close: vi.fn() }))
+  );
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(
+    (() => ({ drawImage: vi.fn() })) as never
+  );
+  vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation(((
+    callback: (blob: Blob | null) => void
+  ) => callback(new Blob([new Uint8Array(8)], { type: "image/jpeg" }))) as never);
+}
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 describe("#33 the client allows what the bucket allows, and nothing else", () => {
   it("offers only the formats the bucket accepts", () => {
@@ -122,7 +140,7 @@ describe("#33 the client allows what the bucket allows, and nothing else", () =>
     }
   );
 
-  it.each(["image/jpeg", "image/png", "image/webp", "image/gif", "image/heic", "image/heif"])(
+  it.each(["image/jpeg", "image/png", "image/webp", "image/gif"])(
     "accepts %s",
     async (type) => {
       const view = await mount();
@@ -131,6 +149,45 @@ describe("#33 the client allows what the bucket allows, and nothing else", () =>
       });
       expect(view.result.current.errors.avatar_url).toBeUndefined();
       expect(view.result.current.avatarFile).not.toBeNull();
+    }
+  );
+
+  // #345: HEIC and HEIF are still accepted formats, but acceptance now depends on this browser being
+  // able to decode them, because what is stored is a JPEG rather than the bytes chosen. The two cases
+  // below are the two halves of that: decodable is accepted and converted, undecodable is refused with
+  // its own code (AVATAR_CANNOT_CONVERT) rather than stored and left invisible to everyone else.
+  it.each(["image/heic", "image/heif"])(
+    "accepts %s when this browser can decode it, and stores a JPEG",
+    async (type) => {
+      stubHeicDecoder();
+      const view = await mount();
+      act(() => {
+        view.result.current.handleAvatarSelect(fileOf(type));
+      });
+
+      await waitFor(() => expect(view.result.current.avatarFile).not.toBeNull());
+      expect(view.result.current.avatarFile?.type).toBe("image/jpeg");
+      expect(view.result.current.errors.avatar_url).toBeUndefined();
+    }
+  );
+
+  it.each(["image/heic", "image/heif"])(
+    "refuses %s when this browser cannot decode it, before the upload starts",
+    async (type) => {
+      // No decoder stub: jsdom has no `createImageBitmap`, which is the same position Chrome and
+      // Firefox are in with a HEIC file.
+      const view = await mount();
+      act(() => {
+        view.result.current.handleAvatarSelect(fileOf(type));
+      });
+
+      // #345: its own code, not the "not a valid image" sentence - the file is valid and came from
+      // our own accepted list, and the page turns this code into something the user can act on.
+      await waitFor(() =>
+        expect(view.result.current.errors.avatar_url).toBe(AVATAR_CANNOT_CONVERT)
+      );
+      expect(view.result.current.avatarFile).toBeNull();
+      expect(h.upload).not.toHaveBeenCalled();
     }
   );
 
