@@ -155,7 +155,7 @@ describe("#33 the client allows what the bucket allows, and nothing else", () =>
   // #345: HEIC and HEIF are still accepted formats, but acceptance now depends on this browser being
   // able to decode them, because what is stored is a JPEG rather than the bytes chosen. The two cases
   // below are the two halves of that: decodable is accepted and converted, undecodable is refused with
-  // the same file message rather than stored and left invisible to everyone else.
+  // its own code (AVATAR_CANNOT_CONVERT) rather than stored and left invisible to everyone else.
   it.each(["image/heic", "image/heif"])(
     "accepts %s when this browser can decode it, and stores a JPEG",
     async (type) => {
