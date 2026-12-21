@@ -54,7 +54,7 @@ DELETE FROM public.profiles WHERE id IN ((SELECT v FROM t_ids WHERE k='u3'), (SE
 -- handle_new_user() wrote these rows; the names are set explicitly so the file does not depend on
 -- the trigger's own normalisation.
 INSERT INTO public.profiles (id, username, display_name)
-VALUES ((SELECT v FROM t_ids WHERE k='u1'), 'Taken_Name', 'Taken'),
+VALUES ((SELECT v FROM t_ids WHERE k='u1'), 'taken_name', 'Taken'),
        ((SELECT v FROM t_ids WHERE k='u2'), 'gone_name', 'Gone')
 ON CONFLICT (id) DO UPDATE SET username = EXCLUDED.username, deleted_at = NULL;
 
@@ -175,7 +175,7 @@ BEGIN
   -- The exact duplicate is refused by profiles_username_unique.
   BEGIN
     INSERT INTO public.profiles (id, username)
-    VALUES ((SELECT v FROM t_ids WHERE k='u3'), 'Taken_Name');
+    VALUES ((SELECT v FROM t_ids WHERE k='u3'), 'taken_name');
     v_sqlstate := 'inserted';
   EXCEPTION WHEN unique_violation THEN
     v_sqlstate := '23505';
@@ -183,18 +183,28 @@ BEGIN
   PERFORM pg_temp.check(v_sqlstate = '23505',
     'an insert of the exact same name raises the unique violation, so the two agree (got ' || v_sqlstate || ')');
 
-  -- The case-only duplicate is refused by profiles_username_ci_idx, on lower(username). This is the
-  -- half the old function got wrong, and the assertion that fails if the function ever goes back to
-  -- comparing case-sensitively.
+  -- A case-only duplicate can no longer reach profiles_username_ci_idx: #382's charset CHECK refuses
+  -- the mixed-case row first, with 23514. So the assertion is the new rule, and the index's
+  -- case-insensitivity is asserted by its definition in the next block rather than by an insert that
+  -- can no longer happen.
   BEGIN
     INSERT INTO public.profiles (id, username)
     VALUES ((SELECT v FROM t_ids WHERE k='u3'), 'TAKEN_name');
     v_sqlstate := 'inserted';
-  EXCEPTION WHEN unique_violation THEN
-    v_sqlstate := '23505';
+  EXCEPTION WHEN check_violation THEN
+    v_sqlstate := '23514';
   END;
-  PERFORM pg_temp.check(v_sqlstate = '23505',
-    'and a case-only duplicate is refused too, by the index on lower(username) (got ' || v_sqlstate || ')');
+  PERFORM pg_temp.check(v_sqlstate = '23514',
+    'a mixed-case username is refused by the charset check before any index sees it (got ' || v_sqlstate || ')');
+
+  PERFORM pg_temp.check(
+    EXISTS (
+      SELECT 1 FROM pg_indexes
+      WHERE schemaname = 'public' AND tablename = 'profiles'
+        AND indexname = 'profiles_username_ci_idx'
+        AND indexdef ILIKE '%lower(username)%'
+    ),
+    'the case-insensitive unique index is still there, so a mixed-case duplicate would collide if one could be written');
 
   v_free := pg_temp.available('brand_new_name');
   PERFORM pg_temp.check(v_free IS TRUE, 'the function says a new name is available');
