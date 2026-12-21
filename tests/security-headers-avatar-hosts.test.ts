@@ -72,6 +72,9 @@ describe("#32 img-src allows the avatar URLs providers actually issue", () => {
     expect(isAllowedBy(IMG_SRC, "https://tracker.example.net/pixel.png")).toBe(false);
     // Nor a lookalike of an allowed host.
     expect(isAllowedBy(IMG_SRC, "https://googleusercontent.com.evil.example/a.png")).toBe(false);
+    // Nor the bare domain: `*.googleusercontent.com` covers the numbered subdomains Google serves
+    // avatars from, and the browser does not read the wildcard as covering the parent (#337).
+    expect(isAllowedBy(IMG_SRC, "https://googleusercontent.com/a/example.png")).toBe(false);
     // Nor the same host over plain http, which the policy only allows over https.
     expect(isAllowedBy(IMG_SRC, "http://lh3.googleusercontent.com/a/example.png")).toBe(false);
   });
