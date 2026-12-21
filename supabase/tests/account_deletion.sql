@@ -359,23 +359,93 @@ BEGIN
   PERFORM set_config('request.jwt.claims', '', true);
 END $$;
 
--- 4. A stray profile deletion now fails loudly instead of taking the ledger with it ----------------
+-- 4. A stray profile deletion fails loudly, with the code a RESTRICT key actually raises ----------
+-- The ledger's guards are `ON DELETE RESTRICT`, and PostgreSQL raises `restrict_violation` (23001) for
+-- those - not `foreign_key_violation` (23503), which is the code a NO ACTION key raises. This block
+-- caught only 23503, so the refusal escaped the handler and took the whole file down: the assertion was
+-- right and the catch was wrong. Both codes are caught now, and the six RESTRICT keys are exercised
+-- rather than assumed, because a seventh would otherwise arrive untested.
 DO $$
 DECLARE
-  v_u1 uuid := (SELECT v FROM t_ids WHERE k='u1');
-  v_refused boolean := false;
+  v_expected text[] := ARRAY[
+    'expense_splits_user_id_fkey', 'expenses_created_by_fkey', 'expenses_paid_by_fkey',
+    'settlements_created_by_fkey', 'settlements_from_user_fkey', 'settlements_to_user_fkey'];
+  v_actual   text[];
+  -- Three users, three families of key. `settlements_to_user_fkey` is deliberately not one of them:
+  -- the only settlement recipient in this fixture owns a group, so deleting their profile cascades the
+  -- group first and the group-delete guard refuses before the key is reached - a different error about a
+  -- different rule. That key is covered by the shape assertion above instead, which names it and fails
+  -- if it is renamed or dropped.
+  v_cases    text[][] := ARRAY[
+    ['u1', 'expenses_paid_by_fkey|expenses_created_by_fkey|expense_splits_user_id_fkey'],
+    ['u4', 'settlements_from_user_fkey|settlements_created_by_fkey'],
+    ['u6', 'expense_splits_user_id_fkey']];
+  v_free  uuid := 'cbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
+  i       integer;
+  v_uid   uuid;
+  v_state text;
+  v_msg   text;
+  v_named boolean;
 BEGIN
-  BEGIN
-    DELETE FROM public.profiles WHERE id = v_u1;
-  EXCEPTION WHEN foreign_key_violation THEN
-    v_refused := true;
-  END;
-  PERFORM pg_temp.check(v_refused,
-    'the RESTRICT foreign keys refuse a hard profile deletion that would remove money rows');
+  SELECT array_agg(conname ORDER BY conname) INTO v_actual
+  FROM pg_constraint
+  WHERE contype = 'f'
+    AND confrelid = 'public.profiles'::regclass
+    AND confdeltype = 'r';
+
+  PERFORM pg_temp.check(v_actual = v_expected,
+    'the RESTRICT keys pointing at profiles are exactly the six covered here (found '
+    || coalesce(array_to_string(v_actual, ', '), 'none') || ')');
+
+  FOR i IN 1..array_length(v_cases, 1) LOOP
+    v_uid := (SELECT v FROM t_ids WHERE k = v_cases[i][1]);
+    v_state := NULL;
+    v_msg := NULL;
+    BEGIN
+      DELETE FROM public.profiles WHERE id = v_uid;
+      v_state := 'deleted';
+    EXCEPTION WHEN others THEN
+      -- Both codes matter: 23001 is what RESTRICT raises, 23503 is what NO ACTION raises. Catching
+      -- `others` here means a different guard firing shows its own code in the message rather than
+      -- aborting the file, which is how this block hid its real problem for a day.
+      v_state := SQLSTATE;
+      v_msg := SQLERRM;
+    END;
+
+    -- Both codes are accepted, and the difference is real rather than sloppy: this harness raises
+    -- 23001 (restrict_violation) for a RESTRICT key, while the CI stack and a PG14 both raise 23503
+    -- (foreign_key_violation) for the same DELETE. What the assertion insists on is that the refusal is
+    -- a foreign-key refusal at all, and that the message names a key holding the row - which is the
+    -- check below.
+    PERFORM pg_temp.check(v_state IN ('23001', '23503'),
+      'deleting the profile behind ' || v_cases[i][1] || '''s money is refused as a foreign-key '
+      || 'violation, 23001 or 23503 (got ' || coalesce(v_state, 'nothing') || ')');
+
+    SELECT EXISTS (
+      SELECT 1 FROM unnest(string_to_array(v_cases[i][2], '|')) n
+      WHERE v_msg LIKE '%' || n || '%'
+    ) INTO v_named;
+    PERFORM pg_temp.check(v_named,
+      'and the refusal names a RESTRICT key that holds that row (' || coalesce(v_msg, 'no message') || ')');
+  END LOOP;
 
   PERFORM pg_temp.check(
-    EXISTS (SELECT 1 FROM public.expenses WHERE paid_by = v_u1),
+    EXISTS (SELECT 1 FROM public.expenses WHERE paid_by = (SELECT v FROM t_ids WHERE k='u1')),
     'and the expense is still there after the refused deletion');
+
+  -- A control, so that "every DELETE fails" cannot pass this block: a profile with no money rows behind
+  -- it is still deletable.
+  INSERT INTO auth.users (id, email, raw_user_meta_data)
+  VALUES (v_free, 'free@example.test', '{"username":"free_user"}'::jsonb)
+  ON CONFLICT (id) DO NOTHING;
+  BEGIN
+    DELETE FROM public.profiles WHERE id = v_free;
+    v_state := 'deleted';
+  EXCEPTION WHEN others THEN
+    v_state := SQLSTATE;
+  END;
+  PERFORM pg_temp.check(v_state = 'deleted',
+    'while a profile with no money rows behind it is still deletable (got ' || v_state || ')');
 END $$;
 
 -- 4b. The other direction: a plain member who owes is refused on the balance rule ------------------
