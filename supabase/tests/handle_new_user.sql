@@ -116,8 +116,10 @@ BEGIN
   VALUES (v_plain, 'plain.user@example.test', '{}');
 
   SELECT * INTO v_row FROM public.profiles WHERE id = v_plain;
-  PERFORM pg_temp.check(v_row.username = 'plain.user',
-    format('username falls back to the email prefix, found %s', v_row.username));
+  -- #382: the email prefix now goes through the alphabet, so `plain.user` is stored as `plain_user`.
+  -- Before that migration this assertion read 'plain.user', which is the bug it now pins.
+  PERFORM pg_temp.check(v_row.username = 'plain_user',
+    format('username falls back to the email prefix, normalised to the app alphabet, found %s', v_row.username));
   PERFORM pg_temp.check(v_row.is_public = false, 'the email-prefix profile is not public');
 
   -- 2c. A taken username must not fail the signup.
