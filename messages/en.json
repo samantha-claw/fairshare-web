@@ -593,6 +593,7 @@
     "createFailed": "The group was not created, so nothing was saved. Please try again.",
     "createMemberDeletedAccount": "One of the people you chose has deleted their account. Reload the page and choose again.",
     "createOutcomeUnconfirmed": "We could not confirm whether the group was created. Check your groups before trying again, so you do not make a second one.",
+    "createFriendsLoadFailed": "We could not load your friends list. Reload the page and try again.",
     "groupNameLabel": "Group Name",
     "groupNamePlaceholder": "e.g. \"Europe Trip 2025\"",
     "descriptionLabel": "Description",

@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   createGroupErrorLabel,
   GROUP_CREATE_FAILED,
+  GROUP_FRIENDS_LOAD_FAILED,
   GROUP_MEMBER_ACCOUNT_DELETED,
   GROUP_OUTCOME_UNCONFIRMED,
 } from "@/lib/groups/create-group-error";
@@ -25,6 +26,7 @@ const KEYS = [
   "groups.createFailed",
   "groups.createMemberDeletedAccount",
   "groups.createOutcomeUnconfirmed",
+  "groups.createFriendsLoadFailed",
 ];
 
 function messageAt(tree: unknown, path: string): string | undefined {
@@ -47,11 +49,19 @@ describe("#40 create-group error messages", () => {
     expect(createGroupErrorLabel(GROUP_OUTCOME_UNCONFIRMED, translate)).toBe(
       "T:groups.createOutcomeUnconfirmed"
     );
+    expect(createGroupErrorLabel(GROUP_FRIENDS_LOAD_FAILED, translate)).toBe(
+      "T:groups.createFriendsLoadFailed"
+    );
   });
 
-  it("keeps the three codes distinct, so none can stand in for another", () => {
-    const codes = [GROUP_CREATE_FAILED, GROUP_MEMBER_ACCOUNT_DELETED, GROUP_OUTCOME_UNCONFIRMED];
-    expect(new Set(codes).size).toBe(3);
+  it("keeps the codes distinct, so none can stand in for another", () => {
+    const codes = [
+      GROUP_CREATE_FAILED,
+      GROUP_MEMBER_ACCOUNT_DELETED,
+      GROUP_OUTCOME_UNCONFIRMED,
+      GROUP_FRIENDS_LOAD_FAILED,
+    ];
+    expect(new Set(codes).size).toBe(codes.length);
   });
 
   it("passes an unrecognised value through instead of swallowing it", () => {
@@ -63,9 +73,28 @@ describe("#40 create-group error messages", () => {
   });
 
   it("keeps the codes reachable from the hook", () => {
-    expect(hook).toContain(
-      "export { GROUP_CREATE_FAILED, GROUP_MEMBER_ACCOUNT_DELETED, GROUP_OUTCOME_UNCONFIRMED };"
-    );
+    // Read as names rather than as one exact export line: the re-export is formatted, and a test that
+    // pins its whitespace fails on a formatter run rather than on a behaviour change.
+    for (const name of [
+      "GROUP_CREATE_FAILED",
+      "GROUP_MEMBER_ACCOUNT_DELETED",
+      "GROUP_OUTCOME_UNCONFIRMED",
+      "GROUP_FRIENDS_LOAD_FAILED",
+    ]) {
+      expect(hook, `the hook does not import ${name}`).toContain(name);
+    }
+    expect(hook).toMatch(/export \{[^}]*GROUP_FRIENDS_LOAD_FAILED[^}]*\}/);
+  });
+
+  it("puts no English sentence on the general slot (#212)", () => {
+    // The page translates whatever reaches `errors.general`, so a string literal there is English on
+    // /ar. Every assignment must be a code. This is the assertion that would have caught the
+    // "Failed to load your friends list." literal that #212 found still on the slot.
+    const assignments = [...hook.matchAll(/general:\s*([^,\n}]+)/g)].map((m) => m[1].trim());
+    expect(assignments.length, "no assignments to general were found").toBeGreaterThan(0);
+    for (const value of assignments) {
+      expect(value, `general is assigned a literal: ${value}`).not.toMatch(/^["'`]/);
+    }
   });
 
   it("retires the two codes #41 made unreachable, in the code and in both catalogs", () => {
