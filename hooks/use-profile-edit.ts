@@ -51,6 +51,39 @@ export const AVATAR_DELETE_FAILED = "avatar-delete-failed";
  * Asking for the row back is the only way to tell the two apart, and the page translates this code.
  */
 export const PROFILE_UPDATE_FAILED = "profile-update-failed";
+// #400: a save that failed for a reason we have no sentence for - a dropped connection, a rejected
+// request. The user gets this code, which the page translates; the exception itself goes to the
+// console, the same way the route boundary handles it. Before this, the page printed the browser's
+// own words ("TypeError: Failed to fetch") in the error banner.
+export const PROFILE_SAVE_FAILED = "profile-save-failed";
+// #400 review: `general` is not only a save slot. A profile that fails to load used to put an English
+// literal here, which the page then showed untranslated - and with the banner mapping anything
+// unrecognised to the save sentence, it would have claimed a save had been lost. Its own code keeps
+// both true: the sentence matches the failure, and it is translated.
+export const PROFILE_LOAD_FAILED = "profile-load-failed";
+
+/**
+ * #400: which code a failed save turns into, decided once so the page never has to see the exception.
+ *
+ * A `23505` on `profiles_username` means the name is taken - the uniqueness check cannot see a row the
+ * SELECT policy hides, so the unique index is the first thing that notices. `PROFILE_UPDATE_FAILED` is
+ * our own throw for a write that changed no row. Everything else is a transport or server failure with
+ * no sentence of ours: it becomes `PROFILE_SAVE_FAILED`, and its own message goes to the console
+ * rather than the form.
+ */
+export function profileSaveErrorCode(err: unknown): string {
+  const fields = (err ?? {}) as { message?: unknown; code?: unknown };
+  const message = String(fields.message ?? "");
+  if (message === PROFILE_UPDATE_FAILED) return PROFILE_UPDATE_FAILED;
+  if (
+    fields.code === "23505" ||
+    /duplicate key/i.test(message) ||
+    /profiles_username/i.test(message)
+  ) {
+    return USERNAME_TAKEN;
+  }
+  return PROFILE_SAVE_FAILED;
+}
 
 /**
  * #238: where a stored object storage refused to delete waits for its next attempt. Scoped per user,
@@ -185,7 +218,7 @@ setUserId(user.id);
       }
     } catch (err) {
       console.error("Failed to load profile:", err);
-      setErrors({ general: "Failed to load your profile data." });
+      setErrors({ general: PROFILE_LOAD_FAILED });
     } finally {
       setLoading(false);
     }
@@ -619,23 +652,19 @@ setUserId(user.id);
       // and showing its text puts "duplicate key value violates unique constraint" on screen.
       // #151: `catch (err)` types the binding as `unknown`, so the two fields this reads are narrowed
       // once, here, instead of the catch binding being typed `any` to reach them.
-      const fields = (err ?? {}) as { message?: unknown; code?: unknown };
-      const message = String(fields.message ?? "");
-      const usernameTaken =
-        fields.code === "23505" ||
-        /duplicate key/i.test(message) ||
-        /profiles_username/i.test(message);
+      const code = profileSaveErrorCode(err);
 
-      if (message === PROFILE_UPDATE_FAILED) {
+      if (code === PROFILE_UPDATE_FAILED) {
         // The write changed no row, so nothing was deleted and nothing was saved. The page says so in
         // the reader's language rather than showing a code.
         setErrors({ general: PROFILE_UPDATE_FAILED });
-      } else if (usernameTaken) {
+      } else if (code === USERNAME_TAKEN) {
         setErrors({ username: USERNAME_TAKEN });
       } else {
-        setErrors({
-          general: message || "Failed to save changes. Please try again.",
-        });
+        // #400: never surface the exception text. `message` here is whatever the browser or the
+        // transport said, and it is not written for the person reading the form.
+        console.error("[profile-edit] save failed:", err);
+        setErrors({ general: PROFILE_SAVE_FAILED });
       }
     } finally {
       setSaving(false);
