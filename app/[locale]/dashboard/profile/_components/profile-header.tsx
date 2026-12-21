@@ -111,6 +111,10 @@ export function ProfileHeader({
         {/* Avatar — Large, centered, overlapping the banner */}
         <div className="relative -mt-20 z-10 sm:-mt-24">
           <div className="flex h-32 w-32 items-center justify-center overflow-hidden rounded-full border-[6px] border-white bg-surface shadow-xl ring-1 ring-black/5 sm:h-36 sm:w-36">
+            {/* #399: the disc keeps its pale gradient in both themes, so the initials cannot use a
+                theme token - text-primary flips to #F0F0F0 in dark and measured 1.07:1 on this
+                background. indigo-950 is a fixed ink from the disc's own family: 12.98:1 against
+                both gradient stops, in either theme. */}
             {profile.avatar_url ? (
               <img
                 src={profile.avatar_url}
@@ -118,7 +122,7 @@ export function ProfileHeader({
                 className="h-full w-full object-cover"
               />
             ) : (
-              <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-blue-100 to-indigo-100 text-3xl font-bold text-text-primary">
+              <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-blue-100 to-indigo-100 text-3xl font-bold text-indigo-950">
                 {getInitials(displayName)}
               </div>
             )}

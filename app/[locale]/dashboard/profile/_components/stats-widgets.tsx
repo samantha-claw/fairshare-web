@@ -26,7 +26,7 @@ interface StatsWidgetsProps {
  * itself. When more than one currency carries a balance the card states each currency on its own
  * line: the profile used to add them together and format the sum with `undefined`, which read as USD.
  */
-function CurrencyAmounts({
+export function CurrencyAmounts({
   amounts,
   baseClass,
   sign,
@@ -42,8 +42,10 @@ function CurrencyAmounts({
   if (amounts.length <= 1) {
     const single = amounts[0];
     const minor = single?.minor ?? 0;
+    // A zero carries no sign. Forcing one printed "−$0.00" on the You Owe card, which reads as a
+    // debt of minus nothing.
     const prefix =
-      sign === "positive" ? "+" : sign === "negative" ? "−" : minor > 0 ? "+" : minor < 0 ? "−" : "";
+      minor === 0 ? "" : sign === "positive" ? "+" : sign === "negative" ? "−" : minor > 0 ? "+" : minor < 0 ? "−" : "";
     return (
       <span className={`${baseClass} ${tone(minor)}`}>
         {prefix}
@@ -59,7 +61,9 @@ function CurrencyAmounts({
           <span className="me-1.5 text-[10px] font-semibold uppercase text-text-tertiary">
             {entry.currency}
           </span>
-          {sign === "positive"
+          {entry.minor === 0
+            ? ""
+            : sign === "positive"
             ? "+"
             : sign === "negative"
             ? "−"
