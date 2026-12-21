@@ -13,14 +13,12 @@
 --   4. the single source is real rather than nominal: inside this transaction the function is
 --      redefined to allow a dot, and the RPC immediately accepts a dotted name. If the RPC still held
 --      its own copy, that case would fail;
---   5. `profiles.username` deliberately carries no charset constraint in this migration, and this file
---      says so out loud so that adding one is a decision somebody makes rather than a line somebody
---      slips in. The reason is recorded on #382: the schema permits mixed-case names today and three
---      suites depend on that.
+--   5. `profiles.username` carries the charset constraint #382 added as its second half, and this file
+--      says so out loud: #387 deliberately stopped at the function, and the column rule arrived later,
+--      after the writers that could violate it were fixed.
 --
--- WHAT THIS FILE CANNOT DO: prove what Dev holds, or decide the column-level question. The first was
--- counted read-only before the migration was written (33 profiles, 0 outside the alphabet); the
--- second is the owner's.
+-- WHAT THIS FILE CANNOT DO: prove what Dev holds. That was counted read-only before the migration was
+-- written (33 profiles, 0 outside the alphabet, 0 outside 3..30).
 --
 --   psql "postgresql://postgres:postgres@localhost:54322/postgres" -v ON_ERROR_STOP=1 \
 --     -f supabase/tests/username_charset.sql
@@ -141,15 +139,17 @@ $function$;
 SELECT pg_temp.check(public.username_available('dotted.name') IS FALSE,
   'the narrow rule is back, and the dotted name is refused again');
 
--- ── 5. The column-level rule is deliberately absent ────────────────────────────────────────
--- Recorded, not enforced. #382 carries the evidence for why this is the owner's decision: the schema
--- permits mixed-case names today and three suites depend on that.
+-- ── 5. The column-level rule, which #382's second half added ───────────────────────────────
+-- This file belongs to #387, which stopped at the function on purpose. #382 then put the same rule on
+-- the column, after the writers that could violate it were fixed. The assertion is kept here so the
+-- two migrations stay in view of each other, and so that dropping the constraint is a visible change
+-- rather than a quiet one.
 SELECT pg_temp.check(
   (SELECT count(*) FROM pg_constraint
     WHERE conrelid = 'public.profiles'::regclass
       AND contype = 'c'
-      AND pg_get_constraintdef(oid) LIKE '%username_charset_ok%') = 0,
-  'no charset constraint is added to profiles.username by this migration (see #382)');
+      AND pg_get_constraintdef(oid) LIKE '%username_charset_ok%') = 1,
+  'the charset rule #382 added is on profiles.username and reads the same function');
 
 SELECT pg_temp.check(
   (SELECT count(*) FROM pg_constraint

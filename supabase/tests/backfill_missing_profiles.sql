@@ -159,20 +159,23 @@ BEGIN
   PERFORM pg_temp.check(v_email = 'someone',
     'with no metadata the email local part is used (got ' || coalesce(v_email,'nothing') || ')');
 
-  PERFORM pg_temp.check(char_length(v_short) >= 3,
-    'a two-character email prefix is padded into the CHECK, not rejected (got '
+  PERFORM pg_temp.check(v_short ~ '^user_[0-9a-f]{8}(_[0-9a-f]{6})?$',
+    'a two-character email prefix takes the system fallback, user_ plus eight hex digits (got '
     || coalesce(v_short,'nothing') || ')');
 
   PERFORM pg_temp.check(char_length(v_long) <= 30,
     'a long email prefix is clamped to 30 (got '
     || coalesce(char_length(v_long)::text,'nothing') || ' characters)');
 
-  PERFORM pg_temp.check(v_dirty = 'first.last+tag',
-    'the local part is kept as written, exactly as the trigger keeps it (got '
+  PERFORM pg_temp.check(v_dirty = 'first_last_tag',
+    'a dotted, plussed local part is normalised the way the trigger normalises it (got '
     || coalesce(v_dirty,'nothing') || ')');
 
-  PERFORM pg_temp.check(v_bare = 'user',
-    'a user with no metadata and no email falls back to user (got ' || coalesce(v_bare,'nothing') || ')');
+  -- The fallback is derived from the id, and this fixture's ids share a prefix, so a second row can
+  -- take the collision suffix on top of it: user_<8 hex> or user_<8 hex>_<6 hex>, both inside 3..30.
+  PERFORM pg_temp.check(v_bare ~ '^user_[0-9a-f]{8}(_[0-9a-f]{6})?$',
+    'a user with no metadata and no email gets the system fallback, user_ plus eight hex digits, with '
+    || 'the collision suffix if that name is already taken (got ' || coalesce(v_bare,'nothing') || ')');
 END $$;
 
 -- 2b. the avatar column is filled the way the trigger fills it ---------------------------------------
