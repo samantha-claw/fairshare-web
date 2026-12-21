@@ -465,7 +465,7 @@ export default function EditProfilePage() {
                           }}
                           className="rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-medium text-text-primary transition-all hover:bg-surface-2 hover:shadow-sm active:scale-95"
                         >
-                          @{suggestion}
+                          <bdi dir="ltr">@{suggestion}</bdi>
                         </button>
                       ))}
                     </div>
@@ -621,7 +621,7 @@ export default function EditProfilePage() {
                       {e.formData.display_name || t("defaultDisplayName")}
                     </p>
                     <p className="text-xs text-text-tertiary">
-                      @{e.formData.username || t("defaultUsername")}
+                      <bdi dir="ltr">@{e.formData.username || t("defaultUsername")}</bdi>
                     </p>
                   </div>
                 </div>

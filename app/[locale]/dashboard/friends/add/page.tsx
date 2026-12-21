@@ -122,7 +122,7 @@ function SearchUserCard({
 
         {/* Username */}
         <p className="text-text-secondary text-sm leading-relaxed line-clamp-1">
-          {hasValidUsername ? `@${username}` : t("usernameUnavailable")}
+          {hasValidUsername ? <bdi dir="ltr">@{username}</bdi> : t("usernameUnavailable")}
         </p>
 
         {/* Action Button */}

@@ -63,7 +63,7 @@ export function ProfileInfoCard({ profile }: ProfileInfoCardProps) {
               {t("usernameLabel")}
             </p>
             <p className="text-sm font-medium text-text-primary">
-              @{profile.username}
+              <bdi dir="ltr">@{profile.username}</bdi>
             </p>
           </div>
         </div>

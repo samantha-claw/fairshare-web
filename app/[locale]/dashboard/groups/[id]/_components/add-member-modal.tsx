@@ -217,7 +217,7 @@ export function AddMemberModal({
                       {friend.friend_display_name || friend.friend_full_name}
                     </p>
                     <p className="truncate text-xs text-text-secondary">
-                      @{friend.friend_username}
+                      <bdi dir="ltr">@{friend.friend_username}</bdi>
                     </p>
                   </div>
                 </Link>

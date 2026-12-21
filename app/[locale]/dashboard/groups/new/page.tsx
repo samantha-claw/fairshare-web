@@ -354,11 +354,8 @@ function FriendCard({ friend, isSelected, onToggle }: FriendCardProps) {
         >
           {friend.display_name}
         </p>
-        <p
-          dir="ltr"
-          className="truncate text-[10px] text-text-secondary transition-colors"
-        >
-          @{friend.username}
+        <p className="truncate text-[10px] text-text-secondary transition-colors">
+          <bdi dir="ltr">@{friend.username}</bdi>
         </p>
       </div>
     </button>

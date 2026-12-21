@@ -109,12 +109,12 @@ describe("focus rings on the auth, settings and group forms are visible", () => 
   it("the palette this test reads is the real one", () => {
     expect(light.surface).toBe("#FFFFFF");
     expect(light["surface-2"]).toBe("#F7F7F7");
-    expect(light["text-secondary"]).toBe("#666666");
+    expect(light["text-secondary"]).toBe("#5A5A5A");
     expect(light.negative).toBe("#DC2626");
     expect(light.positive).toBe("#16A34A");
     expect(dark.surface).toBe("#1C1C1C");
     expect(dark["surface-2"]).toBe("#222222");
-    expect(dark["text-secondary"]).toBe("#888888");
+    expect(dark["text-secondary"]).toBe("#A0A0A0");
   });
 
   it("uses no opacity modifier on a focus ring", () => {

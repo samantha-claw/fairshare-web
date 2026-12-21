@@ -82,7 +82,7 @@ export function ShareProfileModal({
           </div>
           <div>
             <h3 className="text-base font-bold text-white">{t("title")}</h3>
-            <p className="text-xs text-indigo-200">@{username}</p>
+            <p className="text-xs text-indigo-200"><bdi dir="ltr">@{username}</bdi></p>
           </div>
         </div>
       </div>
