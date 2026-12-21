@@ -9,6 +9,10 @@
 // after the group row landed, and a cleanup delete that could not remove it - because neither can
 // happen once the row and its memberships commit or roll back together.
 export const GROUP_CREATE_FAILED = "group-create-failed";
+// #212: the friends read that runs before the form is usable can fail too, and that failure reaches
+// the same slot the page translates. It was an English sentence until now, so on /ar a failed read
+// showed English inside an Arabic screen.
+export const GROUP_FRIENDS_LOAD_FAILED = "group-friends-load-failed";
 export const GROUP_MEMBER_ACCOUNT_DELETED = "group-member-account-deleted";
 export const GROUP_OUTCOME_UNCONFIRMED = "group-outcome-unconfirmed";
 
@@ -28,5 +32,6 @@ export function createGroupErrorLabel(
   if (code === GROUP_CREATE_FAILED) return translate("groups.createFailed");
   if (code === GROUP_MEMBER_ACCOUNT_DELETED) return translate("groups.createMemberDeletedAccount");
   if (code === GROUP_OUTCOME_UNCONFIRMED) return translate("groups.createOutcomeUnconfirmed");
+  if (code === GROUP_FRIENDS_LOAD_FAILED) return translate("groups.createFriendsLoadFailed");
   return code;
 }
