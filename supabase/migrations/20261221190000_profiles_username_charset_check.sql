@@ -8,6 +8,13 @@
 -- its own. The attribution of a direct owner ruling for it is unverified from this lane, and does not
 -- affect the decision either way: what this migration implements is the delegated call.
 --
+-- WHY THE FILE NAME ENDS IN `_charset_check` AND NOT `_username_charset`. `tests/username-alphabet-sql-parity.test.ts`
+-- reads the last migration whose name ends in `_username_charset.sql` and treats it as the definition of
+-- the alphabet, because that is what `20261220210000_username_charset.sql` is. This file is the
+-- constraint, not the alphabet - it contains no regex on purpose, it calls the function - so it must not
+-- take that name, or the parity test would compare the app's constant against a file that has no copy
+-- of it. The suffix is load-bearing.
+--
 -- ORDER, AND WHY IT IS 190000. This runs after `20261221180000_username_normalise`, and that order is
 -- what makes the rule safe for new signups: the trigger now normalises every generated name into this
 -- alphabet, so the CHECK refuses only what no path should have written. The fallback the normaliser

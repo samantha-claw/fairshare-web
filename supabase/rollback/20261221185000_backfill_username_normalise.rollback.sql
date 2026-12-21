@@ -4,7 +4,7 @@
 -- local part verbatim, a short value padded with underscores, 'user' when there is neither metadata
 -- nor an email. Nothing else refers to the function and no row is touched.
 --
--- Run this only after 20261221190000_profiles_username_charset has been rolled back, or not at all:
+-- Run this only after 20261221190000_profiles_username_charset_check has been rolled back, or not at all:
 -- the restored definition can write names that the charset CHECK refuses, which is the state this
 -- migration removed.
 

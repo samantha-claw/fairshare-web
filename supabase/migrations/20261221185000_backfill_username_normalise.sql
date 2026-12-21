@@ -20,7 +20,7 @@
 -- until its owner decides otherwise, which is the same position the CHECK migration takes.
 --
 -- ORDER MATTERS. This file sorts after `20261221180000_username_normalise` (the helper it calls) and
--- before `20261221190000_profiles_username_charset` (the constraint it has to satisfy), so a fresh
+-- before `20261221190000_profiles_username_charset_check` (the constraint it has to satisfy), so a fresh
 -- chain never has a moment where the CHECK is installed over a writer that can violate it.
 
 CREATE OR REPLACE FUNCTION public.backfill_missing_profiles()

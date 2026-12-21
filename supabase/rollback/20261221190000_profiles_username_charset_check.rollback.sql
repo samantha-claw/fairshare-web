@@ -1,4 +1,4 @@
--- Rollback for 20261221190000_profiles_username_charset (#382).
+-- Rollback for 20261221190000_profiles_username_charset_check (#382).
 --
 -- Drops the charset constraint from `profiles.username`. Nothing else refers to it: `username_length`
 -- was there before and stays, the two unique indexes were there before and stay, and the function
