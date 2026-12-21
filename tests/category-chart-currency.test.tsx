@@ -145,3 +145,43 @@ describe("#112 the category donut draws one currency", () => {
     expect(container.textContent).not.toContain(messages("en").overviewWidget.otherCurrenciesExcluded);
   });
 });
+
+// #406: `code` is used twice - as the label and inside toMinorUnitsOrNull - so a drifted row does not
+// only get the wrong prefix, it gets the wrong exponent. The donut must sum it in the currency the
+// expense was recorded in, which the RPC now sends on the row.
+describe("#406 the donut sums a drifted row in its recorded currency", () => {
+  it("does not rescale a recorded JPY amount by the group's EGP exponent", () => {
+    const { container } = renderWidget([
+      expense({
+        id: "e1",
+        amount: 1234,
+        currency: "JPY",
+        expense_group: { name: "Cairo trip", currency: "EGP" },
+      }),
+    ]);
+
+    // 1234 yen is 1234 minor units. Read as EGP it would be 123400, a hundredfold error in the slice.
+    expect(pieRows(container)).toEqual([{ name: "food", minor: 1234 }]);
+    expect(container.textContent).toContain("In JPY");
+  });
+
+  it("labels the slice with the recorded currency, not the group's", () => {
+    const { container } = renderWidget([
+      expense({ id: "e1", amount: 10, currency: "USD", expense_group: { name: "Cairo trip", currency: "EGP" } }),
+      expense({ id: "e2", amount: 5, currency: "USD", expense_group: { name: "Cairo trip", currency: "EGP" } }),
+    ]);
+
+    expect(pieRows(container)).toEqual([{ name: "food", minor: 1500 }]);
+    expect(container.textContent).toContain("In USD");
+    expect(container.textContent).not.toContain("In EGP");
+  });
+
+  it("still reads the group's currency when the payload predates the field", () => {
+    const { container } = renderWidget([
+      expense({ id: "e1", amount: 1000, expense_group: { name: "Tokyo", currency: "JPY" } }),
+    ]);
+
+    expect(pieRows(container)).toEqual([{ name: "food", minor: 1000 }]);
+    expect(container.textContent).toContain("In JPY");
+  });
+});

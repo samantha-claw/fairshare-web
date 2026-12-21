@@ -191,9 +191,14 @@ function DashboardCategoryChart({
   const perCurrency = useMemo(() => {
     const totals = new Map<string, { categories: Map<string, number>; rows: number; skipped: number }>();
     for (const expense of expenses) {
-      // The row's own currency, from the group the RPC now sends; the widget's currency only covers a
-      // payload that predates that key.
-      const code = expense.expense_group?.currency ?? currency;
+      // #406: the currency the expense was recorded in, which get_dashboard_data now sends on the row
+      // itself. The group's *current* currency is the second arm only because a payload that predates
+      // that field has nothing else - and it is a guess: once a group's currency moves, this arm labels
+      // an older amount with a currency it was not recorded in. `code` also goes into
+      // toMinorUnitsOrNull below, so that arm scales the amount by the wrong exponent too (JPY at 0,
+      // KWD at 3), which is why this is a number fix and not only a label. The widget's display
+      // currency is the last resort, for a payload with no group object at all.
+      const code = expense.currency ?? expense.expense_group?.currency ?? currency;
       const bucket = totals.get(code) ?? { categories: new Map<string, number>(), rows: 0, skipped: 0 };
       const minor = toMinorUnitsOrNull(expense.amount, code);
       if (minor === null) {
@@ -388,11 +393,12 @@ export function RecentActivityList({
       <div className="space-y-1.5">
         {expenses.slice(0, 5).map((exp, i) => {
           const info = getCategoryInfo(exp.category);
-          // #398: the row's own currency first, then its group's. The RPC nests it under
-          // `expense_group` (migration 20261217063000 added it for exactly this), so the bare
-          // `exp.currency` never exists and the widget's single display currency used to win for
-          // every row - which relabelled a USD expense as SDG the moment a second-currency group
-          // existed. `??` and not `||`: an empty string is a value to skip past, not to coerce.
+          // #398, #406: the row's own recorded currency first. #398 got the group's currency to this
+          // line at all (migration 20261217063000); #406 made the row carry its own (migration
+          // 20261221200000), which is the one that stays right after a group's currency moves. The
+          // group arm is now only for a payload that predates that field, and in that payload it is a
+          // guess - the same wrong label #406 is about. `??` and not `||`: an empty string is a value
+          // to skip past, not to coerce.
           const expCurrency = exp.currency ?? exp.expense_group?.currency ?? currency;
           const date = new Date(exp.created_at);
           const now = new Date();

@@ -79,3 +79,57 @@ describe("#398 a recent-expense row keeps its own currency", () => {
     expect(screen.getByText("$2.00")).toBeTruthy();
   });
 });
+
+// #406: the group's currency is not the expense's. `expenses.currency` is stamped at insert and frozen;
+// a group's currency can still move. These rows are what the feed sees after that move, now that the RPC
+// sends the recorded currency on the row itself.
+describe("#406 a drifted row is labelled with the currency it was recorded in", () => {
+  it("uses the recorded currency, not the group's current one", () => {
+    renderFeed(
+      [
+        expense({
+          id: "5",
+          name: "Dinner",
+          amount: 7.5,
+          currency: "USD",
+          expense_group: { name: "Cairo trip", currency: "EGP" },
+        }),
+      ],
+      "EGP"
+    );
+
+    expect(screen.getByText("$7.50")).toBeTruthy();
+    expect(screen.queryByText("EGP 7.50")).toBeNull();
+  });
+
+  it("keeps the recorded currency's exponent, so a yen row is not read as piastres", () => {
+    // Recorded in JPY (0 decimals) in a group that has since become EGP (2 decimals). Labelling it with
+    // the group's currency would not only rename the money, it would scale the number by 100.
+    renderFeed(
+      [
+        expense({
+          id: "6",
+          name: "Sushi",
+          amount: 1000,
+          currency: "JPY",
+          expense_group: { name: "Cairo trip", currency: "EGP" },
+        }),
+      ],
+      "EGP"
+    );
+
+    expect(screen.getByText("¥1,000")).toBeTruthy();
+    expect(screen.queryByText("EGP 1,000.00")).toBeNull();
+  });
+
+  it("still falls back to the group for a payload that predates the field", () => {
+    // The fallback is honest only about what it is: a guess. It is kept for an older payload, and this
+    // asserts the guess is at least the group's currency rather than the widget's.
+    renderFeed(
+      [expense({ id: "7", name: "Tea", amount: 2, expense_group: { name: "Cairo trip", currency: "EGP" } })],
+      "SDG"
+    );
+
+    expect(screen.getByText("EGP 2.00")).toBeTruthy();
+  });
+});

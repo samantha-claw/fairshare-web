@@ -118,10 +118,13 @@ export function RecentActivityFeed({ expenses }: RecentActivityFeedProps) {
                     <span className="whitespace-nowrap font-mono text-sm font-bold text-text-primary">
                       {formatStoredAmount(
                         expense.amount,
-                        // #112: the row's own currency, which get_dashboard_data now sends on
-                        // expense_group. The fallback only covers a payload that predates that key, and
-                        // it is the same default the formatter already uses for an unknown code.
-                        expense.expense_group?.currency ?? "USD",
+                        // #406: the currency the expense was recorded in, which get_dashboard_data
+                        // sends on the row itself. Nothing renders this component today; it is fixed
+                        // here so that reviving it does not revive the wrong label. The group's
+                        // currency is the fallback only for a payload that predates that field, and
+                        // "USD" is the formatter's own default when there is no group at all - the
+                        // same value it already uses for an unknown code.
+                        expense.currency ?? expense.expense_group?.currency ?? "USD",
                         locale
                       )}
                     </span>
