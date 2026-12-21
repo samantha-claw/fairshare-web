@@ -7,6 +7,13 @@
 // match, a host that matches exactly or through a `*.` subdomain wildcard, and an optional path
 // prefix. Keyword tokens ('self', 'nonce-...', 'unsafe-inline', data:, blob:) are not host sources
 // and never match an absolute URL here.
+//
+// A `*.` wildcard covers subdomains and nothing else. `*.example.org` does not match
+// `https://example.org/`: the browser wants the bare domain listed as its own host-source (MDN's
+// CSP guide spells the two out separately for exactly this reason). The first version of this
+// fixture matched the bare domain too, which meant a policy could pass here while Chrome refused
+// the same URL - the failure the #32 avatar tests exist to catch, hidden inside the harness. See
+// tests/csp-fixture.test.ts, which pins the rule.
 
 /** One directive's value from a policy string, or undefined when the directive is absent. */
 export function directiveValue(policy: string, name: string): string | undefined {
@@ -41,9 +48,8 @@ function matchesHostSource(url: URL, source: string): boolean {
   const wildcard = sourceHost.startsWith("*.");
   const bare = wildcard ? sourceHost.slice(2) : sourceHost;
 
-  const hostMatches = wildcard
-    ? url.hostname === bare || url.hostname.endsWith(`.${bare}`)
-    : url.hostname === bare;
+  // Subdomains only: `*.example.org` does not cover `example.org` itself.
+  const hostMatches = wildcard ? url.hostname.endsWith(`.${bare}`) : url.hostname === bare;
 
   if (!hostMatches) return false;
 
