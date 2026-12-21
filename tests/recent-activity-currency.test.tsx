@@ -70,3 +70,40 @@ describe("#112 the feed formats each row in its group's currency", () => {
     expect(screen.getByText("$5.00")).toBeTruthy();
   });
 });
+
+// #406: this component is not rendered today, but it is the same defect one layer down - a row labelled
+// with its group's *current* currency. It is fixed while it is in hand so reviving it does not revive
+// the wrong label.
+describe("#406 the feed prefers the currency the expense was recorded in", () => {
+  it("labels a drifted row with its recorded currency, not its group's", () => {
+    render(
+      <RecentActivityFeed
+        expenses={[row({ amount: 7.5, currency: "USD", expense_group: { name: "Cairo trip", currency: "EGP" } })]}
+      />
+    );
+
+    expect(screen.getByText("$7.50")).toBeTruthy();
+    expect(screen.queryByText("EGP 7.50")).toBeNull();
+  });
+
+  it("keeps the recorded currency's exponent rather than the group's", () => {
+    render(
+      <RecentActivityFeed
+        expenses={[row({ amount: 1000, currency: "JPY", expense_group: { name: "Cairo trip", currency: "EGP" } })]}
+      />
+    );
+
+    expect(screen.getByText("¥1,000")).toBeTruthy();
+    expect(screen.queryByText("EGP 1,000.00")).toBeNull();
+  });
+
+  it("still uses the group's currency when the payload predates the field", () => {
+    render(
+      <RecentActivityFeed
+        expenses={[row({ amount: 12.34, expense_group: { name: "Berlin", currency: "EUR" } })]}
+      />
+    );
+
+    expect(screen.getByText("€12.34")).toBeTruthy();
+  });
+});
