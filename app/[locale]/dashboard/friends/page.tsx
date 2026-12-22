@@ -9,7 +9,7 @@ import { useFriends } from "@/hooks/use-friends";
 import { PendingRequests } from "./_components/pending-requests";
 import { FriendsList } from "./_components/friends-list";
 import { FriendsEmptyState } from "@/components/ui/empty-states";
-import type { Friend } from "@/types/friend";
+import { sortFriends } from "@/lib/friends-sort";
 import { HeartHandshake, UserCheck, UserPlus, Search, SortAsc, SortDesc } from "lucide-react";
 import { motion } from "framer-motion";
 import { useTranslations } from "next-intl";
@@ -68,32 +68,10 @@ export default function FriendsPage() {
       );
     }
     
-    // Sort
-    result.sort((a, b) => {
-      let comparison = 0;
-      
-      switch (sortBy) {
-        case "name": {
-          const aName = a.friend_display_name || a.friend_username || "";
-          const bName = b.friend_display_name || b.friend_username || "";
-          comparison = aName.localeCompare(bName);
-          break;
-        }
-        case "recent": {
-          // #7: `get_my_friends` returns four columns and `created_at` is not one of them, so this
-          // sort currently leaves the order as it is. Naming the field here rather than casting to
-          // `any` keeps the gap visible: the day the RPC returns it, this becomes a typed read.
-          const aDate = (a as Friend & { created_at?: string }).created_at || "";
-          const bDate = (b as Friend & { created_at?: string }).created_at || "";
-          comparison = new Date(bDate).getTime() - new Date(aDate).getTime();
-          break;
-        }
-      }
-      
-      return sortDirection === "asc" ? comparison : -comparison;
-    });
-    
-    return result;
+    // Sort (#339: the rule lives in lib/friends-sort.ts so it can be tested as an order, not through
+    // a select element. `get_my_friends` now returns friendship_updated_at, which is what "recent"
+    // reads - it used to read a field the RPC never sent, so the control did nothing.)
+    return sortFriends(result, sortBy, sortDirection);
   }, [f.friends, searchQuery, sortBy, sortDirection]);
 
   // Toggle sort direction
