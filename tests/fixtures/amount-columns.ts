@@ -216,6 +216,11 @@ export interface ScaledNumericVariable {
  * dropping the filter is that a non-money scaled numeric narrower than the money columns also fails;
  * this chain declares two such variables, both `numeric(14,4)`, so the cost today is nothing.
  *
+ * Both spellings are read, `CREATE FUNCTION` and `CREATE OR REPLACE FUNCTION`. Reading only the
+ * second left a plain `CREATE FUNCTION` invisible to this guard while the SQL guard still saw its
+ * body, because that one walks `pg_proc` - the two layers disagreed about which functions exist. Four
+ * definitions in the chain use the plain spelling and none declares a scaled numeric.
+ *
  * A return type is deliberately not checked, here or in the SQL guard, and the measurement behind that
  * is worth keeping: PostgreSQL does not enforce a function's return typmod. A function declared
  * `RETURNS numeric(5,2)` that returns `123456.789` hands back `123456.789`, in plpgsql and in sql, where
@@ -224,13 +229,19 @@ export interface ScaledNumericVariable {
  * narrow return type is documentation, so failing it would add a false positive of exactly the class
  * this guard exists to remove. An earlier version of this file did check it, on the assumption that a
  * narrow return rounds; that assumption was wrong and #420's review caught it.
+ *
+ * The distinction to keep, because it is the tempting mistake: it is true that the catalogue cannot see
+ * a return typmod, and that is a fact about visibility, not a hazard. A guard needs the hazard to exist
+ * first. Checking a shape that cannot lose precision is how a guard ends up certifying a non-defect,
+ * which is the failure this whole line of work exists to remove - so do not add the rule back on the
+ * strength of the visibility argument alone.
  */
 export function scaledNumericVariables(migrations: Migration[]): ScaledNumericVariable[] {
   const newestBody = new Map<string, { file: string; body: string }>();
 
   for (const { file, sql } of migrations) {
     for (const match of sql.matchAll(
-      /CREATE OR REPLACE FUNCTION (?:public\.)?"?(\w+)"?[\s\S]*?AS \$([A-Za-z_]*)\$([\s\S]*?)\$\2\$/g
+      /CREATE (?:OR REPLACE )?FUNCTION (?:public\.)?"?(\w+)"?[\s\S]*?AS \$([A-Za-z_]*)\$([\s\S]*?)\$\2\$/g
     )) {
       newestBody.set(match[1], { file, body: match[3] });
     }
