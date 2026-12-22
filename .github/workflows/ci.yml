@@ -100,8 +100,27 @@ jobs:
       - uses: supabase/setup-cli@v1
         with:
           version: 3.6.0
+      # #287: the job has died twice before applying a single migration because a shared runner
+      # already held host port 54322. Nothing here can stop another job on the same host from holding
+      # a port, so this does not try to prevent the collision - it survives one. A partial stack is
+      # stopped before each retry, because a container that failed to bind stays around and would fail
+      # the same way again.
       - name: Start a throwaway local Postgres
-        run: supabase db start
+        run: |
+          set -u
+          for attempt in 1 2 3; do
+            if supabase db start; then
+              # #288: the marker the failure step reads. Its presence means the database came up, so
+              # anything that fails later is a migration or a SQL suite, not infrastructure.
+              touch "$RUNNER_TEMP/database-started"
+              exit 0
+            fi
+            echo "::warning::supabase db start failed (attempt $attempt of 3); stopping any partial stack and retrying"
+            supabase stop --no-backup >/dev/null 2>&1 || true
+            sleep 5
+          done
+          echo "::error::supabase db start failed three times; the database never came up"
+          exit 1
       - name: Apply every migration to it
         run: supabase db reset --no-seed
       - name: Run the SQL behaviour suites
@@ -120,3 +139,15 @@ jobs:
           done
       - name: List the applied migrations
         run: supabase migration list --local
+      # #288: a red Migrations check reads as "the migrations are broken" whether the job died at
+      # setup or an assertion failed. This step turns the difference into an annotation, so the next
+      # person reading the check knows which of the two it was without opening the log. It never fails
+      # the job itself: the failure that brought it here already did.
+      - name: Say whether the database started, if anything failed
+        if: failure()
+        run: |
+          if [ -f "$RUNNER_TEMP/database-started" ]; then
+            echo "::error title=Migrations failed::The database started, so this is a migration or a SQL suite. The failing step above names the file and the assertion."
+          else
+            echo "::error title=Migrations did not run::The database never started, so no migration and no SQL test ran. This is infrastructure, not a migration - re-run the same head; no code change is needed. See #287."
+          fi
