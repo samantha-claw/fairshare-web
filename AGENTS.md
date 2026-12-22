@@ -63,6 +63,24 @@ Never apply breaking schema/RLS migrations directly to the shared Dev Supabase d
 
 Since [UI] uses a connector, if it cannot attach images directly to issues, it must either commit screenshots to a temporary branch/folder and link them, or rely on Playwright artifacts, or ask [LEAD] to inspect the Vercel preview link.
 
+### Local builds on the 2 GB dev box
+
+`npm run build` goes through `scripts/build.mjs`, which raises Node's old-space to 2048 MB (change it
+with `BUILD_HEAP_MB`, or set `NODE_OPTIONS` yourself and that wins). That ceiling is not the whole
+story: on a box with about 2 GB of total RAM the kernel can still kill the build, and a kill is not a
+heap error - it arrives as `Killed`, exit 137, often in the type-check or lint phase rather than in
+webpack.
+
+So, when a build dies here:
+
+- run one build per box at a time, and retry once on a quiet box before concluding anything;
+- if the box is busy, `NODE_OPTIONS=--max-old-space-size=3072 npx next build --no-lint` and `npm run
+  lint` separately, rather than a full `npm run build`;
+- write what was run and what it returned. "Build not observed passing on that run" is the honest
+  sentence; a kill is an environment result, not a green build, and not a property of the repo.
+
+CI is a different machine with roughly 7 GB, so the build job there is not affected by this.
+
 ### Anti-nitpicking reviews
 
 `CHANGES` may ONLY be used for bugs, security holes, money-math errors, data integrity risks, or missing tests. Style/formatting goes to CI linters. Maximum 2 review rounds; after that, [LEAD] makes the final call.
