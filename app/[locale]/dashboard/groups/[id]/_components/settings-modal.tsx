@@ -110,10 +110,11 @@ export function SettingsModal({
             <p className="mb-4 text-xs text-text-secondary">
               {t("deleteWarning")}
             </p>
-            <label className="mb-2 block text-xs font-medium text-text-secondary">
+            <label htmlFor="group-delete-confirm" className="mb-2 block text-xs font-medium text-text-secondary">
               {t("typeToConfirm", { name: group.name })}
             </label>
             <input
+              id="group-delete-confirm"
               type="text"
               value={deleteConfirmText}
               onChange={(e) => onDeleteConfirmTextChange(e.target.value)}

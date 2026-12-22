@@ -427,7 +427,7 @@ export default function CreateGroupPage() {
             <div className="space-y-5">
               {/* ── Group Name ────────────────────── */}
               <div>
-                <label className="mb-2 flex items-center justify-between">
+                <label htmlFor="group-name" className="mb-2 flex items-center justify-between">
                   <span className="flex items-center gap-1.5 text-sm font-semibold text-text-primary">
                     {t('groups.groupNameLabel')}
                     <span className="text-text-secondary">*</span>
@@ -451,6 +451,7 @@ export default function CreateGroupPage() {
                     />
                   </div>
                   <input
+                    id="group-name"
                     type="text"
                     value={g.name}
                     onChange={(ev) => g.setName(ev.target.value)}
@@ -485,7 +486,7 @@ export default function CreateGroupPage() {
 
               {/* ── Description ───────────────────── */}
               <div>
-                <label className="mb-2 flex items-center justify-between">
+                <label htmlFor="group-description" className="mb-2 flex items-center justify-between">
                   <span className="flex items-center gap-1.5 text-sm font-semibold text-text-primary">
                     {t('groups.descriptionLabel')}
                   </span>
@@ -510,6 +511,7 @@ export default function CreateGroupPage() {
                     />
                   </div>
                   <textarea
+                    id="group-description"
                     value={g.description}
                     onChange={(ev) => g.setDescription(ev.target.value)}
                     placeholder={t('groups.descriptionPlaceholder')}
