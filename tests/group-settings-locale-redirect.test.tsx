@@ -19,6 +19,8 @@ const h = vi.hoisted(() => ({
   plainReplace: vi.fn(),
   plainPush: vi.fn(),
   rpc: vi.fn(async () => ({ error: null })),
+  from: vi.fn(),
+  deletedRow: { data: [{ id: "group-1" }], error: null } as { data: unknown; error: unknown },
   toastError: vi.fn(),
   confirm: vi.fn(async () => true),
 }));
@@ -32,7 +34,7 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: h.plainReplace, push: h.plainPush }),
 }));
 vi.mock("@/lib/supabase/client", () => ({
-  createClient: () => ({ rpc: h.rpc, from: vi.fn() }),
+  createClient: () => ({ rpc: h.rpc, from: h.from }),
 }));
 vi.mock("@/hooks/use-toast", () => ({
   useToast: () => ({ error: h.toastError, success: vi.fn(), confirm: h.confirm }),
@@ -64,11 +66,37 @@ function LeaveButton() {
   );
 }
 
+function DeleteButtons() {
+  // The delete path needs the confirmation text to equal the group name, which is state, so the two
+  // clicks are separate on purpose: setting the text and calling the delete in one tick would read the
+  // old value from the closure.
+  const settings = useGroupSettings(GROUP.id, GROUP, ME, []);
+  return (
+    <>
+      <button type="button" onClick={() => settings.setDeleteConfirmText(GROUP.name)}>
+        type name
+      </button>
+      <button type="button" onClick={() => void settings.handleDeleteGroup()}>
+        delete
+      </button>
+    </>
+  );
+}
+
 beforeEach(() => {
   h.i18nReplace.mockClear();
   h.plainReplace.mockClear();
   h.rpc.mockClear();
   h.confirm.mockClear();
+  h.from.mockReset();
+  // The chain the hook awaits: from("groups").delete().eq().eq().select("id"). `select` resolves with
+  // the affected row, which is how the hook tells a delete from a refusal (#240).
+  h.from.mockImplementation(() => {
+    const chain: Record<string, unknown> = {};
+    for (const method of ["delete", "eq"]) chain[method] = () => chain;
+    chain.select = () => Promise.resolve(h.deletedRow);
+    return chain;
+  });
 });
 
 afterEach(cleanup);
@@ -83,6 +111,18 @@ describe("#279 leaving a group redirects through the locale-aware router", () =>
     expect(h.plainReplace).not.toHaveBeenCalled();
     // The leave RPC is the step before the redirect, so a redirect without it would be a different bug.
     expect(h.rpc).toHaveBeenCalledWith("leave_group", { _group_id: GROUP.id });
+  });
+
+  it("deleting a group redirects through the same router", async () => {
+    render(<DeleteButtons />);
+    fireEvent.click(screen.getByText("type name"));
+    fireEvent.click(screen.getByText("delete"));
+
+    await waitFor(() => expect(h.i18nReplace).toHaveBeenCalled());
+    expect(h.i18nReplace).toHaveBeenCalledWith("/dashboard");
+    expect(h.plainReplace).not.toHaveBeenCalled();
+    // The delete itself has to have run: a redirect without it would be a different bug.
+    expect(h.from).toHaveBeenCalledWith("groups");
   });
 
   it("imports the router from @/i18n/navigation, which is what fixes both call sites", () => {
