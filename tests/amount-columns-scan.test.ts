@@ -163,6 +163,19 @@ describe("the amount-column scanner follows the chain, not the first thing it se
     expect(scaledNumericVariables([cast])).toEqual([]);
   });
 
+  it("reads a function written without OR REPLACE", () => {
+    // Four definitions in the chain use the plain spelling. Reading only `CREATE OR REPLACE FUNCTION`
+    // left them invisible to this guard while the catalogue guard saw them, because it walks pg_proc -
+    // the two layers disagreed about which functions exist.
+    const plain = migration(
+      "001_plain.sql",
+      `CREATE FUNCTION public.split_sum() RETURNS void\nLANGUAGE plpgsql\nAS $$\nDECLARE\n  v_split_total numeric(12,2);\nBEGIN\n  RETURN;\nEND;\n$$;\n`
+    );
+    expect(scaledNumericVariables([plain])).toEqual([
+      { file: "001_plain.sql", function: "split_sum", name: "v_split_total", precision: 12, scale: 2 },
+    ]);
+  });
+
   it("finds a narrow variable whose name says nothing about amounts", () => {
     // The case a name filter missed: `v_split_total numeric(12,2)` is the second variable the split-sum
     // invariant declares, and it holds a money sum without `amount` anywhere in its name.
