@@ -126,7 +126,9 @@ export const groupSettingsSchema = z.object({
     // #296: the same maximum as creation, read from the same constant. This schema carried its own
     // 100, which is the column's limit rather than the app's - `create_group` refuses anything over
     // GROUP_NAME_MAX_LENGTH, so a rename form wired to this schema would have accepted names the
-    // database refuses. The column still allows 100; that gap is the database half of #296.
+    // database refuses. The column followed on 21 Dec: `20261221160000_group_name_max_80` re-added
+    // `group_name_length` as 1 to 80 (0 rows were in the 81-100 band), so this constant, the
+    // function and the constraint now carry one number.
     .max(GROUP_NAME_MAX_LENGTH, `Group name must be under ${GROUP_NAME_MAX_LENGTH} characters.`),
   description: z
     .string()

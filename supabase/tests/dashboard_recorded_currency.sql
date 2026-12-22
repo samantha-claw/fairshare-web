@@ -73,8 +73,12 @@ INSERT INTO public.expense_splits (expense_id, user_id, amount)
 VALUES ((SELECT v FROM t_ids WHERE k='e1'), (SELECT v FROM t_ids WHERE k='u1'), 60.00),
        ((SELECT v FROM t_ids WHERE k='e1'), (SELECT v FROM t_ids WHERE k='u2'), 40.00);
 
--- The group moves to EGP. No trigger stops this, and the expense keeps its recorded currency.
+-- The group moves to EGP, and the expense keeps its recorded currency. #435 makes this unreachable
+-- through the product (a group holding money cannot change currency), so the fixture says what it is
+-- doing with the documented repair switch rather than pretending it is a user path.
+SET LOCAL fairshare.allow_group_currency_change = 'on';
 UPDATE public.groups SET currency = 'EGP' WHERE id = (SELECT v FROM t_ids WHERE k='g1');
+SET LOCAL fairshare.allow_group_currency_change = 'off';
 
 -- A second expense, after the move, is recorded in the group's new currency.
 INSERT INTO public.expenses (id, group_id, name, amount, currency, paid_by, split_type, created_by, expense_date, created_at)
