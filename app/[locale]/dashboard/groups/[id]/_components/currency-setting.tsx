@@ -82,7 +82,9 @@ export function CurrencySetting({ groupId, currency }: CurrencySettingProps) {
             <label htmlFor="group-currency" className="mb-1 block text-sm font-bold text-text-primary">
                 {t("currencyTitle")}
             </label>
-            <p className="mb-3 text-xs text-text-secondary">
+            {/* The sentence that says why the control is disabled is the one the field is described
+                by, rather than a hidden copy of the title. */}
+            <p id="group-currency-help" className="mb-3 text-xs text-text-secondary">
                 {locked ? t("currencyLocked") : t("currencyHelp")}
             </p>
             <select
@@ -99,9 +101,6 @@ export function CurrencySetting({ groupId, currency }: CurrencySettingProps) {
                     </option>
                 ))}
             </select>
-            <p id="group-currency-help" className="sr-only">
-                {t("currencyTitle")}
-            </p>
             {error ? (
                 <p role="alert" className="mt-2 text-xs font-medium text-negative">
                     {error}

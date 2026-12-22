@@ -85,6 +85,24 @@ describe("#435 the currency control follows the database's lock", () => {
         expect(h.refresh).not.toHaveBeenCalled();
     });
 
+    it("refreshes once on a successful change", async () => {
+        // The success path: an unlocked read, a save that is accepted, and the page told to reload so
+        // the new currency shows. Without the refresh the control would sit on the old code until the
+        // next navigation, which is the kind of half-done write a reviewer should not have to spot.
+        h.locked = false;
+        render(<CurrencySetting groupId="g1" currency="USD" />);
+
+        await waitFor(() => expect(select().disabled).toBe(false));
+
+        h.locked = true;
+        select().value = "EGP";
+        select().dispatchEvent(new Event("change", { bubbles: true }));
+
+        await waitFor(() => expect(h.refresh).toHaveBeenCalledTimes(1));
+        expect(h.rpc).toHaveBeenCalledWith("change_group_currency", { _group_id: "g1", _currency: "EGP" });
+        expect(screen.queryByRole("alert")).toBeNull();
+    });
+
     it("does not offer the control when the lock cannot be read", async () => {
         h.lockError = { code: "42501", message: "Not a member of this group" };
         render(<CurrencySetting groupId="g1" currency="USD" />);
