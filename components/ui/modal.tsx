@@ -42,6 +42,20 @@ export function Modal({
     };
   }, [isOpen]);
 
+  // #439 — FocusTrap runs with `initialFocus: false` so a child's own autoFocus is not overridden,
+  // but that also left focus on the trigger behind the overlay: the dialog was never announced.
+  // Take focus on the container itself (tabIndex={-1}) unless something inside already has it, which
+  // is what a child's autoFocus does. The container announces the dialog's accessible name without
+  // landing on a control, so a dialog whose first control is destructive is never focused by default.
+  useEffect(() => {
+    if (!isOpen) return;
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (!dialog.contains(document.activeElement)) {
+      dialog.focus();
+    }
+  }, [isOpen]);
+
   // Escape key
   useEffect(() => {
     if (!isOpen) return;
