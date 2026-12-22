@@ -23,9 +23,18 @@
 #
 #   PGHOST=localhost PGPORT=54322 PGUSER=postgres ./supabase/tests/race/group_currency_race.sh
 #
-# It creates its own fixtures and deletes them at the end. It is timing-based (each session holds its
-# lock with `pg_sleep 4` and the other side waits on it), which is why it is a script an operator or a
-# reviewer runs rather than a CI step: a loaded runner could turn a real proof into a flaky red.
+# It creates its own fixtures and deletes them at the end, including on failure (`trap ... EXIT`).
+#
+# ON TIMING, BECAUSE A GREEN RUN MUST MEAN SOMETHING. The race window is a `pg_sleep 4` inside each
+# holder's transaction, and the other side is expected to block on the group row for most of it. The
+# sleeps are not the assertion: each order also checks that the waiting side ACTUALLY WAITED, and fails
+# if it did not. A run where the two sessions did not overlap - a scheduling hiccup, a lock that was
+# never taken - therefore goes red instead of passing because the race never happened. That is the
+# failure mode this guards against: a concurrency test that quietly stops testing concurrency.
+#
+# MIN_BLOCK_MS is the floor for "it really waited". The holder sleeps 4s and the waiter starts after
+# 1s, so a correct run blocks for about 3s; 1000ms leaves room for a slow runner without accepting a
+# run where the two never met.
 set -u
 PSQL=${PSQL:-psql}
 DB=${PGDATABASE:-postgres}
@@ -35,6 +44,7 @@ G2=14141414-1414-1414-1414-1414141414a2
 E1=14141414-1414-1414-1414-1414141414e1
 E2=14141414-1414-1414-1414-1414141414e2
 HOLD=4
+MIN_BLOCK_MS=${MIN_BLOCK_MS:-1000}
 fail=0
 
 cleanup() {
@@ -72,6 +82,7 @@ GROUP=$(  $PSQL -d "$DB" -At -c "SELECT currency FROM public.groups   WHERE id='
 EXPENSE=$($PSQL -d "$DB" -At -c "SELECT currency FROM public.expenses WHERE id='$E1'")
 echo "  insert exit=$RC, blocked ${BLOCKED} ms; group=$GROUP expense=$EXPENSE"
 [ "$RC" = 0 ] && [ "$GROUP" = "USD" ] && [ "$EXPENSE" = "USD" ] || { echo "  FAILED: expected the insert to land stamped USD after waiting"; fail=1; }
+[ "$BLOCKED" -ge "$MIN_BLOCK_MS" ] || { echo "  FAILED: the insert waited only ${BLOCKED} ms (< ${MIN_BLOCK_MS}); the two sessions did not overlap, so this run proves nothing"; fail=1; }
 
 echo "=== order 2: the expense insert commits first, the currency change waits"
 ( $PSQL -d "$DB" -q -v ON_ERROR_STOP=1 -c "BEGIN; INSERT INTO public.expenses (id, group_id, name, amount, currency, paid_by, split_type, created_by, expense_date) VALUES ('$E2','$G2','Race two',10.00,'EGP','$U1','equal','$U1',current_date); INSERT INTO public.expense_splits (expense_id, user_id, amount) VALUES ('$E2','$U1',10.00); SELECT pg_sleep($HOLD); COMMIT;" > /tmp/gcr-b2.log 2>&1 ) &
@@ -86,6 +97,11 @@ GROUP=$($PSQL -d "$DB" -At -c "SELECT currency FROM public.groups WHERE id='$G2'
 CODE=$(grep -o 'P0254' /tmp/gcr-a2.log | head -1)
 echo "  change exit=$RC, waited ${BLOCKED} ms, code=${CODE:-none}; group=$GROUP"
 [ "$RC" != 0 ] && [ "${CODE:-}" = "P0254" ] && [ "$GROUP" = "EGP" ] || { echo "  FAILED: expected the change to be refused with P0254 and the group to stay EGP"; fail=1; }
+[ "$BLOCKED" -ge "$MIN_BLOCK_MS" ] || { echo "  FAILED: the change waited only ${BLOCKED} ms (< ${MIN_BLOCK_MS}); the two sessions did not overlap, so this run proves nothing"; fail=1; }
 
-if [ "$fail" = 0 ]; then echo "RACE PROOF PASSED"; else echo "RACE PROOF FAILED"; fi
+if [ "$fail" = 0 ]; then
+  echo "RACE PROOF PASSED: both orders exercised and both waited at least ${MIN_BLOCK_MS} ms"
+else
+  echo "RACE PROOF FAILED"
+fi
 exit $fail
