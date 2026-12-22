@@ -74,9 +74,10 @@ SELECT pg_temp.check(
 -- nothing, and the failure message says so rather than reading as a bug.
 --
 -- `returns` is not in the exemption list, because it cannot appear here: `prosrc` holds the body and not
--- the signature. A return type is not checkable from the catalogue either - `pg_get_function_result`
--- answers `numeric` for a function declared `RETURNS numeric(12,2)`, the typmod is not kept - so the
--- text reader in `tests/fixtures/amount-columns.ts` is the only place that shape is caught.
+-- the signature. Return types are deliberately not checked by either guard: PostgreSQL does not enforce
+-- a function's return typmod - `RETURNS numeric(5,2)` hands back 123456.789 unharmed where a real cast
+-- raises numeric field overflow - so a narrow return type is documentation rather than a rounding. The
+-- measurement is recorded in `tests/fixtures/amount-columns.ts`.
 WITH source AS (
   SELECT p.proname,
          regexp_replace(regexp_replace(p.prosrc, '/\*[\s\S]*?\*/', ' ', 'g'), '--[^\n]*', ' ', 'g') AS body
