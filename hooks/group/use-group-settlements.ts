@@ -229,7 +229,13 @@ export function useGroupSettlements(
           _settlement_id: settlementId,
         });
 
-        if (cancelError) {
+        // #421: `cancel_settlement` raises P0253 when there is no such settlement, or when it is no
+        // longer pending - already cancelled or approved, by another device or another person. The
+        // request is gone either way, so refresh the list rather than report a failure that leaves a
+        // row on screen for something that already happened. 23514 is a different thing: the
+        // settlement exists and belongs to someone else, and it keeps its failure path, as does every
+        // other code.
+        if (cancelError && cancelError.code !== "P0253") {
           toast.error(ts("cancelFailed"));
           return;
         }

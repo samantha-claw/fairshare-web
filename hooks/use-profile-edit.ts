@@ -242,10 +242,14 @@ setUserId(user.id);
   // so this waits until the user is known, and it runs once per mount rather than on every render.
   useEffect(() => {
     if (avatarRetryOnMountRef.current || !userId) return;
+    // #428: the once-per-mount guard is set here, before the early return, not after it. A run that
+    // found nothing in storage used to leave the guard unset, so a later run could still fire - and
+    // if by then a save had stored a path, it fired an extra removal and re-armed the save retry.
+    avatarRetryOnMountRef.current = true;
+
     const stored = readPendingAvatarRemoval(userId);
     if (!stored) return;
 
-    avatarRetryOnMountRef.current = true;
     avatarRemovalRetriedRef.current = false;
     setPendingAvatarRemoval(stored);
     void retryAvatarRemoval(stored);
