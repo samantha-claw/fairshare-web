@@ -170,7 +170,7 @@ export function BalancesCard({
                           <p className="truncate text-sm font-bold text-text-primary">
                             {toName}
                           </p>
-                          <p className="text-[11px] font-medium text-emerald-600">
+                          <p className="text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
                             {t("receives")}
                           </p>
                         </div>
@@ -238,7 +238,7 @@ export function BalancesCard({
                           <div className="flex flex-col items-end">
                             <span
                               className={`inline-flex items-center gap-1 text-sm font-bold tabular-nums ${
-                                isPositive ? "text-emerald-600" : "text-red-600"
+                                isPositive ? "text-emerald-700 dark:text-emerald-400" : "text-red-600"
                               }`}
                             >
                               {isPositive ? (
