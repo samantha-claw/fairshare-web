@@ -65,21 +65,30 @@ Since [UI] uses a connector, if it cannot attach images directly to issues, it m
 
 ### Local builds on the 2 GB dev box
 
-`npm run build` goes through `scripts/build.mjs`, which raises Node's old-space to 2048 MB (change it
-with `BUILD_HEAP_MB`, or set `NODE_OPTIONS` yourself and that wins). That ceiling is not the whole
-story: on a box with about 2 GB of total RAM the kernel can still kill the build, and a kill is not a
-heap error - it arrives as `Killed`, exit 137, often in the type-check or lint phase rather than in
-webpack.
+`npm run build` goes through `scripts/build.mjs`, which raises Node's old-space to 2048 MB. `BUILD_HEAP_MB`
+changes the size, and an explicit `--max-old-space-size` in `NODE_OPTIONS` wins over both.
+
+What you actually see when the machine runs out of memory: the wrapper prints `next build was
+terminated by SIGKILL` (or whichever signal) and exits **1**. `tests/build-heap.test.ts` pins that, so
+a build killed by a signal can never be reported as a success. Running `next build` directly instead
+gets you the raw `Killed` with exit 137 - same event, different report, and only one of them goes
+through our wrapper.
+
+The kill is a RAM result, not a heap error: `--max-old-space-size` changes when V8 collects, not how
+much memory the box has, so a bigger heap neither reliably helps nor is the cause. It also moves
+between phases - webpack one run, the type check or lint the next.
 
 So, when a build dies here:
 
 - run one build per box at a time, and retry once on a quiet box before concluding anything;
-- if the box is busy, `NODE_OPTIONS=--max-old-space-size=3072 npx next build --no-lint` and `npm run
-  lint` separately, rather than a full `npm run build`;
+- if the box is busy, run `NODE_OPTIONS=--max-old-space-size=3072 npx next build --no-lint` and
+  `npm run lint` separately. That is a workaround for a crowded box, not a fix for a kernel kill;
 - write what was run and what it returned. "Build not observed passing on that run" is the honest
   sentence; a kill is an environment result, not a green build, and not a property of the repo.
 
-CI is a different machine with roughly 7 GB, so the build job there is not affected by this.
+CI is a different machine and is not affected: the repository is public, so `ubuntu-latest` is 4 vCPU
+and 16 GB per GitHub's runner reference (7 GB is the private-repo size, which is the number that gets
+copied forward by mistake). The Build job has never needed memory tuning.
 
 ### Anti-nitpicking reviews
 
