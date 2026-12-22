@@ -53,9 +53,14 @@ export function SettleModal({
     <Modal isOpen={isOpen} onClose={onClose} title={t("title")}>
       {/* The hand-rolled wrapper was `overflow-y-auto`, so a short viewport could scroll to the
           buttons. The primitive caps the dialog at 100dvh and does not scroll it, and it locks the
-          page scroll while open, so without this the send button is unreachable once a mobile
-          keyboard halves the viewport. `all-expenses-modal` solves the same thing for its own body. */}
-      <div className="max-h-[100dvh] overflow-y-auto px-6 pb-6 pt-6">
+          page scroll while open, so without a scrolling region the send button is unreachable once a
+          mobile keyboard halves the viewport.
+
+          The cap is deliberately below the card's, not equal to it. `expense-modal`, the other form
+          sheet on this page, uses the same pair. Equal caps would still overflow on a device with a
+          home indicator, because the card's own `env(safe-area-inset-bottom)` padding sits inside its
+          border-box height while this region would be sized to the whole of it. */}
+      <div className="max-h-[85dvh] overflow-y-auto overscroll-contain px-6 pb-6 pt-6 sm:max-h-[80dvh]">
         <div className="mb-1 flex items-center gap-2">
           <span className="text-2xl">🤝</span>
           <h3 className="text-xl font-bold text-text-primary">{t("title")}</h3>
