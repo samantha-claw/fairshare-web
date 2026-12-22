@@ -95,6 +95,7 @@
     "memberLabel": "M{n}"
   },
   "analysisTab": {
+    "timeRangeLabel": "Analysis period",
     "all": "All",
     "totalSpent": "Total Spent",
     "expensesLabel": "Expenses",

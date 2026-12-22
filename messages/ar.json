@@ -95,6 +95,7 @@
     "memberLabel": "عضو {n}"
   },
   "analysisTab": {
+    "timeRangeLabel": "فترة التحليل",
     "all": "الكل",
     "unknown": "غير معروف",
     "member": "عضو",
