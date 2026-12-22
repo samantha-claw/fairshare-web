@@ -63,6 +63,34 @@ Never apply breaking schema/RLS migrations directly to the shared Dev Supabase d
 
 Since [UI] uses a connector, if it cannot attach images directly to issues, it must either commit screenshots to a temporary branch/folder and link them, or rely on Playwright artifacts, or ask [LEAD] to inspect the Vercel preview link.
 
+### Local builds on the 2 GB dev box
+
+`npm run build` goes through `scripts/build.mjs`, which raises Node's old-space to 2048 MB. `BUILD_HEAP_MB`
+changes the size, and an explicit `--max-old-space-size` in `NODE_OPTIONS` wins over both.
+
+What you actually see when the machine runs out of memory: the wrapper prints `next build was
+terminated by SIGKILL` (or whichever signal) and exits **1**. `tests/build-heap.test.ts` pins that, so
+a build killed by a signal can never be reported as a success. Running `next build` directly instead
+gets you the raw `Killed` with exit 137 - same event, different report, and only one of them goes
+through our wrapper.
+
+The kill is a RAM result, not a heap error: `--max-old-space-size` changes when V8 collects, not how
+much memory the box has, so a bigger heap neither reliably helps nor is the cause. It also moves
+between phases - webpack one run, the type check or lint the next.
+
+So, when a build dies here:
+
+- run one build per box at a time, and retry once on a quiet box before concluding anything;
+- if the box is busy, run `NODE_OPTIONS=--max-old-space-size=3072 npx next build --no-lint` and
+  `npm run lint` separately. That is a workaround for a crowded box, not a fix for a kernel kill;
+- write what was run and what it returned. "Build not observed passing on that run" is the honest
+  sentence; a kill is an environment result, not a green build, and not a property of the repo.
+
+CI is a different machine and is not affected. Per GitHub's runner reference: this repository is
+public, so `ubuntu-latest` is 4 vCPU / 16 GB; a private repository's standard Linux runner is 2 CPU /
+8 GB; 7 GB belongs to the macOS runner and has nothing to do with either. The Build job has never
+needed memory tuning.
+
 ### Anti-nitpicking reviews
 
 `CHANGES` may ONLY be used for bugs, security holes, money-math errors, data integrity risks, or missing tests. Style/formatting goes to CI linters. Maximum 2 review rounds; after that, [LEAD] makes the final call.
