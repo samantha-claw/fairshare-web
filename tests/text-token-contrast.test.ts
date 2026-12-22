@@ -17,14 +17,37 @@ function readTokens(): Record<string, string> {
   // Comments first: the palette's own comments mention token names with colons after them, and a
   // naive match reads "--surface: --surface-2, the 50% ..." as a value.
   const css = readFileSync(join(ROOT, "app/[locale]/globals.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
-  const light = css.slice(css.indexOf(":root"), css.indexOf(".dark"));
-  const dark = css.slice(css.indexOf(".dark"));
+
+  // Find a selector's blocks by its braces, not by the first place its text appears. `@custom-variant
+  // dark (&:where(.dark, .dark *))` mentions `.dark` above `:root`, so slicing from `indexOf(".dark")`
+  // cut the light block to nothing and read the rest of the file as the dark one (#461).
+  const blocks = (selector: string): string[] => {
+    const out: string[] = [];
+    const pattern = new RegExp(selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\s*\\{", "g");
+    for (const match of css.matchAll(pattern)) {
+      let i = (match.index ?? 0) + match[0].length;
+      const start = i;
+      let depth = 1;
+      while (i < css.length && depth > 0) {
+        if (css[i] === "{") depth += 1;
+        else if (css[i] === "}") depth -= 1;
+        i += 1;
+      }
+      out.push(css.slice(start, i - 1));
+    }
+    return out;
+  };
 
   const parse = (block: string) => {
     const out: Record<string, string> = {};
     for (const m of block.matchAll(/--([a-z0-9-]+):\s*([^;]+);/g)) out[m[1]] = m[2].trim();
     return out;
   };
+
+  const light = blocks(":root").join("\n");
+  const dark = blocks("html.dark").join("\n");
+  if (!light) throw new Error("no :root block found in globals.css");
+  if (!dark) throw new Error("no html.dark block found in globals.css");
 
   // The dark block redefines only what changes and points the rest at the light values through
   // `var(--x)`, so resolve both before anything is measured.
