@@ -112,6 +112,55 @@ ALTER TABLE public.settlements
   CHECK (public.currency_exponent(currency) IS NOT NULL
          AND amount = trunc(amount, public.currency_exponent(currency)));
 
+-- ── The split-sum invariant has to widen with the columns ────────────────────────────────────────
+-- `assert_expense_splits_match_amount()` keeps its two working values as numeric(12,2). Widening the
+-- columns does not widen those: `SELECT e.amount INTO v_amount` and `SUM(s.amount)` both round to two
+-- decimals before `v_split_total <> v_amount` runs, so at three decimals the invariant compares rounded
+-- values and accepts a split total that is off by up to 0.005. That is the exact class of silent
+-- rounding this migration exists to remove, so the function is restated here with the working types
+-- widened to match. Nothing else in its body changes.
+CREATE OR REPLACE FUNCTION public.assert_expense_splits_match_amount()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO 'public', pg_temp
+AS $function$
+DECLARE
+  v_expense_id uuid;
+  -- #299/#301: widened from numeric(12,2) so the comparison is made on the stored values rather than on
+  -- values rounded to two decimals. A three-decimal currency would otherwise pass an off-by-0.003 total.
+  v_amount numeric(14,4);
+  v_split_total numeric(14,4);
+BEGIN
+  IF TG_TABLE_NAME = 'expense_splits' THEN
+    v_expense_id := COALESCE(NEW.expense_id, OLD.expense_id);
+  ELSE
+    v_expense_id := COALESCE(NEW.id, OLD.id);
+  END IF;
+
+  SELECT e.amount INTO v_amount
+  FROM public.expenses e
+  WHERE e.id = v_expense_id;
+
+  IF NOT FOUND THEN
+    RETURN NULL;
+  END IF;
+
+  SELECT COALESCE(SUM(s.amount), 0) INTO v_split_total
+  FROM public.expense_splits s
+  WHERE s.expense_id = v_expense_id;
+
+  IF v_split_total <> v_amount THEN
+    RAISE EXCEPTION 'expense % splits sum to % but the expense amount is %',
+      v_expense_id, v_split_total, v_amount
+      USING ERRCODE = 'check_violation',
+            HINT = 'RFC #1: the splits must sum to the expense amount exactly, with no tolerance.';
+  END IF;
+
+  RETURN NULL;
+END;
+$function$;
+
 -- ── The rule, where the currency belongs to the expense ──────────────────────────────────────────
 CREATE OR REPLACE FUNCTION public.assert_split_amount_scale()
 RETURNS trigger

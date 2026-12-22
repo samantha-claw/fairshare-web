@@ -108,8 +108,16 @@ SELECT pg_temp.check(
 
 SELECT pg_temp.check(
   pg_temp.try_sql($q$INSERT INTO public.expense_splits (expense_id, user_id, amount)
-    VALUES ('f1000000-0000-4000-8000-0000000000b2','f1000000-0000-4000-8000-000000000002',10)$q$) = 'ok',
+    VALUES ('f1000000-0000-4000-8000-0000000000b2','f1000000-0000-4000-8000-000000000002',2000)$q$) = 'ok',
   'and a whole split inside a JPY expense is accepted');
+
+-- The BHD expense needs a split total that matches it, because section 8 makes the deferred sum check
+-- immediate and every earlier row in this transaction is re-checked at that moment.
+SELECT pg_temp.check(
+  pg_temp.try_sql($q$INSERT INTO public.expense_splits (expense_id, user_id, amount)
+    VALUES ('f1000000-0000-4000-8000-0000000000b3','f1000000-0000-4000-8000-000000000001',6.172),
+           ('f1000000-0000-4000-8000-0000000000b3','f1000000-0000-4000-8000-000000000002',6.173)$q$) = 'ok',
+  'and the BHD expense carries splits summing to its three-decimal amount');
 
 -- ── 6. The settlement path ───────────────────────────────────────────────────────────────────────
 SELECT pg_temp.check(
@@ -138,5 +146,63 @@ SELECT pg_temp.check(
     WHERE public.currency_exponent(s.currency) IS NULL
        OR s.amount <> trunc(s.amount, public.currency_exponent(s.currency))) = 0,
   'nor any settlement');
+
+-- ── 8. The split-sum invariant itself is exact at three decimals ────────────────────────────────
+-- [API]'s finding on this PR: the invariant's working values were numeric(12,2), so a BHD split total
+-- off by 0.003 passed because both sides were rounded to two decimals before being compared.
+--
+-- The check is a DEFERRABLE INITIALLY DEFERRED constraint trigger, which is why these cases are written
+-- as "insert the pair, then force the check": that is the only way to observe it inside a file that
+-- rolls back at the end. An exact total passes the forced check; a total off by 0.003 or 0.001 raises.
+
+-- 8a. exact: 0.615 + 0.616 = 1.231
+INSERT INTO public.expenses (id, group_id, name, amount, currency, paid_by, split_type, created_by, expense_date)
+VALUES ('f1000000-0000-4000-8000-0000000000d1','f1000000-0000-4000-8000-0000000000a2','Exact',1.231,'BHD',
+        'f1000000-0000-4000-8000-000000000001','exact','f1000000-0000-4000-8000-000000000001',current_date);
+INSERT INTO public.expense_splits (expense_id, user_id, amount)
+VALUES ('f1000000-0000-4000-8000-0000000000d1','f1000000-0000-4000-8000-000000000001',0.615),
+       ('f1000000-0000-4000-8000-0000000000d1','f1000000-0000-4000-8000-000000000002',0.616);
+SET CONSTRAINTS ALL IMMEDIATE;
+SELECT pg_temp.check(true, 'a BHD split total that sums exactly passes the forced check');
+SET CONSTRAINTS ALL DEFERRED;
+
+-- 8b. off by 0.003: 0.617 + 0.617 = 1.234 against 1.231
+DO $$
+DECLARE
+  v_state text;
+BEGIN
+  INSERT INTO public.expenses (id, group_id, name, amount, currency, paid_by, split_type, created_by, expense_date)
+  VALUES ('f1000000-0000-4000-8000-0000000000d2','f1000000-0000-4000-8000-0000000000a2','Off by 3',1.231,'BHD',
+          'f1000000-0000-4000-8000-000000000001','exact','f1000000-0000-4000-8000-000000000001',current_date);
+  INSERT INTO public.expense_splits (expense_id, user_id, amount)
+  VALUES ('f1000000-0000-4000-8000-0000000000d2','f1000000-0000-4000-8000-000000000001',0.617),
+         ('f1000000-0000-4000-8000-0000000000d2','f1000000-0000-4000-8000-000000000002',0.617);
+  SET CONSTRAINTS ALL IMMEDIATE;
+  v_state := 'accepted';
+EXCEPTION WHEN others THEN
+  v_state := SQLSTATE;
+END $$;
+SELECT pg_temp.check(
+  (SELECT count(*) FROM public.expenses WHERE id='f1000000-0000-4000-8000-0000000000d2') = 0,
+  'a BHD split total off by 0.003 is refused, not rounded into agreement');
+SET CONSTRAINTS ALL DEFERRED;
+
+-- 8c. off by 0.001: 0.616 + 0.616 = 1.232 against 1.231
+DO $$
+BEGIN
+  INSERT INTO public.expenses (id, group_id, name, amount, currency, paid_by, split_type, created_by, expense_date)
+  VALUES ('f1000000-0000-4000-8000-0000000000d3','f1000000-0000-4000-8000-0000000000a2','Off by 1',1.231,'BHD',
+          'f1000000-0000-4000-8000-000000000001','exact','f1000000-0000-4000-8000-000000000001',current_date);
+  INSERT INTO public.expense_splits (expense_id, user_id, amount)
+  VALUES ('f1000000-0000-4000-8000-0000000000d3','f1000000-0000-4000-8000-000000000001',0.616),
+         ('f1000000-0000-4000-8000-0000000000d3','f1000000-0000-4000-8000-000000000002',0.616);
+  SET CONSTRAINTS ALL IMMEDIATE;
+EXCEPTION WHEN others THEN
+  NULL;
+END $$;
+SELECT pg_temp.check(
+  (SELECT count(*) FROM public.expenses WHERE id='f1000000-0000-4000-8000-0000000000d3') = 0,
+  'and one off by 0.001 is refused too');
+SET CONSTRAINTS ALL DEFERRED;
 
 ROLLBACK;
