@@ -231,20 +231,26 @@ function TimeRangeFilter({
   value,
   onChange,
   ranges,
+  label,
 }: {
   value: TimeRange;
   onChange: (v: TimeRange) => void;
   ranges: { value: TimeRange; label: string; days: number }[];
+  label: string;
 }) {
   return (
     <motion.div
       initial={{ opacity: 0, y: -8 }}
       animate={{ opacity: 1, y: 0 }}
+      role="group"
+      aria-label={label}
       className="flex items-center gap-1.5 rounded-xl border border-border/60 bg-surface-2/50 p-1 backdrop-blur-sm"
     >
       {ranges.map((range) => (
         <button
           key={range.value}
+          type="button"
+          aria-pressed={value === range.value}
           onClick={() => onChange(range.value)}
           className={`relative rounded-lg px-3.5 py-1.5 text-xs font-medium transition-all duration-200 ${
             value === range.value
@@ -619,7 +625,7 @@ export function AnalysisTab({
             {timeRange !== "all" ? t("inSelectedPeriod") : t("total_label")}
           </p>
         </div>
-        <TimeRangeFilter value={timeRange} onChange={setTimeRange} ranges={TIME_RANGES_LOCAL} />
+        <TimeRangeFilter value={timeRange} onChange={setTimeRange} ranges={TIME_RANGES_LOCAL} label={t("timeRangeLabel")} />
       </motion.div>
 
       {/* ── Stats Row ── */}

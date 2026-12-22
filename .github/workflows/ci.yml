@@ -86,6 +86,13 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+      # #162: nothing else in this workflow asserts the status of a real response, so a missing page
+      # that answered 200 would pass every check. The build is already here, so the wire checks run
+      # against it rather than paying for a second build: `--start` runs `next start` on a free port,
+      # asks for the four paths, and fails the job on a soft 200, a 404 that lost its locale or
+      # direction, or a pathless miss that answers instead of redirecting.
+      - name: Wire status checks
+        run: node scripts/wire-status.mjs --start --base http://127.0.0.1:3111
 
   migrations:
     name: Migrations

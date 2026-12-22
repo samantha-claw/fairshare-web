@@ -127,7 +127,7 @@ export default function GroupsPage() {
               {t('groups.title')}
             </h1>
             <p className="text-sm text-text-secondary">
-              {t('dashboard.groups', { count: filteredAndSortedGroups.length })}
+              {t('dashboard.groups', { count: groups.length })}
             </p>
           </div>
         </div>

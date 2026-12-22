@@ -37,7 +37,7 @@ export function CurrencyAmounts({
 }) {
   const locale = useLocale();
   const tone = (minor: number) =>
-    minor > 0 ? "text-emerald-600" : minor < 0 ? "text-rose-600" : "text-text-primary";
+    minor > 0 ? "text-emerald-700 dark:text-emerald-400" : minor < 0 ? "text-rose-600" : "text-text-primary";
 
   if (amounts.length <= 1) {
     const single = amounts[0];
@@ -222,7 +222,7 @@ export function StatsWidgets({
                   <span
                     className={`font-mono text-sm font-bold ${
                       group.net_balance > 0
-                        ? "text-emerald-600"
+                        ? "text-emerald-700 dark:text-emerald-400"
                         : group.net_balance < 0
                         ? "text-rose-600"
                         : "text-text-tertiary"
