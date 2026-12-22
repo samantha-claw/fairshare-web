@@ -1119,6 +1119,8 @@
     "requirements": "Requirements",
     "min8Chars": "At least 8 characters",
     "passwordsMatch": "Passwords match",
+    "requirementMet": "Met",
+    "requirementNotMet": "Not met",
     "updatePassword": "Update Password",
     "updating": "Updating\u2026",
     "dangerZone": "Danger Zone",
