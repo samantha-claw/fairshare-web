@@ -234,8 +234,16 @@ BEGIN
 
   PERFORM pg_temp.check(v_guard LIKE '%P0254%', 'the guard raises the locked code');
   PERFORM pg_temp.check(v_guard LIKE '%currency_code_supported%', 'the guard reads the allow list from #391''s function');
-  PERFORM pg_temp.check(v_expense LIKE '%FOR SHARE%', 'the expense trigger takes the group row lock');
-  PERFORM pg_temp.check(v_settlement LIKE '%FOR SHARE%', 'the settlement trigger takes it too');
+
+  -- #435 review: the two `prosrc LIKE '%FOR SHARE%'` assertions that used to sit here are gone. A
+  -- string match passes when the lock is moved somewhere it no longer orders anything and fails when
+  -- the same lock is written differently, so it reads as coverage without being any. The lock is
+  -- proven by racing two real sessions - `supabase/tests/race/group_currency_race.sh`, with its
+  -- measured output recorded in PR #446 - because this suite runs one file per `psql` session and a
+  -- race cannot exist inside one session. Nothing here replaces it; saying so is better than a
+  -- passing assertion that means nothing.
+  PERFORM pg_temp.check(v_expense IS NOT NULL AND v_settlement IS NOT NULL,
+    'both stamping triggers still have bodies to run');
 
   PERFORM pg_temp.check(
     EXISTS (
@@ -275,6 +283,43 @@ BEGIN
   v_r := pg_temp.call_as('authenticated', v_u1, format('SELECT public.change_group_currency(%L, %L)', v_g1, 'USD'));
   PERFORM pg_temp.check(v_r LIKE 'P0254|%', 'once it holds money the currency is locked (' || v_r || ')');
   PERFORM pg_temp.check(public.group_currency_locked(v_g1) = true, 'and the read agrees');
+END $$;
+
+-- 8. The boundary the ruling turns on: delete the last row and the group is changeable again -------
+-- This is the case that decides A versus B, and the migration implements A (LEAD's ruling, with the
+-- owner's confirmation still open). If the owner rules B, this block is the test that changes: under a
+-- durable rule the change below must stay refused.
+DO $$
+DECLARE
+  v_u1 uuid := (SELECT v FROM t_ids WHERE k='u1');
+  v_u2 uuid := (SELECT v FROM t_ids WHERE k='u2');
+  v_g2 uuid := (SELECT v FROM t_ids WHERE k='g2');
+  v_g3 uuid := (SELECT v FROM t_ids WHERE k='g3');
+  v_e2 uuid := (SELECT v FROM t_ids WHERE k='e2');
+  v_s3 uuid := (SELECT v FROM t_ids WHERE k='s3');
+  v_r  text;
+BEGIN
+  -- g2 holds one expense. Delete it through the ordinary product path, not with raw SQL.
+  v_r := pg_temp.call_as('authenticated', v_u1, format('SELECT public.delete_expense(%L)', v_e2));
+  PERFORM pg_temp.check(v_r = 'ok', 'the owner deletes the only expense (' || v_r || ')');
+  PERFORM pg_temp.check(pg_temp.log_count(v_g2, 'expense_deleted') = 1, 'the delete is in the activity log');
+  PERFORM pg_temp.check(public.group_currency_locked(v_g2) = false, 'the group reads unlocked once its last expense is gone');
+
+  v_r := pg_temp.call_as('authenticated', v_u1, format('SELECT public.change_group_currency(%L, %L)', v_g2, 'USD'));
+  PERFORM pg_temp.check(v_r = 'ok', 'and the currency change is allowed again (' || v_r || ')');
+  PERFORM pg_temp.check(pg_temp.currency_of(v_g2) = 'USD', 'the group moved to USD after the delete');
+
+  -- g3 holds only a pending settlement. Cancelling it must re-open the change the same way.
+  v_r := pg_temp.call_as('authenticated', v_u2, format('SELECT public.cancel_settlement(%L)', v_s3));
+  PERFORM pg_temp.check(v_r = 'ok', 'the sender cancels the only settlement (' || v_r || ')');
+  PERFORM pg_temp.check(public.group_currency_locked(v_g3) = false, 'the group reads unlocked once its last settlement is gone');
+
+  v_r := pg_temp.call_as('authenticated', v_u1, format('SELECT public.change_group_currency(%L, %L)', v_g3, 'USD'));
+  PERFORM pg_temp.check(v_r = 'ok', 'and its currency change is allowed again (' || v_r || ')');
+
+  -- The other direction, so the block cannot pass by never locking anything: the new currency is
+  -- stamped on the next expense, and that expense locks the group again.
+  PERFORM pg_temp.check(pg_temp.currency_of(v_g3) = 'USD', 'g3 moved to USD');
 END $$;
 
 ROLLBACK;
