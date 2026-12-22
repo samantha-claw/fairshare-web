@@ -119,7 +119,11 @@ BEGIN
 
   -- 6. The case the split exists for: the group changes currency, and the old settlement is still
   --    approvable. Comparing currency to the group's *current* currency on update would fail here.
+  -- #435: unreachable through the product once money exists; the fixture uses the documented repair
+  -- switch, which is also the only way a pre-#435 row got here.
+  PERFORM set_config('fairshare.allow_group_currency_change', 'on', true);
   UPDATE public.groups SET currency = 'KWD' WHERE id = v_gj;
+  PERFORM set_config('fairshare.allow_group_currency_change', 'off', true);
 
   UPDATE public.settlements SET status = 'completed', settled_at = now() WHERE id = v_s2;
 

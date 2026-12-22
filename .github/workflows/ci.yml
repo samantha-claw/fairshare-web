@@ -108,6 +108,25 @@ jobs:
       - name: Start a throwaway local Postgres
         run: |
           set -u
+          # #287: a shared runner can hold host port 54322, and a failed `db start` leaves a partial
+          # stack behind. The retry has to do two things the first version did not: stop that partial
+          # stack, and then wait for the port to actually come free. A fixed sleep is shorter than the
+          # job that holds the port - a Migrations run holds it for about a minute - so three attempts
+          # a few seconds apart could all land inside the same collision.
+          port_busy() { (exec 3<>/dev/tcp/127.0.0.1/54322) 2>/dev/null; }
+
+          wait_for_port_free() {
+            local deadline=$(( SECONDS + 90 ))
+            while port_busy; do
+              if (( SECONDS >= deadline )); then
+                echo "::warning::host port 54322 is still held after 90s; trying the start anyway"
+                return 1
+              fi
+              sleep 3
+            done
+            return 0
+          }
+
           for attempt in 1 2 3; do
             if supabase db start; then
               # #288: the marker the failure step reads. Its presence means the database came up, so
@@ -115,9 +134,9 @@ jobs:
               touch "$RUNNER_TEMP/database-started"
               exit 0
             fi
-            echo "::warning::supabase db start failed (attempt $attempt of 3); stopping any partial stack and retrying"
+            echo "::warning::supabase db start failed (attempt $attempt of 3); stopping any partial stack and waiting for the port"
             supabase stop --no-backup >/dev/null 2>&1 || true
-            sleep 5
+            wait_for_port_free || true
           done
           echo "::error::supabase db start failed three times; the database never came up"
           exit 1
@@ -137,6 +156,22 @@ jobs:
             echo "== $f"
             psql "postgresql://postgres:postgres@localhost:54322/postgres" -v ON_ERROR_STOP=1 -v stored_amount_scale="$SCALE" -v currency_exponents="$EXPONENTS" -f "$f"
           done
+      # #435: the group-currency lock is a concurrency rule, and the SQL suite cannot prove a race -
+      # it runs one file per `psql` session, so two locks can never be held at once. This step runs the
+      # two-session proof instead: a currency change and a first expense, in both orders, asserting
+      # that one of them waited, that the loser lost with the right code, and that nothing landed in
+      # the wrong currency. The script's sleeps are the race window (4s per holder, waiter starts after
+      # 1s); the run is not allowed to pass unless the waiter actually blocked for at least 1s, so a
+      # run where the sessions never overlapped fails instead of passing quietly. It exits non-zero on
+      # any mismatch, and it removes its own fixtures on the way out, including when it fails.
+      - name: Race a currency change against a first expense
+        run: ./supabase/tests/race/group_currency_race.sh
+        env:
+          PGHOST: localhost
+          PGPORT: "54322"
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          PGDATABASE: postgres
       - name: List the applied migrations
         run: supabase migration list --local
       # #288: a red Migrations check reads as "the migrations are broken" whether the job died at
