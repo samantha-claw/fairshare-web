@@ -165,12 +165,23 @@ describe("#238 a refused avatar delete is retried, not forgotten", () => {
 
     // Third save: no further attempt, and the message is still there rather than replaced by a
     // success the user would not be able to square with the orphan.
+    //
+    // #428: count the calls this save makes, not the running total. A total read after `saving` flips
+    // cannot tell a second removal apart from a count taken a tick early - this file's own helper
+    // above documents that `saving` can flip before React flushes the rest of the state - and the
+    // total also depended on the first two saves having made exactly one call each. The settled state
+    // is the real assertion: the path is still pending and the failure message is still on screen.
+    const beforeThirdSave = h.remove.mock.calls.length;
     await view.result.current.handleSave(save);
     await waitFor(() => expect(view.result.current.saving).toBe(false));
-    expect(h.remove).toHaveBeenCalledTimes(2);
     await waitFor(() =>
       expect(view.result.current.errors.avatar_url).toBe(AVATAR_DELETE_FAILED)
     );
+    await waitFor(() =>
+      expect(view.result.current.pendingAvatarRemoval).toBe(`${ME}/profile_image`)
+    );
+    expect(h.remove.mock.calls.length).toBe(beforeThirdSave);
+    expect(window.localStorage.getItem(PENDING_KEY)).toBe(`${ME}/profile_image`);
     expect(view.result.current.saveSuccess).toBe(false);
   });
 
