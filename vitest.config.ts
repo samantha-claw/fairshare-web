@@ -13,5 +13,9 @@ export default defineConfig({
     // Node by default; a component test opts into a DOM with `// @vitest-environment jsdom`.
     environment: "node",
     include: ["tests/**/*.test.ts", "tests/**/*.test.tsx"],
+    // #388: unmount whatever a test rendered before the next one starts. Without this, Testing
+    // Library's automatic cleanup never registered (see tests/setup.ts), so every mount stayed in
+    // `document` for the rest of the file.
+    setupFiles: ["./tests/setup.ts"],
   },
 });
