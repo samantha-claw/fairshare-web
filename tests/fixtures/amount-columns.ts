@@ -201,13 +201,13 @@ export interface ScaledNumericVariable {
 }
 
 /**
- * Every scaled `numeric(p,s)` variable declared in the newest body of each function, whatever it is
- * called.
+ * Every scaled `numeric(p,s)` value a function declares or returns, in the newest definition of each
+ * function, whatever it is called.
  *
  * This is the other half of the same defect: a function can declare `v_amount numeric(12,2)` and round
- * away a fourth decimal before any column sees it, which no column scan can catch. Casts (`::numeric`,
- * `CAST(x AS numeric)`) are not declarations and are ignored; a variable declared without a scale holds
- * any scale and is fine.
+ * away a fourth decimal before any column sees it, which no column scan can catch. A function declared
+ * `RETURNS numeric(12,2)` does the same thing on the way out. Casts (`::numeric`, `CAST(x AS numeric)`)
+ * are not declarations and are ignored; a value declared without a scale holds any scale and is fine.
  *
  * The name is deliberately not part of the test. An earlier version only looked at names containing
  * `amount`, which meant `v_split_total numeric(12,2)` - the exact shape of the split-sum invariant's
@@ -215,29 +215,50 @@ export interface ScaledNumericVariable {
  * on what somebody named a variable is wrong again the next time somebody writes `v_sum`. The cost of
  * dropping the filter is that a non-money scaled numeric narrower than the money columns also fails;
  * this chain declares two such variables, both `numeric(14,4)`, so the cost today is nothing.
+ *
+ * Return types are read here and nowhere else. `pg_proc` does not keep the typmod of a return type -
+ * `pg_get_function_result` on a function declared `RETURNS numeric(12,2)` answers `numeric` - so the
+ * SQL guard in `supabase/tests/money_scale_columns.sql` cannot see it, and this text reader is the only
+ * place it can be checked. A return type is reported under the name `RETURNS`.
  */
 export function scaledNumericVariables(migrations: Migration[]): ScaledNumericVariable[] {
-  const newestBody = new Map<string, { file: string; body: string }>();
+  const newestBody = new Map<string, { file: string; body: string; returns: string }>();
 
   for (const { file, sql } of migrations) {
     for (const match of sql.matchAll(
-      /CREATE OR REPLACE FUNCTION (?:public\.)?"?(\w+)"?[\s\S]*?AS \$([A-Za-z_]*)\$([\s\S]*?)\$\2\$/g
+      /CREATE OR REPLACE FUNCTION (?:public\.)?"?(\w+)"?[\s\S]*?RETURNS\s+([\s\S]*?)\s+AS \$([A-Za-z_]*)\$([\s\S]*?)\$\3\$/g
     )) {
-      newestBody.set(match[1], { file, body: match[3] });
+      // The return type ends at the first keyword that cannot be part of one, so a function written
+      // `RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path ... AS $function$` is read
+      // as `trigger` rather than as everything up to the body.
+      const returns = match[2].split(/\b(?:LANGUAGE|SECURITY|SET|AS)\b/)[0];
+      newestBody.set(match[1], { file, body: match[4], returns });
     }
   }
 
   const found: ScaledNumericVariable[] = [];
-  for (const [name, { file, body }] of newestBody) {
+  for (const [name, { file, body, returns }] of newestBody) {
     // Comments are stripped first, the way the SQL guard in `supabase/tests/money_scale_columns.sql`
     // does it: the invariant's own body explains that it was "widened from numeric(12,2)", and without
     // the strip that sentence reads as a declaration of `from numeric(12,2)`.
     const code = body.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/--[^\n]*/g, " ");
+
+    const returned = returns.match(new RegExp(`${NUMERIC}\\s*\\(\\s*(\\d+)\\s*,\\s*(\\d+)\\s*\\)`, "i"));
+    if (returned) {
+      found.push({
+        file,
+        function: name,
+        name: "RETURNS",
+        precision: Number(returned[1]),
+        scale: Number(returned[2]),
+      });
+    }
+
     for (const match of code.matchAll(
       new RegExp(`(?<!:)\\b([A-Za-z_]\\w*)\\s+${NUMERIC}\\s*\\(\\s*(\\d+)\\s*,\\s*(\\d+)\\s*\\)`, "gi")
     )) {
       // `AS numeric(p,s)` is a cast, not a declaration: the word before the type is the CAST keyword.
-      if (/^(as|returns|cast)$/i.test(match[1])) continue;
+      if (/^(as|cast)$/i.test(match[1])) continue;
       found.push({
         file,
         function: name,
