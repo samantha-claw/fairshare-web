@@ -353,8 +353,11 @@ BEGIN
   PERFORM pg_temp.check(pg_temp.log_count(v_g1, 'settlement_deleted') = 1,
     'the server wrote the settlement_deleted log row');
 
+  -- #421: a second cancel is no longer the same code as a refusal. It reports P0253, "there is nothing
+  -- pending of yours to cancel", which the app treats as success and refreshes; 23514 stays for "not
+  -- yours" and is asserted in cancel_settlement_codes.sql.
   v_r := pg_temp.call_as('authenticated', v_u2, format('SELECT public.cancel_settlement(%L)', v_s));
-  PERFORM pg_temp.check(v_r LIKE '23514|%', 'cancelling it twice is refused (' || v_r || ')');
+  PERFORM pg_temp.check(v_r LIKE 'P0253|%', 'cancelling it twice reports the dedicated code (' || v_r || ')');
 
   v_r := pg_temp.call_as('authenticated', v_u2, 'SELECT public.cancel_settlement(NULL)');
   PERFORM pg_temp.check(v_r LIKE '22004|%', 'a NULL settlement id is refused (' || v_r || ')');
