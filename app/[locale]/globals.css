@@ -1,5 +1,13 @@
 @import "tailwindcss";
 
+/* #461: `dark:` has to follow the app's own theme switch, not the operating system. Tailwind v4's
+   default dark variant is `@media (prefers-color-scheme: dark)`, while this file flips the tokens on
+   `html.dark` (lines 49 and 110). With the two disagreeing, every `dark:` utility applied whenever the
+   OS was dark, whatever the app was set to, so dark-theme colours landed on light surfaces and light
+   ones on dark. Declaring the variant against the class the app actually sets puts them on one switch:
+   the OS setting stops mattering, and the four combinations collapse to the two app states. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 /* ==========================================
    🎨 DESIGN TOKENS
    ========================================== */
