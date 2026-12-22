@@ -158,7 +158,7 @@ export function ProfileHeader({
         {/* Friend Badge (If Applicable) */}
         {friendStatus === "friends" && (
           <div className="mt-3">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-600 ring-1 ring-inset ring-emerald-200">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700 ring-1 ring-inset ring-emerald-200">
               <UserCheck className="h-3 w-3" />
               {t("friend")}
             </span>

@@ -363,11 +363,11 @@ export default function SettingsPage() {
                     onChange={setConfirmPassword}
                     placeholder={t('settings.confirmPasswordPlaceholder')}
                     disabled={isUpdatingPassword}
-                    ariaDescribedBy="password-match-hint"
+                    ariaDescribedBy="password-requirements"
                   />
                 </div>
                 {/* Validation hints */}
-                <div id="password-requirements" className="space-y-1.5 rounded-lg bg-surface-2 p-3">
+                <div id="password-requirements" aria-live="polite" className="space-y-1.5 rounded-lg bg-surface-2 p-3">
                   <p className="mb-1 text-xs font-semibold text-text-secondary">{t('settings.requirements')}:</p>
                   <div className="flex items-center gap-2">
                     <div
@@ -375,10 +375,17 @@ export default function SettingsPage() {
                         passwordLongEnough ? "bg-positive-bg text-positive" : "bg-surface-2 text-text-tertiary"
                       }`}
                     >
-                      <Check className="h-2.5 w-2.5" />
+                      {passwordLongEnough ? (
+                        <Check className="h-2.5 w-2.5" />
+                      ) : (
+                        <span className="h-1 w-1 rounded-full bg-current" />
+                      )}
                     </div>
                     <span className={`text-xs ${passwordLongEnough ? "text-positive" : "text-text-secondary"}`}>
                       {t('settings.min8Chars')}
+                    </span>
+                    <span className="sr-only">
+                      {passwordLongEnough ? t('settings.requirementMet') : t('settings.requirementNotMet')}
                     </span>
                   </div>
                   <div className="flex items-center gap-2">
@@ -387,10 +394,17 @@ export default function SettingsPage() {
                         passwordsMatch ? "bg-positive-bg text-positive" : "bg-surface-2 text-text-tertiary"
                       }`}
                     >
-                      <Check className="h-2.5 w-2.5" />
+                      {passwordsMatch ? (
+                        <Check className="h-2.5 w-2.5" />
+                      ) : (
+                        <span className="h-1 w-1 rounded-full bg-current" />
+                      )}
                     </div>
                     <span id="password-match-hint" className={`text-xs ${passwordsMatch ? "text-positive" : "text-text-secondary"}`}>
                       {t('settings.passwordsMatch')}
+                    </span>
+                    <span className="sr-only">
+                      {passwordsMatch ? t('settings.requirementMet') : t('settings.requirementNotMet')}
                     </span>
                   </div>
                 </div>

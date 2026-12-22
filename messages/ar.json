@@ -95,6 +95,7 @@
     "memberLabel": "عضو {n}"
   },
   "analysisTab": {
+    "timeRangeLabel": "فترة التحليل",
     "all": "الكل",
     "unknown": "غير معروف",
     "member": "عضو",
@@ -1118,6 +1119,8 @@
     "requirements": "المتطلبات",
     "min8Chars": "٨ أحرف على الأقل",
     "passwordsMatch": "كلمتا المرور متطابقتان",
+    "requirementMet": "مستوفى",
+    "requirementNotMet": "غير مستوفى",
     "updatePassword": "تحديث كلمة المرور",
     "updating": "جاري التحديث…",
     "dangerZone": "منطقة خطرة",

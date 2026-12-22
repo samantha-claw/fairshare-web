@@ -234,7 +234,7 @@ export function DeleteAccountDialog({ username }: DeleteAccountDialogProps) {
             </p>
 
             {/* What happens list */}
-            <div className="space-y-2.5 rounded-xl border border-red-100 bg-red-50/50 p-4">
+            <div className="space-y-2.5 rounded-xl border border-negative/20 bg-negative-bg p-4">
               <div className="flex items-start gap-3">
                 <UserX className="mt-0.5 h-4 w-4 flex-shrink-0 text-red-500" />
                 <p className="text-sm text-text-primary">

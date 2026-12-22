@@ -351,7 +351,7 @@ export function SplitTypeSelector({
 
   // ─── Style maps ───
   const statusColors = {
-    ok: "text-emerald-600 bg-emerald-50",
+    ok: "text-emerald-700 bg-emerald-50 dark:bg-emerald-500/10 dark:text-emerald-400",
     warn: "text-amber-600 bg-amber-50",
     error: "text-red-500 bg-red-50",
   };
@@ -558,7 +558,7 @@ export function SplitTypeSelector({
             <div
               className={`font-semibold ${
                 validation.isValid
-                  ? "text-emerald-600"
+                  ? "text-emerald-700 dark:text-emerald-400"
                   : "text-text-secondary"
               }`}
             >
