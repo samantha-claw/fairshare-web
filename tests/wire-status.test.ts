@@ -28,12 +28,12 @@ const pathlessMiss = CHECKS.find((check: { path: string }) => check.path === "/n
 
 describe("#162 the wire-status checker", () => {
   it("accepts the response it is looking for", () => {
-    expect(firstFailure(arabicMiss, response(404), '<html lang="ar" dir="rtl">')).toBeNull();
+    expect(firstFailure(arabicMiss, response(404), '<html lang="ar" dir="rtl"><title>الصفحة غير موجودة · FairShare</title>')).toBeNull();
     expect(firstFailure(pathlessMiss, response(307, "/en/nope"), "")).toBeNull();
   });
 
   it("fails a soft 200 where a 404 is required", () => {
-    expect(firstFailure(arabicMiss, response(200), '<html lang="ar" dir="rtl">')).toContain("expected status 404");
+    expect(firstFailure(arabicMiss, response(200), '<html lang="ar" dir="rtl"><title>الصفحة غير موجودة · FairShare</title>')).toContain("expected status 404");
   });
 
   it("fails a 404 that lost its locale or direction", () => {
@@ -167,7 +167,7 @@ describe("#188 a portless --start run reaches the server it spawned", () => {
 const port = Number(process.argv[process.argv.indexOf("--port") + 1]);
 const http = await import("node:http");
 http.createServer((req, res) => {
-  if (req.url === "/ar/this-page-does-not-exist") { res.statusCode = 404; res.end('<html lang="ar" dir="rtl"></html>'); return; }
+  if (req.url === "/ar/this-page-does-not-exist") { res.statusCode = 404; res.end('<html lang="ar" dir="rtl"><title>الصفحة غير موجودة · FairShare</title></html>'); return; }
   if (req.url === "/en/this-page-does-not-exist") { res.statusCode = 404; res.end('<html lang="en" dir="ltr"></html>'); return; }
   if (req.url === "/nope") { res.statusCode = 307; res.setHeader("location", "/en/nope"); res.end(); return; }
   res.statusCode = 200; res.end("ok");

@@ -96,7 +96,10 @@ export const CHECKS = [
     path: "/ar/this-page-does-not-exist",
     // Structural, not copy: the copy belongs to the 404 page and may change; the direction and the
     // language of the document do not.
-    expect: { status: 404, contains: ['dir="rtl"', 'lang="ar"'] },
+    // #162: the title is the smaller half of the issue - the boundary had no metadata, so a missing
+    // page carried the layout's title. Pinning the Arabic title here is what makes that export a
+    // checked fact rather than something observed once by hand.
+    expect: { status: 404, contains: ['dir="rtl"', 'lang="ar"', "<title>الصفحة غير موجودة"] },
   },
   {
     name: "a missing path in English is a real 404",
