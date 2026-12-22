@@ -28,7 +28,7 @@ vi.mock("next-intl", () => ({
         values ? `${key}:${Object.values(values).join(",")}` : key,
 }));
 
-import { CurrencySetting } from "@/app/[locale]/dashboard/groups/[id]/_components/currency-setting";
+import { CurrencySetting, setUnlessCancelled } from "@/app/[locale]/dashboard/groups/[id]/_components/currency-setting";
 
 beforeEach(() => {
     h.locked = true;
@@ -53,8 +53,8 @@ describe("#435 the currency control follows the database's lock", () => {
         h.locked = true;
         render(<CurrencySetting groupId="g1" currency="USD" />);
 
-        await waitFor(() => expect(select().disabled).toBe(true));
-        expect(screen.getByText("currencyLocked")).toBeTruthy();
+        await waitFor(() => expect(screen.getByText("currencyLocked")).toBeTruthy());
+        expect(select().disabled).toBe(true);
         expect(h.rpc).toHaveBeenCalledWith("group_currency_locked", { _group_id: "g1" });
     });
 
@@ -62,8 +62,8 @@ describe("#435 the currency control follows the database's lock", () => {
         h.locked = false;
         render(<CurrencySetting groupId="g1" currency="USD" />);
 
-        await waitFor(() => expect(select().disabled).toBe(false));
-        expect(screen.getByText("currencyHelp")).toBeTruthy();
+        await waitFor(() => expect(screen.getByText("currencyHelp")).toBeTruthy());
+        expect(select().disabled).toBe(false);
     });
 
     it("shows the translated sentence for a refusal and settles into the disabled state", async () => {
@@ -134,6 +134,22 @@ describe("#435 the currency control follows the database's lock", () => {
     });
 });
 
+describe("#466 a read that resolves after unmount does not write state", () => {
+    it("skips the write when the effect that started it is cancelled", () => {
+        // The guard the CI annotation's line needed. React 18 makes a post-unmount setState silent, so
+        // there is no black-box symptom to assert on: the guard itself is the thing under test, and
+        // removing the `if (isCancelled()) return;` line fails this case.
+        const written: unknown[] = [];
+        const set = (value: unknown) => written.push(value);
+
+        setUnlessCancelled(() => true, set, "locked");
+        expect(written).toEqual([]);
+
+        setUnlessCancelled(() => false, set, "locked");
+        expect(written).toEqual(["locked"]);
+    });
+});
+
 describe("#435 the copy says what the rule is", () => {
     const catalogue = (locale: string) =>
         JSON.parse(readFileSync(resolve(process.cwd(), `messages/${locale}.json`), "utf8")).groupSettings;
@@ -160,7 +176,7 @@ describe("#435 the copy says what the rule is", () => {
     it("has the Arabic keys, in Arabic, rather than falling back to English", () => {
         const ar = catalogue("ar");
         const en = catalogue("en");
-        for (const key of ["currencyTitle", "currencyHelp", "currencyLocked", "currencyLockedRace", "currencyError", "currencyReadOnly"]) {
+        for (const key of ["currencyTitle", "currencyHelp", "currencyLocked", "currencyLockedRace", "currencyError", "currencyReadOnly", "currencyChecking", "currencyUnknown"]) {
             expect(ar[key], key).toBeTruthy();
             expect(ar[key], key).not.toBe(en[key]);
             expect(/[\u0600-\u06FF]/.test(ar[key]), key).toBe(true);

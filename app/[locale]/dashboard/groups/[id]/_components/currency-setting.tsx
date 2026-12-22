@@ -17,6 +17,21 @@ import { useRouter } from "@/i18n/navigation";
 /** The guard's refusal code, raised by `change_group_currency` when a row lands between read and write. */
 const LOCKED_CODE = "P0254";
 
+/**
+ * Write state only while the effect that started the work is still live. The read below is an await in a
+ * mount effect, so it can resolve after the component is gone - and then any setState writes into a
+ * torn-down tree, which is the line CI named (#466). Checked before every post-await write, not only
+ * the first.
+ */
+export function setUnlessCancelled<T>(
+    isCancelled: () => boolean,
+    set: (value: T) => void,
+    value: T
+): void {
+    if (isCancelled()) return;
+    set(value);
+}
+
 interface CurrencySettingProps {
     groupId: string;
     currency: string;
@@ -25,28 +40,47 @@ interface CurrencySettingProps {
 export function CurrencySetting({ groupId, currency }: CurrencySettingProps) {
     const t = useTranslations("groupSettings");
     const router = useRouter();
-    const [locked, setLocked] = useState<boolean | null>(null);
+    // Four states, because "disabled" has three different reasons and the sentence has to match the
+    // one that applies: still checking, open, locked by the database, or unknown because the read (or
+    // the client behind it) failed. Reusing the locked sentence for "unknown" would assert a database
+    // state we never observed; the generic help would invite an action the control will not accept.
+    const [lockState, setLockState] = useState<"checking" | "open" | "locked" | "unknown">("checking");
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
-    const readLock = useCallback(async () => {
-        const supabase = createClient();
-        const { data, error: readError } = await supabase.rpc("group_currency_locked", {
-            _group_id: groupId,
-        });
-        if (readError) {
-            // An unreadable lock is not a reason to offer the action: leave the control disabled and
-            // let the save path speak if someone gets that far.
-            setLocked(true);
-            return true;
+    // `isCancelled` is checked before every post-await write, not only the first: the read can resolve
+    // after the component is gone, and then any setState here writes into a torn-down tree. That is the
+    // line CI names (`setLocked` in the error branch) and it is why the write is guarded rather than
+    // the promise being ignored.
+    const readLock = useCallback(async (isCancelled: () => boolean = () => false) => {
+        try {
+            const supabase = createClient();
+            const { data, error: readError } = await supabase.rpc("group_currency_locked", {
+                _group_id: groupId,
+            });
+            if (isCancelled()) return null;
+            if (readError) {
+                setUnlessCancelled(isCancelled, setLockState, "unknown");
+                return null;
+            }
+            const isLocked = Boolean(data);
+            setUnlessCancelled(isCancelled, setLockState, isLocked ? "locked" : "open");
+            return isLocked;
+        } catch {
+            // A client that cannot be constructed is the same answer as a read that fails: the lock is
+            // unknown, so the control stays disabled. It is caught rather than thrown because this runs
+            // in a mount effect, where an exception escapes as an unhandled rejection.
+            setUnlessCancelled(isCancelled, setLockState, "unknown");
+            return null;
         }
-        const isLocked = Boolean(data);
-        setLocked(isLocked);
-        return isLocked;
     }, [groupId]);
 
     useEffect(() => {
-        void readLock();
+        let cancelled = false;
+        void readLock(() => cancelled);
+        return () => {
+            cancelled = true;
+        };
     }, [readLock]);
 
     const handleChange = async (next: string) => {
@@ -54,11 +88,16 @@ export function CurrencySetting({ groupId, currency }: CurrencySettingProps) {
         setSaving(true);
         setError(null);
 
-        const supabase = createClient();
-        const { error: saveError } = await supabase.rpc("change_group_currency", {
-            _group_id: groupId,
-            _currency: next,
-        });
+        let saveError: { code?: string; message?: string } | null = null;
+        try {
+            const supabase = createClient();
+            ({ error: saveError } = await supabase.rpc("change_group_currency", {
+                _group_id: groupId,
+                _currency: next,
+            }));
+        } catch {
+            saveError = { message: "client unavailable" };
+        }
         setSaving(false);
 
         if (saveError) {
@@ -75,7 +114,16 @@ export function CurrencySetting({ groupId, currency }: CurrencySettingProps) {
         router.refresh();
     };
 
-    const disabled = locked === null || locked || saving;
+    const disabled = lockState !== "open" || saving;
+
+    const sentence =
+        lockState === "locked"
+            ? t("currencyLocked")
+            : lockState === "open"
+            ? t("currencyHelp")
+            : lockState === "unknown"
+            ? t("currencyUnknown")
+            : t("currencyChecking");
 
     return (
         <div className="mb-6 rounded-xl border border-border bg-surface-2 p-5">
@@ -85,7 +133,7 @@ export function CurrencySetting({ groupId, currency }: CurrencySettingProps) {
             {/* The sentence that says why the control is disabled is the one the field is described
                 by, rather than a hidden copy of the title. */}
             <p id="group-currency-help" className="mb-3 text-xs text-text-secondary">
-                {locked ? t("currencyLocked") : t("currencyHelp")}
+                {sentence}
             </p>
             <select
                 id="group-currency"

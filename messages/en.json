@@ -528,6 +528,8 @@
     "dangerZone": "Danger Zone",
     "currencyReadOnly": "Currency: {code}",
     "currencyError": "The currency could not be changed. Try again.",
+    "currencyUnknown": "The currency cannot be changed right now, because we could not check whether this group holds any expenses or settlements.",
+    "currencyChecking": "Checking whether the currency can be changed…",
     "currencyLockedRace": "Something was added while you were changing it, so the currency did not change. Delete that expense or settlement first.",
     "currencyLocked": "The currency cannot change while this group holds any expenses or settlements. Delete them all and it opens again.",
     "currencyHelp": "Every expense and settlement in this group is recorded in this currency.",
