@@ -53,8 +53,8 @@ describe("#435 the currency control follows the database's lock", () => {
         h.locked = true;
         render(<CurrencySetting groupId="g1" currency="USD" />);
 
-        await waitFor(() => expect(select().disabled).toBe(true));
-        expect(screen.getByText("currencyLocked")).toBeTruthy();
+        await waitFor(() => expect(screen.getByText("currencyLocked")).toBeTruthy());
+        expect(select().disabled).toBe(true);
         expect(h.rpc).toHaveBeenCalledWith("group_currency_locked", { _group_id: "g1" });
     });
 
@@ -62,8 +62,8 @@ describe("#435 the currency control follows the database's lock", () => {
         h.locked = false;
         render(<CurrencySetting groupId="g1" currency="USD" />);
 
-        await waitFor(() => expect(select().disabled).toBe(false));
-        expect(screen.getByText("currencyHelp")).toBeTruthy();
+        await waitFor(() => expect(screen.getByText("currencyHelp")).toBeTruthy());
+        expect(select().disabled).toBe(false);
     });
 
     it("shows the translated sentence for a refusal and settles into the disabled state", async () => {
@@ -176,7 +176,7 @@ describe("#435 the copy says what the rule is", () => {
     it("has the Arabic keys, in Arabic, rather than falling back to English", () => {
         const ar = catalogue("ar");
         const en = catalogue("en");
-        for (const key of ["currencyTitle", "currencyHelp", "currencyLocked", "currencyLockedRace", "currencyError", "currencyReadOnly"]) {
+        for (const key of ["currencyTitle", "currencyHelp", "currencyLocked", "currencyLockedRace", "currencyError", "currencyReadOnly", "currencyChecking", "currencyUnknown"]) {
             expect(ar[key], key).toBeTruthy();
             expect(ar[key], key).not.toBe(en[key]);
             expect(/[\u0600-\u06FF]/.test(ar[key]), key).toBe(true);

@@ -40,7 +40,11 @@ interface CurrencySettingProps {
 export function CurrencySetting({ groupId, currency }: CurrencySettingProps) {
     const t = useTranslations("groupSettings");
     const router = useRouter();
-    const [locked, setLocked] = useState<boolean | null>(null);
+    // Four states, because "disabled" has three different reasons and the sentence has to match the
+    // one that applies: still checking, open, locked by the database, or unknown because the read (or
+    // the client behind it) failed. Reusing the locked sentence for "unknown" would assert a database
+    // state we never observed; the generic help would invite an action the control will not accept.
+    const [lockState, setLockState] = useState<"checking" | "open" | "locked" | "unknown">("checking");
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
@@ -56,18 +60,18 @@ export function CurrencySetting({ groupId, currency }: CurrencySettingProps) {
             });
             if (isCancelled()) return null;
             if (readError) {
-                setUnlessCancelled(isCancelled, setLocked, true);
-                return true;
+                setUnlessCancelled(isCancelled, setLockState, "unknown");
+                return null;
             }
             const isLocked = Boolean(data);
-            setUnlessCancelled(isCancelled, setLocked, isLocked);
+            setUnlessCancelled(isCancelled, setLockState, isLocked ? "locked" : "open");
             return isLocked;
         } catch {
             // A client that cannot be constructed is the same answer as a read that fails: the lock is
             // unknown, so the control stays disabled. It is caught rather than thrown because this runs
             // in a mount effect, where an exception escapes as an unhandled rejection.
-            setUnlessCancelled(isCancelled, setLocked, true);
-            return true;
+            setUnlessCancelled(isCancelled, setLockState, "unknown");
+            return null;
         }
     }, [groupId]);
 
@@ -110,7 +114,16 @@ export function CurrencySetting({ groupId, currency }: CurrencySettingProps) {
         router.refresh();
     };
 
-    const disabled = locked === null || locked || saving;
+    const disabled = lockState !== "open" || saving;
+
+    const sentence =
+        lockState === "locked"
+            ? t("currencyLocked")
+            : lockState === "open"
+            ? t("currencyHelp")
+            : lockState === "unknown"
+            ? t("currencyUnknown")
+            : t("currencyChecking");
 
     return (
         <div className="mb-6 rounded-xl border border-border bg-surface-2 p-5">
@@ -120,7 +133,7 @@ export function CurrencySetting({ groupId, currency }: CurrencySettingProps) {
             {/* The sentence that says why the control is disabled is the one the field is described
                 by, rather than a hidden copy of the title. */}
             <p id="group-currency-help" className="mb-3 text-xs text-text-secondary">
-                {locked ? t("currencyLocked") : t("currencyHelp")}
+                {sentence}
             </p>
             <select
                 id="group-currency"

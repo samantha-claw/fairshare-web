@@ -28,8 +28,11 @@ describe("#466 a component that cannot reach Supabase does not throw", () => {
 
         const select = screen.getByLabelText("currencyTitle") as HTMLSelectElement;
         await waitFor(() => expect(select.disabled).toBe(true));
-        // The sentence the field is described by is the locked one, because that is the honest reading
-        // when the answer could not be fetched.
-        expect(document.getElementById("group-currency-help")?.textContent).toBe("currencyLocked");
+        // The sentence says we could not check. It must not claim the group holds money (a state we
+        // never observed) and must not be the generic help (which invites an action the disabled
+        // control will not accept).
+        await waitFor(() =>
+            expect(document.getElementById("group-currency-help")?.textContent).toBe("currencyUnknown")
+        );
     });
 });
