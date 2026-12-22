@@ -1,10 +1,16 @@
 -- Rollback for 20261222180000_group_currency_change (#435).
 --
 -- Drops the product path and the read, removes the guard trigger, and restores the two stamping
--- functions exactly as they were: `validate_expense_currency` as the baseline wrote it (no
--- SECURITY DEFINER, no lock) and `set_settlement_currency` as `20261212140000` wrote it (SECURITY
--- DEFINER, no lock). No data is touched: a currency already changed by the RPC keeps its value, which
--- is the state the group had before this migration existed.
+-- functions to their CURRENT definitions with the #435 lock removed:
+--
+--   * `validate_expense_currency` as `20261210202000` (the baseline) wrote it - no SECURITY DEFINER,
+--     no lock - with its default ACL restored, because this migration revoked it;
+--   * `set_settlement_currency` as `20261212220000_settlement_currency_guard` wrote it - the NULL fill,
+--     the mismatch refusal and the update immutability, without the lock. NOT the `20261212140000`
+--     stub: that version predates the mismatch refusal, and restoring it would delete a guard.
+--
+-- No data is touched: a currency already changed by the RPC keeps its value, which is the state the
+-- group had before this migration existed.
 
 DROP FUNCTION IF EXISTS public.change_group_currency(uuid, text);
 DROP FUNCTION IF EXISTS public.group_currency_locked(uuid);
@@ -75,6 +81,10 @@ BEGIN
   RETURN NEW;
 END;
 $function$;
+
+-- The baseline function carried the default ACL; this migration revoked it for the SECURITY DEFINER
+-- version, so the rollback puts the default back rather than leaving the revoke behind.
+GRANT EXECUTE ON FUNCTION public.validate_expense_currency() TO PUBLIC;
 
 REVOKE ALL ON FUNCTION public.set_settlement_currency() FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.set_settlement_currency() FROM anon;

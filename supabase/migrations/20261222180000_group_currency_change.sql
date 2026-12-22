@@ -52,6 +52,16 @@
 -- (`fairshare.allow_expense_currency_rewrite`) for exactly the same reason, and the suites that build
 -- a multi-currency fixture use it rather than pretending the state is reachable.
 --
+-- THE LOCK IS CURRENT STATE, NOT A HISTORY. The guard counts live rows, so a group that has had its
+-- last expense and last settlement deleted is empty again and the change is allowed - including after
+-- `delete_expense` or `cancel_settlement` removed them, which is the ordinary product path. That is the
+-- ruled reading (LEAD, 22 Dec, answering [API]'s question on #446): the invariant is that no stored
+-- amount is denominated in a currency other than its group's, and once the last row is gone there is
+-- nothing left to mislabel, while new rows are stamped in the new currency by the trigger above. A
+-- durable "this group once held money" marker would forbid a consistent state and needs schema no part
+-- of this rule asks for. The consequence is deliberate: a settings control that reads
+-- `group_currency_locked` re-enables itself after the last delete.
+--
 -- WHAT THIS DOES NOT DO. It does not touch a stored row, and it does not make an existing multi-currency
 -- group impossible - one created before this migration with a hand-written UPDATE stays readable. The
 -- analysis tab still reads every expense at the group's currency; that is #435's UI half and the
