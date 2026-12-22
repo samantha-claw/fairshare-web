@@ -85,6 +85,29 @@ describe("#435 the currency control follows the database's lock", () => {
         expect(h.refresh).not.toHaveBeenCalled();
     });
 
+    it("describes the field by the visible sentence, not by a hidden copy", async () => {
+        // The review asked for this rather than for the attribute: the description has to resolve to
+        // the paragraph a sighted user reads, holding the locked text. If the id moves back onto a
+        // hidden duplicate - the shape this PR replaced - every assertion below fails.
+        h.locked = true;
+        render(<CurrencySetting groupId="g1" currency="USD" />);
+
+        await waitFor(() => expect(select().disabled).toBe(true));
+
+        const describedBy = select().getAttribute("aria-describedby");
+        expect(describedBy).toBe("group-currency-help");
+
+        const target = document.getElementById(describedBy as string);
+        expect(target, "the id has to resolve to an element").not.toBeNull();
+        // One element carries it, so the description cannot be split across a visible and a hidden copy.
+        expect(document.querySelectorAll(`#${describedBy}`)).toHaveLength(1);
+        // It is the visible paragraph: not sr-only, not aria-hidden.
+        expect(target?.className ?? "").not.toContain("sr-only");
+        expect(target?.getAttribute("aria-hidden")).toBeNull();
+        // And it is the element holding the locked sentence, which is the reason the control is disabled.
+        expect(target?.textContent).toBe("currencyLocked");
+    });
+
     it("refreshes once on a successful change", async () => {
         // The success path: an unlocked read, a save that is accepted, and the page told to reload so
         // the new currency shows. Without the refresh the control would sit on the old code until the
