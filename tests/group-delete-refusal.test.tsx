@@ -27,6 +27,16 @@ vi.mock("next/navigation", () => {
   return { useRouter: () => router };
 });
 
+// #279: the settings hook now navigates through next-intl's router, which is what prefixes the locale.
+// Mocked here for the same reason the other suites do it: next-intl's navigation client imports
+// `next/navigation` in a way vitest cannot resolve from inside the package, so the mock stands in for
+// the router the hook actually uses. The spies are the same two, so every assertion in this file keeps
+// meaning what it meant: navigation happened, or it did not.
+vi.mock("@/i18n/navigation", () => {
+  const router = { replace: h.replace, push: h.push, refresh: () => {} };
+  return { useRouter: () => router, Link: "a" };
+});
+
 // The catalogs are not loaded here: every t() returns its key, so the assertions name the exact key the
 // screen asked for. The words themselves are checked against both catalogs at the bottom of the file.
 vi.mock("next-intl", () => ({

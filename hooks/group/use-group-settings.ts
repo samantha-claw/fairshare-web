@@ -1,7 +1,12 @@
 "use client";
 
 import { useState, useCallback } from "react";
-import { useRouter } from "next/navigation";
+// #279: the i18n router, not next/navigation's. Both redirects in this hook ("/dashboard" after a
+// delete, and after leaving a group) are locale-less paths, and next/navigation pushes them without
+// the `[locale]` segment - an Arabic user who deleted a group landed on /en/dashboard. next-intl's
+// router prefixes the active locale, which is the same fix #276 and #278 made in the auth and profile
+// hooks.
+import { useRouter } from "@/i18n/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { formatStoredAmount } from "@/lib/money";
 import { useToast } from "@/hooks/use-toast";
