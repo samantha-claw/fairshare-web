@@ -32,8 +32,12 @@ describe("#38 the amount field reads the whole string or refuses it", () => {
   });
 
   it("refuses more decimals than the database stores", () => {
-    expect(parseAmountInput("1.234")).toBeNull();
-    expect(parseAmountInput("1,234")).toBeNull();
+    // The columns hold four as of #416, so three and four decimals are amounts and five is not.
+    expect(parseAmountInput("1.234")).toBe(1.234);
+    expect(parseAmountInput("1,234")).toBe(1.234);
+    expect(parseAmountInput("1.2345")).toBe(1.2345);
+    expect(parseAmountInput("1.23456")).toBeNull();
+    expect(parseAmountInput("1,23456")).toBeNull();
   });
 
   it("refuses nothing at all rather than reading it as zero", () => {

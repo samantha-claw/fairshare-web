@@ -6,21 +6,30 @@
  * This reads the whole string or refuses it, and it refuses a precision the currency cannot hold:
  * `2000.50` is not an amount in yen, and a row like that used to be stored and then read as ¥2,001 on
  * one screen and as nothing at all on another (#299). The number of decimals a currency has comes from
- * Intl, through `lib/money.ts`, and never from a hardcoded 2 - with one exception below.
+ * Intl, through `lib/money.ts`, and never from a hardcoded number - with one exception below, which is
+ * a fact about the schema rather than about money.
  */
 import { currencyExponent } from "@/lib/money";
 
 /**
- * The scale the money columns actually store: `expenses.amount`, `expense_splits.amount` and
- * `settlements.amount` are all `numeric(12,2)`.
+ * The scale the money columns actually store: `expenses.amount`, `expense_splits.amount`,
+ * `settlements.amount` and `balances_archive.amount` are all `numeric(14,4)` as of
+ * `20261221230000_money_scale_by_currency` (#416).
  *
- * This is a fact about the database, not about money, and it is the reason a three-decimal currency
- * cannot be typed in full yet: accepting `1.234` for BHD today would let `numeric(12,2)` round it on
- * the way in, with no error and nothing recorded (#301). The constant moves to 3 in the same change
- * that alters the columns, and `tests/amount-scale-sql-parity.test.ts` fails if one moves without the
- * other.
+ * This is a fact about the database, not about money, so it moves only when the columns do, and
+ * `tests/amount-scale-sql-parity.test.ts` fails if one moves without the other.
+ *
+ * At 4 the cap does not bind for any currency this app allows: the widest exponent among the codes
+ * `Intl.supportedValuesOf("currency")` lists here is 3 (BHD, JOD, KWD, LYD, OMR, TND), so those can now
+ * be typed in full where `numeric(12,2)` used to round them silently (#301). CLF and UYW resolve to 4
+ * through `Intl.NumberFormat` but are not in that list, so `currencyExponent` refuses them and they
+ * never reach this cap; if a runtime does list them, 4 is exactly their exponent and the cap binds at
+ * equality. The cap stays because it is the guard, not the limit: a currency with more decimals than
+ * the columns can hold is refused rather than rounded.
  */
-export const STORED_AMOUNT_SCALE = 2;
+import moneyScale from "@/lib/money-scale.json";
+
+export const STORED_AMOUNT_SCALE = moneyScale.storedAmountScale;
 
 /**
  * How many decimals an amount in this currency may carry: the currency's own exponent, capped by what
