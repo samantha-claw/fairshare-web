@@ -205,9 +205,9 @@ export interface ScaledNumericVariable {
  * function, whatever it is called.
  *
  * This is the other half of the same defect: a function can declare `v_amount numeric(12,2)` and round
- * away a fourth decimal before any column sees it, which no column scan can catch. A function declared
- * `RETURNS numeric(12,2)` does the same thing on the way out. Casts (`::numeric`, `CAST(x AS numeric)`)
- * are not declarations and are ignored; a value declared without a scale holds any scale and is fine.
+ * away a fourth decimal before any column sees it, which no column scan can catch. Casts (`::numeric`,
+ * `CAST(x AS numeric)`) are not declarations and are ignored; a variable declared without a scale holds
+ * any scale and is fine.
  *
  * The name is deliberately not part of the test. An earlier version only looked at names containing
  * `amount`, which meant `v_split_total numeric(12,2)` - the exact shape of the split-sum invariant's
@@ -216,43 +216,32 @@ export interface ScaledNumericVariable {
  * dropping the filter is that a non-money scaled numeric narrower than the money columns also fails;
  * this chain declares two such variables, both `numeric(14,4)`, so the cost today is nothing.
  *
- * Return types are read here and nowhere else. `pg_proc` does not keep the typmod of a return type -
- * `pg_get_function_result` on a function declared `RETURNS numeric(12,2)` answers `numeric` - so the
- * SQL guard in `supabase/tests/money_scale_columns.sql` cannot see it, and this text reader is the only
- * place it can be checked. A return type is reported under the name `RETURNS`.
+ * A return type is deliberately not checked, here or in the SQL guard, and the measurement behind that
+ * is worth keeping: PostgreSQL does not enforce a function's return typmod. A function declared
+ * `RETURNS numeric(5,2)` that returns `123456.789` hands back `123456.789`, in plpgsql and in sql, where
+ * a real cast `123456.789::numeric(5,2)` errors with "numeric field overflow". `pg_typeof` is `numeric`
+ * and `pg_get_function_result` prints `numeric`, so the typmod is neither preserved nor applied. A
+ * narrow return type is documentation, so failing it would add a false positive of exactly the class
+ * this guard exists to remove. An earlier version of this file did check it, on the assumption that a
+ * narrow return rounds; that assumption was wrong and #420's review caught it.
  */
 export function scaledNumericVariables(migrations: Migration[]): ScaledNumericVariable[] {
-  const newestBody = new Map<string, { file: string; body: string; returns: string }>();
+  const newestBody = new Map<string, { file: string; body: string }>();
 
   for (const { file, sql } of migrations) {
     for (const match of sql.matchAll(
-      /CREATE OR REPLACE FUNCTION (?:public\.)?"?(\w+)"?[\s\S]*?RETURNS\s+([\s\S]*?)\s+AS \$([A-Za-z_]*)\$([\s\S]*?)\$\3\$/g
+      /CREATE OR REPLACE FUNCTION (?:public\.)?"?(\w+)"?[\s\S]*?AS \$([A-Za-z_]*)\$([\s\S]*?)\$\2\$/g
     )) {
-      // The return type ends at the first keyword that cannot be part of one, so a function written
-      // `RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path ... AS $function$` is read
-      // as `trigger` rather than as everything up to the body.
-      const returns = match[2].split(/\b(?:LANGUAGE|SECURITY|SET|AS)\b/)[0];
-      newestBody.set(match[1], { file, body: match[4], returns });
+      newestBody.set(match[1], { file, body: match[3] });
     }
   }
 
   const found: ScaledNumericVariable[] = [];
-  for (const [name, { file, body, returns }] of newestBody) {
+  for (const [name, { file, body }] of newestBody) {
     // Comments are stripped first, the way the SQL guard in `supabase/tests/money_scale_columns.sql`
     // does it: the invariant's own body explains that it was "widened from numeric(12,2)", and without
     // the strip that sentence reads as a declaration of `from numeric(12,2)`.
     const code = body.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/--[^\n]*/g, " ");
-
-    const returned = returns.match(new RegExp(`${NUMERIC}\\s*\\(\\s*(\\d+)\\s*,\\s*(\\d+)\\s*\\)`, "i"));
-    if (returned) {
-      found.push({
-        file,
-        function: name,
-        name: "RETURNS",
-        precision: Number(returned[1]),
-        scale: Number(returned[2]),
-      });
-    }
 
     for (const match of code.matchAll(
       new RegExp(`(?<!:)\\b([A-Za-z_]\\w*)\\s+${NUMERIC}\\s*\\(\\s*(\\d+)\\s*,\\s*(\\d+)\\s*\\)`, "gi")

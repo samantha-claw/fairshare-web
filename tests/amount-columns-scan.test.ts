@@ -163,25 +163,6 @@ describe("the amount-column scanner follows the chain, not the first thing it se
     expect(scaledNumericVariables([cast])).toEqual([]);
   });
 
-  it("finds a return type that rounds a money sum on the way out", () => {
-    // `RETURNS numeric(12,2)` rounds the same way a narrow variable does, and nothing else can see it:
-    // pg_proc does not keep the typmod of a return type, so the SQL guard answers `numeric` for it.
-    const fn = (returns: string) =>
-      `CREATE OR REPLACE FUNCTION public.split_sum() RETURNS ${returns}\nLANGUAGE plpgsql\nAS $$\nDECLARE\n  v_amount numeric(14,4);\nBEGIN\n  RETURN NULL;\nEND;\n$$;\n`;
-
-    expect(scaledNumericVariables([migration("001_narrow_return.sql", fn("numeric(12,2)"))])).toEqual([
-      { file: "001_narrow_return.sql", function: "split_sum", name: "RETURNS", precision: 12, scale: 2 },
-      { file: "001_narrow_return.sql", function: "split_sum", name: "v_amount", precision: 14, scale: 4 },
-    ]);
-    // A return type with no scale holds any scale, and `RETURNS trigger` is not a numeric at all.
-    expect(scaledNumericVariables([migration("002_wide.sql", fn("numeric"))])).toEqual([
-      { file: "002_wide.sql", function: "split_sum", name: "v_amount", precision: 14, scale: 4 },
-    ]);
-    expect(scaledNumericVariables([migration("003_trigger.sql", fn("trigger"))])).toEqual([
-      { file: "003_trigger.sql", function: "split_sum", name: "v_amount", precision: 14, scale: 4 },
-    ]);
-  });
-
   it("finds a narrow variable whose name says nothing about amounts", () => {
     // The case a name filter missed: `v_split_total numeric(12,2)` is the second variable the split-sum
     // invariant declares, and it holds a money sum without `amount` anywhere in its name.
