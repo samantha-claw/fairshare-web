@@ -92,6 +92,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # Node is here for one reason: the app's side of #419's currency-exponent parity has to be
+      # generated from `Intl` at run time, because that is where the app gets its answer from.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
       - uses: supabase/setup-cli@v1
         with:
           version: 3.6.0
@@ -105,9 +110,13 @@ jobs:
           # `STORED_AMOUNT_SCALE` imports `lib/money-scale.json`, and money_scale_columns.sql is
           # handed the same value here so it can assert what the columns actually store.
           SCALE=$(jq -r .storedAmountScale lib/money-scale.json)
+          # #419: the app's currency exponents, from the same `Intl` the app asks at run time, so
+          # currency_exponent_parity.sql can compare them with the database's currency_exponent().
+          EXPONENTS=$(node scripts/currency-exponents.mjs)
+          echo "currency exponents: $EXPONENTS"
           for f in supabase/tests/*.sql; do
             echo "== $f"
-            psql "postgresql://postgres:postgres@localhost:54322/postgres" -v ON_ERROR_STOP=1 -v stored_amount_scale="$SCALE" -f "$f"
+            psql "postgresql://postgres:postgres@localhost:54322/postgres" -v ON_ERROR_STOP=1 -v stored_amount_scale="$SCALE" -v currency_exponents="$EXPONENTS" -f "$f"
           done
       - name: List the applied migrations
         run: supabase migration list --local
