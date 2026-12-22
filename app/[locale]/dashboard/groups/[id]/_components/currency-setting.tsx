@@ -1,0 +1,112 @@
+"use client";
+
+// #435: the app half of the currency lock. The database decides whether a group's currency may change
+// - `group_currency_locked` is the read the migration added for exactly this control - so the UI asks
+// it rather than counting rows the page happens to have, which is how a stale count ends up offering an
+// action the trigger will refuse.
+//
+// The rule is current state, not history: the lock holds while the group has any expenses OR any
+// settlements, and deleting the last one re-opens the change. The copy says that, because "has
+// expenses" is the wrong description of it and a group holding only a pending settlement is locked.
+import { useCallback, useEffect, useState } from "react";
+import { useTranslations } from "next-intl";
+import { createClient } from "@/lib/supabase/client";
+import { CURRENCIES } from "@/lib/currencies";
+import { useRouter } from "@/i18n/navigation";
+
+/** The guard's refusal code, raised by `change_group_currency` when a row lands between read and write. */
+const LOCKED_CODE = "P0254";
+
+interface CurrencySettingProps {
+    groupId: string;
+    currency: string;
+}
+
+export function CurrencySetting({ groupId, currency }: CurrencySettingProps) {
+    const t = useTranslations("groupSettings");
+    const router = useRouter();
+    const [locked, setLocked] = useState<boolean | null>(null);
+    const [saving, setSaving] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+
+    const readLock = useCallback(async () => {
+        const supabase = createClient();
+        const { data, error: readError } = await supabase.rpc("group_currency_locked", {
+            _group_id: groupId,
+        });
+        if (readError) {
+            // An unreadable lock is not a reason to offer the action: leave the control disabled and
+            // let the save path speak if someone gets that far.
+            setLocked(true);
+            return true;
+        }
+        const isLocked = Boolean(data);
+        setLocked(isLocked);
+        return isLocked;
+    }, [groupId]);
+
+    useEffect(() => {
+        void readLock();
+    }, [readLock]);
+
+    const handleChange = async (next: string) => {
+        if (next === currency) return;
+        setSaving(true);
+        setError(null);
+
+        const supabase = createClient();
+        const { error: saveError } = await supabase.rpc("change_group_currency", {
+            _group_id: groupId,
+            _currency: next,
+        });
+        setSaving(false);
+
+        if (saveError) {
+            const code = (saveError as { code?: string }).code ?? "";
+            const refused = code === LOCKED_CODE || (saveError.message ?? "").includes(LOCKED_CODE);
+            setError(refused ? t("currencyLockedRace") : t("currencyError"));
+            // The refusal means a row exists that the read had not seen: re-read so the control settles
+            // into the disabled state instead of inviting the same refusal again.
+            if (refused) await readLock();
+            return;
+        }
+
+        await readLock();
+        router.refresh();
+    };
+
+    const disabled = locked === null || locked || saving;
+
+    return (
+        <div className="mb-6 rounded-xl border border-border bg-surface-2 p-5">
+            <label htmlFor="group-currency" className="mb-1 block text-sm font-bold text-text-primary">
+                {t("currencyTitle")}
+            </label>
+            <p className="mb-3 text-xs text-text-secondary">
+                {locked ? t("currencyLocked") : t("currencyHelp")}
+            </p>
+            <select
+                id="group-currency"
+                value={currency}
+                disabled={disabled}
+                aria-describedby="group-currency-help"
+                onChange={(event) => void handleChange(event.target.value)}
+                className="w-full rounded-lg border border-border bg-surface p-2.5 text-sm text-text-primary focus:border-text-primary focus:outline-none focus:ring-1 focus:ring-text-primary disabled:cursor-not-allowed disabled:opacity-60"
+            >
+                {CURRENCIES.map((option) => (
+                    <option key={option.code} value={option.code}>
+                        {option.code} · {option.label}
+                    </option>
+                ))}
+            </select>
+            <p id="group-currency-help" className="sr-only">
+                {t("currencyTitle")}
+            </p>
+            {error ? (
+                <p role="alert" className="mt-2 text-xs font-medium text-negative">
+                    {error}
+                </p>
+            ) : null}
+        </div>
+    );
+}

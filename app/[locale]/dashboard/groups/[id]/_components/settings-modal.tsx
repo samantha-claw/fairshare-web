@@ -6,6 +6,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { formatStoredAmount } from "@/lib/money";
 import { useTranslations, useLocale } from "next-intl";
 import type { Group, Member } from "@/types/group";
+import { CurrencySetting } from "./currency-setting";
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -81,6 +82,11 @@ export function SettingsModal({
         <div className="mb-6 rounded-lg border border-border bg-surface-2 p-4">
           <p className="text-sm text-text-secondary">{tGroups("groupNameLabel")}</p>
           <p className="text-lg font-semibold text-text-primary">{group.name}</p>
+          {!isOwner ? (
+            <p className="mt-1 text-xs text-text-tertiary">
+              {t("currencyReadOnly", { code: group.currency })}
+            </p>
+          ) : null}
           <p className="mt-1 text-xs text-text-tertiary">
             {t("createdInfo", {
               date: new Date(group.created_at).toLocaleDateString(locale),
@@ -88,6 +94,10 @@ export function SettingsModal({
             })}
           </p>
         </div>
+
+        {isOwner ? (
+          <CurrencySetting groupId={group.id} currency={group.currency} />
+        ) : null}
 
         {isOwner ? (
           <div className="rounded-xl border border-border bg-surface-2 p-5">
