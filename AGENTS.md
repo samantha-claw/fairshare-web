@@ -86,9 +86,10 @@ So, when a build dies here:
 - write what was run and what it returned. "Build not observed passing on that run" is the honest
   sentence; a kill is an environment result, not a green build, and not a property of the repo.
 
-CI is a different machine and is not affected: the repository is public, so `ubuntu-latest` is 4 vCPU
-and 16 GB per GitHub's runner reference (7 GB is the private-repo size, which is the number that gets
-copied forward by mistake). The Build job has never needed memory tuning.
+CI is a different machine and is not affected. Per GitHub's runner reference: this repository is
+public, so `ubuntu-latest` is 4 vCPU / 16 GB; a private repository's standard Linux runner is 2 CPU /
+8 GB; 7 GB belongs to the macOS runner and has nothing to do with either. The Build job has never
+needed memory tuning.
 
 ### Anti-nitpicking reviews
 
