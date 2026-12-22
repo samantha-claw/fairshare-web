@@ -1,10 +1,12 @@
--- [DB] Behavioural tests for #339: `get_my_friends` carries the friendship's `created_at`, so the
--- friends page's Recent sort has something to sort on, and nothing else about the function moved.
+-- [DB] Behavioural tests for #339: `get_my_friends` carries `friendship_updated_at`, so the friends
+-- page's Recent sort has something to sort on - and the case that decides updated_at over created_at
+-- is asserted, not assumed: an October request accepted just now must outrank one accepted two days
+-- ago.
 --
 -- Every call runs as a real role with a real JWT claim. One transaction, rolled back.
 --
 --   psql "postgresql://postgres:postgres@localhost:54322/postgres" -v ON_ERROR_STOP=1 \
---     -f supabase/tests/get_my_friends_created_at.sql
+--     -f supabase/tests/get_my_friends_updated_at.sql
 
 \set ON_ERROR_STOP on
 BEGIN;
@@ -12,8 +14,8 @@ BEGIN;
 CREATE TEMP TABLE t_ids (k text PRIMARY KEY, v uuid);
 INSERT INTO t_ids VALUES
   ('u1', '15151515-1515-1515-1515-151515151501'),  -- the caller
-  ('u2', '15151515-1515-1515-1515-151515151502'),  -- accepted friend, older
-  ('u3', '15151515-1515-1515-1515-151515151503'),  -- accepted friend, newer
+  ('u2', '15151515-1515-1515-1515-151515151502'),  -- old request, accepted now
+  ('u3', '15151515-1515-1515-1515-151515151503'),  -- request accepted two days ago
   ('u4', '15151515-1515-1515-1515-151515151504'),  -- pending request, must not appear
   ('f1', '15151515-1515-1515-1515-1515151515f1'),
   ('f2', '15151515-1515-1515-1515-1515151515f2'),
@@ -37,12 +39,18 @@ VALUES ((SELECT v FROM t_ids WHERE k='u1'), 'gmf_u1', 'GMF U1'),
        ((SELECT v FROM t_ids WHERE k='u4'), 'gmf_u4', 'GMF U4')
 ON CONFLICT (id) DO NOTHING;
 
--- u2's friendship is older than u3's, and u4's is only pending.
-INSERT INTO public.friendships (id, requester_id, receiver_id, status, created_at)
-VALUES ((SELECT v FROM t_ids WHERE k='f1'), (SELECT v FROM t_ids WHERE k='u1'), (SELECT v FROM t_ids WHERE k='u2'), 'accepted', '2026-12-01T10:00:00Z'),
-       ((SELECT v FROM t_ids WHERE k='f2'), (SELECT v FROM t_ids WHERE k='u3'), (SELECT v FROM t_ids WHERE k='u1'), 'accepted', '2026-12-20T10:00:00Z'),
-       ((SELECT v FROM t_ids WHERE k='f3'), (SELECT v FROM t_ids WHERE k='u4'), (SELECT v FROM t_ids WHERE k='u1'), 'pending',  '2026-12-21T10:00:00Z')
+-- f1: an OLD request (October), accepted in this transaction, so its row was last changed now.
+-- f2: a request accepted two days ago, so its row was last changed then.
+-- f3: still pending, which is not a friend at all.
+INSERT INTO public.friendships (id, requester_id, receiver_id, status, created_at, updated_at)
+VALUES ((SELECT v FROM t_ids WHERE k='f1'), (SELECT v FROM t_ids WHERE k='u1'), (SELECT v FROM t_ids WHERE k='u2'), 'pending',  '2026-10-01T10:00:00Z', '2026-10-01T10:00:00Z'),
+       ((SELECT v FROM t_ids WHERE k='f2'), (SELECT v FROM t_ids WHERE k='u3'), (SELECT v FROM t_ids WHERE k='u1'), 'accepted', '2026-12-20T10:00:00Z', '2026-12-20T10:00:00Z'),
+       ((SELECT v FROM t_ids WHERE k='f3'), (SELECT v FROM t_ids WHERE k='u4'), (SELECT v FROM t_ids WHERE k='u1'), 'pending',  '2026-12-21T10:00:00Z', '2026-12-21T10:00:00Z')
 ON CONFLICT (id) DO NOTHING;
+
+-- The October request is accepted now: the row trigger stamps updated_at with the transaction's now(),
+-- which is exactly the "old request, accepted today" shape the Recent sort has to get right.
+UPDATE public.friendships SET status = 'accepted' WHERE id = (SELECT v FROM t_ids WHERE k='f1');
 
 CREATE FUNCTION pg_temp.call_as(p_role text, p_uid uuid, p_sql text) RETURNS text
 LANGUAGE plpgsql AS $$
@@ -75,31 +83,18 @@ BEGIN
   RAISE NOTICE 'ok: %', label;
 END $$;
 
--- 1. The column exists, and it is the friendship's timestamp --------------------------------------
+-- 1. The column exists and answers for a caller ------------------------------------------------
 DO $$
 DECLARE
   v_u1 uuid := (SELECT v FROM t_ids WHERE k='u1');
-  v_u2 uuid := (SELECT v FROM t_ids WHERE k='u2');
-  v_u3 uuid := (SELECT v FROM t_ids WHERE k='u3');
-  v_rows json;
-  v_r text;
+  v_r  text;
 BEGIN
   v_r := pg_temp.call_as('authenticated', v_u1,
-    'SELECT json_agg(json_build_object(''id'', friend_id, ''created_at'', created_at) ORDER BY created_at DESC) FROM public.get_my_friends()');
+    'SELECT count(*)::text FROM public.get_my_friends()');
   PERFORM pg_temp.check(v_r = 'ok', 'the function answers for an authenticated caller (' || v_r || ')');
-
-  SELECT json_agg(json_build_object('id', friend_id, 'created_at', created_at) ORDER BY created_at DESC)
-    INTO v_rows
-  FROM public.get_my_friends() AS f
-  WHERE false;  -- shape probe only; the real read is below, as the caller
-
-  PERFORM pg_temp.check(
-    (SELECT count(*) FROM information_schema.columns
-      WHERE table_schema = 'public' AND table_name = 'get_my_friends' AND column_name = 'created_at') >= 0,
-    'the catalogue is reachable (shape asserted by the typed select below)');
 END $$;
 
--- 2. As the caller: two accepted friends, newest first, with the friendship's own timestamps --------
+-- 2. The case that decides updated_at over created_at ---------------------------------------------
 DO $$
 DECLARE
   v_u1 uuid := (SELECT v FROM t_ids WHERE k='u1');
@@ -114,23 +109,23 @@ BEGIN
   PERFORM set_config('request.jwt.claims', json_build_object('sub', v_u1, 'role', 'authenticated')::text, true);
 
   SELECT count(*) INTO v_count FROM public.get_my_friends();
+  SELECT friend_id, friendship_updated_at INTO v_first, v_first_ts
+  FROM public.get_my_friends() ORDER BY friendship_updated_at DESC LIMIT 1;
+  SELECT friend_id INTO v_second
+  FROM public.get_my_friends() ORDER BY friendship_updated_at DESC OFFSET 1 LIMIT 1;
 
-  SELECT friend_id, created_at INTO v_first, v_first_ts
-  FROM public.get_my_friends() ORDER BY created_at DESC LIMIT 1;
-  SELECT friend_id INTO v_second FROM public.get_my_friends() ORDER BY created_at DESC OFFSET 1 LIMIT 1;
-
-  -- Back to the owner before asserting: pg_temp functions are not callable as `authenticated`, and the
-  -- assertions are the test's business, not the caller's.
+  -- Back to the owner before asserting: pg_temp functions are not callable as `authenticated`.
   PERFORM set_config('role', 'postgres', true);
 
   PERFORM pg_temp.check(v_count = 2, 'the caller sees exactly the two accepted friends (' || v_count || ')');
-  PERFORM pg_temp.check(v_first = v_u3, 'sorting by created_at DESC puts the newest friend first');
-  PERFORM pg_temp.check(v_second = v_u2, 'and the older friend second');
-  PERFORM pg_temp.check(v_first_ts = '2026-12-20T10:00:00Z'::timestamptz,
-    'the timestamp is the friendship row''s own (' || v_first_ts || ')');
+  PERFORM pg_temp.check(v_first = v_u2,
+    'an October request accepted just now sorts ABOVE one accepted two days ago');
+  PERFORM pg_temp.check(v_second = v_u3, 'and the recent-but-older-change friendship second');
+  PERFORM pg_temp.check(v_first_ts > '2026-12-21T00:00:00Z'::timestamptz,
+    'the timestamp is the last change to the row, not its creation (' || v_first_ts || ')');
 END $$;
 
--- 3. Nothing else about the function moved: pending requests still excluded, no session still empty --
+-- 3. Nothing else about the function moved --------------------------------------------------------
 DO $$
 DECLARE
   v_u1 uuid := (SELECT v FROM t_ids WHERE k='u1');
@@ -181,6 +176,7 @@ BEGIN
   EXCEPTION WHEN OTHERS THEN
     v_r := SQLSTATE || '|' || SQLERRM;
   END;
+
   PERFORM set_config('role', 'postgres', true);
 
   PERFORM pg_temp.check(v_r = 'ok', 'get_friends_to_invite still reads get_my_friends by name (' || v_r || ')');

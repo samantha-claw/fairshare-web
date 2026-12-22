@@ -1,4 +1,4 @@
--- Rollback for 20261222190000_get_my_friends_created_at (#339).
+-- Rollback for 20261222190000_get_my_friends_updated_at (#339).
 --
 -- Puts `get_my_friends` back to the four columns the baseline defined, with the same body and the same
 -- grants. Dropped and recreated rather than replaced, for the same reason the migration drops it: a
