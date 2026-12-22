@@ -12,6 +12,12 @@ export interface Friend {
   friend_username: string;
   friend_display_name: string;
   friend_avatar_url: string;
+  /**
+   * #339: when the friendship row last changed - the closest thing this schema has to "became a
+   * friend", and what the page's "Recent" sort orders on. Appended to `get_my_friends` by
+   * 20261222190000; optional here because a row read before that migration existed has none.
+   */
+  friendship_updated_at?: string;
 }
 
 export interface PendingRequest {
