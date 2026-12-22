@@ -30,19 +30,27 @@ export function CurrencySetting({ groupId, currency }: CurrencySettingProps) {
     const [error, setError] = useState<string | null>(null);
 
     const readLock = useCallback(async () => {
-        const supabase = createClient();
-        const { data, error: readError } = await supabase.rpc("group_currency_locked", {
-            _group_id: groupId,
-        });
-        if (readError) {
-            // An unreadable lock is not a reason to offer the action: leave the control disabled and
-            // let the save path speak if someone gets that far.
+        // A client that cannot be constructed is the same answer as a read that fails: the lock is
+        // unknown, so the control stays disabled. It also has to be caught rather than thrown, because
+        // this runs in a mount effect - an exception here escapes as an unhandled rejection and takes
+        // down whatever rendered the modal (which is how a test that renders it with no Supabase env
+        // started failing, #466's merge).
+        try {
+            const supabase = createClient();
+            const { data, error: readError } = await supabase.rpc("group_currency_locked", {
+                _group_id: groupId,
+            });
+            if (readError) {
+                setLocked(true);
+                return true;
+            }
+            const isLocked = Boolean(data);
+            setLocked(isLocked);
+            return isLocked;
+        } catch {
             setLocked(true);
             return true;
         }
-        const isLocked = Boolean(data);
-        setLocked(isLocked);
-        return isLocked;
     }, [groupId]);
 
     useEffect(() => {
@@ -54,11 +62,16 @@ export function CurrencySetting({ groupId, currency }: CurrencySettingProps) {
         setSaving(true);
         setError(null);
 
-        const supabase = createClient();
-        const { error: saveError } = await supabase.rpc("change_group_currency", {
-            _group_id: groupId,
-            _currency: next,
-        });
+        let saveError: { code?: string; message?: string } | null = null;
+        try {
+            const supabase = createClient();
+            ({ error: saveError } = await supabase.rpc("change_group_currency", {
+                _group_id: groupId,
+                _currency: next,
+            }));
+        } catch {
+            saveError = { message: "client unavailable" };
+        }
         setSaving(false);
 
         if (saveError) {
