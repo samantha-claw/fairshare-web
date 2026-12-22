@@ -97,8 +97,8 @@ export function BalancesCard({
                 </p>
               </div>
             ) : transfers.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-emerald-200 bg-emerald-50/60 px-4 py-8 text-center">
-                <p className="text-sm font-bold text-emerald-600">
+              <div className="rounded-xl border border-dashed border-emerald-200 bg-emerald-50/60 px-4 py-8 text-center dark:border-emerald-500/30 dark:bg-emerald-500/10">
+                <p className="text-sm font-bold text-emerald-700 dark:text-emerald-400">
                   {t("allSettledUp")}
                 </p>
                 <p className="mt-1 text-xs font-medium text-text-secondary">
