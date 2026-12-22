@@ -220,12 +220,17 @@ export function useGroupExpenses(
         _expense_id: expenseId,
       });
 
-      if (delError) {
+      // #84: `delete_expense` raises P0002 when the expense (or its group) is already gone. The row is
+      // gone either way, so that is the outcome the caller asked for: refresh the list rather than
+      // report a failure that leaves a stale row on screen until something else reloads it. Every
+      // other code is a real refusal - 42501 for a caller who is not a member or not allowed - and
+      // still has to say so.
+      if (delError && delError.code !== "P0002") {
         console.error("Failed to delete expense:", delError);
         toast.error(t("expenses.deleteFailed"));
-      } else {
-        refetch();
+        return;
       }
+      refetch();
     },
     [supabase, refetch, toast, t, tc]
   );
