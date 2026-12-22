@@ -51,7 +51,11 @@ export function SettleModal({
   // file used to draw.
   return (
     <Modal isOpen={isOpen} onClose={onClose} title={t("title")}>
-      <div className="px-6 pb-6 pt-6">
+      {/* The hand-rolled wrapper was `overflow-y-auto`, so a short viewport could scroll to the
+          buttons. The primitive caps the dialog at 100dvh and does not scroll it, and it locks the
+          page scroll while open, so without this the send button is unreachable once a mobile
+          keyboard halves the viewport. `all-expenses-modal` solves the same thing for its own body. */}
+      <div className="max-h-[100dvh] overflow-y-auto px-6 pb-6 pt-6">
         <div className="mb-1 flex items-center gap-2">
           <span className="text-2xl">🤝</span>
           <h3 className="text-xl font-bold text-text-primary">{t("title")}</h3>
