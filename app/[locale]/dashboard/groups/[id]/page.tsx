@@ -57,13 +57,17 @@ export default function GroupDetailsPage() {
   /* ── Compose focused hooks ───────────────────────────── */
   const data = useGroupData(groupId);
   const activityLog = useGroupActivityLog(groupId);
+  // #299: both hooks read an amount, so both need the currency it is in. `data.group` is null until
+  // the fetch lands; the fallback matches the one the derived constant below uses.
+  const groupCurrency = data.group?.currency || "USD";
   const expenseCtl = useGroupExpenses(
     groupId,
     data.members,
     data.refetch,
-    data.currentUser || ""
+    data.currentUser || "",
+    groupCurrency
   );
-  const settleCtl = useGroupSettlements(groupId, data.currentUser, data.refetch);
+  const settleCtl = useGroupSettlements(groupId, data.currentUser, data.refetch, groupCurrency);
   const memberCtl = useGroupMembers(groupId, data.members, data.refetch);
   const settingsCtl = useGroupSettings(
     groupId,

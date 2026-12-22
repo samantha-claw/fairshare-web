@@ -6,7 +6,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useLocale, useTranslations } from "next-intl";
 import { validate } from "@/lib/validate";
 import { settlementSchema } from "@/lib/validations";
-import { parseAmountInput } from "@/lib/amount-input";
+import { parseAmountForCurrency } from "@/lib/amount-input";
 import { formatStoredAmount } from "@/lib/money";
 import { parseSettlementCapDetail } from "@/lib/settlement-cap";
 
@@ -17,7 +17,10 @@ import { parseSettlementCapDetail } from "@/lib/settlement-cap";
 export function useGroupSettlements(
   groupId: string,
   currentUser: string | null,
-  refetch: () => void
+  refetch: () => void,
+  // #299: a settlement is money in the group's currency, so the same precision rule applies as to an
+  // expense. A fractional yen is not a settlement anyone can pay.
+  currency: string
 ) {
   const supabase = createClient();
   const toast = useToast();
@@ -49,7 +52,7 @@ export function useGroupSettlements(
       e.preventDefault();
 
       // #38: same strict read as the expense form; a comma decimal is an amount, not a truncation.
-      const settleValue = parseAmountInput(settleAmount);
+      const settleValue = parseAmountForCurrency(settleAmount, currency);
       if (settleValue === null) {
         toast.error(t("settlements.invalidAmount"));
         return;
@@ -134,6 +137,9 @@ export function useGroupSettlements(
     [
       groupId,
       currentUser,
+      // #299: the callback reads the amount in the group's currency, so a currency change has to
+      // rebuild it - otherwise the form keeps validating against the currency it first saw.
+      currency,
       settleReceiver,
       settleAmount,
       supabase,
