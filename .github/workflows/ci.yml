@@ -108,8 +108,6 @@ jobs:
       - name: Start a throwaway local Postgres
         run: |
           set -u
-          echo "PROOF ONLY: simulating a setup failure - reverted in the next commit"
-          exit 1
           for attempt in 1 2 3; do
             if supabase db start; then
               # #288: the marker the failure step reads. Its presence means the database came up, so
