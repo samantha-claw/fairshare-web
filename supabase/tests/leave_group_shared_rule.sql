@@ -210,7 +210,11 @@ BEGIN
           15.00, 'EUR', v_u2, 'completed')
   ON CONFLICT (id) DO UPDATE SET status = 'completed';
 
+  -- #435: the product cannot make this change once money exists; the fixture builds the state with the
+  -- documented repair switch.
+  PERFORM set_config('fairshare.allow_group_currency_change', 'on', true);
   UPDATE public.groups SET currency = 'USD' WHERE id = v_g1;
+  PERFORM set_config('fairshare.allow_group_currency_change', 'off', true);
 
   v_b := pg_temp.nonzero_buckets(v_g1, v_u2);
   PERFORM pg_temp.check(v_b = ARRAY[]::text[],
@@ -236,7 +240,9 @@ BEGIN
   -- The same shape as block 3, from the other direction: the group changes currency, so one member
   -- ends up with a bucket in each. Expenses are stamped in the group's currency at insert time, so the
   -- USD expense is recorded after the change.
+  PERFORM set_config('fairshare.allow_group_currency_change', 'on', true);
   UPDATE public.groups SET currency = 'USD' WHERE id = v_g2;
+  PERFORM set_config('fairshare.allow_group_currency_change', 'off', true);
   INSERT INTO public.expenses (id, group_id, paid_by, created_by, name, amount, split_type, category, currency)
   VALUES ('c4444444-4444-4444-4444-444444444444', v_g2, (SELECT v FROM t_ids WHERE k='u1'),
           (SELECT v FROM t_ids WHERE k='u1'), 'Parking', 20.00, 'exact', 'transport', 'USD')
