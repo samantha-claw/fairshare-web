@@ -17,6 +17,21 @@ import { useRouter } from "@/i18n/navigation";
 /** The guard's refusal code, raised by `change_group_currency` when a row lands between read and write. */
 const LOCKED_CODE = "P0254";
 
+/**
+ * Write state only while the effect that started the work is still live. The read below is an await in a
+ * mount effect, so it can resolve after the component is gone - and then any setState writes into a
+ * torn-down tree, which is the line CI named (#466). Checked before every post-await write, not only
+ * the first.
+ */
+export function setUnlessCancelled<T>(
+    isCancelled: () => boolean,
+    set: (value: T) => void,
+    value: T
+): void {
+    if (isCancelled()) return;
+    set(value);
+}
+
 interface CurrencySettingProps {
     groupId: string;
     currency: string;
@@ -29,32 +44,39 @@ export function CurrencySetting({ groupId, currency }: CurrencySettingProps) {
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
-    const readLock = useCallback(async () => {
-        // A client that cannot be constructed is the same answer as a read that fails: the lock is
-        // unknown, so the control stays disabled. It also has to be caught rather than thrown, because
-        // this runs in a mount effect - an exception here escapes as an unhandled rejection and takes
-        // down whatever rendered the modal (which is how a test that renders it with no Supabase env
-        // started failing, #466's merge).
+    // `isCancelled` is checked before every post-await write, not only the first: the read can resolve
+    // after the component is gone, and then any setState here writes into a torn-down tree. That is the
+    // line CI names (`setLocked` in the error branch) and it is why the write is guarded rather than
+    // the promise being ignored.
+    const readLock = useCallback(async (isCancelled: () => boolean = () => false) => {
         try {
             const supabase = createClient();
             const { data, error: readError } = await supabase.rpc("group_currency_locked", {
                 _group_id: groupId,
             });
+            if (isCancelled()) return null;
             if (readError) {
-                setLocked(true);
+                setUnlessCancelled(isCancelled, setLocked, true);
                 return true;
             }
             const isLocked = Boolean(data);
-            setLocked(isLocked);
+            setUnlessCancelled(isCancelled, setLocked, isLocked);
             return isLocked;
         } catch {
-            setLocked(true);
+            // A client that cannot be constructed is the same answer as a read that fails: the lock is
+            // unknown, so the control stays disabled. It is caught rather than thrown because this runs
+            // in a mount effect, where an exception escapes as an unhandled rejection.
+            setUnlessCancelled(isCancelled, setLocked, true);
             return true;
         }
     }, [groupId]);
 
     useEffect(() => {
-        void readLock();
+        let cancelled = false;
+        void readLock(() => cancelled);
+        return () => {
+            cancelled = true;
+        };
     }, [readLock]);
 
     const handleChange = async (next: string) => {

@@ -28,7 +28,7 @@ vi.mock("next-intl", () => ({
         values ? `${key}:${Object.values(values).join(",")}` : key,
 }));
 
-import { CurrencySetting } from "@/app/[locale]/dashboard/groups/[id]/_components/currency-setting";
+import { CurrencySetting, setUnlessCancelled } from "@/app/[locale]/dashboard/groups/[id]/_components/currency-setting";
 
 beforeEach(() => {
     h.locked = true;
@@ -131,6 +131,22 @@ describe("#435 the currency control follows the database's lock", () => {
         render(<CurrencySetting groupId="g1" currency="USD" />);
 
         await waitFor(() => expect(select().disabled).toBe(true));
+    });
+});
+
+describe("#466 a read that resolves after unmount does not write state", () => {
+    it("skips the write when the effect that started it is cancelled", () => {
+        // The guard the CI annotation's line needed. React 18 makes a post-unmount setState silent, so
+        // there is no black-box symptom to assert on: the guard itself is the thing under test, and
+        // removing the `if (isCancelled()) return;` line fails this case.
+        const written: unknown[] = [];
+        const set = (value: unknown) => written.push(value);
+
+        setUnlessCancelled(() => true, set, "locked");
+        expect(written).toEqual([]);
+
+        setUnlessCancelled(() => false, set, "locked");
+        expect(written).toEqual(["locked"]);
     });
 });
 
