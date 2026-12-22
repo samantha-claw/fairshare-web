@@ -50,10 +50,22 @@ describe("#339 the Recent sort orders by when the friendship changed", () => {
     expect(usernames(input)).toEqual(["two_days_ago", "just_accepted"]);
   });
 
-  it("sorts a row with no timestamp last rather than first, instead of going back to a NaN no-op", () => {
+  it("keeps a row with no timestamp last in both directions, instead of going back to a NaN no-op", () => {
     const noStamp = friend("no_stamp");
-    const sorted = sortFriends([noStamp, TWO_DAYS_AGO], "recent", "asc");
-    expect(usernames(sorted)).toEqual(["two_days_ago", "no_stamp"]);
+    // Both directions: a sentinel inside the comparison would sort last in one and first in the other,
+    // because the direction flips the whole comparison.
+    expect(usernames(sortFriends([noStamp, TWO_DAYS_AGO], "recent", "asc"))).toEqual([
+      "two_days_ago",
+      "no_stamp",
+    ]);
+    expect(usernames(sortFriends([noStamp, TWO_DAYS_AGO], "recent", "desc"))).toEqual([
+      "two_days_ago",
+      "no_stamp",
+    ]);
+    // And with more than one dated row, so it is not an artefact of a two-element list.
+    expect(
+      usernames(sortFriends([noStamp, TWO_DAYS_AGO, JUST_ACCEPTED], "recent", "desc"))
+    ).toEqual(["two_days_ago", "just_accepted", "no_stamp"]);
   });
 
   it("still sorts by name when that is what the control says", () => {
