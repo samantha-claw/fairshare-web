@@ -52,6 +52,7 @@
     "vitest": "^3.2.7"
   },
   "overrides": {
-    "@react-pdf/textkit": "^6.4.2"
+    "@react-pdf/textkit": "^6.4.2",
+    "es-toolkit": "^1.53.1"
   }
 }
