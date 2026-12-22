@@ -71,7 +71,13 @@ SELECT pg_temp.check(
 -- invariant declares - and a guard that depends on naming is wrong again the next time somebody writes
 -- `v_sum`. The cost of dropping the filter is that a non-money scaled numeric narrower than the money
 -- columns also fails; the chain declares two such variables, both numeric(14,4), so the cost today is
--- nothing.
+-- nothing, and the failure message says so rather than reading as a bug.
+--
+-- `returns` is not in the exemption list, because it cannot appear here: `prosrc` holds the body and not
+-- the signature. Return types are deliberately not checked by either guard: PostgreSQL does not enforce
+-- a function's return typmod - `RETURNS numeric(5,2)` hands back 123456.789 unharmed where a real cast
+-- raises numeric field overflow - so a narrow return type is documentation rather than a rounding. The
+-- measurement is recorded in `tests/fixtures/amount-columns.ts`.
 WITH source AS (
   SELECT p.proname,
          regexp_replace(regexp_replace(p.prosrc, '/\*[\s\S]*?\*/', ' ', 'g'), '--[^\n]*', ' ', 'g') AS body
@@ -85,7 +91,7 @@ WITH source AS (
   FROM source s,
        LATERAL regexp_matches(s.body, '(\m[a-z_][a-z_0-9]*\s+numeric\(\s*[0-9]+\s*,\s*([0-9]+)\s*\))', 'gi') AS m
   -- `AS numeric(p,s)` is a cast, not a declaration: the word before the type is the CAST keyword.
-  WHERE m[1] !~* '^(as|returns|cast)\s'
+  WHERE m[1] !~* '^(as|cast)\s'
 )
 SELECT pg_temp.check(
   NOT EXISTS (SELECT 1 FROM matched WHERE scale < :stored_amount_scale::int),
@@ -94,6 +100,7 @@ SELECT pg_temp.check(
   coalesce(
     (SELECT 'and no function declares a scaled numeric narrower than the money columns store - found '
             || string_agg(format('%s() declares %s while the columns store %s', proname, decl, :stored_amount_scale::int), '; ')
+            || ' (a non-money scaled numeric counts too: declare it unscaled, or say in the function why it needs a scale)'
      FROM matched WHERE scale < :stored_amount_scale::int),
     'and no function declares a scaled numeric narrower than the money columns store'));
 

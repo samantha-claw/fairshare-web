@@ -201,8 +201,8 @@ export interface ScaledNumericVariable {
 }
 
 /**
- * Every scaled `numeric(p,s)` variable declared in the newest body of each function, whatever it is
- * called.
+ * Every scaled `numeric(p,s)` value a function declares or returns, in the newest definition of each
+ * function, whatever it is called.
  *
  * This is the other half of the same defect: a function can declare `v_amount numeric(12,2)` and round
  * away a fourth decimal before any column sees it, which no column scan can catch. Casts (`::numeric`,
@@ -215,6 +215,15 @@ export interface ScaledNumericVariable {
  * on what somebody named a variable is wrong again the next time somebody writes `v_sum`. The cost of
  * dropping the filter is that a non-money scaled numeric narrower than the money columns also fails;
  * this chain declares two such variables, both `numeric(14,4)`, so the cost today is nothing.
+ *
+ * A return type is deliberately not checked, here or in the SQL guard, and the measurement behind that
+ * is worth keeping: PostgreSQL does not enforce a function's return typmod. A function declared
+ * `RETURNS numeric(5,2)` that returns `123456.789` hands back `123456.789`, in plpgsql and in sql, where
+ * a real cast `123456.789::numeric(5,2)` errors with "numeric field overflow". `pg_typeof` is `numeric`
+ * and `pg_get_function_result` prints `numeric`, so the typmod is neither preserved nor applied. A
+ * narrow return type is documentation, so failing it would add a false positive of exactly the class
+ * this guard exists to remove. An earlier version of this file did check it, on the assumption that a
+ * narrow return rounds; that assumption was wrong and #420's review caught it.
  */
 export function scaledNumericVariables(migrations: Migration[]): ScaledNumericVariable[] {
   const newestBody = new Map<string, { file: string; body: string }>();
@@ -233,11 +242,12 @@ export function scaledNumericVariables(migrations: Migration[]): ScaledNumericVa
     // does it: the invariant's own body explains that it was "widened from numeric(12,2)", and without
     // the strip that sentence reads as a declaration of `from numeric(12,2)`.
     const code = body.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/--[^\n]*/g, " ");
+
     for (const match of code.matchAll(
       new RegExp(`(?<!:)\\b([A-Za-z_]\\w*)\\s+${NUMERIC}\\s*\\(\\s*(\\d+)\\s*,\\s*(\\d+)\\s*\\)`, "gi")
     )) {
       // `AS numeric(p,s)` is a cast, not a declaration: the word before the type is the CAST keyword.
-      if (/^(as|returns|cast)$/i.test(match[1])) continue;
+      if (/^(as|cast)$/i.test(match[1])) continue;
       found.push({
         file,
         function: name,

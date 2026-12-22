@@ -91,7 +91,7 @@ describe("#299 the app's accepted precision matches what the columns store", () 
     for (const variable of variables) {
       expect(
         variable.scale,
-        `${variable.file} declares ${variable.name} numeric(${variable.precision},${variable.scale}) in ${variable.function}(), narrower than STORED_AMOUNT_SCALE ${STORED_AMOUNT_SCALE}`
+        `${variable.file} declares ${variable.name} numeric(${variable.precision},${variable.scale}) in ${variable.function}(), narrower than STORED_AMOUNT_SCALE ${STORED_AMOUNT_SCALE} (a non-money scaled numeric counts too: declare it unscaled, or say in the function why it needs a scale)`
       ).toBeGreaterThanOrEqual(STORED_AMOUNT_SCALE);
     }
   });
