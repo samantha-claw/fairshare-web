@@ -8,7 +8,7 @@
 //
 // Each case is a chain of migrations, oldest first, and the expectation is what is in force at the end.
 import { describe, expect, it } from "vitest";
-import { amountVariables, effectiveAmountColumns, unreadableCreates } from "./fixtures/amount-columns";
+import { scaledNumericVariables, effectiveAmountColumns, unreadableCreates } from "./fixtures/amount-columns";
 
 const migration = (file: string, sql: string) => ({ file, sql });
 
@@ -144,7 +144,7 @@ describe("the amount-column scanner follows the chain, not the first thing it se
     expect(unreadableCreates(known)).toEqual([]);
   });
 
-  it("finds the amount variables in the newest body of a function, and ignores casts", () => {
+  it("finds every scaled numeric variable in the newest body of a function, and ignores casts", () => {
     const body = (decl: string) =>
       `CREATE OR REPLACE FUNCTION public.split_sum() RETURNS void AS $$\nDECLARE\n  ${decl}\nBEGIN\n  RETURN;\nEND;\n$$ LANGUAGE plpgsql;\n`;
 
@@ -152,15 +152,31 @@ describe("the amount-column scanner follows the chain, not the first thing it se
     const newer = migration("002_new.sql", body("v_amount numeric(14,4);"));
     const cast = migration(
       "003_cast.sql",
-      `CREATE OR REPLACE FUNCTION public.other() RETURNS void AS $$\nBEGIN\n  PERFORM 1::numeric(12,2);\nEND;\n$$ LANGUAGE plpgsql;\n`
+      `CREATE OR REPLACE FUNCTION public.other() RETURNS void AS $$\nBEGIN\n  PERFORM 1::numeric(12,2);\n  PERFORM CAST(1 AS numeric(12,2));\nEND;\n$$ LANGUAGE plpgsql;\n`
     );
 
     // The newest definition of the function wins: the old 12,2 body is not reported.
-    expect(amountVariables([older, newer])).toEqual([
+    expect(scaledNumericVariables([older, newer])).toEqual([
       { file: "002_new.sql", function: "split_sum", name: "v_amount", precision: 14, scale: 4 },
     ]);
-    // A cast is not a declaration.
-    expect(amountVariables([cast])).toEqual([]);
+    // Neither spelling of a cast is a declaration.
+    expect(scaledNumericVariables([cast])).toEqual([]);
+  });
+
+  it("finds a narrow variable whose name says nothing about amounts", () => {
+    // The case a name filter missed: `v_split_total numeric(12,2)` is the second variable the split-sum
+    // invariant declares, and it holds a money sum without `amount` anywhere in its name.
+    const body = (decl: string) =>
+      `CREATE OR REPLACE FUNCTION public.split_sum() RETURNS void AS $$\nDECLARE\n  ${decl}\nBEGIN\n  RETURN;\nEND;\n$$ LANGUAGE plpgsql;\n`;
+
+    expect(scaledNumericVariables([migration("001_split.sql", body("v_split_total numeric(12,2);"))])).toEqual([
+      { file: "001_split.sql", function: "split_sum", name: "v_split_total", precision: 12, scale: 2 },
+    ]);
+    // And a variable that is not money at all is reported too: that is the price of not trusting names,
+    // and it is the caller's job to decide, not the reader's.
+    expect(scaledNumericVariables([migration("002_rate.sql", body("v_rate numeric(5,2);"))])).toEqual([
+      { file: "002_rate.sql", function: "split_sum", name: "v_rate", precision: 5, scale: 2 },
+    ]);
   });
 
   it("forgets a column that was dropped, and does not fall back to the baseline", () => {

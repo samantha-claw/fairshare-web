@@ -16,7 +16,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { STORED_AMOUNT_SCALE } from "@/lib/amount-input";
-import { amountVariables, effectiveAmountColumns, unreadableCreates } from "./fixtures/amount-columns";
+import { scaledNumericVariables, effectiveAmountColumns, unreadableCreates } from "./fixtures/amount-columns";
 
 const MIGRATIONS = join(process.cwd(), "supabase", "migrations");
 
@@ -77,13 +77,17 @@ describe("#299 the app's accepted precision matches what the columns store", () 
     }
   });
 
-  it("lets no function variable narrow an amount before a column sees it", () => {
+  it("lets no function declare a scaled numeric narrower than the money columns store", () => {
     // The same defect one layer up: `v_amount numeric(12,2)` inside a function rounds a fourth decimal
     // away with no column and no error involved. This is what would have caught the split-sum invariant
     // on #416. A variable declared with no scale holds any scale and is fine, so only scaled
     // declarations are checked.
-    const variables = amountVariables(chain());
-    expect(variables.length, "no amount variables were found, so this proves nothing").toBeGreaterThan(0);
+    //
+    // The variable's name is not part of the test. Filtering on names containing `amount` missed
+    // `v_split_total numeric(12,2)`, which is the second variable the same invariant declares, and the
+    // guard has to hold for a variable nobody has named yet.
+    const variables = scaledNumericVariables(chain());
+    expect(variables.length, "no scaled numeric variables were found, so this proves nothing").toBeGreaterThan(0);
     for (const variable of variables) {
       expect(
         variable.scale,

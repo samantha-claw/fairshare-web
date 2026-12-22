@@ -192,7 +192,7 @@ export function unreadableCreates(
   return missed;
 }
 
-export interface AmountVariable {
+export interface ScaledNumericVariable {
   file: string;
   function: string;
   name: string;
@@ -201,14 +201,22 @@ export interface AmountVariable {
 }
 
 /**
- * Numeric variables whose name mentions `amount`, in the newest body of each function.
+ * Every scaled `numeric(p,s)` variable declared in the newest body of each function, whatever it is
+ * called.
  *
  * This is the other half of the same defect: a function can declare `v_amount numeric(12,2)` and round
- * away a fourth decimal before any column sees it, which no column scan can catch. Casts (`::numeric`)
- * are not declarations and are ignored; a variable declared without a scale holds any scale and is
- * fine.
+ * away a fourth decimal before any column sees it, which no column scan can catch. Casts (`::numeric`,
+ * `CAST(x AS numeric)`) are not declarations and are ignored; a variable declared without a scale holds
+ * any scale and is fine.
+ *
+ * The name is deliberately not part of the test. An earlier version only looked at names containing
+ * `amount`, which meant `v_split_total numeric(12,2)` - the exact shape of the split-sum invariant's
+ * second variable - could hold a rounded total and the guard would report nothing. A guard that depends
+ * on what somebody named a variable is wrong again the next time somebody writes `v_sum`. The cost of
+ * dropping the filter is that a non-money scaled numeric narrower than the money columns also fails;
+ * this chain declares two such variables, both `numeric(14,4)`, so the cost today is nothing.
  */
-export function amountVariables(migrations: Migration[]): AmountVariable[] {
+export function scaledNumericVariables(migrations: Migration[]): ScaledNumericVariable[] {
   const newestBody = new Map<string, { file: string; body: string }>();
 
   for (const { file, sql } of migrations) {
@@ -219,11 +227,17 @@ export function amountVariables(migrations: Migration[]): AmountVariable[] {
     }
   }
 
-  const found: AmountVariable[] = [];
+  const found: ScaledNumericVariable[] = [];
   for (const [name, { file, body }] of newestBody) {
-    for (const match of body.matchAll(
-      new RegExp(`(?<!:)\\b(\\w*amount\\w*)\\s+${NUMERIC}\\s*\\(\\s*(\\d+)\\s*,\\s*(\\d+)\\s*\\)`, "gi")
+    // Comments are stripped first, the way the SQL guard in `supabase/tests/money_scale_columns.sql`
+    // does it: the invariant's own body explains that it was "widened from numeric(12,2)", and without
+    // the strip that sentence reads as a declaration of `from numeric(12,2)`.
+    const code = body.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/--[^\n]*/g, " ");
+    for (const match of code.matchAll(
+      new RegExp(`(?<!:)\\b([A-Za-z_]\\w*)\\s+${NUMERIC}\\s*\\(\\s*(\\d+)\\s*,\\s*(\\d+)\\s*\\)`, "gi")
     )) {
+      // `AS numeric(p,s)` is a cast, not a declaration: the word before the type is the CAST keyword.
+      if (/^(as|returns|cast)$/i.test(match[1])) continue;
       found.push({
         file,
         function: name,

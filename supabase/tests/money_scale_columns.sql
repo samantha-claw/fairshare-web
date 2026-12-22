@@ -12,7 +12,7 @@
 --   2. every money column stores the same number of decimals;
 --   3. that number is the one the app accepts;
 --   4. no column was widened by narrowing the integer digits;
---   5. no function keeps a working value narrower than the column it reads.
+--   5. no function declares a scaled numeric narrower than the money columns store.
 --
 -- Everything runs inside a transaction that rolls back.
 
@@ -65,6 +65,13 @@ SELECT pg_temp.check(
 -- plpgsql variable types are not in the catalogue, so this one assertion has to read the function
 -- source. Comments are stripped first: the invariant's own body explains that it was "widened from
 -- numeric(12,2)", and without the strip that sentence reads as a declaration and fails the check.
+--
+-- The variable's name is deliberately not part of the match. An earlier version only looked at names
+-- containing `amount`, which missed `v_split_total numeric(12,2)` - the second variable the split-sum
+-- invariant declares - and a guard that depends on naming is wrong again the next time somebody writes
+-- `v_sum`. The cost of dropping the filter is that a non-money scaled numeric narrower than the money
+-- columns also fails; the chain declares two such variables, both numeric(14,4), so the cost today is
+-- nothing.
 WITH source AS (
   SELECT p.proname,
          regexp_replace(regexp_replace(p.prosrc, '/\*[\s\S]*?\*/', ' ', 'g'), '--[^\n]*', ' ', 'g') AS body
@@ -76,16 +83,18 @@ WITH source AS (
          m[1] AS decl,
          m[2]::int AS scale
   FROM source s,
-       LATERAL regexp_matches(s.body, '(\m[a-z_]*amount[a-z_]*\s+numeric\(\s*[0-9]+\s*,\s*([0-9]+)\s*\))', 'gi') AS m
+       LATERAL regexp_matches(s.body, '(\m[a-z_][a-z_0-9]*\s+numeric\(\s*[0-9]+\s*,\s*([0-9]+)\s*\))', 'gi') AS m
+  -- `AS numeric(p,s)` is a cast, not a declaration: the word before the type is the CAST keyword.
+  WHERE m[1] !~* '^(as|returns|cast)\s'
 )
 SELECT pg_temp.check(
   NOT EXISTS (SELECT 1 FROM matched WHERE scale < :stored_amount_scale::int),
   -- Name the function and the declaration it kept: "something is wrong" sends the next person
   -- looking through every function, and this assertion exists for a function nobody has written yet.
   coalesce(
-    (SELECT 'and no function reads a money column into a value narrower than the column - found '
+    (SELECT 'and no function declares a scaled numeric narrower than the money columns store - found '
             || string_agg(format('%s() declares %s while the columns store %s', proname, decl, :stored_amount_scale::int), '; ')
      FROM matched WHERE scale < :stored_amount_scale::int),
-    'and no function reads a money column into a value narrower than the column'));
+    'and no function declares a scaled numeric narrower than the money columns store'));
 
 ROLLBACK;
