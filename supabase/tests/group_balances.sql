@@ -371,9 +371,12 @@ BEGIN
   INSERT INTO public.settlements (id, group_id, from_user, to_user, amount, currency, status, created_by)
   VALUES (v_s3, v_g, v_u2, v_u1, 40.00, 'USD', 'completed', v_u2) ON CONFLICT (id) DO NOTHING;
 
-  -- The group then moves to EUR.
+  -- The group then moves to EUR. #435: a group holding money cannot change currency through the
+  -- product, so the fixture uses the documented repair switch.
   SET LOCAL fairshare.allow_expense_currency_rewrite = 'on';
+  PERFORM set_config('fairshare.allow_group_currency_change', 'on', true);
   UPDATE public.groups SET currency = 'EUR' WHERE id = v_g;
+  PERFORM set_config('fairshare.allow_group_currency_change', 'off', true);
 
   PERFORM set_config('request.jwt.claims', json_build_object('sub', v_u1, 'role','authenticated')::text, true);
 

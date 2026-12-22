@@ -181,7 +181,17 @@ export const AddFriendSearch = forwardRef<AddFriendSearchHandle, AddFriendSearch
                         >
                           {displayName}
                         </Link>
-                        <div className="mt-0.5 flex items-center gap-1">
+                        {/* #401: same icon-based @ as the profile header, so the row is ltr for
+                            the same reason. `inline-flex` is load-bearing here and not in the
+                            header: this row is a full-width block inside a `flex-1` cell, and a
+                            block with dir="ltr" put the handle at the far left of the card,
+                            misaligned with the name above it. Shrink-wrapped, it keeps the card's
+                            start edge and reads `@ name`. Measured at 1280: block 58, inline 1144.
+                            `max-w-full` is the other half: a shrink-wrapped row sizes to its
+                            longest line, so at 320px a handle near the 30-character limit ran 23px
+                            past the card's start edge and stopped truncating. Capped at 100% it
+                            ellipsizes inside the card instead. Measured at 320: row 23 -> 50. */}
+                        <div className="mt-0.5 inline-flex max-w-full items-center gap-1" dir="ltr">
                           <AtSign className="h-3 w-3 flex-shrink-0 text-text-secondary" />
                           <p className="truncate text-xs font-medium text-text-secondary">{username}</p>
                         </div>
