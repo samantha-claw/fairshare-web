@@ -205,10 +205,11 @@ export function ExpenseModal({
 
               {/* ── Description ── */}
               <div className="mb-3">
-                <label className="mb-1 block text-sm font-medium text-text-primary">
+                <label htmlFor="expense-description" className="mb-1 block text-sm font-medium text-text-primary">
                   {t("description")}
                 </label>
                 <input
+                  id="expense-description"
                   type="text"
                   required
                   placeholder={t("descriptionPlaceholder")}
@@ -220,10 +221,11 @@ export function ExpenseModal({
 
               {/* ── Amount ── */}
               <div className="mb-3">
-                <label className="mb-1 block text-sm font-medium text-text-primary">
+                <label htmlFor="expense-amount" className="mb-1 block text-sm font-medium text-text-primary">
                   {t("amount")}
                 </label>
                 <input
+                  id="expense-amount"
                   type="number"
                   required
                   step="0.01"
@@ -265,11 +267,12 @@ export function ExpenseModal({
 
               {/* ── Paid By ── */}
               <div className="mb-3">
-                <label className="mb-1 block text-sm font-medium text-text-primary">
+                <label htmlFor="expense-paid-by" className="mb-1 block text-sm font-medium text-text-primary">
                   {t("paidBy")}
                 </label>
                 <div className="relative">
                   <select
+                    id="expense-paid-by"
                     value={paidBy}
                     onChange={(e) => onPaidByChange(e.target.value)}
                     className="w-full appearance-none rounded-xl border border-border bg-surface px-3 py-2.5 pr-10 text-sm text-text-primary focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
