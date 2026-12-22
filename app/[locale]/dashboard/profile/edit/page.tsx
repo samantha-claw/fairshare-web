@@ -17,6 +17,7 @@ import { Avatar } from "@/components/ui/avatar";
 import { AVATAR_ACCEPT } from "@/lib/avatar-file";
 import { createClient } from "@/lib/supabase/client";
 import { useUsernameAvailability } from "@/hooks/use-username-availability";
+import { USERNAME_PATTERN } from "@/lib/username-availability";
 import { generateCandidates } from "@/hooks/use-auth";
 import {
   User,
@@ -240,6 +241,11 @@ function EditSkeleton() {
 
 export default function EditProfilePage() {
   const e = useProfileEdit();
+  // #452: the field states the rule, so the form enforces it before the write rather than after it.
+  // The same pattern the signup form uses, so the two cannot drift.
+  const usernameMalformed =
+    e.formData.username.trim().length > 0 &&
+    !USERNAME_PATTERN.test(e.formData.username.trim().toLowerCase());
 
   // #366 — the username field checks while typing, the way the signup form does. The hook is given
   // the name the form loaded so the person's own username reads as "own" rather than "taken": the
@@ -427,6 +433,8 @@ export default function EditProfilePage() {
               error={
                 e.errors.username === USERNAME_TAKEN
                   ? tAuth("usernameTaken")
+                  : usernameMalformed
+                  ? tAuth("usernameFormatHint")
                   : e.errors.username
               }
               hint={t("usernameHint")}
@@ -548,7 +556,7 @@ export default function EditProfilePage() {
             {/* Right: Save */}
             <button
               type="submit"
-              disabled={e.saving || !e.hasChanges}
+              disabled={e.saving || !e.hasChanges || usernameMalformed}
               className="inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-text-primary to-text-secondary-6 py-2.5 text-sm font-semibold text-white shadow-lg shadow-text-primary/10 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-xl hover:shadow-text-primary/15 disabled:translate-y-0 disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none"
             >
               {e.saving ? (

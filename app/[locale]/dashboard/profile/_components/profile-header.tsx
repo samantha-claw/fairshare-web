@@ -141,7 +141,15 @@ export function ProfileHeader({
           </h1>
 
           {/* Username */}
-          <div className="mt-1 flex items-center gap-1 text-base font-medium text-text-secondary">
+          {/* #401: the row is `dir="ltr"`, not just the string. The @ here is an icon, not a
+              character, so the flex row is what decides the order: in an RTL page the first child
+              is laid out at the right edge and the header read `7play_519 @`. With the row set to
+              ltr the icon stays left of the name in both locales, and the handle is isolated from
+              the page direction at the same time. Measured at 1280: icon 675 -> 589, name 589 -> 609. */}
+          <div
+            className="mt-1 flex items-center gap-1 text-base font-medium text-text-secondary"
+            dir="ltr"
+          >
             <AtSign className="h-4 w-4" />
             <span>{profile.username}</span>
           </div>
@@ -150,7 +158,7 @@ export function ProfileHeader({
         {/* Friend Badge (If Applicable) */}
         {friendStatus === "friends" && (
           <div className="mt-3">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-600 ring-1 ring-inset ring-emerald-200">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700 ring-1 ring-inset ring-emerald-200">
               <UserCheck className="h-3 w-3" />
               {t("friend")}
             </span>

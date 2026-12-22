@@ -25,7 +25,7 @@ interface GroupsBentoGridProps {
 const STATUS_COLORS = {
   positive: {
     bg: "bg-emerald-500/10",
-    text: "text-emerald-600 dark:text-emerald-400",
+    text: "text-emerald-700 dark:text-emerald-400",
     border: "border-emerald-500/30",
   },
   negative: {
