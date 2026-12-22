@@ -45,7 +45,7 @@ function wrapper(locale: "en" | "ar") {
 }
 
 async function submitSettlement(locale: "en" | "ar" = "en") {
-  const { result } = renderHook(() => useGroupSettlements("g1", "u1", vi.fn()), {
+  const { result } = renderHook(() => useGroupSettlements("g1", "u1", vi.fn(), "EGP"), {
     wrapper: wrapper(locale),
   });
 

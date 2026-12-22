@@ -10,7 +10,7 @@ import {
   fromMinorUnits,
 } from "@/lib/money";
 import { summarizeShares, type buildSharesDraft } from "@/lib/shares-edit";
-import { parseAmountInput } from "@/lib/amount-input";
+import { parseAmountForCurrency, parseAmountInput } from "@/lib/amount-input";
 import { Avatar } from "@/components/ui/avatar";
 import { Banknote, Percent, Scale, Target, type LucideIcon } from "lucide-react";
 
@@ -327,7 +327,15 @@ export function SplitTypeSelector({
   const handleValueInput = (userId: string, raw: string) => {
     setDrafts((prev) => new Map(prev).set(userId, raw));
 
-    const parsed = raw.trim() === "" ? 0 : parseAmountInput(raw);
+    // #299: an "exact" row is money in the group's currency, so its precision is the currency's. A
+    // percentage row is a percentage and a shares row is a count - neither is money, and capping
+    // either at the currency's exponent would refuse "12.5" percent in a yen group.
+    const parsed =
+      raw.trim() === ""
+        ? 0
+        : splitType === "exact"
+          ? parseAmountForCurrency(raw, currency)
+          : parseAmountInput(raw);
     // Shares are whole things, so a fractional count is refused the same way as trailing junk.
     const acceptable = parsed !== null && (splitType !== "shares" || Number.isInteger(parsed));
 

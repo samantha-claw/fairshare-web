@@ -10,7 +10,7 @@ import { saveExpense } from "@/app/[locale]/dashboard/groups/[id]/expense-action
 import { savedShareWeight } from "@/lib/shares-edit";
 import type { ComputedSplit } from "@/app/[locale]/dashboard/groups/[id]/_components/split-selector";
 import { seedSplitPercentage, storedSplitType } from "@/lib/split-plan";
-import { parseAmountInput } from "@/lib/amount-input";
+import { parseAmountForCurrency } from "@/lib/amount-input";
 import type { Member, Expense, ExpenseCategory } from "@/types/group";
 
 // #50: no "custom". The database enum is (equal, exact, percentage, shares) and the selector has
@@ -26,7 +26,10 @@ export function useGroupExpenses(
   groupId: string,
   members: Member[],
   refetch: () => void,
-  currentUserId: string
+  currentUserId: string,
+  // #299: the group's currency, because how many decimals an amount may carry is a fact about the
+  // currency and not about the form. Without it this hook accepted `2000.50` in a JPY group.
+  currency: string
 ) {
   const supabase = createClient();
   const toast = useToast();
@@ -121,7 +124,7 @@ export function useGroupExpenses(
       const trimmedName = expenseName.trim();
       // #38: the whole string or nothing, so "12abc" and "1,50" are refused instead of read as 12
       // and 1. The separator may be a comma, which is what this app's Arabic users type.
-      const amount = parseAmountInput(expenseAmount);
+      const amount = parseAmountForCurrency(expenseAmount, currency);
       if (amount === null) {
         toast.error(t("expenses.invalidAmount"));
         return;
@@ -195,6 +198,9 @@ export function useGroupExpenses(
       expenseAmount,
       paidBy,
       category,
+      // #299: the amount is read in the group's currency, so the callback must be rebuilt when that
+      // changes rather than keep validating against the currency it first saw.
+      currency,
       editingExpenseId,
       refetch,
       toast,

@@ -32,7 +32,7 @@ const MEMBERS = [
   { id: "u2", username: "sam", display_name: "Sam" },
 ];
 
-function renderSelector(splitType: "exact" | "shares" = "exact") {
+function renderSelector(splitType: "exact" | "shares" | "percentage" = "exact", currency = "USD") {
   const onAllocationChange = vi.fn();
   const utils = render(
     <SplitTypeSelector
@@ -44,7 +44,7 @@ function renderSelector(splitType: "exact" | "shares" = "exact") {
       onAllocationChange={onAllocationChange}
       selectedMembers={new Set()}
       onSelectedMembersChange={() => {}}
-      currency="USD"
+      currency={currency}
     />
   );
   const inputs = utils.container.querySelectorAll("input");
@@ -107,5 +107,34 @@ describe("#291 the per-person amount field reads the whole string or refuses it"
 
     expect(container.textContent).toContain("لم يُحفظ هذا الإدخال");
     state.locale = "en";
+  });
+});
+
+// #299: a per-person row is money only in an exact split. In a percentage split it is a percentage and
+// in a shares split it is a count, so the currency's exponent must not be applied to either - capping a
+// percentage at a yen group's zero decimals would refuse "12.5" percent, which is a real split.
+describe("#299 an exact row takes the currency's precision, and a percentage does not", () => {
+  it("refuses a fractional yen in an exact split", () => {
+    const { onAllocationChange, first } = renderSelector("exact", "JPY");
+    fireEvent.change(first, { target: { value: "100.5" } });
+    expect(onAllocationChange).not.toHaveBeenCalled();
+  });
+
+  it("accepts a whole yen in an exact split", () => {
+    const { onAllocationChange, first } = renderSelector("exact", "JPY");
+    fireEvent.change(first, { target: { value: "100" } });
+    expect(onAllocationChange).toHaveBeenCalledWith("u1", 100);
+  });
+
+  it("still accepts a fractional percentage in a yen group", () => {
+    const { onAllocationChange, first } = renderSelector("percentage", "JPY");
+    fireEvent.change(first, { target: { value: "12.5" } });
+    expect(onAllocationChange).toHaveBeenCalledWith("u1", 12.5);
+  });
+
+  it("leaves a two-decimal currency alone in an exact split", () => {
+    const { onAllocationChange, first } = renderSelector("exact", "USD");
+    fireEvent.change(first, { target: { value: "100.50" } });
+    expect(onAllocationChange).toHaveBeenCalledWith("u1", 100.5);
   });
 });

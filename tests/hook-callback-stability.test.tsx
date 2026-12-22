@@ -5,7 +5,7 @@
 // callback, and a consumer effect that depends on one would then re-run on every render. These tests
 // hold the property the fix relies on, rather than the absence of a warning.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, renderHook } from "@testing-library/react";
+import { act, cleanup, renderHook } from "@testing-library/react";
 
 vi.mock("next-intl", () => ({
   useTranslations: () => {
@@ -60,14 +60,13 @@ const rpcCalls: string[] = [];
 
 import { useGroupSettlements } from "@/hooks/group/use-group-settlements";
 import { useGroupSettings } from "@/hooks/group/use-group-settings";
-import { useGroupMembers } from "@/hooks/group/use-group-members";
 import { useGroupExpenses } from "@/hooks/group/use-group-expenses";
 
 afterEach(cleanup);
 
 describe("#151 the group hooks still do their job with t and toast in the dependency lists", () => {
   it("useGroupSettlements cancels through the RPC after confirming", async () => {
-    const { result } = renderHook(() => useGroupSettlements("g1", "u1", () => {}));
+    const { result } = renderHook(() => useGroupSettlements("g1", "u1", () => {}, "USD"));
     await result.current.handleDeleteSettlement("s1");
 
     expect(toastActions.confirm).toHaveBeenCalled();
@@ -76,7 +75,7 @@ describe("#151 the group hooks still do their job with t and toast in the depend
   });
 
   it("useGroupExpenses refuses a comma-junk amount with the translated code", async () => {
-    const { result } = renderHook(() => useGroupExpenses("g1", [], () => {}, "u1"));
+    const { result } = renderHook(() => useGroupExpenses("g1", [], () => {}, "u1", "USD"));
     result.current.setExpenseName("Dinner");
     result.current.setExpenseAmount("12abc");
     await result.current.handleSaveExpense({ preventDefault: () => {} } as unknown as React.FormEvent, [], "equal");
@@ -93,5 +92,58 @@ describe("#151 the group hooks still do their job with t and toast in the depend
     await result.current.handleDeleteGroup();
 
     expect(toastActions.error).toHaveBeenCalledWith("groupSettings.nameMismatch");
+  });
+});
+
+// #299: how many decimals an amount may carry is a fact about its currency. Both forms used to read
+// any amount with two decimals, so a JPY group could be given `2000.50`, which the schema then stored
+// and the screens disagreed about: the expense list rounded it to ¥2,001 and the analysis tab refused
+// the row and left it out of the total.
+//
+// The setters go through `act` on purpose: `result.current` is the last render's snapshot, so setting
+// state and calling the handler in the same tick would hand it the previous, empty amount and every
+// case below would pass for the wrong reason.
+describe("#299 both money forms read the amount in the group's currency", () => {
+  const submit = { preventDefault: () => {} } as unknown as React.FormEvent;
+
+  async function saveExpense(currency: string, amount: string) {
+    const view = renderHook(() => useGroupExpenses("g1", [], () => {}, "u1", currency));
+    act(() => {
+      view.result.current.setExpenseName("Dinner");
+      view.result.current.setExpenseAmount(amount);
+    });
+    await view.result.current.handleSaveExpense(submit, [], "equal");
+    return view;
+  }
+
+  it("refuses a fractional yen in the expense form", async () => {
+    toastActions.error.mockClear();
+    await saveExpense("JPY", "2000.50");
+    expect(toastActions.error).toHaveBeenCalledWith("expenses.invalidAmount");
+  });
+
+  it("accepts a whole yen amount, so the rule is about decimals and not about yen", async () => {
+    toastActions.error.mockClear();
+    await saveExpense("JPY", "2000");
+    // The form moves on to the schema, which rejects this fixture for its missing payer - the point is
+    // that the amount itself was not what stopped it.
+    expect(toastActions.error).not.toHaveBeenCalledWith("expenses.invalidAmount");
+  });
+
+  it("still accepts two decimals in a currency that has them", async () => {
+    toastActions.error.mockClear();
+    await saveExpense("USD", "12.34");
+    expect(toastActions.error).not.toHaveBeenCalledWith("expenses.invalidAmount");
+  });
+
+  it("refuses a fractional yen in the settle-up form too", async () => {
+    toastActions.error.mockClear();
+    const view = renderHook(() => useGroupSettlements("g1", "u1", vi.fn(), "JPY"));
+    act(() => {
+      view.result.current.setSettleAmount("100.5");
+      view.result.current.setSettleReceiver("22222222-2222-4222-8222-222222222222");
+    });
+    await view.result.current.handleInitiateSettlement(submit);
+    expect(toastActions.error).toHaveBeenCalledWith("settlements.invalidAmount");
   });
 });

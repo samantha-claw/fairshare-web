@@ -50,7 +50,9 @@ describe("#38 the amount field reads the whole string or refuses it", () => {
     ]) {
       const source = fs.readFileSync(path.join(process.cwd(), file), "utf8");
       expect(source).not.toContain("parseFloat(");
-      expect(source).toContain("parseAmountInput(");
+      // #299: both forms now read the amount in the group's currency, which is the same strict reader
+      // with the currency's precision - the guard follows the call site rather than the old name.
+      expect(source).toContain("parseAmountForCurrency(");
     }
   });
 });
