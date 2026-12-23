@@ -146,12 +146,12 @@ export function BalancesCard({
 
                       {/* AMOUNT badge + arrow */}
                       <div className="flex items-center justify-center gap-2 py-1">
-                        <div className="h-px flex-1 bg-gradient-to-r from-transparent via-border-light dark:via-border-dark to-transparent" />
+                        <div className="h-px flex-1 bg-gradient-to-r from-transparent via-border to-transparent" />
                         <div className="flex items-center gap-1.5 rounded-full bg-orange-100 px-3 py-1 text-sm font-black text-orange-700 ring-1 ring-inset ring-orange-200">
                           <bdi>{formatTransfer(transfer, locale === "ar" ? "ar-EG" : locale) ?? t("planUnavailable")}</bdi>
                           <ArrowDown className="h-3.5 w-3.5" />
                         </div>
-                        <div className="h-px flex-1 bg-gradient-to-r from-transparent via-border-light dark:via-border-dark to-transparent" />
+                        <div className="h-px flex-1 bg-gradient-to-r from-transparent via-border to-transparent" />
                       </div>
 
                       {/* TO person */}
@@ -204,7 +204,7 @@ export function BalancesCard({
                 {bucketByCurrency(balances).map(([code, rows]) => (
                   <section key={code} aria-label={code}>
                     <h3 className="pb-2 text-xs font-semibold"><bdi>{code}</bdi></h3>
-                    <ul className="divide-y divide-border-light dark:divide-border-dark">
+                    <ul className="divide-y divide-border">
                       {rows.map((bal) => {
                   const isPositive = bal.net_balance > 0;
                   const isSettled = bal.net_balance === 0;

@@ -41,8 +41,12 @@
   --negative: #DC2626;
   --negative-bg: rgba(220, 38, 38, 0.08);
   /* Error copy. --negative is also a button background under light text, so a dark-mode
-     value that clears 4.5:1 would have washed those buttons out; text gets its own token. */
-  --text-danger: #DC2626;
+     value that clears 4.5:1 would have washed those buttons out; text gets its own token.
+     #385: this token also lands on the --negative-bg wash, not only on --surface. At #DC2626 it
+     measured 4.28:1 on the create-group error banner (the 8% wash over white) while every other
+     site cleared 4.5:1, so the value moved to #B91C1C: 5.73:1 on the banner, 6.47:1 on white,
+     6.04:1 on --surface-2. The dark value below is unchanged - it was already 5.86:1 there. */
+  --text-danger: #B91C1C;
 
   /* Sidebar (theme-aware) */
   --sidebar-bg: #F2F2F2;

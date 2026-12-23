@@ -85,7 +85,7 @@ function SearchUserCard({
       animate={{ opacity: 1, y: 0 }}
       whileHover={{ scale: 1.02, y: -4 }}
       transition={{ type: "spring", stiffness: 400, damping: 28, mass: 0.6 }}
-      className="relative w-full aspect-[4/5] rounded-2xl border border-border/20 text-card-foreground overflow-hidden shadow-lg cursor-pointer group backdrop-blur-sm"
+      className="relative w-full aspect-[4/5] rounded-2xl border border-border/20 text-text-primary overflow-hidden shadow-lg cursor-pointer group backdrop-blur-sm"
     >
       {/* Full Cover Image (Avatar) */}
       <motion.img
