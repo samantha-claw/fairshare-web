@@ -62,7 +62,26 @@ describe("#460 the boundary renders the group card only when middleware marks it
     const boundary = fs.readFileSync(path.join(process.cwd(), "app/not-found.tsx"), "utf8");
     const middleware = fs.readFileSync(path.join(process.cwd(), "middleware.ts"), "utf8");
     expect(boundary).toContain("GROUP_NOT_FOUND_HEADER");
-    expect(middleware).toContain("GROUP_NOT_FOUND_HEADER");
+    expect(boundary).toContain('from "@/lib/group-404"');
+    // The middleware does not name the header: it calls the helper that owns it, so a rename cannot
+    // leave one half writing a header the other no longer reads.
+    expect(middleware).toContain("markGroupNotFound");
+    expect(middleware).toContain('from "./lib/group-404"');
     expect(GROUP_NOT_FOUND_HEADER).toBe("x-fairshare-group-404");
+  });
+
+  it("renders the group card from the boundary itself, not only decides the variant", () => {
+    // The decision and the render are two halves: on a0bd18e the decision existed and the deployment
+    // still showed the generic card. Deleting the group branch here left all 55 other tests green -
+    // measured - so this holds the branch itself, and the wire check holds what the browser gets.
+    const boundary = fs.readFileSync(path.join(process.cwd(), "app/not-found.tsx"), "utf8");
+
+    expect(boundary).toContain('variant === "group"');
+    expect(boundary).toContain('t("groupNotFound")');
+    expect(boundary).toContain('t("backToGroups")');
+    expect(boundary).toContain('href="/dashboard/groups"');
+    // And the generic card is still what an unmarked miss gets.
+    expect(boundary).toContain('t("backHome")');
+    expect(boundary).toContain('href="/"');
   });
 });

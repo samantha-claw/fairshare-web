@@ -104,7 +104,14 @@ export const CHECKS = [
   {
     name: "a missing path in English is a real 404",
     path: "/en/this-page-does-not-exist",
-    expect: { status: 404, contains: ['dir="ltr"', 'lang="en"'] },
+    // #460 — the group card is chosen by a marker middleware sets, and a plain miss carries no
+    // marker. This is the wire half: the group card's sentence and its way back must be absent here,
+    // so the variant cannot leak onto every missing page in the app.
+    expect: {
+      status: 404,
+      contains: ['dir="ltr"', 'lang="en"'],
+      notContains: ['\\"children\\":\\"Group not found\\"', '\\"href\\":\\"/en/dashboard/groups\\"'],
+    },
   },
   {
     // #460 — the malformed half of the group-id 200. No session needed: the shape is decided in
@@ -122,7 +129,9 @@ export const CHECKS = [
         'dir="ltr"',
         'lang="en"',
         "<title>Group not found",
-        'href="/en/dashboard/groups"',
+        // In the payload the quotes are JSON-escaped: measured on a build of this branch, the
+        // group card's href appears twice in this form and never in the plain one.
+        '\\"href\\":\\"/en/dashboard/groups\\"',
       ],
     },
   },
@@ -131,7 +140,12 @@ export const CHECKS = [
     path: "/ar/dashboard/groups/not-a-uuid",
     expect: {
       status: 404,
-      contains: ['dir="rtl"', 'lang="ar"', "<title>المجموعة غير موجودة", 'href="/ar/dashboard/groups"'],
+      contains: [
+        'dir="rtl"',
+        'lang="ar"',
+        "<title>المجموعة غير موجودة",
+        '\\"href\\":\\"/ar/dashboard/groups\\"',
+      ],
     },
   },
   {
@@ -167,6 +181,11 @@ export function firstFailure(check, response, body) {
   }
   for (const needle of expect.contains ?? []) {
     if (!body.includes(needle)) return `response body does not contain ${JSON.stringify(needle)}`;
+  }
+  // #460 — the other half of a card assertion: an ordinary 404 must not be able to render the group
+  // card, so the check says so rather than trusting that the branch is not taken.
+  for (const needle of expect.notContains ?? []) {
+    if (body.includes(needle)) return `response body unexpectedly contains ${JSON.stringify(needle)}`;
   }
   return null;
 }

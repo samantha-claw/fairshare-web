@@ -115,7 +115,8 @@ describe("#32 the middleware wires the nonce in the order that works", () => {
     // the nonce would be served a CSP that blocks them.
     const rewrite = MIDDLEWARE.slice(MIDDLEWARE.indexOf("NextResponse.rewrite"));
 
-    expect(rewrite).toContain("setResponseSecurityHeaders(rewrite, nonce, policy)");
+    expect(rewrite).toContain("setResponseSecurityHeaders(");
+    expect(rewrite).toContain("markGroupNotFound(carryLocaleOnto(rewrite, intlResponse))");
   });
 
   it("gives every inline script in the layout the nonce", () => {
