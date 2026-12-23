@@ -7,6 +7,7 @@ import { ThemeProvider } from "@/providers/theme-provider";
 import { PwaInstallRegistrar } from "@/components/pwa/pwa-install";
 import { NONCE_HEADER } from "@/lib/security-headers";
 import "./globals.css";
+import { directionFor } from "@/lib/direction";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
 const ibmPlexArabic = IBM_Plex_Sans_Arabic({
@@ -22,7 +23,9 @@ export default async function RootLayout({
 }) {
   const locale = await getLocale();
   const messages = await getMessages();
-  const isRtl = locale === "ar";
+  // #503: one source for the direction, shared with the Radix provider in app/[locale]/layout.tsx.
+  const dir = directionFor(locale);
+  const isRtl = dir === "rtl";
   // #32: the nonce middleware.ts generated for this response. Every inline script below has to carry
   // it, because the CSP's script-src has no 'unsafe-inline'. A script added here without it is
   // silently blocked by the browser, which is why tests/security-headers-middleware.test.ts counts
@@ -32,7 +35,7 @@ export default async function RootLayout({
   return (
     <html
       lang={locale}
-      dir={isRtl ? "rtl" : "ltr"}
+      dir={dir}
       suppressHydrationWarning
       className={`${inter.variable} ${ibmPlexArabic.variable} ${isRtl ? "font-arabic" : ""}`}
     >
