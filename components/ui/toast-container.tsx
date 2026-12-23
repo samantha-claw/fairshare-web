@@ -6,7 +6,7 @@ import { useTranslations } from "next-intl";
 import type { Toast } from "@/hooks/use-toast";
 
 const ICONS = {
-  success: <Check className="h-4 w-4 text-emerald-500" />,
+  success: <Check className="h-4 w-4 text-emerald-700 dark:text-emerald-400" />,
   error: <AlertCircle className="h-4 w-4 text-red-500" />,
   info: <Info className="h-4 w-4 text-blue-500" />,
 };

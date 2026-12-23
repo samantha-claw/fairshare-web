@@ -66,7 +66,7 @@ function getIcon(type: string, className = "h-4 w-4") {
     case "friend_request":
       return <UserPlus className={`${className} text-blue-500`} />;
     case "settlement":
-      return <HandCoins className={`${className} text-amber-500`} />;
+      return <HandCoins className={`${className} text-amber-700 dark:text-amber-300`} />;
     case "expense":
       return <Receipt className={`${className} text-positive`} />;
     case "group":

@@ -61,7 +61,7 @@ export function RecentActivityFeed({ expenses }: RecentActivityFeedProps) {
   if (expenses.length === 0) {
     return (
       <div className="rounded-3xl border border-border bg-surface p-8 text-center shadow-sm">
-        <Clock className="mx-auto mb-3 h-10 w-10 text-gray-300" />
+        <Clock className="mx-auto mb-3 h-10 w-10 text-text-tertiary" />
         <p className="text-sm font-medium text-text-secondary">{t("noActivity")}</p>
         <p className="mt-1 text-xs text-text-tertiary">{t("noActivityDesc")}</p>
       </div>

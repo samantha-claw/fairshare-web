@@ -11,7 +11,7 @@ const LOCALES = [
 
 const localeColors: Record<string, string> = {
   en: "text-blue-500",
-  ar: "text-emerald-500",
+  ar: "text-emerald-700 dark:text-emerald-400",
 };
 
 export function LanguageSwitcher({ className }: { className?: string }) {

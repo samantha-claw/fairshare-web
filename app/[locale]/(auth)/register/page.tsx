@@ -125,13 +125,13 @@ export default function RegisterPage() {
     }
     switch (usernameStatus) {
       case "checking":
-        return <Loader2 className="h-5 w-5 animate-spin text-amber-500" />;
+        return <Loader2 className="h-5 w-5 animate-spin text-amber-700 dark:text-amber-300" />;
       case "available":
         return <CheckCircle2 className="h-5 w-5 text-positive" />;
       case "taken":
         return <XCircle className="h-5 w-5 text-negative" />;
       case "error":
-        return <AlertCircle className="h-5 w-5 text-amber-500" />;
+        return <AlertCircle className="h-5 w-5 text-amber-700 dark:text-amber-300" />;
       default:
         return null;
     }
@@ -336,7 +336,7 @@ export default function RegisterPage() {
             )}
             {usernameFormatValid && usernameStatus === "checking" && (
               <div className="mt-2 flex items-center gap-1.5">
-                <Loader2 className="h-3 w-3 animate-spin text-amber-500" />
+                <Loader2 className="h-3 w-3 animate-spin text-amber-700 dark:text-amber-300" />
                 <p className="text-[11px] text-amber-600">{t('auth.register.usernameChecking')}</p>
               </div>
             )}
@@ -376,7 +376,7 @@ export default function RegisterPage() {
             )}
             {usernameFormatValid && usernameStatus === "error" && (
               <div className="mt-2 flex items-center gap-1.5">
-                <AlertCircle className="h-3 w-3 text-amber-500" />
+                <AlertCircle className="h-3 w-3 text-amber-700 dark:text-amber-300" />
                 <p className="text-[11px] text-amber-600">{t('auth.register.usernameError')}</p>
               </div>
             )}

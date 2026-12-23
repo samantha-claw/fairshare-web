@@ -251,7 +251,7 @@ export function BalancesCard({
                             <span
                               className={`text-[10px] font-medium ${
                                 isPositive
-                                  ? "text-emerald-500"
+                                  ? "text-emerald-700 dark:text-emerald-400"
                                   : "text-red-400"
                               }`}
                             >

@@ -67,7 +67,7 @@ export function ActivityLog({ activities, isOwnProfile }: ActivityLogProps) {
       {activities.length === 0 ? (
         <div className="flex flex-col items-center py-10 text-center">
           <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-surface-2">
-            <Clock className="h-6 w-6 text-gray-300" />
+            <Clock className="h-6 w-6 text-text-tertiary" />
           </div>
           <p className="text-sm font-medium text-text-secondary">
             {t("noActivity")}

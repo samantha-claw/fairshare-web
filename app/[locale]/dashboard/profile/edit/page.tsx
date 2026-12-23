@@ -396,8 +396,8 @@ export default function EditProfilePage() {
 
           {/* Success Message */}
           {e.saveSuccess && (
-            <div className="mb-6 flex items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3">
-              <Check className="h-4 w-4 flex-shrink-0 text-emerald-500" />
+            <div className="mb-6 flex items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 dark:bg-emerald-500/15 px-4 py-3">
+              <Check className="h-4 w-4 flex-shrink-0 text-emerald-700 dark:text-emerald-400" />
               <p className="text-sm font-medium text-emerald-700">
                 {t("successMessage")}
               </p>

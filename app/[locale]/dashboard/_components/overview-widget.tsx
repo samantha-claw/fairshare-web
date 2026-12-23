@@ -374,7 +374,7 @@ export function RecentActivityList({
       <div className="flex items-center justify-between mb-4">
         <div>
           <h3 className="text-base font-semibold text-text-primary flex items-center gap-2">
-            <Sparkles className="h-4 w-4 text-amber-500" />
+            <Sparkles className="h-4 w-4 text-amber-700 dark:text-amber-300" />
             {t("recentActivity")}
           </h3>
           <p className="text-xs text-text-secondary mt-0.5">

@@ -139,7 +139,7 @@ export function EmptyState({
           ) : (
             /* Absolute fallback — sparkles icon */
             <div className="flex h-28 w-28 items-center justify-center rounded-full bg-indigo-50">
-              <Sparkles className="h-12 w-12 text-indigo-300" />
+              <Sparkles className="h-12 w-12 text-indigo-600" />
             </div>
           )}
         </motion.div>
@@ -191,7 +191,7 @@ export function EmptyState({
         {/* ── Agent Split watermark ── */}
         <motion.p
           variants={item}
-          className="mt-8 text-[10px] font-bold uppercase tracking-widest text-gray-300"
+          className="mt-8 text-[10px] font-bold uppercase tracking-widest text-text-tertiary"
         >
           — Agent Split was here —
         </motion.p>
