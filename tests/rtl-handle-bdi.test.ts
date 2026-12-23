@@ -6,8 +6,9 @@
 // Eight sites were known; a sweep for the class found four more, including the profile header, which
 // rendered "7play_519 @". This test is the sweep, so the next "@handle" cannot land without one.
 import { describe, expect, it } from "vitest";
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
+import { tmpdir } from "node:os";
 
 const ROOT = process.cwd();
 const SCAN = ["app", "components"];
@@ -304,8 +305,20 @@ type PassedHandle = {
   isolatedByElement: boolean;
 };
 
-/** The wrapper that isolates a run in the DOM, on the call's own line. */
-const BDI_LTR = /<bdi[^>]*dir="ltr"[^>]*>/;
+/**
+ * The wrapper that isolates a run in the DOM - and only when the call is that element's own child.
+ *
+ * Testing for the tag alone was wrong twice over: `<bdi dir="ltr">{label}</bdi><p>{t(...)}</p>` has the
+ * tag on the line while the call sits in a sibling, and `<span dir="ltr">{t(...)}</span>` is not a
+ * bdi at all. Both were read as isolated, which turns the false-positive fix into a false negative of
+ * the shape this rule exists to prevent. So the text between the bdi's `>` and the call may hold only
+ * the opening brace of its child expression - anything else, including another tag, means the call is
+ * not inside it.
+ */
+function callIsInsideBdiLtr(line: string, callIndex: number): boolean {
+  const before = line.slice(0, callIndex);
+  return /<bdi[^>]*dir="ltr"[^>]*>\s*\{[^<]*$/.test(before);
+}
 
 type ScanSource = { path: string; text: string };
 
@@ -318,7 +331,8 @@ function passedHandleSites(sources: ScanSource[]): PassedHandle[] {
       if (trimmed.startsWith("//") || trimmed.startsWith("*")) return [];
       if (!TRANSLATOR_CALL.test(trimmed)) return [];
       const used = bindings.filter((binding) => new RegExp(`\\b${binding.name}\\b`).test(trimmed));
-      const isolatedByElement = BDI_LTR.test(trimmed);
+      const call = TRANSLATOR_CALL.exec(trimmed);
+      const isolatedByElement = call ? callIsInsideBdiLtr(trimmed, call.index) : false;
       return used.map((binding) => ({ path, line: index + 1, text: trimmed, binding, isolatedByElement }));
     });
   });
@@ -326,25 +340,41 @@ function passedHandleSites(sources: ScanSource[]): PassedHandle[] {
 
 /**
  * The one definition of an offender: a site whose handle is isolated neither in the string nor by the
- * element around the call. The tree guard and the committed cases both read this, so a case cannot
- * pass while the guard is broken.
+ * element around the call.
+ *
+ * There is deliberately only one entry point, and it takes *sites*. An earlier version took sources
+ * and re-scanned them, while the tree guard passed it `handlesPassedToTranslators()` - already a list
+ * of sites. It re-read each site's single line as a file, found no declarations, returned an empty
+ * list, and the guard compared [] to [] and could not fail: green CI over a guard that had stopped
+ * looking. One entry point taking sites makes that wiring impossible, and the fixture case below
+ * proves the walk and the rule still produce an offender end to end.
  */
-function offendingPassedHandles(sources: ScanSource[]): PassedHandle[] {
-  return passedHandleSites(sources).filter((site) => !site.binding.isolated && !site.isolatedByElement);
+function offendingSites(sites: PassedHandle[]): PassedHandle[] {
+  return sites.filter((site) => !site.binding.isolated && !site.isolatedByElement);
 }
 
-function handlesPassedToTranslators(): PassedHandle[] {
+/**
+ * The tree walk, parameterised so a committed case can point it at a fixture directory. The guard
+ * calls it with the repository root and the scan set; the fixture case calls it with a temporary
+ * directory holding one planted offender, which is the check that would have caught the empty-guard
+ * defect the moment it appeared.
+ */
+function passedHandlesUnder(rootDir: string, dirs: string[]): PassedHandle[] {
   return passedHandleSites(
-    SENTENCE_DIRS.flatMap((dir) => sourceFiles(join(ROOT, dir))).map((file) => ({
-      path: relative(ROOT, file),
+    dirs.flatMap((dir) => sourceFiles(join(rootDir, dir))).map((file) => ({
+      path: relative(rootDir, file),
       text: readFileSync(file, "utf8"),
     }))
   );
 }
 
+function handlesPassedToTranslators(): PassedHandle[] {
+  return passedHandlesUnder(ROOT, SENTENCE_DIRS);
+}
+
 describe("a handle bound to a name and passed into a translated sentence is isolated", () => {
   it("finds no unisolated binding in the tree today", () => {
-    const offenders = offendingPassedHandles(handlesPassedToTranslators()).map(
+    const offenders = offendingSites(handlesPassedToTranslators()).map(
       (site) => `${site.path}:${site.line} ${site.text.slice(0, 90)}`
     );
     expect(offenders).toEqual([]);
@@ -384,7 +414,7 @@ describe("a handle bound to a name and passed into a translated sentence is isol
 // shapes as committed cases, so reverting either fix turns the suite red instead of passing quietly.
 describe("the bound-handle rule fails on the shapes a reader can escape", () => {
   const offenders = (sources: ScanSource[]) =>
-    offendingPassedHandles(sources).map((site) => `${site.path}:${site.line}`);
+    offendingSites(passedHandleSites(sources)).map((site) => `${site.path}:${site.line}`);
 
   it("fails on a binding with a type annotation", () => {
     const text = ["const handle: string = `@${u}`;", 't("friends.x", { name: handle });'].join("\n");
@@ -410,9 +440,37 @@ describe("the bound-handle rule fails on the shapes a reader can escape", () => 
 // ── The two gaps UI's probes found in #520, pinned so they stay closed ─────────────────────────
 // Both are the same class as the escapes above: a shape the reader could not see, or could not stop
 // seeing. The false positive comes first because that is the one that gets a sweep switched off.
+// The defect this pins: the tree guard was once wired so it re-scanned each site's own line, found
+// nothing, and compared [] to []. It stayed green while a plain offender sat in the tree. A case that
+// walks a real directory and finds a real file is the only kind that notices the guard has stopped
+// looking, so this plants one in a temporary directory and runs the same walk the guard runs.
+describe("the tree walk finds a planted offender end to end", () => {
+  it("reports an unwrapped handle in a file under the scan set", () => {
+    const root = mkdtempSync(join(tmpdir(), "handle-sweep-"));
+    try {
+      mkdirSync(join(root, "components"), { recursive: true });
+      writeFileSync(
+        join(root, "components", "probe.ts"),
+        [
+          'export const h = (u: string, t: (k: string) => string) => {',
+          "  const handle = `@${u}`;",
+          '  return t("friends.x", { name: handle });',
+          "};",
+        ].join("\n")
+      );
+      const offenders = offendingSites(passedHandlesUnder(root, ["components"])).map(
+        (site) => `${site.path}:${site.line}`
+      );
+      expect(offenders).toEqual(["components/probe.ts:3"]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("the bound-handle rule reads a bdi wrapper, and every declaration on a line", () => {
   const offenders = (sources: ScanSource[]) =>
-    offendingPassedHandles(sources).map((site) => `${site.path}:${site.line}`);
+    offendingSites(passedHandleSites(sources)).map((site) => `${site.path}:${site.line}`);
 
   it("does not flag a call inside <bdi dir=\"ltr\">, which is already isolating", () => {
     const text = [
@@ -420,6 +478,22 @@ describe("the bound-handle rule reads a bdi wrapper, and every declaration on a 
       'export const F = (u: string) => <bdi dir="ltr">{t("friends.x", { name: handle })}</bdi>;',
     ].join("\n");
     expect(offenders([{ path: "components/probe.tsx", text }])).toEqual([]);
+  });
+
+  it("flags a call that only shares a line with a bdi element", () => {
+    const text = [
+      "const handle = `@${u}`;",
+      'export const F = (u: string) => <><bdi dir="ltr">{label}</bdi><p>{t("friends.x", { name: handle })}</p></>;',
+    ].join("\n");
+    expect(offenders([{ path: "components/probe.tsx", text }])).toEqual(["components/probe.tsx:2"]);
+  });
+
+  it("flags a call inside a span that carries dir=ltr, because a span is not the handle element", () => {
+    const text = [
+      "const handle = `@${u}`;",
+      'export const F = (u: string) => <span dir="ltr">{t("friends.x", { name: handle })}</span>;',
+    ].join("\n");
+    expect(offenders([{ path: "components/probe.tsx", text }])).toEqual(["components/probe.tsx:2"]);
   });
 
   it("still flags the same call when nothing wraps it", () => {
