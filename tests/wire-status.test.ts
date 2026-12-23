@@ -157,8 +157,8 @@ describe("#188 failing fast instead of waiting out the readiness budget", () => 
 
 
 describe("#188 a portless --start run reaches the server it spawned", () => {
-  it("passes all four checks in seconds against a stand-in next", async () => {
-    // A stub `npx` that serves the four expected answers on whatever port it is handed. It is the
+  it("passes every check in seconds against a stand-in next", async () => {
+    // A stub `npx` that serves the expected answers on whatever port it is handed. It is the
     // reviewer's repro: with the base left portless, the probe and the checks go to port 80, nothing
     // answers there, and the run only ends after the sixty-second budget.
     const dir = mkdtempSync(join(tmpdir(), "wire-"));
@@ -170,6 +170,8 @@ http.createServer((req, res) => {
   if (req.url === "/ar/this-page-does-not-exist") { res.statusCode = 404; res.end('<html lang="ar" dir="rtl"><title>الصفحة غير موجودة · FairShare</title></html>'); return; }
   if (req.url === "/en/this-page-does-not-exist") { res.statusCode = 404; res.end('<html lang="en" dir="ltr"></html>'); return; }
   if (req.url === "/nope") { res.statusCode = 307; res.setHeader("location", "/en/nope"); res.end(); return; }
+  if (req.url === "/en/dashboard/groups/not-a-uuid") { res.statusCode = 404; res.end('<html lang="en" dir="ltr"></html>'); return; }
+  if (req.url === "/ar/dashboard/groups/not-a-uuid") { res.statusCode = 404; res.end('<html lang="ar" dir="rtl"></html>'); return; }
   res.statusCode = 200; res.end("ok");
 }).listen(port, "127.0.0.1");
 `);
@@ -187,7 +189,9 @@ http.createServer((req, res) => {
     const code = await new Promise((resolve) => run.on("exit", resolve));
     const elapsed = Date.now() - started;
 
-    expect(out).toContain("all 4 checks passed against http://127.0.0.1:3000");
+    // The count is read from the script rather than written here, so a check added to CHECKS does
+    // not leave this assertion quietly passing against a stale number.
+    expect(out).toContain(`all ${CHECKS.length} checks passed against http://127.0.0.1:3000`);
     expect(code).toBe(0);
     expect(elapsed).toBeLessThan(30_000);
   }, 40_000);

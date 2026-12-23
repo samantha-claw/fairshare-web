@@ -103,11 +103,19 @@ describe("#32 the middleware wires the nonce in the order that works", () => {
   });
 
   it("still returns the intl middleware's response, with the headers on it", () => {
-    expect(MIDDLEWARE).toContain("return setResponseSecurityHeaders(intlMiddleware(request)");
+    expect(MIDDLEWARE).toContain("return setResponseSecurityHeaders(intlResponse, nonce, policy)");
     expect(MIDDLEWARE).toContain("buildContentSecurityPolicy({");
     // The policy has to see the real project URL, and development needs the dev branches.
     expect(MIDDLEWARE).toContain("process.env.NEXT_PUBLIC_SUPABASE_URL");
     expect(MIDDLEWARE).toContain("process.env.NODE_ENV");
+  });
+
+  it("puts the same headers on the #460 404 rewrite", () => {
+    // A 404 page is still a page: it renders the layout's inline scripts, so a rewrite that skipped
+    // the nonce would be served a CSP that blocks them.
+    const rewrite = MIDDLEWARE.slice(MIDDLEWARE.indexOf("NextResponse.rewrite"));
+
+    expect(rewrite).toContain("setResponseSecurityHeaders(rewrite, nonce, policy)");
   });
 
   it("gives every inline script in the layout the nonce", () => {

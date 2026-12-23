@@ -107,6 +107,26 @@ export const CHECKS = [
     expect: { status: 404, contains: ['dir="ltr"', 'lang="en"'] },
   },
   {
+    // #460 — the malformed half of the group-id 200. No session needed: the shape is decided in
+    // middleware before anything reads the database, which is why CI can hold this half and not the
+    // signed-in one.
+    name: "a malformed group id in English is a real 404",
+    path: "/en/dashboard/groups/not-a-uuid",
+    expect: { status: 404, contains: ['dir="ltr"', 'lang="en"'] },
+  },
+  {
+    name: "a malformed group id in Arabic is a real 404, right to left",
+    path: "/ar/dashboard/groups/not-a-uuid",
+    expect: { status: 404, contains: ['dir="rtl"', 'lang="ar"'] },
+  },
+  {
+    // The other half of #460: a well-formed id that does not exist keeps its 200 for now, because
+    // deciding it needs a read. Pinned here so the day it changes, it changes on purpose.
+    name: "a well-formed unknown group id still answers 200 for now",
+    path: "/en/dashboard/groups/11111111-1111-1111-1111-111111111111",
+    expect: { status: 200 },
+  },
+  {
     name: "a pathless miss redirects into a locale rather than answering",
     path: "/nope",
     expect: { status: [307, 308], location: "/en/nope" },
