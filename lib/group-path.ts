@@ -2,11 +2,12 @@
 // The malformed half of that can be settled before the route renders, and it is the half a crawler
 // or a monitor actually hits. These helpers are pure, so the rule can be tested without a server:
 // middleware asks them, and the test asks the same functions.
+import { routing } from "@/i18n/routing";
 
-/** The locales the app serves, as `i18n/routing.ts` declares them. */
-export const LOCALES = ["en", "ar"] as const;
+/** The locales the app serves, read from `i18n/routing.ts` so the two cannot drift apart. */
+export const LOCALES = routing.locales;
 
-export type Locale = (typeof LOCALES)[number];
+export type Locale = (typeof routing.locales)[number];
 
 /** A canonical UUID, any version: the only shape `groups.id` ever has. */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

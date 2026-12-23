@@ -34,6 +34,15 @@ export async function middleware(request: NextRequest) {
   // own CSP header. Moving this after the call below leaves every page without a usable nonce.
   setRequestSecurityHeaders(request, nonce, policy);
 
+  // Locale routing only. Anything that needs to count or refuse a request belongs where the
+  // request actually lands, not here.
+  //
+  // It runs before the #460 check below because it is what resolves the request's locale: it reads
+  // the `[locale]` segment and puts that locale on the request headers the page renders with. A
+  // rewrite that skipped it rendered the card in English under /ar, which the Arabic wire check
+  // caught.
+  const intlResponse = intlMiddleware(request);
+
   // #460 — a malformed group id is settled before the route renders, because on Next 14 a
   // notFound() inside [locale] still answers 200 (the note in app/not-found.tsx). The rewrite is the
   // only shape measured to carry a real status; the target route renders #160's card in the
@@ -44,12 +53,22 @@ export async function middleware(request: NextRequest) {
     const url = request.nextUrl.clone();
     url.pathname = `/${malformed.locale}/group-not-found`;
     url.search = "";
-    return setResponseSecurityHeaders(NextResponse.rewrite(url, { status: 404 }), nonce, policy);
+    const rewrite = NextResponse.rewrite(url, { status: 404 });
+    // next-intl carries the resolved locale to the renderer as request-header overrides on its own
+    // response. This rewrite replaces that response, so without copying them the card renders in the
+    // default locale under /ar - measured, and what the Arabic wire check caught.
+    for (const [name, value] of intlResponse.headers) {
+      if (name.startsWith("x-middleware-") || name === "vary") {
+        rewrite.headers.set(name, value);
+      }
+    }
+    for (const cookie of intlResponse.cookies.getAll()) {
+      rewrite.cookies.set(cookie);
+    }
+    return setResponseSecurityHeaders(rewrite, nonce, policy);
   }
 
-  // Locale routing only. Anything that needs to count or refuse a request belongs where the
-  // request actually lands, not here.
-  return setResponseSecurityHeaders(intlMiddleware(request), nonce, policy);
+  return setResponseSecurityHeaders(intlResponse, nonce, policy);
 }
 
 export const config = {
