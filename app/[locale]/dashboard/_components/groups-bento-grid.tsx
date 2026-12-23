@@ -105,7 +105,7 @@ function GlassGroupCard({ group, status, isOwner }: GlassGroupCardProps) {
     >
       <Link
         href={`/dashboard/groups/${group.group_id}`}
-        className="group relative h-full overflow-hidden rounded-2xl border border-border/50 bg-card/30 backdrop-blur-md transition-all duration-300 hover:border-border-2 hover:shadow-xl hover:shadow-primary/10 block"
+        className="group relative h-full overflow-hidden rounded-2xl border border-border/50 bg-surface/30 backdrop-blur-md transition-all duration-300 hover:border-border-2 hover:shadow-xl hover:shadow-text-primary/10 block"
       >
         {/* Image Section */}
         <div className="relative aspect-[16/9] overflow-hidden">
@@ -129,7 +129,7 @@ function GlassGroupCard({ group, status, isOwner }: GlassGroupCardProps) {
             <motion.span
               whileHover={{ scale: 1.05 }}
               whileTap={{ scale: 0.95 }}
-              className="flex items-center gap-2 rounded-full bg-text-primary px-6 py-2.5 text-sm font-medium text-text-primary-foreground shadow-lg shadow-primary/25"
+              className="flex items-center gap-2 rounded-full bg-text-primary px-6 py-2.5 text-sm font-medium text-background shadow-lg shadow-text-primary/25"
             >
               <Users className="h-4 w-4" />
               {t("viewGroup")}
@@ -159,7 +159,7 @@ function GlassGroupCard({ group, status, isOwner }: GlassGroupCardProps) {
           {/* Footer */}
           <div className="flex items-center justify-between border-t border-border/50 pt-4">
             <div className="flex items-center gap-2">
-              <div className="h-8 w-8 rounded-full bg-gradient-to-br from-primary/80 to-primary flex items-center justify-center text-text-primary-foreground font-bold text-sm border border-border/50">
+              <div className="h-8 w-8 rounded-full bg-gradient-to-br from-text-primary/80 to-text-primary flex items-center justify-center text-background font-bold text-sm border border-border/50">
                 {group.group_name.charAt(0).toUpperCase()}
               </div>
               <div className="flex flex-col text-xs">
@@ -192,7 +192,7 @@ function EmptyState() {
         initial={{ scale: 0 }}
         animate={{ scale: 1 }}
         transition={{ type: "spring", stiffness: 200 }}
-        className="w-16 h-16 mx-auto mb-4 rounded-2xl bg-gradient-to-br from-primary/20 to-primary/10 flex items-center justify-center"
+        className="w-16 h-16 mx-auto mb-4 rounded-2xl bg-gradient-to-br from-text-primary/20 to-text-primary/10 flex items-center justify-center"
       >
         <Wallet className="h-8 w-8 text-text-primary" />
       </motion.div>
@@ -204,7 +204,7 @@ function EmptyState() {
       </p>
       <Link
         href="/dashboard/groups/new"
-        className="mt-6 inline-flex items-center gap-2 rounded-2xl bg-foreground text-background px-6 py-3 text-sm font-semibold shadow-lg transition-all hover:scale-105"
+        className="mt-6 inline-flex items-center gap-2 rounded-2xl bg-text-primary text-background px-6 py-3 text-sm font-semibold shadow-lg transition-all hover:scale-105"
       >
         {t("createFirst")}
       </Link>

@@ -557,7 +557,7 @@ export default function EditProfilePage() {
             <button
               type="submit"
               disabled={e.saving || !e.hasChanges || usernameMalformed}
-              className="inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-text-primary to-text-secondary-6 py-2.5 text-sm font-semibold text-white shadow-lg shadow-text-primary/10 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-xl hover:shadow-text-primary/15 disabled:translate-y-0 disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none"
+              className="inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-text-primary to-text-secondary py-2.5 text-sm font-semibold text-white shadow-lg shadow-text-primary/10 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-xl hover:shadow-text-primary/15 disabled:translate-y-0 disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none"
             >
               {e.saving ? (
                 <>

@@ -33,7 +33,7 @@ export function FriendCard({ friend, onRemove }: FriendCardProps) {
       animate={{ opacity: 1, y: 0 }}
       whileHover={{ scale: 1.02, y: -4 }}
       transition={{ type: "spring", stiffness: 400, damping: 28, mass: 0.6 }}
-      className="relative w-full aspect-[4/5] rounded-2xl border border-border/20 text-card-foreground overflow-hidden shadow-lg cursor-pointer group backdrop-blur-sm"
+      className="relative w-full aspect-[4/5] rounded-2xl border border-border/20 text-text-primary overflow-hidden shadow-lg cursor-pointer group backdrop-blur-sm"
     >
       {/* Full Cover Image (Avatar) */}
       <motion.img
@@ -61,7 +61,7 @@ export function FriendCard({ friend, onRemove }: FriendCardProps) {
             {displayName}
           </h2>
           <motion.div
-            className="flex items-center justify-center w-5 h-5 rounded-full bg-text-primary text-text-primary-foreground flex-shrink-0"
+            className="flex items-center justify-center w-5 h-5 rounded-full bg-text-primary text-background flex-shrink-0"
             whileHover={{ scale: 1.1, rotate: 5 }}
           >
             <Check className="w-3 h-3" />
@@ -87,8 +87,12 @@ export function FriendCard({ friend, onRemove }: FriendCardProps) {
           </div>
         </div>
 
-        {/* Action Buttons */}
-        <div className="flex gap-2 pt-2">
+        {/* Action Buttons. Stacked rather than side by side: at the card's narrowest width the row gave
+            each button 129px, and the label needs 127px for "View Profile" and 207px for the Arabic
+            "عرض الملف الشخصي" - measured in a browser at 276px and 352px cards, the Arabic label wrapped
+            to three lines at the narrow width and two at the wide one. Full width fits both, so the
+            copy stays as it is and the type is not shrunk to make it fit (#437). */}
+        <div className="flex flex-col gap-2 pt-2">
           <Link
             href={`/dashboard/profile/${friend.friend_id}`}
             className="flex-1"
@@ -96,7 +100,7 @@ export function FriendCard({ friend, onRemove }: FriendCardProps) {
             <motion.button
               whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.98 }}
-              className="w-full cursor-pointer py-2.5 px-4 rounded-xl font-semibold text-sm transition-all duration-200 border border-border/20 shadow-sm bg-foreground text-background hover:bg-foreground/90 flex items-center justify-center gap-2"
+              className="w-full cursor-pointer py-2.5 px-4 rounded-xl font-semibold text-sm transition-all duration-200 border border-border/20 shadow-sm bg-text-primary text-background hover:bg-text-primary/90 flex items-center justify-center gap-2"
             >
               <ArrowUpRight className="h-4 w-4" />
               {t("viewProfile")}
@@ -109,7 +113,7 @@ export function FriendCard({ friend, onRemove }: FriendCardProps) {
               e.preventDefault();
               onRemove(friend.friend_id);
             }}
-            className="cursor-pointer py-2.5 px-4 rounded-xl font-semibold text-sm transition-all duration-200 border border-border/20 shadow-sm bg-surface-2 text-text-secondary hover:bg-negative-bg hover:text-negative hover:border-destructive/30"
+            className="w-full cursor-pointer py-2.5 px-4 rounded-xl font-semibold text-sm transition-all duration-200 border border-border/20 shadow-sm bg-surface-2 text-text-secondary hover:bg-negative-bg hover:text-negative hover:border-negative/30"
           >
             {t("remove")}
           </motion.button>
