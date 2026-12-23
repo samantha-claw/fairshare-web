@@ -20,11 +20,26 @@ import { GROUP_NOT_FOUND_HEADER, notFoundVariant } from "@/lib/group-404";
 // this boundary renders, not the route the rewrite named. So the group card has to live here, chosen
 // by the mark middleware leaves on the request - otherwise a bad group URL sends a reader to the
 // marketing home page instead of back to their groups.
+/**
+ * Which card this request gets.
+ *
+ * `headers()` throws outside a request scope - a test that renders this boundary directly, for one -
+ * and there is no marker to read there, so the generic card is the only honest answer. It is also the
+ * answer whenever the header is absent, empty, or anything but the marker value.
+ */
+function markedAsGroup(): boolean {
+  try {
+    return notFoundVariant(headers().get(GROUP_NOT_FOUND_HEADER)) === "group";
+  } catch {
+    return false;
+  }
+}
+
 export async function generateMetadata() {
   // #460 — the title has to name the card the body renders. A title saying "Page not found" over a
   // group card is the same kind of mismatch this file keeps collecting, and it is also the only
   // rendered fact a wire check can assert without tripping over the message catalogue in the payload.
-  const variant = notFoundVariant(headers().get(GROUP_NOT_FOUND_HEADER));
+  const variant = markedAsGroup() ? "group" : "page";
   const t = await getTranslations(variant === "group" ? "groups" : "notFound");
   return variant === "group"
     ? { title: `${t("groupNotFound")} · FairShare`, description: t("groupNotFound") }
@@ -33,7 +48,7 @@ export async function generateMetadata() {
 
 export default async function NotFound() {
   const locale = await getLocale();
-  const variant = notFoundVariant(headers().get(GROUP_NOT_FOUND_HEADER));
+  const variant = markedAsGroup() ? "group" : "page";
   const t = await getTranslations(variant === "group" ? "groups" : "notFound");
 
   if (variant === "group") {
