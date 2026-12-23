@@ -337,7 +337,7 @@ export default function RegisterPage() {
             {usernameFormatValid && usernameStatus === "checking" && (
               <div className="mt-2 flex items-center gap-1.5">
                 <Loader2 className="h-3 w-3 animate-spin text-amber-700 dark:text-amber-300" />
-                <p className="text-[11px] text-amber-600">{t('auth.register.usernameChecking')}</p>
+                <p className="text-[11px] text-amber-700 dark:text-amber-300">{t('auth.register.usernameChecking')}</p>
               </div>
             )}
             {usernameFormatValid && usernameStatus === "available" && (
@@ -377,7 +377,7 @@ export default function RegisterPage() {
             {usernameFormatValid && usernameStatus === "error" && (
               <div className="mt-2 flex items-center gap-1.5">
                 <AlertCircle className="h-3 w-3 text-amber-700 dark:text-amber-300" />
-                <p className="text-[11px] text-amber-600">{t('auth.register.usernameError')}</p>
+                <p className="text-[11px] text-amber-700 dark:text-amber-300">{t('auth.register.usernameError')}</p>
               </div>
             )}
             <p id="username-error" className="sr-only" role="alert">

@@ -48,7 +48,7 @@ export function PendingSettlements({
     <section className="rounded-xl border border-amber-200 bg-amber-50/30 p-6 shadow-sm">
       <div className="mb-4 flex items-center gap-2">
         <span className="text-lg">⏳</span>
-        <h2 className="text-sm font-semibold text-amber-800 dark:text-amber-300">
+        <h2 className="text-sm font-semibold text-amber-800 dark:text-amber-200">
           {t("title")} ({settlements.length})
         </h2>
       </div>
