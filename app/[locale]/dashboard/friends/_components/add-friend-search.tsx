@@ -85,7 +85,7 @@ export const AddFriendSearch = forwardRef<AddFriendSearchHandle, AddFriendSearch
     const hasQuery = searchTerm.trim().length > 0;
 
     return (
-      <section className="relative overflow-hidden rounded-2xl border border-border/50 bg-card/30 backdrop-blur-md">
+      <section className="relative overflow-hidden rounded-2xl border border-border/50 bg-surface/30 backdrop-blur-md">
         {/* Header */}
         <div className="relative border-b border-border/50 px-5 py-4">
           <div className="flex items-center gap-3">
@@ -222,7 +222,7 @@ export const AddFriendSearch = forwardRef<AddFriendSearchHandle, AddFriendSearch
                           <button
                             onClick={() => onSendRequest(username, user.id)}
                             disabled={isSending}
-                            className="inline-flex items-center gap-1.5 rounded-xl bg-text-primary px-3.5 py-2 text-xs font-semibold text-text-primary-foreground shadow-sm transition-all duration-200 hover:bg-text-primary/90 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50"
+                            className="inline-flex items-center gap-1.5 rounded-xl bg-text-primary px-3.5 py-2 text-xs font-semibold text-background shadow-sm transition-all duration-200 hover:bg-text-primary/90 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50"
                           >
                             {isSending ? (
                               <>
