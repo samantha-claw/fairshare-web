@@ -288,12 +288,12 @@ function boundHandles(source: string): BoundHandle[] {
 
 type PassedHandle = { path: string; line: number; text: string; binding: BoundHandle };
 
-function handlesPassedToTranslators(): PassedHandle[] {
-  return SENTENCE_DIRS.flatMap((dir) => sourceFiles(join(ROOT, dir))).flatMap((file) => {
-    const source = readFileSync(file, "utf8");
+type ScanSource = { path: string; text: string };
+
+function passedHandleSites(sources: ScanSource[]): PassedHandle[] {
+  return sources.flatMap(({ path, text: source }) => {
     const bindings = boundHandles(source);
     if (bindings.length === 0) return [];
-    const path = relative(ROOT, file);
     return source.split("\n").flatMap((text, index) => {
       const trimmed = text.trim();
       if (trimmed.startsWith("//") || trimmed.startsWith("*")) return [];
@@ -302,6 +302,15 @@ function handlesPassedToTranslators(): PassedHandle[] {
       return used.map((binding) => ({ path, line: index + 1, text: trimmed, binding }));
     });
   });
+}
+
+function handlesPassedToTranslators(): PassedHandle[] {
+  return passedHandleSites(
+    SENTENCE_DIRS.flatMap((dir) => sourceFiles(join(ROOT, dir))).map((file) => ({
+      path: relative(ROOT, file),
+      text: readFileSync(file, "utf8"),
+    }))
+  );
 }
 
 describe("a handle bound to a name and passed into a translated sentence is isolated", () => {
@@ -336,5 +345,37 @@ describe("a handle bound to a name and passed into a translated sentence is isol
     expect(boundHandles(email)).toEqual([]);
     expect(boundHandles(copy)).toEqual([]);
     expect(boundHandles(at)).toEqual([]);
+  });
+});
+
+// ── The two shapes a reader escaped once, pinned so they cannot come back ───────────────────────
+// A review found both of these after the rule was written: a type annotation hid the binding, and a
+// second binding of the same name hid an unisolated first one. The fixes were one line each, and a
+// planted run proved they worked - for one evening, in one pair of hands. These are the same two
+// shapes as committed cases, so reverting either fix turns the suite red instead of passing quietly.
+describe("the bound-handle rule fails on the shapes a reader can escape", () => {
+  const offenders = (sources: ScanSource[]) =>
+    passedHandleSites(sources)
+      .filter((site) => !site.binding.isolated)
+      .map((site) => `${site.path}:${site.line}`);
+
+  it("fails on a binding with a type annotation", () => {
+    const text = ["const handle: string = `@${u}`;", 't("friends.x", { name: handle });'].join("\n");
+    expect(offenders([{ path: "hooks/probe.ts", text }])).toEqual(["hooks/probe.ts:2"]);
+  });
+
+  it("fails when an unisolated binding is shadowed by an isolated one later in the file", () => {
+    const text = [
+      "const handle = `@${u}`;",
+      "void handle;",
+      "const handle = `\\u2066@${u}\\u2069`;",
+      't("friends.x", { name: handle });',
+    ].join("\n");
+    expect(offenders([{ path: "hooks/probe.ts", text }])).toEqual(["hooks/probe.ts:4"]);
+  });
+
+  it("passes when the only binding of the name is isolated", () => {
+    const text = ["const handle = `\\u2066@${u}\\u2069`;", 't("friends.x", { name: handle });'].join("\n");
+    expect(offenders([{ path: "hooks/probe.ts", text }])).toEqual([]);
   });
 });
