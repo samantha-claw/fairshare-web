@@ -193,7 +193,7 @@ describe("every @handle in an RTL catalogue sentence is isolated", () => {
 // `t("friends.removeConfirmTitle", { name: `@${username}` })`. Nothing in that line is JSX, so no
 // element can isolate it, and `@{` does not appear, so the scan above does not see it either. The
 // rule is the same one: the run has to be isolated where it is interpolated.
-const SENTENCE_DIRS = ["app", "components", "hooks", "providers", "lib"];
+const SENTENCE_DIRS = ["app", "components", "hooks", "providers", "lib", "i18n"];
 const TEMPLATE_HANDLE = /@\$\{[^}]*\}/;
 const TRANSLATOR_CALL = /\btc?\s*\(/;
 const ISOLATED_TEMPLATE = /(?:\u2066|\\u2066)@\$\{[^}]*\}(?:\u2069|\\u2069)/;
@@ -243,5 +243,139 @@ describe("a handle interpolated into a translated sentence is isolated in source
   it("flags the shape it was written for", () => {
     expect(ISOLATED_TEMPLATE.test('t("x", { name: `@${u}` })')).toBe(false);
     expect(ISOLATED_TEMPLATE.test('t("x", { name: `\\u2066@${u}\\u2069` })')).toBe(true);
+  });
+});
+
+// ── Shape 4: a handle bound to a name, then passed into a translated sentence ───────────────────
+// #515: shape 3 only sees a template literal written on the same line as the translator call. A
+// handle built once and passed in by name - `const handle = `@${u}`; t("x", { name: handle })` - is
+// the same defect and was invisible to every rule above. The isolation still belongs where the
+// handle is built, so this rule follows the name to the call rather than guessing at the call.
+//
+// Narrowness is the point, and the tree proves why: `friend-card.tsx` binds `const handle =
+// `@${friend.friend_username}`` and renders it inside `<bdi dir="ltr">`, which needs no isolate.
+// So the rule fires on a translator call that uses the name, never on the template alone.
+//
+// The `@` must start the run or follow whitespace, a quote, a backtick or an open paren. That is
+// what keeps an email address - `${local}@${domain}` - out of it: the character before that `@` is
+// the closing brace of an interpolation, not the start of a handle.
+const BOUND_TEMPLATE_HANDLE = /(?:^|[\s("'`]|\u2066|\\u2066)@\$\{[^}]*\}/;
+const BOUND_HANDLE = /(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*(?::[^=]+)?=\s*(.*)$/;
+
+type BoundHandle = { name: string; line: number; isolated: boolean };
+
+/**
+ * Every binding whose template carries a handle, keyed by name and kept per line.
+ *
+ * Per line, not one per name: a second binding of the same name would otherwise overwrite the first,
+ * and an isolated binding later in the file would hide an unisolated one earlier. Two bindings of one
+ * name in a file is rare, and when it happens the safe reading is that any of them may be the one the
+ * call receives - so the rule fails if any binding of a used name is unisolated.
+ */
+function boundHandles(source: string): BoundHandle[] {
+  const found: BoundHandle[] = [];
+  source.split("\n").forEach((text, index) => {
+    const trimmed = text.trim();
+    if (trimmed.startsWith("//") || trimmed.startsWith("*")) return;
+    const match = BOUND_HANDLE.exec(trimmed);
+    if (!match) return;
+    const [, name, right] = match;
+    if (!BOUND_TEMPLATE_HANDLE.test(right)) return;
+    found.push({ name, line: index + 1, isolated: ISOLATED_TEMPLATE.test(right) });
+  });
+  return found;
+}
+
+type PassedHandle = { path: string; line: number; text: string; binding: BoundHandle };
+
+type ScanSource = { path: string; text: string };
+
+function passedHandleSites(sources: ScanSource[]): PassedHandle[] {
+  return sources.flatMap(({ path, text: source }) => {
+    const bindings = boundHandles(source);
+    if (bindings.length === 0) return [];
+    return source.split("\n").flatMap((text, index) => {
+      const trimmed = text.trim();
+      if (trimmed.startsWith("//") || trimmed.startsWith("*")) return [];
+      if (!TRANSLATOR_CALL.test(trimmed)) return [];
+      const used = bindings.filter((binding) => new RegExp(`\\b${binding.name}\\b`).test(trimmed));
+      return used.map((binding) => ({ path, line: index + 1, text: trimmed, binding }));
+    });
+  });
+}
+
+function handlesPassedToTranslators(): PassedHandle[] {
+  return passedHandleSites(
+    SENTENCE_DIRS.flatMap((dir) => sourceFiles(join(ROOT, dir))).map((file) => ({
+      path: relative(ROOT, file),
+      text: readFileSync(file, "utf8"),
+    }))
+  );
+}
+
+describe("a handle bound to a name and passed into a translated sentence is isolated", () => {
+  it("finds no unisolated binding in the tree today", () => {
+    const offenders = handlesPassedToTranslators()
+      .filter((site) => !site.binding.isolated)
+      .map((site) => `${site.path}:${site.line} ${site.text.slice(0, 90)}`);
+    expect(offenders).toEqual([]);
+  });
+
+  it("follows the name rather than the call, so the variable form cannot slip past", () => {
+    const source = [
+      "const title = `@${username} removed`;",
+      't("friends.x", { name: title });',
+    ].join("\n");
+    const bindings = boundHandles(source);
+    expect(bindings.map((binding) => binding.name)).toEqual(["title"]);
+    expect(bindings[0].isolated).toBe(false);
+  });
+
+  it("accepts the isolated binding, in both the escape and the literal form", () => {
+    const escaped = "const title = `\\u2066@${username}\\u2069 removed`;";
+    const literal = "const title = `\u2066@${username}\u2069 removed`;";
+    expect(boundHandles(escaped)[0].isolated).toBe(true);
+    expect(boundHandles(literal)[0].isolated).toBe(true);
+  });
+
+  it("does not mistake an email address or ordinary copy for a handle", () => {
+    const email = "const mail = `${local}@${domain}`;";
+    const copy = "const note = `Email us at ${support} today`;";
+    const at = "const label = `Reach the team at the address below`;";
+    expect(boundHandles(email)).toEqual([]);
+    expect(boundHandles(copy)).toEqual([]);
+    expect(boundHandles(at)).toEqual([]);
+  });
+});
+
+// ── The two shapes a reader escaped once, pinned so they cannot come back ───────────────────────
+// A review found both of these after the rule was written: a type annotation hid the binding, and a
+// second binding of the same name hid an unisolated first one. The fixes were one line each, and a
+// planted run proved they worked - for one evening, in one pair of hands. These are the same two
+// shapes as committed cases, so reverting either fix turns the suite red instead of passing quietly.
+describe("the bound-handle rule fails on the shapes a reader can escape", () => {
+  const offenders = (sources: ScanSource[]) =>
+    passedHandleSites(sources)
+      .filter((site) => !site.binding.isolated)
+      .map((site) => `${site.path}:${site.line}`);
+
+  it("fails on a binding with a type annotation", () => {
+    const text = ["const handle: string = `@${u}`;", 't("friends.x", { name: handle });'].join("\n");
+    expect(offenders([{ path: "hooks/probe.ts", text }])).toEqual(["hooks/probe.ts:2"]);
+  });
+
+  it("fails when an unisolated binding is shadowed by an isolated one later in the file", () => {
+    const text = [
+      "const handle = `@${u}`;",
+      "void handle;",
+      "const handle = `\\u2066@${u}\\u2069`;",
+      't("friends.x", { name: handle });',
+    ].join("\n");
+    expect(offenders([{ path: "hooks/probe.ts", text }])).toEqual(["hooks/probe.ts:4"]);
+  });
+
+  it("passes when the only binding of the name is isolated", () => {
+    const text = ["const handle = `\\u2066@${u}\\u2069`;", 't("friends.x", { name: handle });'].join("\n");
+    expect(offenders([{ path: "hooks/probe.ts", text }])).toEqual([]);
   });
 });
