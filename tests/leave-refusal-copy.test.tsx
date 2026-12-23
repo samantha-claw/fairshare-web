@@ -37,12 +37,19 @@ vi.mock("@/i18n/navigation", () => {
 vi.mock("next-intl", async () => {
   const { readFileSync } = await import("node:fs");
   const { join } = await import("node:path");
-  const catalog = JSON.parse(readFileSync(join(process.cwd(), "messages", "en.json"), "utf8"));
+  // Both catalogues, switchable per test: a claim that the Arabic sentence reaches the reader has to
+  // come from rendering it in Arabic.
+  const catalogues = {
+    en: JSON.parse(readFileSync(join(process.cwd(), "messages", "en.json"), "utf8")),
+    ar: JSON.parse(readFileSync(join(process.cwd(), "messages", "ar.json"), "utf8")),
+  } as Record<string, any>;
+  const active = () =>
+    (globalThis as { __testLocale?: string }).__testLocale === "ar" ? catalogues.ar : catalogues.en;
 
   const resolve = (namespace: string | undefined, key: string, values?: Record<string, unknown>) => {
     let node: unknown = namespace
-      ? namespace.split(".").reduce<unknown>((acc, part) => (acc as Record<string, unknown>)?.[part], catalog)
-      : catalog;
+      ? namespace.split(".").reduce<unknown>((acc, part) => (acc as Record<string, unknown>)?.[part], active())
+      : active();
     for (const part of key.split(".")) {
       node = (node as Record<string, unknown>)?.[part];
     }
@@ -59,7 +66,7 @@ vi.mock("next-intl", async () => {
   return {
     useTranslations: (namespace?: string) => (key: string, values?: Record<string, unknown>) =>
       resolve(namespace, key, values),
-    useLocale: () => "en",
+    useLocale: () => ((globalThis as { __testLocale?: string }).__testLocale === "ar" ? "ar" : "en"),
   };
 });
 
@@ -112,7 +119,13 @@ function Surface() {
   );
 }
 
-async function leaveWithRefusal(code: string) {
+async function leaveWithRefusal(
+  code: string,
+  labels: { leave: string; confirm: string } = {
+    leave: catalog.groupSettings.leaveGroup,
+    confirm: catalog.toasts.groupSettings.leaveConfirmConfirm,
+  }
+) {
   h.rpcResult = { data: null, error: { code, message: "refused" } };
 
   render(
@@ -123,12 +136,12 @@ async function leaveWithRefusal(code: string) {
 
   // The modal labels both its heading and its button "Leave group", so the click goes to the button.
   const leaveButton = screen
-    .getAllByText(catalog.groupSettings.leaveGroup)
+    .getAllByText(labels.leave)
     .map((node) => node.closest("button"))
     .find(Boolean) as HTMLButtonElement | undefined;
   if (!leaveButton) throw new Error("leave button not found");
   fireEvent.click(leaveButton);
-  fireEvent.click(await screen.findByText(catalog.toasts.groupSettings.leaveConfirmConfirm));
+  fireEvent.click(await screen.findByText(labels.confirm));
 }
 
 beforeEach(() => {
@@ -170,6 +183,26 @@ describe("#480 the leave refusal says the sentence, not the key path", () => {
     await waitFor(() =>
       expect(screen.getByText(catalog.groupSettings.unexpectedError)).toBeTruthy()
     );
+  });
+
+  it("shows the Arabic sentence in Arabic, from the Arabic catalogue", async () => {
+    (globalThis as { __testLocale?: string }).__testLocale = "ar";
+    const arCatalog = JSON.parse(
+      readFileSync(join(process.cwd(), "messages", "ar.json"), "utf8")
+    ) as Record<string, any>;
+    try {
+      await leaveWithRefusal("23514", {
+        leave: arCatalog.groupSettings.leaveGroup,
+        confirm: arCatalog.toasts.groupSettings.leaveConfirmConfirm,
+      });
+      // The sentence the reader gets, in Arabic, from rendering - not from reading the JSON.
+      await waitFor(() =>
+        expect(screen.getByText(arCatalog.groupSettings.settleFirst)).toBeTruthy()
+      );
+      expect(arCatalog.groupSettings.settleFirst).not.toBe(catalog.groupSettings.settleFirst);
+    } finally {
+      delete (globalThis as { __testLocale?: string }).__testLocale;
+    }
   });
 
   it("asks no toasts-scoped translator for a groupSettings key", async () => {

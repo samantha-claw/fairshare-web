@@ -7,7 +7,7 @@
 // real component through the three states and assert the sentence on screen each time, not a boolean.
 import { describe, expect, it, vi } from "vitest";
 import { useState } from "react";
-import { render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -15,14 +15,19 @@ const catalog = JSON.parse(
   readFileSync(join(process.cwd(), "messages", "en.json"), "utf8")
 ) as Record<string, Record<string, string>>;
 
+// Both catalogues, and the active one is switchable per test: a claim that the Arabic sentence is
+// rendered has to come from rendering it, not from reading the JSON.
 vi.mock("next-intl", () => {
-  const messages = JSON.parse(
-    readFileSync(join(process.cwd(), "messages", "en.json"), "utf8")
-  );
+  const catalogues = {
+    en: JSON.parse(readFileSync(join(process.cwd(), "messages", "en.json"), "utf8")),
+    ar: JSON.parse(readFileSync(join(process.cwd(), "messages", "ar.json"), "utf8")),
+  } as Record<string, any>;
+  const messages = () =>
+    (globalThis as { __testLocale?: string }).__testLocale === "ar" ? catalogues.ar : catalogues.en;
   const resolve = (namespace: string | undefined, key: string, values?: Record<string, unknown>) => {
     let node: unknown = namespace
-      ? namespace.split(".").reduce<unknown>((acc, part) => (acc as Record<string, unknown>)?.[part], messages)
-      : messages;
+      ? namespace.split(".").reduce<unknown>((acc, part) => (acc as Record<string, unknown>)?.[part], messages())
+      : messages();
     for (const part of key.split(".")) {
       node = (node as Record<string, unknown>)?.[part];
     }
@@ -38,7 +43,7 @@ vi.mock("next-intl", () => {
   return {
     useTranslations: (namespace?: string) => (key: string, values?: Record<string, unknown>) =>
       resolve(namespace, key, values),
-    useLocale: () => "en",
+    useLocale: () => ((globalThis as { __testLocale?: string }).__testLocale === "ar" ? "ar" : "en"),
   };
 });
 
@@ -151,6 +156,33 @@ describe("#436 / #481 the submit says what is missing, beside the button", () =>
 
     expect(hint()).toBeNull();
     expect(submitButton().disabled).toBe(false);
+  });
+
+  it("renders the Arabic sentence in Arabic, from the Arabic catalogue", () => {
+    (globalThis as { __testLocale?: string }).__testLocale = "ar";
+    const arCatalog = JSON.parse(
+      readFileSync(join(process.cwd(), "messages", "ar.json"), "utf8")
+    ) as Record<string, Record<string, string>>;
+    try {
+      render(<Harness />);
+      // Both pieces missing, in Arabic, on screen - not read out of the JSON.
+      expect(hint()?.textContent).toBe(arCatalog.expenseModal.submitNeedsCategoryAndMember);
+
+      cleanup();
+      // Category picked, split still empty: the member half, in Arabic.
+      render(<Harness />);
+      clickControl(arCatalog.categories.food);
+      expect(hint()?.textContent).toBe(arCatalog.expenseModal.submitNeedsMember);
+
+      cleanup();
+      render(<Harness seeded />);
+      expect(hint()?.textContent).toBe(arCatalog.expenseModal.submitNeedsCategory);
+      expect(arCatalog.expenseModal.submitNeedsCategory).not.toBe(
+        catalog.expenseModal.submitNeedsCategory
+      );
+    } finally {
+      delete (globalThis as { __testLocale?: string }).__testLocale;
+    }
   });
 
   it("has copy for all three states in both locales", () => {
