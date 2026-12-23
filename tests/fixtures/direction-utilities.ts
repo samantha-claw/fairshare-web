@@ -90,10 +90,16 @@ function isClassProperty(node: ts.PropertyAssignment): boolean {
 }
 
 /**
+ * A piece of class text: a plain string, or one of the three template pieces (`\`pl-2 ${x}\`` is a head,
+ * a middle and a tail). The parser gives them different types and all three carry `.text`.
+ */
+type ClassText = ts.StringLiteralLike | ts.TemplateLiteralLikeNode;
+
+/**
  * Every class string in a subtree: plain literals, template literals, and the literals inside their
  * expressions, so `cn("base", on && "pl-2", isRtl ? "text-left" : "text-right")` yields all four.
  */
-function classLiterals(node: ts.Node, found: ts.StringLiteralLike[] = []): ts.StringLiteralLike[] {
+function classLiterals(node: ts.Node, found: ClassText[] = []): ClassText[] {
   if (ts.isStringLiteralLike(node)) found.push(node);
   else if (ts.isTemplateExpression(node)) {
     found.push(node.head);
@@ -115,7 +121,7 @@ export function scanDirectionUtilities(sources: Source[]): DirectionHit[] {
     const file = ts.createSourceFile(source.path, source.text, ts.ScriptTarget.Latest, true, scriptKind);
     const lineOf = (position: number) => file.getLineAndCharacterOfPosition(position);
 
-    const record = (literal: ts.StringLiteralLike, insideExplicitLtr: boolean) => {
+    const record = (literal: ClassText, insideExplicitLtr: boolean) => {
       for (const token of literal.text.split(/\s+/)) {
         if (!token) continue;
         const names = physicalDirectionUtility(token);
