@@ -237,7 +237,17 @@ useEffect(() => {
 
   const myBalance = balances.find((b) => b.user_id === currentUser);
   const myNetBalance = myBalance?.net_balance ?? 0;
-  const canLeave = myNetBalance === 0;
+  // #485 - `balances` keeps its old single-currency meaning, while `leave_group` refuses on ANY
+  // non-zero bucket in ANY currency (20261212280000). Deciding the button from `balances` alone
+  // offered Leave to a member whose current-currency net was zero but who still held money in an
+  // older bucket, and the server then refused them. `balances_by_currency` is already fetched, so the
+  // button can ask the same question the server asks. Before it loads, fall back to the single-currency
+  // figure rather than offering an action that may be refused.
+  const myCurrencyBalances = (currencyBalances ?? []).filter((b) => b.user_id === currentUser);
+  const canLeave =
+    myCurrencyBalances.length > 0
+      ? myCurrencyBalances.every((b) => (b.net_balance ?? 0) === 0)
+      : myNetBalance === 0;
 
   // #65: the state above, not a sum over `expenses`, which is only the newest 50 rows.
   const totalGroupExpensesMinor = totalExpensesMinor;

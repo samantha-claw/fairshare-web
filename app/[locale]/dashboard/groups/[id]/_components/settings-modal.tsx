@@ -22,6 +22,8 @@ interface SettingsModalProps {
   /** #473: the sentence the last delete attempt was refused with, shown beside the control. */
   deleteError?: string | null;
   leavingGroup: boolean;
+  /** #485: the sentence the last leave attempt was refused with, shown beside the button. */
+  leaveError?: string | null;
   onDeleteGroup: () => void;
   onLeaveGroup: () => void;
   /** #472: the currency change is saved here but owned by the page, which is what re-reads the group. */
@@ -41,6 +43,7 @@ export function SettingsModal({
   deletingGroup,
   deleteError,
   leavingGroup,
+  leaveError,
   onDeleteGroup,
   onLeaveGroup,
   onCurrencyChanged,
@@ -207,6 +210,12 @@ export function SettingsModal({
                 {t("canLeave")}
               </p>
             )}
+
+            {leaveError ? (
+              <p role="alert" className="mb-2 rounded-lg border border-negative/40 bg-negative-bg px-3 py-2 text-xs text-text-danger">
+                {leaveError}
+              </p>
+            ) : null}
 
             <Button
               variant="danger"

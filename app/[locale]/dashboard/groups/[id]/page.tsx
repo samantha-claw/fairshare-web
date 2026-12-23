@@ -384,6 +384,7 @@ export default function GroupDetailsPage() {
         deletingGroup={settingsCtl.deletingGroup}
         deleteError={settingsCtl.deleteError}
         leavingGroup={settingsCtl.leavingGroup}
+        leaveError={settingsCtl.leaveError}
         onDeleteGroup={settingsCtl.handleDeleteGroup}
         onLeaveGroup={settingsCtl.handleLeaveGroup}
         onCurrencyChanged={data.refetch}

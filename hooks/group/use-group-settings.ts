@@ -42,6 +42,10 @@ export function useGroupSettings(
   // that stays where the action was taken cannot be missed the way a transient toast can, and having one
   // place report the outcome keeps the toast from saying it twice.
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  // #485 - the leave refusal was a toast, which disappears while the person is still reading it and
+  // leaves the control that produced it looking as though nothing happened. It is held here and shown
+  // beside the Leave button instead, the way #473 moved the delete refusal out of a toast.
+  const [leaveError, setLeaveError] = useState<string | null>(null);
 
   /* ── Delete group (owner only) ───────────────────────── */
   const handleDeleteGroup = useCallback(async () => {
@@ -110,6 +114,7 @@ export function useGroupSettings(
 
   const handleLeaveGroup = useCallback(async () => {
     if (!currentUser) return;
+    setLeaveError(null);
 
     const myBal = balances.find((b) => b.user_id === currentUser);
     if (myBal && myBal.net_balance !== 0) {
@@ -122,7 +127,7 @@ export function useGroupSettings(
           : t("groupSettings.stillOwe", {
               amount: formatStoredAmount(Math.abs(myBal.net_balance), group?.currency ?? "USD", locale),
             });
-      toast.error(`${settleMsg} ${amountMsg}`);
+      setLeaveError(`${settleMsg} ${amountMsg}`);
       return;
     }
 
@@ -139,18 +144,22 @@ export function useGroupSettings(
     try {
       // #28: the server re-checks membership and the per-currency balance, and is the only path out of
       // the group now that the client DELETE policy on group_members is gone.
-      const { error: leaveError } = await supabase.rpc("leave_group", {
+      const { error: leaveFailure } = await supabase.rpc("leave_group", {
         _group_id: groupId,
       });
 
-      if (leaveError) {
-        toast.error(
-          leaveError.code === "23514"
-            ? tSettings("settleFirst")
-            : leaveError.code === "42501"
-              ? tSettings("ownerCannotLeave")
-              : tSettings("unexpectedError")
-        );
+      if (leaveFailure) {
+        // #485 - a refusal is a reason to read, not a notification to catch: 23514 and 42501 are the two
+        // the server sends on purpose, so they sit beside the button. Anything else is unexpected and
+        // keeps the toast. Named `leaveFailure` rather than `leaveError` so it does not shadow the
+        // state that carries the sentence to the screen.
+        if (leaveFailure.code === "23514" || leaveFailure.code === "42501") {
+          setLeaveError(
+            leaveFailure.code === "23514" ? tSettings("settleFirst") : tSettings("ownerCannotLeave")
+          );
+        } else {
+          toast.error(tSettings("unexpectedError"));
+        }
         return;
       }
 
@@ -182,6 +191,7 @@ export function useGroupSettings(
     deletingGroup,
     deleteError,
     leavingGroup,
+    leaveError,
     handleDeleteGroup,
     handleLeaveGroup,
   };

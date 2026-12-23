@@ -113,6 +113,7 @@ function Surface() {
       deletingGroup={settings.deletingGroup}
       deleteError={settings.deleteError}
       leavingGroup={settings.leavingGroup}
+      leaveError={settings.leaveError}
       onDeleteGroup={settings.handleDeleteGroup}
       onLeaveGroup={settings.handleLeaveGroup}
     />
@@ -144,6 +145,20 @@ async function leaveWithRefusal(
   fireEvent.click(await screen.findByText(labels.confirm));
 }
 
+// #485: the refusal is rendered beside the Leave button, not as a toast. The toast container is the
+// tree's only `role="region"` and every toast is an alert inside it, so an alert that is not inside
+// that region is the one next to the button. A refusal that went back to a toast would leave no such
+// node, and this throws instead of passing.
+async function inlineAlert() {
+  return waitFor(() => {
+    const alert = screen
+      .getAllByRole("alert")
+      .find((node) => !node.closest('[role="region"]'));
+    if (!alert) throw new Error("no alert beside the Leave button");
+    return alert;
+  });
+}
+
 beforeEach(() => {
   h.replace.mockReset();
   h.push.mockReset();
@@ -158,9 +173,10 @@ describe("#480 the leave refusal says the sentence, not the key path", () => {
   it("shows the settle-first sentence when the server refuses with 23514", async () => {
     await leaveWithRefusal("23514");
 
-    await waitFor(() =>
-      expect(screen.getByText(catalog.groupSettings.settleFirst)).toBeTruthy()
-    );
+    // #485: the refusal is now shown beside the Leave button rather than as a toast that disappears
+    // while the person is still reading it, so the sentence must be the alert's own text.
+    const alert = await inlineAlert();
+    expect(alert.textContent).toBe(catalog.groupSettings.settleFirst);
     // The defect: the toast carried the path instead of the sentence.
     expect(screen.queryByText("toasts.groupSettings.settleFirst")).toBeNull();
     expect(screen.queryByText("groupSettings.settleFirst")).toBeNull();
@@ -170,9 +186,8 @@ describe("#480 the leave refusal says the sentence, not the key path", () => {
   it("shows the owner-cannot-leave sentence when the server refuses with 42501", async () => {
     await leaveWithRefusal("42501");
 
-    await waitFor(() =>
-      expect(screen.getByText(catalog.groupSettings.ownerCannotLeave)).toBeTruthy()
-    );
+    const alert = await inlineAlert();
+    expect(alert.textContent).toBe(catalog.groupSettings.ownerCannotLeave);
     expect(screen.queryByText("groupSettings.ownerCannotLeave")).toBeNull();
     expect(h.replace).not.toHaveBeenCalled();
   });
@@ -180,9 +195,16 @@ describe("#480 the leave refusal says the sentence, not the key path", () => {
   it("keeps the plain failure message for a refusal that is neither", async () => {
     await leaveWithRefusal("XX000");
 
+    // An unexpected code keeps the toast: it is not a refusal the server sends on purpose, so it is a
+    // notification rather than a reason to read. Asserted in the toast, and asserted absent from
+    // beside the button, so moving it inline would fail here too.
     await waitFor(() =>
       expect(screen.getByText(catalog.groupSettings.unexpectedError)).toBeTruthy()
     );
+    const inline = screen
+      .queryAllByRole("alert")
+      .filter((node) => !node.closest('[role="region"]'));
+    expect(inline).toHaveLength(0);
   });
 
   it("shows the Arabic sentence in Arabic, from the Arabic catalogue", async () => {
@@ -196,9 +218,8 @@ describe("#480 the leave refusal says the sentence, not the key path", () => {
         confirm: arCatalog.toasts.groupSettings.leaveConfirmConfirm,
       });
       // The sentence the reader gets, in Arabic, from rendering - not from reading the JSON.
-      await waitFor(() =>
-        expect(screen.getByText(arCatalog.groupSettings.settleFirst)).toBeTruthy()
-      );
+      const arabicAlert = await inlineAlert();
+      expect(arabicAlert.textContent).toBe(arCatalog.groupSettings.settleFirst);
       expect(arCatalog.groupSettings.settleFirst).not.toBe(catalog.groupSettings.settleFirst);
     } finally {
       delete (globalThis as { __testLocale?: string }).__testLocale;
