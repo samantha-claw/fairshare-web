@@ -13,7 +13,7 @@ interface MembersTabProps {
   group: Group;
   isOwner: boolean;
   onOpenAddModal: () => void;
-  onRemoveMember: (memberId: string, memberName: string) => void;
+  onRemoveMember: (memberId: string, memberName: string, memberUsername: string) => void;
   onOpenQRModal: () => void;
 }
 
@@ -224,7 +224,8 @@ export function MembersTab({
                             e.preventDefault();
                             onRemoveMember(
                               member.id,
-                              member.display_name || member.username
+                              member.display_name || "",
+                              member.username
                             );
                             setMenuOpenId(null);
                           }}

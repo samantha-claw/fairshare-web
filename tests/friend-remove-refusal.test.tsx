@@ -42,7 +42,10 @@ vi.mock("@/i18n/navigation", () => {
 // Every t() returns its key, so the assertions name the exact key the screen asked for. The words
 // themselves are checked against both catalogs at the bottom of the file.
 vi.mock("next-intl", () => ({
-  useTranslations: () => (key: string) => key,
+  // Values are appended when a message takes them, so an assertion can see what was interpolated -
+  // the remove confirm names the account (#438) and that name has to reach the sentence.
+  useTranslations: () => (key: string, values?: Record<string, string>) =>
+    values ? `${key}:${Object.values(values).join(",")}` : key,
   useLocale: () => "en",
 }));
 
@@ -125,7 +128,7 @@ function FriendsSurface() {
   return (
     <div>
       {friends.friends.map((friend) => (
-        <button key={friend.friend_id} onClick={() => friends.handleRemoveFriend(friend.friend_id)}>
+        <button key={friend.friend_id} onClick={() => friends.handleRemoveFriend(friend)}>
           remove-{friend.friend_username}
         </button>
       ))}
@@ -155,6 +158,49 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+});
+
+describe("#438 the confirm names the account", () => {
+  it("puts the handle in the confirmation, not just 'this friend'", async () => {
+    // Two connections can share a display name, and this is the only place the user sees what the
+    // destructive button is about to remove.
+    render(
+      <ToastProvider>
+        <FriendsSurface />
+      </ToastProvider>
+    );
+
+    fireEvent.click(await screen.findByText("remove-bob"));
+
+    await waitFor(() =>
+      expect(screen.getByText("friends.removeConfirmTitle:@bob")).toBeTruthy()
+    );
+  });
+
+  it("still names the handle when the friend has no display name", async () => {
+    // The display name is what the card falls back on; the handle is what the confirm uses, so a
+    // connection with no display name is still identified.
+    h.friends = [
+      {
+        friend_id: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+        friend_username: "bob",
+        friend_display_name: "",
+        friend_avatar_url: "",
+      },
+    ];
+
+    render(
+      <ToastProvider>
+        <FriendsSurface />
+      </ToastProvider>
+    );
+
+    fireEvent.click(await screen.findByText("remove-bob"));
+
+    await waitFor(() =>
+      expect(screen.getByText("friends.removeConfirmTitle:@bob")).toBeTruthy()
+    );
+  });
 });
 
 describe("#240 remove a friend, as the user sees it", () => {
