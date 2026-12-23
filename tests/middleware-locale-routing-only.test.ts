@@ -32,6 +32,16 @@ describe("#31 the middleware is locale routing only", () => {
     expect(SOURCE.match(/intlMiddleware\(request\)/g) ?? []).toHaveLength(1);
   });
 
+  it("hands the intl response's locale to the #460 rewrite", () => {
+    // #460's Arabic defect: the rewrite replaced the intl response and with it the request-header
+    // overrides that name the locale, so /ar rendered the card in English. This pins the wiring; the
+    // copy itself is exercised against real NextResponse objects in
+    // tests/group-404-locale-carry.test.ts, so deleting either loop fails there and deleting this
+    // call fails here.
+    expect(SOURCE).toContain("carryLocaleOnto(rewrite, intlResponse)");
+    expect(SOURCE).toContain('from "./lib/middleware-locale-carry"');
+  });
+
   it("builds no response of its own except the #460 404 rewrite", () => {
     // #460 added one deliberate exception: a malformed group id is answered before the route
     // renders, because on Next 14 notFound() inside [locale] still answers 200. This pins the

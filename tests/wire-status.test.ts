@@ -47,6 +47,18 @@ describe("#162 the wire-status checker", () => {
     expect(firstFailure(pathlessMiss, response(307), "")).toContain("no location");
   });
 
+  it("fails a page that carries a string it must not carry", () => {
+    // #460 — the group card must not leak onto an ordinary 404, so a check can say "and not this".
+    const genericMiss = CHECKS.find(
+      (check: { path: string }) => check.path === "/en/this-page-does-not-exist"
+    )!;
+    const clean = '<html lang="en" dir="ltr">';
+    const leaky = clean + '\\"children\\":\\"Group not found\\"';
+
+    expect(firstFailure(genericMiss, response(404), clean)).toBeNull();
+    expect(firstFailure(genericMiss, response(404), leaky)).toContain("unexpectedly contains");
+  });
+
   it("fails a pathless miss that answers instead of redirecting", () => {
     expect(firstFailure(pathlessMiss, response(200), "")).toContain("expected status 307 or 308");
   });
@@ -170,8 +182,9 @@ http.createServer((req, res) => {
   if (req.url === "/ar/this-page-does-not-exist") { res.statusCode = 404; res.end('<html lang="ar" dir="rtl"><title>الصفحة غير موجودة · FairShare</title></html>'); return; }
   if (req.url === "/en/this-page-does-not-exist") { res.statusCode = 404; res.end('<html lang="en" dir="ltr"></html>'); return; }
   if (req.url === "/nope") { res.statusCode = 307; res.setHeader("location", "/en/nope"); res.end(); return; }
-  if (req.url === "/en/dashboard/groups/not-a-uuid") { res.statusCode = 404; res.end('<html lang="en" dir="ltr"></html>'); return; }
-  if (req.url === "/ar/dashboard/groups/not-a-uuid") { res.statusCode = 404; res.end('<html lang="ar" dir="rtl"></html>'); return; }
+  const esc = (s) => s.replace(/"/g, String.fromCharCode(92) + '"');
+  if (req.url === "/en/dashboard/groups/not-a-uuid") { res.statusCode = 404; res.end('<html lang="en" dir="ltr"><title>Group not found · FairShare</title>' + esc(JSON.stringify({ href: "/en/dashboard/groups" })) + '</html>'); return; }
+  if (req.url === "/ar/dashboard/groups/not-a-uuid") { res.statusCode = 404; res.end('<html lang="ar" dir="rtl"><title>المجموعة غير موجودة · FairShare</title>' + esc(JSON.stringify({ href: "/ar/dashboard/groups" })) + '</html>'); return; }
   res.statusCode = 200; res.end("ok");
 }).listen(port, "127.0.0.1");
 `);
