@@ -29,6 +29,10 @@ export type MalformedGroupPath = { locale: Locale; id: string };
  * - a UUID-shaped id: the server cannot tell a typo'd uuid from a deleted group without a read, and
  *   a read on every navigation is the cost #460 declined. A false 404 on a real group is worse than
  *   a 200 on a fake one.
+ *
+ * It is depth-agnostic past the id on purpose: `<locale>/dashboard/groups/nope/anything` is claimed
+ * too, because no group exists for that id to have a subpage. A choice, not an oversight - if the
+ * app ever serves a public path under a group id, this rule has to learn the difference.
  */
 export function malformedGroupPath(pathname: string): MalformedGroupPath | null {
   const parts = pathname.split("/").filter(Boolean);

@@ -68,6 +68,17 @@ describe("malformedGroupPath", () => {
     expect(malformedGroupPath("/dashboard/groups/nope")).toBeNull();
   });
 
+  it("claims deeper paths under a malformed id, as a choice: no group means no subpage", () => {
+    expect(malformedGroupPath("/en/dashboard/groups/nope/expenses")).toEqual({
+      locale: "en",
+      id: "nope",
+    });
+    expect(malformedGroupPath("/ar/dashboard/groups/not-a-uuid/anything/else")).toEqual({
+      locale: "ar",
+      id: "not-a-uuid",
+    });
+  });
+
   it("ignores other locales and other sections", () => {
     for (const path of [
       "/fr/dashboard/groups/nope",

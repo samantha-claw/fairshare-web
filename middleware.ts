@@ -2,6 +2,7 @@ import createMiddleware from "next-intl/middleware";
 import { NextResponse, type NextRequest } from "next/server";
 import { routing } from "./i18n/routing";
 import { malformedGroupPath } from "./lib/group-path";
+import { carryLocaleOnto } from "./lib/middleware-locale-carry";
 import {
   buildContentSecurityPolicy,
   generateNonce,
@@ -54,18 +55,9 @@ export async function middleware(request: NextRequest) {
     url.pathname = `/${malformed.locale}/group-not-found`;
     url.search = "";
     const rewrite = NextResponse.rewrite(url, { status: 404 });
-    // next-intl carries the resolved locale to the renderer as request-header overrides on its own
-    // response. This rewrite replaces that response, so without copying them the card renders in the
-    // default locale under /ar - measured, and what the Arabic wire check caught.
-    for (const [name, value] of intlResponse.headers) {
-      if (name.startsWith("x-middleware-") || name === "vary") {
-        rewrite.headers.set(name, value);
-      }
-    }
-    for (const cookie of intlResponse.cookies.getAll()) {
-      rewrite.cookies.set(cookie);
-    }
-    return setResponseSecurityHeaders(rewrite, nonce, policy);
+    // #460 — the rewrite replaces the intl response, so the locale it resolved has to come with it.
+    // The copy lives in lib/middleware-locale-carry.ts so it can be tested against real responses.
+    return setResponseSecurityHeaders(carryLocaleOnto(rewrite, intlResponse), nonce, policy);
   }
 
   return setResponseSecurityHeaders(intlResponse, nonce, policy);
