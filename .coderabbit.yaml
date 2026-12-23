@@ -1,0 +1,141 @@
+# .coderabbit.yaml — an extra reviewer for this repo, never a replacement for the merge gate.
+#
+# Why this file exists: the defects this repo keeps catching by hand are a small number of classes -
+# a translation key that does not exist in one catalogue, a money value that becomes a float, a
+# migration that loses its search_path pin, a route that forgets to check ownership, a card that
+# shows data it invented. Each of them is checkable from the diff, and none of them was caught by
+# anything that runs. This file turns generic review comments into checks for those classes.
+#
+# It is reviewed like code, because it changes what a reviewer looks at.
+#
+# The gate is unchanged: a peer's exact-head APPROVE plus 6/6 CI is what merges a PR. CodeRabbit is a
+# third opinion, and every one of its threads is answered or dismissed with a reason - that reply is
+# what teaches it.
+version: 2
+
+language: en-US
+
+reviews:
+  # AGENTS.md allows a CHANGES only for a bug, a security hole, a money-math error, a data-integrity
+  # risk or a missing test, and sends style to the linters. Everything below asks for one of those
+  # five, so a thread it opens is something this repo would block on anyway.
+  #
+  # Balanced feedback. `quiet` would drop most of what we want from an extra reviewer; `assertive`
+  # buries the real finding in style notes.
+  profile: chill
+
+  # This repository is under ten stars, so GitHub skips CodeRabbit's automatic reviews anyway. The
+  # trigger is manual and deliberate: the PR author comments `@coderabbitai review` when the PR opens
+  # and again at each new head after fixes (`@coderabbitai full review` for a large first pass). That
+  # keeps a review tied to a head instead of to a push, which is the same rule our own gate uses.
+  auto_review:
+    enabled: false
+
+  # No autofix. CodeRabbit committing a fix to the branch moves the head, and a moved head voids the
+  # exact-head peer review - the one rule this project has paid the most to learn. Fixes are made by
+  # the lane, in its own commit, and reviewed at the new head.
+  finishing_touches:
+    autofix:
+      enabled: false
+
+  high_level_summary: true
+  poem: false
+  review_status: true
+  sequence_diagrams: false
+
+  path_instructions:
+    # ── Migrations: the money and the pin ────────────────────────────────────────────────────────
+    - path: "supabase/migrations/**"
+      instructions: |
+        This repo has been broken twice by the same two things, so check both every time.
+
+        1. MONEY NEVER BECOMES A FLOAT. Amounts are numeric with a per-currency scale, and a value
+           that passes through a JS number or a JSON number loses that. Flag any new column, RPC or
+           jsonb field that stores an amount as a number rather than as numeric in SQL or text in
+           jsonb, and flag any test that asserts an amount through a path where a string and a number
+           render identically (`->>'amount'`), because that assertion cannot tell them apart. Ask for
+           `jsonb_typeof(...) = 'string'` on the value the writer actually produced.
+
+        2. EVERY FUNCTION KEEPS ITS search_path PIN. Any `CREATE OR REPLACE FUNCTION` that omits
+           `SET search_path TO 'public', 'pg_temp'` silently drops a pin installed by an earlier
+           migration. Flag it, and ask for the pin to be inside the body.
+
+        Also: a migration that changes behaviour needs a rollback in the same file, and a rollback
+        that restores function bodies should do it by their full definition so it can be compared
+        byte for byte. A migration that adds or changes a table needs its RLS policy and its grants
+        stated, not inherited by accident. A destructive change (drop, truncate, delete without a
+        where clause, a constraint added to a populated table) is a blocking comment, not a note.
+
+    # ── Server-side request handlers ─────────────────────────────────────────────────────────────
+    #
+    # There is no `app/api` in this repo: the server-side surfaces are route handlers
+    # (`app/**/route.ts` - the auth callback and signout today) and server actions
+    # (`app/**/*-actions.ts`). A rule pointed at a directory that does not exist is a rule that never
+    # runs, so the same ownership check is attached to the two paths that do.
+    - path: "app/**/route.ts"
+      instructions: |
+        Every handler authenticates the caller and checks that the caller owns or belongs to the row
+        it is about, before it does anything with it. A handler that reads `auth.uid()` and then acts
+        on an id from the request without an ownership check is a blocking comment. Service-role
+        clients bypass RLS by design: flag any use of one outside a route that has already established
+        the caller's right to the operation.
+
+        Errors should keep the shape the client reads - a code, not a prose message the UI has to
+        match. Do not suggest collapsing distinct refusals into one generic error.
+
+    - path: "app/**/*-actions.ts"
+      instructions: |
+        A server action is a public endpoint: check that it authenticates the caller and that the
+        caller owns or belongs to the row it acts on before it acts, exactly as a route handler must.
+        An action that takes an id from the client and acts on it without an ownership check is a
+        blocking comment, and so is a service-role client used outside a path that has already
+        established the caller's right to the operation. Errors keep the code the client branches on.
+
+    # ── Translations: the class this repo catches most often ────────────────────────────────────
+    - path: "messages/**"
+      instructions: |
+        English and Arabic are peers: a key added to one and not the other is a blocking comment, and
+        so is an Arabic value that is the English string copied over. Keys must keep the same nesting
+        path in both files, and ICU arguments (`{amount}`, `{name}`) must match in name and in count
+        between the two languages.
+
+        This repo has no `getMessageFallback`, so a key that does not exist renders as its own path to
+        the user - and in an `aria-label` it becomes the accessible name. Treat a removed or renamed
+        key as a breaking change: ask for every caller to be shown, not asserted.
+
+    # ── UI: what the user actually sees ─────────────────────────────────────────────────────────
+    - path: "app/**/*.tsx"
+      instructions: |
+        Check the things a screenshot would show and a type checker cannot:
+
+        - A translation key used here must exist in BOTH catalogues, under the namespace the component
+          actually scopes its translator to. A key asked for through the wrong namespace is the defect
+          class this repo has hit three times in one day.
+        - A colour used as text or as a background must be a token the theme defines for that theme. A
+          Tailwind colour class the theme does not define compiles to nothing at all: no background,
+          unreadable label, and it fails identically in both themes.
+        - Right-to-left: Arabic is a first-class locale. Numbers, handles and parentheses inside an
+          Arabic sentence need direction handling (`dir`, `bdi`); a Latin run inside RTL text can
+          mirror.
+        - A card or a row shows only data that exists. Flag a placeholder, a fabricated count, a
+          generated avatar or a made-up tagline as if it were real.
+        - A destructive action's confirmation must identify its target by something unique - a handle,
+          an amount and a direction - not by a display name that can repeat, and not by nothing.
+        - A disabled primary button must say why beside it, not only inside the field that blocks it.
+
+    # ── Tests ───────────────────────────────────────────────────────────────────────────────────
+    - path: "tests/**"
+      instructions: |
+        A test that would pass on the broken code is worse than no test, because it is counted. For any
+        test that asserts a user-visible outcome, ask what mutation would make it fail and whether the
+        assertion would notice: asserting a status rather than the rendered text, asserting a catalogue
+        value rather than what the component rendered, or mocking the very function whose behaviour is
+        under test are all this failure.
+
+        A test whose name promises both languages must render both languages; reading the other
+        catalogue out of JSON and asserting on the string is not rendering it, and it is the shape
+        that let a claim about Arabic rendering stand while the component was only ever rendered in
+        English.
+
+chat:
+  auto_reply: true
