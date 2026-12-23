@@ -14,6 +14,7 @@ import { createClient } from "@/lib/supabase/client";
 import { QrCode, Settings, Receipt, Handshake } from "lucide-react";
 import { ExportButton } from "@/components/export-button";
 import type { GroupExportData } from "@/lib/export-shared";
+import { directionFor } from "@/lib/direction";
 
 // ── Hooks ─────────────────────────────────────────
 import {
@@ -232,7 +233,7 @@ export default function GroupDetailsPage() {
           // #498: the Radix Root defaults to ltr, so the tab strip and every panel under it laid out
           // LTR in Arabic while the page header above them was RTL. Passing the page direction here
           // fixes the strip and the panels together, and the arrow keys with them.
-          dir={locale === "ar" ? "rtl" : "ltr"}
+          dir={directionFor(locale)}
           className="w-full"
         >
           <TabsList className="mt-4">
