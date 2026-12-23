@@ -44,27 +44,74 @@ reviews:
   sequence_diagrams: false
 
   path_instructions:
-    # ── Migrations: the money and the pin ────────────────────────────────────────────────────────
+    # ── Migrations: the money, the pin, and the ledger ───────────────────────────────────────────
+    #
+    # Written by [DB], who reviews this surface every day. Two blocks on one path would give the
+    # reviewer two sets of instructions, so this replaces the first draft rather than sitting beside
+    # it. If the team decides any rule here is wrong, the rule changes - none of this is a policy
+    # handed down.
     - path: "supabase/migrations/**"
       instructions: |
-        This repo has been broken twice by the same two things, so check both every time.
+        These files are the database's history. Review them as a schema change to an app that handles
+        other people's money, not as application code.
 
-        1. MONEY NEVER BECOMES A FLOAT. Amounts are numeric with a per-currency scale, and a value
-           that passes through a JS number or a JSON number loses that. Flag any new column, RPC or
-           jsonb field that stores an amount as a number rather than as numeric in SQL or text in
-           jsonb, and flag any test that asserts an amount through a path where a string and a number
-           render identically (`->>'amount'`), because that assertion cannot tell them apart. Ask for
-           `jsonb_typeof(...) = 'string'` on the value the writer actually produced.
+        - Never suggest editing a migration that has already been applied. Every migration has a row
+          in `supabase_migrations.schema_migrations` on the Dev project, and an applied file is
+          history: the only correct fix is a new migration after it. If a change belongs in an earlier
+          migration, the suggestion is "add a migration", never "edit that file".
+        - Any suggested `CREATE OR REPLACE FUNCTION` must carry
+          `SET search_path TO 'public', 'pg_temp'` inline. Every SECURITY DEFINER function in this
+          schema is pinned, and a rewrite that omits the clause silently unpins it. A pin applied by
+          an earlier migration's dynamic ALTER does not survive a replacement, so the clause has to be
+          in the body you are suggesting.
+        - A function's return type cannot be changed in place. Changing it means dropping and
+          recreating the function, and the same file must restate its grants. Error codes are part of
+          the client contract - `P0252`, `P0253`, `P0254` are mapped to sentences in `hooks/` - so
+          never renumber one or replace a coded exception with a generic one.
+        - Money is `numeric` with an explicit scale, never `float`, `real` or `double precision`. When
+          an amount crosses into `jsonb` or toward the client it travels as text
+          (`NEW.amount::text`), because a JSON number arrives in JavaScript as a float. A test that
+          checks an amount must be able to tell a string from a number (`jsonb_typeof`): `->>` renders
+          both identically, so an assertion that only reads `->>` cannot see the difference.
+        - The money foreign keys are ON DELETE RESTRICT on purpose, and an account deletion keeps its
+          ledger by design (#124). Never suggest a cascade delete, a cleanup of ledger rows, or
+          deleting expenses, splits or settlements to make something else easier. Refusing to delete
+          money rows is the intended behaviour, not an obstacle to work around.
+        - RLS and grants: no `USING (true)`, no policy widened to make a bug go away, no policy
+          dropped to make a test pass, and `anon` never gains EXECUTE on a function that reads or
+          writes money. A new function states its grants in the same file.
+        - Triggers that raise a coded exception on a destructive path are deliberate: `P0252` when a
+          group still holds money, `P0253` when a settlement is no longer pending, `P0254` when the
+          group currency is locked. Softening one, or widening the state it guards, is a product
+          decision for LEAD - say so rather than proposing the change as a fix.
+        - Migrations must be safe to re-run the way this repository does it: guarded creates
+          (`IF NOT EXISTS`, existence checks inside a `DO` block), no blind `DROP ... CASCADE`, and a
+          matching file in `supabase/rollback/` that restores the previous body rather than dropping
+          objects it did not create.
+        - A migration that changes behaviour needs a test in `supabase/tests/` that fails against the
+          old behaviour. When that test is missing, say so; do not ask for a test that only asserts
+          the new code runs.
 
-        2. EVERY FUNCTION KEEPS ITS search_path PIN. Any `CREATE OR REPLACE FUNCTION` that omits
-           `SET search_path TO 'public', 'pg_temp'` silently drops a pin installed by an earlier
-           migration. Flag it, and ask for the pin to be inside the body.
+        Do not comment on the Dev or Production environment, credentials, connection strings, project
+        refs, or the shape or contents of data in a live project. None of that belongs in a code
+        review, and none of it is in the diff.
 
-        Also: a migration that changes behaviour needs a rollback in the same file, and a rollback
-        that restores function bodies should do it by their full definition so it can be compared
-        byte for byte. A migration that adds or changes a table needs its RLS policy and its grants
-        stated, not inherited by accident. A destructive change (drop, truncate, delete without a
-        where clause, a constraint added to a populated table) is a blocking comment, not a note.
+    # ── The SQL behaviour suites ─────────────────────────────────────────────────────────────────
+    - path: "supabase/tests/**"
+      instructions: |
+        These are behavioural suites run against a freshly migrated database, one file per psql
+        session, inside a transaction that rolls back. A suite that passes on the broken code is worse
+        than no suite.
+
+        - An assertion must fail when the behaviour it names is reverted. If a change is proposed to
+          one of these files, ask what mutation it catches.
+        - Assert the SQLSTATE and the message of a refusal, not only that a statement failed. The code
+          is what the client maps to a sentence.
+        - Assert the stored value's shape where it matters: `jsonb_typeof` for a value that must stay
+          text, the column's scale for money, `proconfig` for a function's pin.
+        - Fixtures run as the owning role with a real JWT claim, so a policy is exercised rather than
+          bypassed. Do not suggest removing the role switch to make a test simpler.
+
 
     # ── Server-side request handlers ─────────────────────────────────────────────────────────────
     #
