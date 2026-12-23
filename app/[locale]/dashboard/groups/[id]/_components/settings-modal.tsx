@@ -205,7 +205,11 @@ export function SettingsModal({
                     : t("settleFirstOwe", { amount: formatStoredAmount(Math.abs(myNetBalance), group.currency, locale) })}
                 </p>
               </div>
-            ) : (
+            ) : leaveError ? null : (
+              // #485 review: this sentence and a refusal cannot both be true. When the server has just
+              // refused the leave, the gate said settled and the server said otherwise, so keeping "you
+              // can leave this group" above the alert gives the reader two answers, the wrong one first.
+              // The alert carries the reason; the settled sentence steps aside for it.
               <p className="mb-4 text-xs text-text-secondary">
                 {t("canLeave")}
               </p>

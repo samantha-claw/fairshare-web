@@ -177,6 +177,10 @@ describe("#480 the leave refusal says the sentence, not the key path", () => {
     // while the person is still reading it, so the sentence must be the alert's own text.
     const alert = await inlineAlert();
     expect(alert.textContent).toBe(catalog.groupSettings.settleFirst);
+    // #485 review: the settled sentence and the refusal cannot both be on screen. Before the click the
+    // modal says "you can leave"; once the server refuses, that sentence has to step aside, or the
+    // reader gets the wrong answer first and the alert second.
+    expect(screen.queryByText(catalog.groupSettings.canLeave)).toBeNull();
     // The defect: the toast carried the path instead of the sentence.
     expect(screen.queryByText("toasts.groupSettings.settleFirst")).toBeNull();
     expect(screen.queryByText("groupSettings.settleFirst")).toBeNull();
@@ -205,6 +209,9 @@ describe("#480 the leave refusal says the sentence, not the key path", () => {
       .queryAllByRole("alert")
       .filter((node) => !node.closest('[role="region"]'));
     expect(inline).toHaveLength(0);
+    // An unexpected failure says nothing about the balance, so the settled sentence stays: only a
+    // refusal displaces it.
+    expect(screen.getByText(catalog.groupSettings.canLeave)).toBeTruthy();
   });
 
   it("shows the Arabic sentence in Arabic, from the Arabic catalogue", async () => {
