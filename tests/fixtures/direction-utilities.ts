@@ -44,6 +44,11 @@ const FAMILIES: Family[] = [
   { pattern: /^text-(?:left|right)$/, names: "text alignment on one side" },
   { pattern: /^border-[lr](?:-|$)/, names: "border on one side" },
   { pattern: /^rounded-[lr](?:-|$)/, names: "corner rounding on one side" },
+  // #529: the four corner radii are the same defect one corner further in. `rounded-tl` is physical in
+  // exactly the way `rounded-l` is, and the guard could not name it, so a sweep that converted a
+  // bracket's border left its radius behind and passed. `rounded-t`/`rounded-b` are not sides and must
+  // stay silent, as must the logical `rounded-s`/`rounded-e` and `rounded-ss`/`se`/`es`/`ee`.
+  { pattern: /^rounded-(?:tl|tr|bl|br)(?:-|$)/, names: "corner rounding on one side" },
 ];
 
 /** The class attributes and helpers this repo builds class strings with. */

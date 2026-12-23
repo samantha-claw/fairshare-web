@@ -115,9 +115,23 @@ describe("#502 the reader reads classes, not substrings", () => {
   it("does not match a longer utility that merely starts with one", () => {
     const found = scan(
       "components/probe.tsx",
-      `export const A = () => <div className="rounded-lg rounded-tl-md border-ring text-balance" />;`
+      `export const A = () => <div className="rounded-lg rounded-t-md border-ring text-balance" />;`
     );
     expect(found).toEqual([]);
+  });
+
+  // #529: the corner radii name a side the same way the edges do. `rounded-t`/`rounded-b` are not sides,
+  // and the logical forms are what a fixed corner looks like, so neither may be caught.
+  it("matches the four physical corner radii and nothing that merely starts like one", () => {
+    const found = scan(
+      "components/probe.tsx",
+      `export const A = () => (
+        <div className="rounded-tl-lg rounded-tr-md rounded-bl rounded-br-sm rounded-t rounded-b rounded-lg rounded-s rounded-e rounded-ss-lg rounded-se-lg rounded-es-lg rounded-ee-lg" />
+      );`
+    );
+    expect(found.map((hit) => hit.token).sort()).toEqual(
+      ["rounded-bl", "rounded-br-sm", "rounded-tl-lg", "rounded-tr-md"].sort()
+    );
   });
 
   it("does not match a class name embedded in another word, or a comment", () => {
@@ -161,5 +175,12 @@ describe("#502 the reader reads classes, not substrings", () => {
     expect(physicalDirectionUtility("text-start")).toBeNull();
     expect(physicalDirectionUtility("pl-10")).toBe("padding or margin on one side");
     expect(physicalDirectionUtility("right-1/2")).toBe("inset on one side");
+    expect(physicalDirectionUtility("rounded-tl-lg")).toBe("corner rounding on one side");
+    expect(physicalDirectionUtility("rounded-br")).toBe("corner rounding on one side");
+    expect(physicalDirectionUtility("rounded-t")).toBeNull();
+    expect(physicalDirectionUtility("rounded-b")).toBeNull();
+    expect(physicalDirectionUtility("rounded-s")).toBeNull();
+    expect(physicalDirectionUtility("rounded-e")).toBeNull();
+    expect(physicalDirectionUtility("rounded-ss-lg")).toBeNull();
   });
 });
