@@ -113,7 +113,7 @@ export function GroupActivityFeed({
   return (
     <section>
       <div className="mb-3 flex items-center gap-2">
-        <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-50">
+        <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-50 dark:bg-indigo-500/15">
           <Zap className="h-3.5 w-3.5 text-text-primary" />
         </div>
         <h3 className="text-sm font-bold text-text-primary">{t("title")}</h3>
