@@ -146,7 +146,7 @@ function SearchUserCard({
               whileTap={{ scale: 0.98 }}
               onClick={() => outgoingId && onCancelRequest(outgoingId)}
               disabled={isCancelling}
-              className="cursor-pointer py-2.5 px-4 rounded-xl font-semibold text-sm transition-all duration-200 border border-amber-500/50 bg-amber-500/10 text-amber-600 hover:border-negative hover:bg-negative-bg hover:text-negative disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+              className="cursor-pointer py-2.5 px-4 rounded-xl font-semibold text-sm transition-all duration-200 border border-amber-500/50 bg-surface-2 text-amber-700 dark:text-amber-300 hover:border-negative hover:bg-negative-bg hover:text-negative disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
             >
               {isCancelling ? (
                 <>

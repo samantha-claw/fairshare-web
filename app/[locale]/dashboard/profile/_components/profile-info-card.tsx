@@ -70,7 +70,7 @@ export function ProfileInfoCard({ profile }: ProfileInfoCardProps) {
 
         {/* Joined Date */}
         <div className="flex items-center gap-3 rounded-2xl bg-surface-2/50 p-3.5">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-50 text-amber-600">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-50 text-amber-700">
             <CalendarDays className="h-5 w-5" />
           </div>
           <div>
