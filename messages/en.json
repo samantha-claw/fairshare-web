@@ -534,7 +534,7 @@
     "currencyLocked": "The currency cannot change while this group holds any expenses or settlements. Delete them all and it opens again.",
     "currencyHelp": "Every expense and settlement in this group is recorded in this currency.",
     "currencyTitle": "Change currency",
-    "deleteWarning": "Deleting this group will permanently remove all expenses, settlements, and member data. This action cannot be undone.",
+    "deleteWarning": "Deleting this group removes the group and its member list. Expenses and settlements are not deleted with it, so a group that still holds any cannot be deleted at all. Delete or settle them first.",
     "typeToConfirm": "Type \"{name}\" to confirm:",
     "deleting": "Deleting\u2026",
     "deletePermanently": "Delete Group Permanently",

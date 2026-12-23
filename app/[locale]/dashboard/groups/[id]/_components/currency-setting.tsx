@@ -12,7 +12,6 @@ import { useCallback, useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { createClient } from "@/lib/supabase/client";
 import { CURRENCIES } from "@/lib/currencies";
-import { useRouter } from "@/i18n/navigation";
 
 /** The guard's refusal code, raised by `change_group_currency` when a row lands between read and write. */
 const LOCKED_CODE = "P0254";
@@ -35,11 +34,16 @@ export function setUnlessCancelled<T>(
 interface CurrencySettingProps {
     groupId: string;
     currency: string;
+    /**
+     * Called once a change is accepted, so the page that owns the group re-reads it. #472: that page is a
+     * client component (`useGroupData`), so `router.refresh()` re-renders server components and leaves
+     * the header and this select on the old code. Only the hook's own refetch updates what is on screen.
+     */
+    onChanged?: () => void;
 }
 
-export function CurrencySetting({ groupId, currency }: CurrencySettingProps) {
+export function CurrencySetting({ groupId, currency, onChanged }: CurrencySettingProps) {
     const t = useTranslations("groupSettings");
-    const router = useRouter();
     // Four states, because "disabled" has three different reasons and the sentence has to match the
     // one that applies: still checking, open, locked by the database, or unknown because the read (or
     // the client behind it) failed. Reusing the locked sentence for "unknown" would assert a database
@@ -111,7 +115,9 @@ export function CurrencySetting({ groupId, currency }: CurrencySettingProps) {
         }
 
         await readLock();
-        router.refresh();
+        // #472: the page owns the group row, so it is the one that has to re-read it. Refreshing the
+        // router here re-rendered server components this page does not use and left the screen stale.
+        onChanged?.();
     };
 
     const disabled = lockState !== "open" || saving;

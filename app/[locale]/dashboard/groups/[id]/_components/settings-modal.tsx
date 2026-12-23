@@ -19,9 +19,13 @@ interface SettingsModalProps {
   deleteConfirmText: string;
   onDeleteConfirmTextChange: (text: string) => void;
   deletingGroup: boolean;
+  /** #473: the sentence the last delete attempt was refused with, shown beside the control. */
+  deleteError?: string | null;
   leavingGroup: boolean;
   onDeleteGroup: () => void;
   onLeaveGroup: () => void;
+  /** #472: the currency change is saved here but owned by the page, which is what re-reads the group. */
+  onCurrencyChanged?: () => void;
 }
 
 export function SettingsModal({
@@ -35,9 +39,11 @@ export function SettingsModal({
   deleteConfirmText,
   onDeleteConfirmTextChange,
   deletingGroup,
+  deleteError,
   leavingGroup,
   onDeleteGroup,
   onLeaveGroup,
+  onCurrencyChanged,
 }: SettingsModalProps) {
   const t = useTranslations("groupSettings");
   const tGroups = useTranslations("groups");
@@ -96,7 +102,7 @@ export function SettingsModal({
         </div>
 
         {isOwner ? (
-          <CurrencySetting groupId={group.id} currency={group.currency} />
+          <CurrencySetting groupId={group.id} currency={group.currency} onChanged={onCurrencyChanged} />
         ) : null}
 
         {isOwner ? (
@@ -131,6 +137,14 @@ export function SettingsModal({
               placeholder={group.name}
               className="mb-3 w-full rounded-lg border border-border bg-surface p-2.5 text-sm text-text-primary placeholder:text-text-tertiary focus:border-negative focus:outline-none focus:ring-1 focus:ring-negative"
             />
+            {deleteError ? (
+              <p
+                role="alert"
+                className="mb-3 rounded-lg border border-negative/40 bg-negative/10 p-2.5 text-xs font-medium text-negative"
+              >
+                {deleteError}
+              </p>
+            ) : null}
             <Button
               variant="danger"
               onClick={onDeleteGroup}

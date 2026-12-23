@@ -13,15 +13,11 @@ const h = vi.hoisted(() => ({
     lockError: null as { code?: string; message?: string } | null,
     saveError: null as { code?: string; message?: string } | null,
     rpc: vi.fn(),
-    refresh: vi.fn(),
+    changed: vi.fn(),
 }));
 
 vi.mock("@/lib/supabase/client", () => ({
     createClient: () => ({ rpc: h.rpc }),
-}));
-vi.mock("@/i18n/navigation", () => ({
-    useRouter: () => ({ refresh: h.refresh, replace: vi.fn(), push: vi.fn() }),
-    Link: "a",
 }));
 vi.mock("next-intl", () => ({
     useTranslations: () => (key: string, values?: Record<string, string>) =>
@@ -34,7 +30,7 @@ beforeEach(() => {
     h.locked = true;
     h.lockError = null;
     h.saveError = null;
-    h.refresh.mockClear();
+    h.changed.mockClear();
     h.rpc.mockReset();
     h.rpc.mockImplementation(async (name: string) => {
         if (name === "group_currency_locked") {
@@ -70,7 +66,7 @@ describe("#435 the currency control follows the database's lock", () => {
         // The read says unlocked, the write is refused because a row landed in between.
         h.locked = false;
         h.saveError = { code: "P0254", message: "P0254: the group holds money" };
-        render(<CurrencySetting groupId="g1" currency="USD" />);
+        render(<CurrencySetting groupId="g1" currency="USD" onChanged={h.changed} />);
 
         await waitFor(() => expect(select().disabled).toBe(false));
 
@@ -82,7 +78,7 @@ describe("#435 the currency control follows the database's lock", () => {
         await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("currencyLockedRace"));
         await waitFor(() => expect(select().disabled).toBe(true));
         expect(h.rpc).toHaveBeenCalledWith("change_group_currency", { _group_id: "g1", _currency: "EGP" });
-        expect(h.refresh).not.toHaveBeenCalled();
+        expect(h.changed).not.toHaveBeenCalled();
     });
 
     it("describes the field by the visible sentence, not by a hidden copy", async () => {
@@ -108,12 +104,12 @@ describe("#435 the currency control follows the database's lock", () => {
         expect(target?.textContent).toBe("currencyLocked");
     });
 
-    it("refreshes once on a successful change", async () => {
-        // The success path: an unlocked read, a save that is accepted, and the page told to reload so
-        // the new currency shows. Without the refresh the control would sit on the old code until the
-        // next navigation, which is the kind of half-done write a reviewer should not have to spot.
+    it("asks the page that owns the group to re-read it, once, on a successful change", async () => {
+        // #472: the success path tells the page, because the page is what holds the group row - this
+        // control only holds the answer to the lock. A router refresh here re-rendered server components
+        // the page does not use and left the header and this select on the old code.
         h.locked = false;
-        render(<CurrencySetting groupId="g1" currency="USD" />);
+        render(<CurrencySetting groupId="g1" currency="USD" onChanged={h.changed} />);
 
         await waitFor(() => expect(select().disabled).toBe(false));
 
@@ -121,7 +117,7 @@ describe("#435 the currency control follows the database's lock", () => {
         select().value = "EGP";
         select().dispatchEvent(new Event("change", { bubbles: true }));
 
-        await waitFor(() => expect(h.refresh).toHaveBeenCalledTimes(1));
+        await waitFor(() => expect(h.changed).toHaveBeenCalledTimes(1));
         expect(h.rpc).toHaveBeenCalledWith("change_group_currency", { _group_id: "g1", _currency: "EGP" });
         expect(screen.queryByRole("alert")).toBeNull();
     });

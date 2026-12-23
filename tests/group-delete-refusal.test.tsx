@@ -100,6 +100,7 @@ function GroupSurface() {
       deleteConfirmText={settings.deleteConfirmText}
       onDeleteConfirmTextChange={settings.setDeleteConfirmText}
       deletingGroup={settings.deletingGroup}
+      deleteError={settings.deleteError}
       leavingGroup={settings.leavingGroup}
       onDeleteGroup={settings.handleDeleteGroup}
       onLeaveGroup={settings.handleLeaveGroup}
@@ -167,7 +168,9 @@ describe("#240 group delete, as the user sees it", () => {
 
     await deleteThroughTheModal();
 
-    await waitFor(() => expect(screen.getByText("groupSettings.deleteBlockedByMoney")).toBeTruthy());
+    // #473: inline, beside the control, not a toast that disappears before it can be acted on.
+    const alert = await waitFor(() => screen.getByRole("alert"));
+    expect(alert.textContent).toBe("groupSettings.deleteBlockedByMoney");
     // The generic failure would read as a bug; this is a refusal with a reason.
     expect(screen.queryByText("groupSettings.deleteFailed")).toBeNull();
     expect(h.replace).not.toHaveBeenCalled();
@@ -179,7 +182,7 @@ describe("#240 group delete, as the user sees it", () => {
     await deleteThroughTheModal();
 
     await waitFor(() =>
-      expect(screen.getByText("groupSettings.deleteBlockedByMoneyNoCounts")).toBeTruthy()
+      expect(screen.getByRole("alert").textContent).toBe("groupSettings.deleteBlockedByMoneyNoCounts")
     );
     expect(screen.queryByText("groupSettings.deleteFailed")).toBeNull();
     expect(h.replace).not.toHaveBeenCalled();
@@ -206,6 +209,37 @@ describe("#240 group delete, as the user sees it", () => {
     // is a claim the code cannot make either.
     expect(value).not.toMatch(/still there|still exists|لا تزال موجودة|لا يزال موجود/i);
     expect(value).toMatch(/refresh|حدّث/i);
+  });
+
+  it.each(["en", "ar"])("says in the %s copy what the delete does not remove", async (locale) => {
+    const { readFileSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const messages = JSON.parse(
+      readFileSync(join(process.cwd(), "messages", `${locale}.json`), "utf8")
+    );
+    const copy = messages.groupSettings.deleteWarning as string;
+
+    // #473: the old sentence promised the delete removes expenses, settlements and member data, which is
+    // the opposite of what the guard allows. It has to name what stays and say the group cannot be
+    // deleted while it holds any of it.
+    const words = locale === "en" ? [/expenses/i, /settlements/i, /cannot be deleted/i] : [/مصاريف/, /تسويات/, /لا يمكن حذف/];
+    for (const word of words) expect(copy, `${locale}: ${word}`).toMatch(word);
+    expect(copy, locale).not.toMatch(/remove all expenses|removes all expenses|جميع المصاريف/);
+  });
+
+  it("shows the refusal inline, next to the control, and not as a toast", async () => {
+    h.deleteResult = {
+      data: null,
+      error: { code: "P0252", details: "expenses=1 settlements=0", message: "This group still holds money" },
+    };
+
+    await deleteThroughTheModal();
+
+    const alert = await waitFor(() => screen.getByRole("alert"));
+    expect(alert.textContent).toBe("groupSettings.deleteBlockedByMoney");
+    // It sits inside the modal, under the delete control, so it survives the toast timeout.
+    const button = screen.getByText("deletePermanently");
+    expect(alert.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it.each(["en", "ar"])("has both messages in the %s catalog", async (locale) => {

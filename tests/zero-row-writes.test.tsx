@@ -129,7 +129,10 @@ describe("#240 a write that matched no row is not reported as done", () => {
     });
 
     expect(h.replace).not.toHaveBeenCalledWith("/dashboard");
-    expect(h.toastError).toHaveBeenCalledWith("groupSettings.deleteRefused");
+    // #473: a delete outcome is reported inline beside the Danger Zone control rather than as a toast
+    // that can expire before it is read. The hook exposes the sentence; the modal renders it.
+    expect(result.current.deleteError).toBe("groupSettings.deleteRefused");
+    expect(h.toastError).not.toHaveBeenCalled();
   });
 
 });
