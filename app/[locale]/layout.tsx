@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { DirectionProvider } from "@/components/direction-provider";
+import { directionFor } from "@/lib/direction";
 
 export async function generateMetadata({ params: { locale } }: { params: { locale: string } }): Promise<Metadata> {
   return {
@@ -24,6 +25,6 @@ export default function LocaleLayout({
   // its own stylesheet followed the page - the item text and the check indicator landed on opposite
   // sides, and the arrow keys moved the highlight the wrong way. One provider here is the fix for
   // every Select, including the next one; a `dir` prop per root would have to be remembered.
-  const dir = params.locale === "ar" ? "rtl" : "ltr";
+  const dir = directionFor(params.locale);
   return <DirectionProvider dir={dir}>{children}</DirectionProvider>;
 }
