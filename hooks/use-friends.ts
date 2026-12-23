@@ -415,9 +415,12 @@ type OutgoingRequestRow = {
 
   /* ── Remove Friend ───────────────────────────────────── */
 
-  async function handleRemoveFriend(friendId: string) {
+  async function handleRemoveFriend(friend: Friend) {
+    const friendId = friend.friend_id;
+    // #438: the confirm names the account. Two connections can share a display name, and this is the
+    // only place the user sees what the destructive button is about to remove.
     const confirmed = await toast.confirm(
-      t("friends.removeConfirmTitle"),
+      t("friends.removeConfirmTitle", { name: `@${friend.friend_username}` }),
       {
         confirmLabel: tc("remove"),
         cancelLabel: tc("cancel")

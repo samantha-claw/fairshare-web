@@ -421,7 +421,10 @@
     "editTitle": "Edit Expense",
     "addTitle": "Add Expense",
     "saving": "Saving...",
-    "saveChanges": "Save Changes"
+    "saveChanges": "Save Changes",
+    "submitNeedsCategory": "Choose a category to continue.",
+    "submitNeedsMember": "Select at least one member to continue.",
+    "submitNeedsCategoryAndMember": "Choose a category and at least one member to continue."
   },
   "expensesTab": {
     "splitBy": "Split by",
@@ -440,9 +443,6 @@
     "toggleMenu": "Toggle action menu"
   },
   "friendCard": {
-    "userTagline": "FairShare user",
-    "followers": "followers",
-    "following": "following",
     "viewProfile": "View Profile",
     "remove": "Remove"
   },
@@ -545,7 +545,8 @@
     "canLeave": "You can leave this group since your balance is settled. This action cannot be undone.",
     "settleFirstTitle": "Settle your balances first",
     "leaving": "Leaving\u2026",
-    "ownerCannotLeave": "The group owner cannot leave. Delete the group instead."
+    "ownerCannotLeave": "The group owner cannot leave. Delete the group instead.",
+    "unexpectedError": "Unexpected error. Please try again."
   },
   "groupActivity": {
     "title": "Group activity",
@@ -877,7 +878,8 @@
     "cancelRequest": "Cancel request",
     "keep": "Keep",
     "deleteExpenseTitle": "Delete \"{name}\"? This will recalculate all balances.",
-    "removeMemberTitle": "Remove {name} from the group?",
+    "removeMemberTitle": "Remove {name} (@{handle}) from the group?",
+    "removeMemberTitleHandleOnly": "Remove @{handle} from the group?",
     "rejectSettlementTitle": "Reject this settlement?",
     "cancelSettlementTitle": "Cancel this settlement request?"
   },
@@ -1265,7 +1267,7 @@
       "accepted": "Friend request accepted!",
       "declined": "Request declined.",
       "declineFailed": "Failed to decline request.",
-      "removeConfirmTitle": "Remove this friend?",
+      "removeConfirmTitle": "Remove {name}?",
       "removed": "Friend removed.",
       "removeFailed": "Failed to remove friend.",
       "acceptFailed2": "Failed to accept request.",

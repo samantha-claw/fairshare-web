@@ -421,7 +421,10 @@
     "receiptHint": "اضغط أو اسقط الصورة (تضغط تلقائياً)",
     "uploading": "جاري الرفع...",
     "notes": "ملاحظات",
-    "notesPlaceholder": "أضف أي تفاصيل إضافية (حد أقصى 500 حرف)"
+    "notesPlaceholder": "أضف أي تفاصيل إضافية (حد أقصى 500 حرف)",
+    "submitNeedsCategory": "اختر فئة للمتابعة.",
+    "submitNeedsMember": "اختر عضواً واحداً على الأقل للمتابعة.",
+    "submitNeedsCategoryAndMember": "اختر فئة وعضواً واحداً على الأقل للمتابعة."
   },
   "expensesTab": {
     "splitBy": "التقسيم حسب",
@@ -440,9 +443,6 @@
     "toggleMenu": "تبديل قائمة الإجراءات"
   },
   "friendCard": {
-    "userTagline": "مستخدم فير شير",
-    "followers": "متابعون",
-    "following": "يتابع",
     "viewProfile": "عرض الملف الشخصي",
     "remove": "إزالة"
   },
@@ -545,7 +545,8 @@
     "canLeave": "يمكنك مغادرة هذه المجموعة لأن رصيدك مُسوّى. لا يمكن التراجع عن هذا.",
     "settleFirstTitle": "سوِّ أرصدتك أولاً",
     "leaving": "جاري المغادرة…",
-    "ownerCannotLeave": "لا يمكن لمالك المجموعة المغادرة. احذف المجموعة بدلاً من ذلك."
+    "ownerCannotLeave": "لا يمكن لمالك المجموعة المغادرة. احذف المجموعة بدلاً من ذلك.",
+    "unexpectedError": "حدث خطأ غير متوقع. حاول مرة أخرى."
   },
   "groupActivity": {
     "title": "نشاط المجموعة",
@@ -877,7 +878,8 @@
     "cancelRequest": "إلغاء الطلب",
     "keep": "إبقاء",
     "deleteExpenseTitle": "حذف «{name}»؟ سيُعاد حساب جميع الأرصدة.",
-    "removeMemberTitle": "إزالة {name} من المجموعة؟",
+    "removeMemberTitle": "إزالة {name} (@{handle}) من المجموعة؟",
+    "removeMemberTitleHandleOnly": "إزالة @{handle} من المجموعة؟",
     "rejectSettlementTitle": "رفض هذه التسوية؟",
     "cancelSettlementTitle": "إلغاء طلب التسوية هذا؟"
   },
@@ -1265,7 +1267,7 @@
       "accepted": "تم قبول طلب الصداقة!",
       "declined": "تم رفض الطلب.",
       "declineFailed": "فشل رفض الطلب.",
-      "removeConfirmTitle": "إزالة هذا الصديق؟",
+      "removeConfirmTitle": "إزالة {name}؟",
       "removed": "تمت إزالة الصديق.",
       "removeFailed": "فشل إزالة الصديق.",
       "sendRequestFailed": "فشل إرسال طلب الصداقة.",

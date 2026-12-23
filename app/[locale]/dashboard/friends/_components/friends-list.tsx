@@ -15,7 +15,7 @@ import type { Friend } from "@/types/friend";
 interface FriendsListProps {
   friends: Friend[];
   loading: boolean;
-  onRemoveFriend: (friendId: string) => void;
+  onRemoveFriend: (friend: Friend) => void;
 }
 
 // ==========================================
