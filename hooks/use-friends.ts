@@ -419,8 +419,12 @@ type OutgoingRequestRow = {
     const friendId = friend.friend_id;
     // #438: the confirm names the account. Two connections can share a display name, and this is the
     // only place the user sees what the destructive button is about to remove.
+    // #497: `@` is a neutral character, so inside an Arabic sentence it takes the paragraph's
+    // direction and lands after the handle ("etuw@"). U+2066 / U+2069 isolate it as a left-to-right
+    // run, which is the job `<bdi dir="ltr">` does in JSX; the confirm title is a plain string, so it
+    // has to be the control characters.
     const confirmed = await toast.confirm(
-      t("friends.removeConfirmTitle", { name: `@${friend.friend_username}` }),
+      t("friends.removeConfirmTitle", { name: `\u2066@${friend.friend_username}\u2069` }),
       {
         confirmLabel: tc("remove"),
         cancelLabel: tc("cancel")
