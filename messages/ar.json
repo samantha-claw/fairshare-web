@@ -865,7 +865,7 @@
     "profile": "الملف الشخصي"
   },
     "usernameNotice": {
-    "title": "اسم المستخدم الخاص بك هو @{assigned}",
+    "title": "اسم المستخدم الخاص بك هو \u2066@{assigned}\u2069",
     "body": "كان «{typed}» محجوزًا بالفعل، لذلك تم تعيين هذا الاسم عند إنشاء حسابك. يمكنك تغييره من ملفك الشخصي.",
     "change": "تغيير اسم المستخدم",
     "dismiss": "إغلاق"
@@ -878,8 +878,8 @@
     "cancelRequest": "إلغاء الطلب",
     "keep": "إبقاء",
     "deleteExpenseTitle": "حذف «{name}»؟ سيُعاد حساب جميع الأرصدة.",
-    "removeMemberTitle": "إزالة {name} (@{handle}) من المجموعة؟",
-    "removeMemberTitleHandleOnly": "إزالة @{handle} من المجموعة؟",
+    "removeMemberTitle": "إزالة {name} (\u2066@{handle}\u2069) من المجموعة؟",
+    "removeMemberTitleHandleOnly": "إزالة \u2066@{handle}\u2069 من المجموعة؟",
     "rejectSettlementTitle": "رفض هذه التسوية؟",
     "cancelSettlementTitle": "إلغاء طلب التسوية هذا؟"
   },
@@ -1177,7 +1177,7 @@
     "copied": "تم النسخ!",
     "share": "مشاركة",
     "shareTitle": "{name} على FairShare",
-    "shareText": "تحقق من ملف @{username} على FairShare"
+    "shareText": "تحقق من ملف \u2066@{username}\u2069 على FairShare"
   },
   "sidebar": {
     "dashboard": "لوحة التحكم",
@@ -1258,7 +1258,7 @@
     },
     "friends": {
       "usernameRequired": "اسم المستخدم مطلوب لإرسال طلب.",
-      "requestSent": "تم إرسال الطلب إلى @{username}",
+      "requestSent": "تم إرسال الطلب إلى \u2066@{username}\u2069",
       "failedToSend": "فشل إرسال الطلب.",
       "unexpectedError": "حدث خطأ غير متوقع.",
       "cancelFailed": "فشل إلغاء الطلب.",
