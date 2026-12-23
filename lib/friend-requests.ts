@@ -32,12 +32,33 @@ export function indexIncomingRequests(
   return index;
 }
 
+/**
+ * #493 — the two events one `type` covers, read from `params.event`, which the triggers write
+ * (`20261223140000_notification_params.sql`). `null` means the row cannot be resolved: either it
+ * predates that migration, whose column defaults to `'{}'`, or its params are not an object.
+ *
+ * A row written before the migration can be EITHER event - the accepted notification existed long
+ * before `params` did - so an empty object is not "the sent one" and must not be read as one.
+ */
+export type FriendRequestEvent = "friend_request_sent" | "friend_request_accepted";
+
+export function friendRequestEvent(notification: { params?: unknown }): FriendRequestEvent | null {
+  const params = notification.params;
+  if (!params || typeof params !== "object") return null;
+  const event = (params as { event?: unknown }).event;
+  return event === "friend_request_sent" || event === "friend_request_accepted" ? event : null;
+}
+
 export function friendRequestAction(
-  notification: { type: string; actor_id: string | null },
+  notification: { type: string; actor_id: string | null; params?: unknown },
   index: ReadonlyMap<string, string>,
   requestsLoaded = true
 ): FriendRequestAction | null {
   if (notification.type !== "friend_request") return null;
+  // #493 — an accepted notification is an outcome, not a request to answer, and a row with no event
+  // cannot be told apart from one. Neither gets a button: the first would offer Accept and Decline
+  // under a sentence saying the request was already accepted, and the second would guess.
+  if (friendRequestEvent(notification) !== "friend_request_sent") return null;
   // #141 — an empty index means "not loaded yet" as well as "no pending rows". Until the pending
   // list has actually been read, the card must not claim the request is gone: a live request can
   // put its notification on screen a beat before the refetch that adds it to the index.
@@ -50,6 +71,8 @@ export interface FriendRequestNotification {
   id: string;
   type: string;
   actor_id: string | null;
+  /** #493: the row's `params` column, which carries `event` and the sentence's facts. */
+  params?: unknown;
 }
 
 // #141 — one request can carry more than one notification. A request that was declined and then
@@ -71,6 +94,16 @@ export function friendRequestActions(
   for (const notification of notifications) {
     if (notification.type !== "friend_request") continue;
     const sender = notification.actor_id;
+    const event = friendRequestEvent(notification);
+
+    // #493 — an accepted row, or one too old to carry an event, claims the sender without offering
+    // anything itself: whatever happened to that request, an older "sent" row must not offer buttons
+    // for it afterwards. It is resolved before the #141 check below, so it is never labelled stale -
+    // "request no longer pending" under a sentence saying the request was accepted is the defect.
+    if (event !== "friend_request_sent") {
+      if (sender) claimed.add(sender);
+      continue;
+    }
 
     if (sender && claimed.has(sender)) {
       actions.set(notification.id, { kind: "stale" });
