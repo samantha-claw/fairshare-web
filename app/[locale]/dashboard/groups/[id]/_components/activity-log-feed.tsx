@@ -5,6 +5,7 @@
 // ==========================================
 import { useLocale, useTranslations } from "next-intl";
 import { Clock, Zap } from "lucide-react";
+import { formatStoredAmount } from "@/lib/money";
 import type { ActivityLogRow, Member } from "@/types/group";
 
 // ==========================================
@@ -43,6 +44,22 @@ function field(metadata: Record<string, unknown> | null, key: string): string | 
   return typeof value === "string" && value.trim() ? value.trim() : null;
 }
 
+/**
+ * The amount a row stored, formatted in the row's own currency, or null when either part is missing.
+ *
+ * #450: the insert already writes `amount` and `currency` into `metadata`, so this reads what the row
+ * carries rather than joining anything. A row whose amount cannot be read exactly formats as a dash,
+ * and a dash is not worth a sentence - the caller falls back to the plain label instead.
+ */
+function rowAmount(metadata: Record<string, unknown> | null, locale: string): string | null {
+  const currency = field(metadata, "currency");
+  const amount = metadata?.amount;
+  if (!currency) return null;
+  if (typeof amount !== "number" && typeof amount !== "string") return null;
+  const formatted = formatStoredAmount(amount, currency, locale);
+  return formatted === "\u2014" ? null : formatted;
+}
+
 /** The name a member is shown under, in the order the rest of the app prefers. */
 function memberName(
   id: string | null,
@@ -79,24 +96,52 @@ export function GroupActivityFeed({
   function rowText(row: ActivityLogRow): string {
     if (!isKnownAction(row.action)) return t("fallback");
 
-    if (row.action !== "ownership_transferred") {
-      return t(ACTION_LABELS[row.action]);
+    // #450: the row already stores which expense and how much, and the generic label threw it away.
+    // Two expenses on the same day rendered as two identical lines, which is the one thing an
+    // activity log exists to prevent. A row missing either part falls through to the plain label
+    // rather than saying `Added "" for -`.
+    if (row.action === "expense_added" || row.action === "expense_deleted") {
+      const name = field(row.metadata, "expense_name");
+      const amount = rowAmount(row.metadata, locale);
+      if (name && amount) {
+        // Two literal calls rather than a key chosen at runtime: the catalogue guard (#494) can only
+        // check a key it can read in the source.
+        return row.action === "expense_added"
+          ? t("expenseAddedNamed", { name, amount })
+          : t("expenseDeletedNamed", { name, amount });
+      }
     }
 
-    // #252 writes both owners into the row, so it names them on its own. The member lists are only a
-    // fallback for a row written before `old_owner_display_name` existed, never the primary path.
-    const from =
-      field(row.metadata, "old_owner_display_name") ??
-      field(row.metadata, "old_owner_username") ??
-      memberName(field(row.metadata, "old_owner_id"), members, formerMembers) ??
-      t("someone");
-    const to =
-      field(row.metadata, "new_owner_display_name") ??
-      field(row.metadata, "new_owner_username") ??
-      memberName(field(row.metadata, "new_owner_id"), members, formerMembers) ??
-      t("someone");
+    // A currency change carries its own from/to (#435/#446). Without this it reads as "The group was
+    // updated", which is indistinguishable from any other group edit.
+    if (row.action === "group_updated") {
+      const from = field(row.metadata, "from");
+      const to = field(row.metadata, "to");
+      if (field(row.metadata, "field") === "currency" && from && to) {
+        return t("currencyChanged", { from, to });
+      }
+    }
 
-    return t("ownershipTransferred", { from, to });
+    if (row.action === "ownership_transferred") {
+      // #252 writes both owners into the row, so it names them on its own. The member lists are only
+      // a fallback for a row written before `old_owner_display_name` existed, never the primary path.
+      const from =
+        field(row.metadata, "old_owner_display_name") ??
+        field(row.metadata, "old_owner_username") ??
+        memberName(field(row.metadata, "old_owner_id"), members, formerMembers) ??
+        t("someone");
+      const to =
+        field(row.metadata, "new_owner_display_name") ??
+        field(row.metadata, "new_owner_username") ??
+        memberName(field(row.metadata, "new_owner_id"), members, formerMembers) ??
+        t("someone");
+
+      return t("ownershipTransferred", { from, to });
+    }
+
+    // One label path for every action that has nothing more to say, so the catalogue guard sees a
+    // single unresolvable key rather than one per branch.
+    return t(ACTION_LABELS[row.action]);
   }
 
   function rowDate(createdAt: string): string {

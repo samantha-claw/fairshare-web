@@ -566,7 +566,10 @@
     "settlementApproved": "A settlement was approved",
     "settlementRejected": "A settlement was rejected",
     "settlementDeleted": "A settlement was deleted",
-    "ownershipTransferred": "{from} transferred ownership of the group to {to}"
+    "ownershipTransferred": "{from} transferred ownership of the group to {to}",
+    "expenseAddedNamed": "Added \"{name}\" for {amount}",
+    "expenseDeletedNamed": "Deleted \"{name}\" ({amount})",
+    "currencyChanged": "Currency changed from {from} to {to}"
   },
   "groupTabs": {
     "overview": "Overview",
