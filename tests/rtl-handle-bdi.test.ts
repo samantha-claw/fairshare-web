@@ -260,7 +260,10 @@ describe("a handle interpolated into a translated sentence is isolated in source
 // what keeps an email address - `${local}@${domain}` - out of it: the character before that `@` is
 // the closing brace of an interpolation, not the start of a handle.
 const BOUND_TEMPLATE_HANDLE = /(?:^|[\s("'`]|\u2066|\\u2066)@\$\{[^}]*\}/;
-const BOUND_HANDLE = /(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*(?::[^=]+)?=\s*(.*)$/;
+// Global and anchored per statement rather than per line: `let a = 1; let handle = `@${u}`;` puts two
+// declarations on one line, and a single `exec` would record only the first. `[^;]*` stops the right
+// hand side at the statement boundary so the second declaration is read on its own.
+const BOUND_HANDLE = /(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*(?::[^=;]+)?=\s*([^;]*)/g;
 
 type BoundHandle = { name: string; line: number; isolated: boolean };
 
@@ -277,16 +280,32 @@ function boundHandles(source: string): BoundHandle[] {
   source.split("\n").forEach((text, index) => {
     const trimmed = text.trim();
     if (trimmed.startsWith("//") || trimmed.startsWith("*")) return;
-    const match = BOUND_HANDLE.exec(trimmed);
-    if (!match) return;
-    const [, name, right] = match;
-    if (!BOUND_TEMPLATE_HANDLE.test(right)) return;
-    found.push({ name, line: index + 1, isolated: ISOLATED_TEMPLATE.test(right) });
+    BOUND_HANDLE.lastIndex = 0;
+    let match: RegExpExecArray | null;
+    while ((match = BOUND_HANDLE.exec(trimmed)) !== null) {
+      const [, name, right] = match;
+      if (!BOUND_TEMPLATE_HANDLE.test(right)) continue;
+      found.push({ name, line: index + 1, isolated: ISOLATED_TEMPLATE.test(right) });
+    }
   });
   return found;
 }
 
-type PassedHandle = { path: string; line: number; text: string; binding: BoundHandle };
+type PassedHandle = {
+  path: string;
+  line: number;
+  text: string;
+  binding: BoundHandle;
+  /**
+   * #521: the call sits inside `<bdi dir="ltr">`, which does the isolating. The string then correctly
+   * carries no invisible characters, and flagging it would be a false positive - the direction that
+   * gets a sweep switched off rather than one that merely misses a site.
+   */
+  isolatedByElement: boolean;
+};
+
+/** The wrapper that isolates a run in the DOM, on the call's own line. */
+const BDI_LTR = /<bdi[^>]*dir="ltr"[^>]*>/;
 
 type ScanSource = { path: string; text: string };
 
@@ -299,9 +318,19 @@ function passedHandleSites(sources: ScanSource[]): PassedHandle[] {
       if (trimmed.startsWith("//") || trimmed.startsWith("*")) return [];
       if (!TRANSLATOR_CALL.test(trimmed)) return [];
       const used = bindings.filter((binding) => new RegExp(`\\b${binding.name}\\b`).test(trimmed));
-      return used.map((binding) => ({ path, line: index + 1, text: trimmed, binding }));
+      const isolatedByElement = BDI_LTR.test(trimmed);
+      return used.map((binding) => ({ path, line: index + 1, text: trimmed, binding, isolatedByElement }));
     });
   });
+}
+
+/**
+ * The one definition of an offender: a site whose handle is isolated neither in the string nor by the
+ * element around the call. The tree guard and the committed cases both read this, so a case cannot
+ * pass while the guard is broken.
+ */
+function offendingPassedHandles(sources: ScanSource[]): PassedHandle[] {
+  return passedHandleSites(sources).filter((site) => !site.binding.isolated && !site.isolatedByElement);
 }
 
 function handlesPassedToTranslators(): PassedHandle[] {
@@ -315,9 +344,9 @@ function handlesPassedToTranslators(): PassedHandle[] {
 
 describe("a handle bound to a name and passed into a translated sentence is isolated", () => {
   it("finds no unisolated binding in the tree today", () => {
-    const offenders = handlesPassedToTranslators()
-      .filter((site) => !site.binding.isolated)
-      .map((site) => `${site.path}:${site.line} ${site.text.slice(0, 90)}`);
+    const offenders = offendingPassedHandles(handlesPassedToTranslators()).map(
+      (site) => `${site.path}:${site.line} ${site.text.slice(0, 90)}`
+    );
     expect(offenders).toEqual([]);
   });
 
@@ -355,9 +384,7 @@ describe("a handle bound to a name and passed into a translated sentence is isol
 // shapes as committed cases, so reverting either fix turns the suite red instead of passing quietly.
 describe("the bound-handle rule fails on the shapes a reader can escape", () => {
   const offenders = (sources: ScanSource[]) =>
-    passedHandleSites(sources)
-      .filter((site) => !site.binding.isolated)
-      .map((site) => `${site.path}:${site.line}`);
+    offendingPassedHandles(sources).map((site) => `${site.path}:${site.line}`);
 
   it("fails on a binding with a type annotation", () => {
     const text = ["const handle: string = `@${u}`;", 't("friends.x", { name: handle });'].join("\n");
@@ -377,5 +404,37 @@ describe("the bound-handle rule fails on the shapes a reader can escape", () => 
   it("passes when the only binding of the name is isolated", () => {
     const text = ["const handle = `\\u2066@${u}\\u2069`;", 't("friends.x", { name: handle });'].join("\n");
     expect(offenders([{ path: "hooks/probe.ts", text }])).toEqual([]);
+  });
+});
+
+// ── The two gaps UI's probes found in #520, pinned so they stay closed ─────────────────────────
+// Both are the same class as the escapes above: a shape the reader could not see, or could not stop
+// seeing. The false positive comes first because that is the one that gets a sweep switched off.
+describe("the bound-handle rule reads a bdi wrapper, and every declaration on a line", () => {
+  const offenders = (sources: ScanSource[]) =>
+    offendingPassedHandles(sources).map((site) => `${site.path}:${site.line}`);
+
+  it("does not flag a call inside <bdi dir=\"ltr\">, which is already isolating", () => {
+    const text = [
+      "const handle = `@${u}`;",
+      'export const F = (u: string) => <bdi dir="ltr">{t("friends.x", { name: handle })}</bdi>;',
+    ].join("\n");
+    expect(offenders([{ path: "components/probe.tsx", text }])).toEqual([]);
+  });
+
+  it("still flags the same call when nothing wraps it", () => {
+    const text = [
+      "const handle = `@${u}`;",
+      'export const F = (u: string) => <p>{t("friends.x", { name: handle })}</p>;',
+    ].join("\n");
+    expect(offenders([{ path: "components/probe.tsx", text }])).toEqual(["components/probe.tsx:2"]);
+  });
+
+  it("reads a second declaration on the same line", () => {
+    const text = [
+      "let a = 1; let handle = `@${u}`;",
+      't("friends.x", { name: handle });',
+    ].join("\n");
+    expect(offenders([{ path: "hooks/probe.ts", text }])).toEqual(["hooks/probe.ts:2"]);
   });
 });
