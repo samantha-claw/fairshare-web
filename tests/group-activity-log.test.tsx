@@ -142,6 +142,56 @@ describe("#265 the group activity list renders what the row says", () => {
     expect(container.textContent).toContain("Someone transferred ownership of the group to Someone");
   });
 
+  // #450: the row already stores the expense's name and amount, and the feed rendered the generic
+  // label for both. Two expenses on the same day were two identical lines.
+  it("names the expense and the amount when the row carries them", () => {
+    const { container } = renderFeed([
+      row("expense_added", { expense_name: "Dinner", amount: 42.5, currency: "USD" }, "a"),
+      row("expense_added", { expense_name: "Taxi", amount: 12, currency: "USD" }, "b"),
+    ]);
+
+    const lines = [...container.querySelectorAll("li p:first-child")].map((el) => el.textContent);
+    expect(lines[0]).toBe('Added "Dinner" for $42.50');
+    expect(lines[1]).toBe('Added "Taxi" for $12.00');
+    // The assertion the issue is about: the two rows are distinguishable from each other.
+    expect(lines[0]).not.toBe(lines[1]);
+  });
+
+  it("names the expense and the amount on a deletion, in the row's own currency", () => {
+    const { container } = renderFeed([
+      row("expense_deleted", { expense_name: "Groceries", amount: 300, currency: "EGP" }),
+    ]);
+
+    expect(container.textContent).toContain("Deleted");
+    expect(container.textContent).toContain("Groceries");
+    // The currency comes from the row, not from a default: EGP is not the app's fallback code, so a
+    // sentence that read `$300.00` here would mean the row's currency was ignored.
+    expect(container.textContent).toContain("EGP");
+    expect(container.textContent).not.toContain("$");
+  });
+
+  it("names the old and new currency on a currency change", () => {
+    const { container } = renderFeed([
+      row("group_updated", { field: "currency", from: "USD", to: "EGP" }),
+    ]);
+
+    expect(container.textContent).toContain("Currency changed from USD to EGP");
+    expect(container.textContent).not.toContain("The group was updated");
+  });
+
+  it("keeps the plain label when the row is missing the name or the amount", () => {
+    // The two halves of a row that a migration or an older trigger could leave behind. A sentence
+    // reading `Added "" for —` is worse than the label it replaced.
+    const { container } = renderFeed([
+      row("expense_added", { expense_name: "Dinner" }, "no-amount"),
+      row("expense_deleted", { amount: 10, currency: "USD" }, "no-name"),
+      row("group_updated", { field: "name" }, "other-field"),
+    ]);
+
+    const lines = [...container.querySelectorAll("li p:first-child")].map((el) => el.textContent);
+    expect(lines).toEqual(["An expense was added", "An expense was deleted", "The group was updated"]);
+  });
+
   it("does not clip the sentence it renders", () => {
     // jsdom has no layout, so this cannot measure pixels; what it can do is refuse the two utilities
     // that made the transfer row clip before the new owner's name at phone width (#265 review). The
