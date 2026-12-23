@@ -54,10 +54,10 @@ const allowlisted = (hit: DirectionExpression) => expressionKey(hit) in KNOWN_DI
 
 describe("#513 every direction decision goes through directionFor", () => {
   // A guard that reads nothing passes for the same reason a clean tree does, and from the outside the
-  // two are indistinguishable. #519's reviewer broke the file filter and the suite stayed green,
-  // which is that failure mode exactly - so this asserts per directory rather than in total: one
-  // directory silently dropping out is the same blindness as all four, and it is what happens the
-  // next time someone edits SCAN_DIRS.
+  // two are indistinguishable. The file filter was narrowed in a review probe to demonstrate the hole,
+  // and the suite stayed green because nothing asserted that the scan had read any file - so this
+  // asserts per directory rather than in total: one directory silently dropping out is the same
+  // blindness as all four, and it is what happens the next time someone edits SCAN_DIRS.
   it("reads every directory in the scan set, so a green run is not a scan of nothing", () => {
     const silent = SCAN_DIRS.filter((dir) => (filesByDir.get(dir) ?? []).length === 0);
     expect(
