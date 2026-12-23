@@ -221,20 +221,54 @@ describe("#240 group delete, as the user sees it", () => {
 
     // #473: the foreign keys cascade, so a delete that goes through does remove the group's expenses,
     // settlements and member data - the original sentence was right about that. The trigger stops the
-    // delete entirely while any of them exist. Both statements are true at once, so the copy has to
-    // carry both, and this test rejects the wrong correction as well as the silence it started from.
+    // delete entirely while any of them exist. Both statements are true at once, so the copy carries
+    // both, and this rejects the wrong correction as well as the silence it started from.
     const removed = locale === "en"
       ? [/permanently removes/i, /expenses/i, /settlements/i, /member data/i, /cannot be undone/i]
       : [/يزيل نهائياً/, /مصاريفها/, /تسوياتها/, /بيانات أعضائها/, /لا يمكن التراجع/];
     const blocked = locale === "en" ? [/cannot be deleted/i] : [/لا يمكن حذف/];
     for (const word of [...removed, ...blocked]) expect(copy, `${locale}: ${word}`).toMatch(word);
 
-    // The claim I put in the first draft of this fix, which was false: that the delete leaves the
-    // money behind. Rejecting it here is what keeps a plausible-sounding correction from landing.
     const falseClaim = locale === "en"
       ? /(not deleted with it|never removes|does not delete expenses)/i
       : /(لا تُحذف المصاريف|لا يحذف المصاريف)/;
     expect(copy, `${locale}: false claim`).not.toMatch(falseClaim);
+  });
+
+  it.each(["en", "ar"])("names only advice that unblocks in the %s copy", async (locale) => {
+    const { readFileSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const messages = JSON.parse(
+      readFileSync(join(process.cwd(), "messages", `${locale}.json`), "utf8")
+    );
+    const copy = messages.groupSettings.deleteWarning as string;
+
+    // Settling does not unblock: `update_settlement_status` sets `status = 'completed'` and the row
+    // stays, while `guard_group_delete` counts settlement rows regardless of status. Advising someone
+    // to settle sends them to a dead end, so the copy may not say it.
+    expect(copy, `${locale}: settle advice`).not.toMatch(locale === "en" ? /\bsettle\b/i : /سوِّ|سوّ/);
+    // Transferring ownership and leaving is a database function with no caller in the app
+    // (`transfer_group_ownership` has no call site), so it is not advice the copy can give either.
+    expect(copy, `${locale}: transfer advice`).not.toMatch(
+      locale === "en" ? /transfer|leave the group/i : /نقل الملكية|اترك المجموعة/
+    );
+    // What does unblock, and only that.
+    const realPaths = locale === "en"
+      ? [/delete its expenses/i, /cancel its pending settlements/i]
+      : [/احذف مصاريفها/, /ألغِ تسوياتها المعلّقة/];
+    for (const path of realPaths) expect(copy, `${locale}: ${path}`).toMatch(path);
+  });
+
+  it("only names paths the app can actually take", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    // Every action the copy names has to exist as a call the app makes. Deleting an expense and
+    // cancelling a pending settlement both do; `transfer_group_ownership` does not, which is why the
+    // copy stopped naming it.
+    const expenses = readFileSync(join(process.cwd(), "hooks/group/use-group-expenses.ts"), "utf8");
+    const settlements = readFileSync(join(process.cwd(), "hooks/group/use-group-settlements.ts"), "utf8");
+    expect(expenses).toContain('supabase.rpc("delete_expense"');
+    expect(settlements).toContain('supabase.rpc("cancel_settlement"');
   });
 
   it("shows the refusal inline, next to the control, and not as a toast", async () => {
