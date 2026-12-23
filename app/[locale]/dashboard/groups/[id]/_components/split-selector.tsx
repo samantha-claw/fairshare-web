@@ -547,7 +547,7 @@ export function SplitTypeSelector({
       {/* #291: a value that did not parse is not saved, so the screen says so instead of leaving the
           row looking like it was accepted. */}
       {invalidRows.size > 0 && (
-        <p className="px-1 text-xs font-medium text-red-500">{t("invalidAmount")}</p>
+        <p className="px-1 text-xs font-medium text-text-danger">{t("invalidAmount")}</p>
       )}
 
       {/* ── 5) Summary Footer ── */}
@@ -577,7 +577,7 @@ export function SplitTypeSelector({
               <div className="h-6 w-px bg-border" />
               <div className="space-y-0.5 text-right">
                 <div className="text-text-tertiary">{t("remaining")}</div>
-                <div className="font-semibold text-red-500">
+                <div className="font-semibold text-text-danger">
                   {moneyText(totalAmount - validation.allocated, currency, locale)}
                 </div>
               </div>

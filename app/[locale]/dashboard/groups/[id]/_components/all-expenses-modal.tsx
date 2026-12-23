@@ -308,8 +308,8 @@ export function AllExpensesModal({
             </div>
           ) : fetchError && expenses.length === 0 ? (
             <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-5 text-center">
-              <p className="text-sm text-red-600">{fetchError}</p>
-              <p className="mt-1 text-xs text-red-500">
+              <p className="text-sm text-red-700">{fetchError}</p>
+              <p className="mt-1 text-xs text-red-700">
                 {t("retryHint")}
               </p>
             </div>
@@ -476,7 +476,7 @@ export function AllExpensesModal({
               {/* Error banner for load-more failures */}
               {fetchError && (
                 <div className="mt-2 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-center">
-                  <p className="text-sm text-red-600">{fetchError}</p>
+                  <p className="text-sm text-red-700">{fetchError}</p>
                 </div>
               )}
             </div>
