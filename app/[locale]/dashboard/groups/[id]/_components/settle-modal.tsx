@@ -103,14 +103,14 @@ export function SettleModal({
           <div>
             <label className="mb-1 block text-sm font-medium text-text-primary">{t("amount")}</label>
             <div className="relative">
-              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-text-tertiary">{currency}</span>
+              <span className="absolute start-3 top-1/2 -translate-y-1/2 text-sm text-text-tertiary">{currency}</span>
               <input
                 type="number"
                 required
                 step="0.01"
                 min="0.01"
                 placeholder="0.00"
-                className="w-full rounded-xl border border-border p-3 pl-14 font-mono text-lg focus:border-text-secondary focus:outline-none focus:ring-1 focus:ring-text-secondary"
+                className="w-full rounded-xl border border-border p-3 ps-14 font-mono text-lg focus:border-text-secondary focus:outline-none focus:ring-1 focus:ring-text-secondary"
                 value={settleAmount}
                 onChange={(e) => onAmountChange(e.target.value)}
               />

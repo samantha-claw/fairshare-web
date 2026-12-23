@@ -80,7 +80,7 @@ export function AddMemberModal({
         <div className="mb-4">
           <div className="relative">
             <svg
-              className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-tertiary"
+              className="absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-tertiary"
               fill="none"
               viewBox="0 0 24 24"
               strokeWidth={1.5}
@@ -97,13 +97,13 @@ export function AddMemberModal({
               placeholder={t("searchFriendsPlaceholder")}
               value={searchTerm}
               onChange={(e) => onSearchTermChange(e.target.value)}
-              className="block w-full rounded-lg border border-border bg-surface py-2.5 pl-10 pr-10 text-sm placeholder:text-text-tertiary shadow-sm focus:border-text-secondary focus:outline-none focus:ring-1 focus:ring-text-secondary"
+              className="block w-full rounded-lg border border-border bg-surface py-2.5 ps-10 pe-10 text-sm placeholder:text-text-tertiary shadow-sm focus:border-text-secondary focus:outline-none focus:ring-1 focus:ring-text-secondary"
               autoFocus
             />
             {searchTerm.trim() && (
               <button
                 onClick={() => onSearchTermChange("")}
-                className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-0.5 text-text-tertiary transition-colors hover:bg-surface-2 hover:text-text-secondary"
+                className="absolute end-3 top-1/2 -translate-y-1/2 rounded-full p-0.5 text-text-tertiary transition-colors hover:bg-surface-2 hover:text-text-secondary"
                 title={t("clearSearch")}
               >
                 <svg
@@ -226,7 +226,7 @@ export function AddMemberModal({
                   size="sm"
                   onClick={() => onAddMember(friend.friend_id)}
                   loading={addingMember === friend.friend_id}
-                  className="ml-3 shrink-0"
+                  className="ms-3 shrink-0"
                 >
                   {addingMember === friend.friend_id ? (
                     <Spinner className="h-3.5 w-3.5" />

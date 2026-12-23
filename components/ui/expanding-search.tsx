@@ -68,7 +68,7 @@ export function ExpandingSearchDock({
               animate={{ backdropFilter: "blur(12px)" }}
               className="relative flex items-center gap-2 overflow-hidden rounded-xl border border-border bg-surface/90 backdrop-blur-md"
             >
-              <div className="ml-3">
+              <div className="ms-3">
                 <Search className="h-4 w-4 text-text-tertiary" />
               </div>
               <input
@@ -77,7 +77,7 @@ export function ExpandingSearchDock({
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder={resolvedPlaceholder}
                 autoFocus
-                className="h-8 flex-1 bg-transparent pr-2 text-sm text-text-primary outline-none placeholder:text-text-tertiary"
+                className="h-8 flex-1 bg-transparent pe-2 text-sm text-text-primary outline-none placeholder:text-text-tertiary"
               />
               <motion.button
                 type="button"
@@ -86,7 +86,7 @@ export function ExpandingSearchDock({
                 animate={{ scale: 1 }}
                 whileHover={{ scale: 1.1 }}
                 whileTap={{ scale: 0.9 }}
-                className="mr-2 flex h-6 w-6 items-center justify-center rounded-md hover:bg-surface-2 transition-colors"
+                className="me-2 flex h-6 w-6 items-center justify-center rounded-md hover:bg-surface-2 transition-colors"
                 aria-label={t("closeSearch")}
               >
                 <X className="h-3.5 w-3.5 text-text-secondary" />

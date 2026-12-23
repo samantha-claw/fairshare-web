@@ -66,12 +66,12 @@ export function ShareProfileModal({
     <Modal isOpen={isOpen} onClose={onClose} title={t("title")} maxWidth="sm">
       {/* Header Gradient */}
       <div className="relative bg-gradient-to-br from-indigo-600 via-purple-600 to-indigo-800 px-6 pb-8 pt-6">
-        <div className="absolute -right-8 -top-8 h-32 w-32 rounded-full bg-surface/10 blur-xl" />
-        <div className="absolute -bottom-6 left-8 h-20 w-20 rounded-full bg-purple-400/20 blur-lg" />
+        <div className="absolute -end-8 -top-8 h-32 w-32 rounded-full bg-surface/10 blur-xl" />
+        <div className="absolute -bottom-6 start-8 h-20 w-20 rounded-full bg-purple-400/20 blur-lg" />
 
         <button
           onClick={onClose}
-          className="absolute right-4 top-4 rounded-xl bg-surface/15 p-1.5 text-white/80 backdrop-blur-sm transition-colors hover:bg-surface/25 hover:text-white"
+          className="absolute end-4 top-4 rounded-xl bg-surface/15 p-1.5 text-white/80 backdrop-blur-sm transition-colors hover:bg-surface/25 hover:text-white"
         >
           <X className="h-4 w-4" />
         </button>

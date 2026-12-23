@@ -80,12 +80,12 @@ export function ProfileHeader({
       {/* ── Banner Gradient ───────────────────────── */}
       <div className="relative h-48 overflow-hidden bg-gradient-to-br from-text-primary via-text-secondary to-border sm:h-56">
         {/* Decorative Elements */}
-        <div className="absolute -right-12 -top-12 h-48 w-48 rounded-full bg-surface/20 blur-3xl" />
-        <div className="absolute bottom-0 left-1/4 h-32 w-32 rounded-full bg-purple-400/20 blur-2xl" />
-        <div className="absolute left-1/2 top-1/3 h-24 w-24 -translate-x-1/2 rounded-full bg-surface/10 blur-2xl" />
+        <div className="absolute -end-12 -top-12 h-48 w-48 rounded-full bg-surface/20 blur-3xl" />
+        <div className="absolute bottom-0 start-1/4 h-32 w-32 rounded-full bg-purple-400/20 blur-2xl" />
+        <div className="absolute start-1/2 top-1/3 h-24 w-24 -translate-x-1/2 rtl:translate-x-1/2 rounded-full bg-surface/10 blur-2xl" />
 
         {/* Top Actions — Glassmorphism */}
-        <div className="absolute right-4 top-4 z-10 flex items-center gap-2">
+        <div className="absolute end-4 top-4 z-10 flex items-center gap-2">
           <button
             onClick={onShareProfile}
             className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-surface/10 px-4 py-2 text-sm font-medium text-white backdrop-blur-md transition-all duration-200 hover:bg-surface/20 active:scale-95"
@@ -130,7 +130,7 @@ export function ProfileHeader({
 
           {/* Online Indicator */}
           {isOwnProfile && (
-            <div className="absolute bottom-2 right-2 h-6 w-6 rounded-full border-4 border-white bg-emerald-500 shadow-sm" />
+            <div className="absolute bottom-2 end-2 h-6 w-6 rounded-full border-4 border-white bg-emerald-500 shadow-sm" />
           )}
         </div>
 

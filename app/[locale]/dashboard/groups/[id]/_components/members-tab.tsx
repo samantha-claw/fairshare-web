@@ -169,7 +169,7 @@ export function MembersTab({
 
               {/* Remove Button (Owner only) */}
               {isOwner && !isGroupOwner && (
-                <div className="absolute top-2 right-2 z-10">
+                <div className="absolute top-2 end-2 z-10">
                   <button
                     ref={(el) => {
                       triggerRefs.current[member.id] = el;
@@ -210,7 +210,7 @@ export function MembersTab({
                             setMenuOpenId(null);
                           }
                         }}
-                        className="absolute right-0 top-full mt-1 z-50 min-w-[120px] rounded-xl border border-border bg-surface p-1 shadow-lg"
+                        className="absolute end-0 top-full mt-1 z-50 min-w-[120px] rounded-xl border border-border bg-surface p-1 shadow-lg"
                       >
                         <button
                           ref={

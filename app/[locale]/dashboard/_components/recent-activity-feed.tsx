@@ -79,7 +79,7 @@ export function RecentActivityFeed({ expenses }: RecentActivityFeedProps) {
 
       <div className="relative space-y-1">
         {/* Timeline Line */}
-        <div className="absolute bottom-0 left-[15px] top-0 w-px bg-gradient-to-b from-gray-200 via-gray-100 to-transparent" />
+        <div className="absolute bottom-0 start-[15px] top-0 w-px bg-gradient-to-b from-gray-200 via-gray-100 to-transparent" />
 
         {expenses.map((expense, index) => {
           const dotColor = DOT_COLORS[index % DOT_COLORS.length];
