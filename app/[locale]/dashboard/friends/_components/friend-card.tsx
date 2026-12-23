@@ -5,7 +5,7 @@
 // ==========================================
 import { Link } from "@/i18n/navigation";
 import { motion } from "framer-motion";
-import { Check, Users, UserCheck, ArrowUpRight } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
 import { useTranslations } from "next-intl";
 import type { Friend } from "@/types/friend";
 
@@ -14,7 +14,7 @@ import type { Friend } from "@/types/friend";
 // ==========================================
 interface FriendCardProps {
   friend: Friend;
-  onRemove: (friendId: string) => void;
+  onRemove: (friend: Friend) => void;
 }
 
 // ==========================================
@@ -24,7 +24,11 @@ export function FriendCard({ friend, onRemove }: FriendCardProps) {
   const t = useTranslations("friendCard");
   const displayName = friend.friend_display_name || friend.friend_username;
   const avatarUrl = friend.friend_avatar_url;
-  const description = t("userTagline");
+  // #438: the handle is the one field that identifies the account, and this card is where a user
+  // picks which connection to remove. `profiles.username` is NOT NULL and unique (case-insensitively
+  // too), so it is always there to show - including when the display name is missing, which is when
+  // the card used to fall back to it and hide it among the rest of the name.
+  const handle = friend.friend_username ? `@${friend.friend_username}` : null;
 
   return (
     <motion.div
@@ -35,14 +39,24 @@ export function FriendCard({ friend, onRemove }: FriendCardProps) {
       transition={{ type: "spring", stiffness: 400, damping: 28, mass: 0.6 }}
       className="relative w-full aspect-[4/5] rounded-2xl border border-border/20 text-text-primary overflow-hidden shadow-lg cursor-pointer group backdrop-blur-sm"
     >
-      {/* Full Cover Image (Avatar) */}
-      <motion.img
-        src={avatarUrl || `https://api.dicebear.com/7.x/avataaars/svg?seed=${friend.friend_id}`}
-        alt={displayName}
-        className="absolute inset-0 w-full h-full object-cover"
-        whileHover={{ scale: 1.05 }}
-        transition={{ type: "spring", stiffness: 300, damping: 30 }}
-      />
+      {/* Full Cover Image (Avatar). With no stored avatar the card shows the initial rather than a
+          generated face: a dicebear portrait is invented identity on the card that decides who gets
+          removed (#438). */}
+      {avatarUrl ? (
+        <motion.img
+          src={avatarUrl}
+          alt={displayName}
+          className="absolute inset-0 w-full h-full object-cover"
+          whileHover={{ scale: 1.05 }}
+          transition={{ type: "spring", stiffness: 300, damping: 30 }}
+        />
+      ) : (
+        <div aria-hidden className="absolute inset-0 flex items-center justify-center bg-surface-2">
+          <span className="text-6xl font-black text-text-tertiary">
+            {displayName.charAt(0).toUpperCase()}
+          </span>
+        </div>
+      )}
 
       {/* Smooth Blur Overlay */}
       <div className="absolute inset-0 bg-gradient-to-t from-background/95 via-background/50 via-background/20 to-transparent" />
@@ -55,37 +69,21 @@ export function FriendCard({ friend, onRemove }: FriendCardProps) {
         transition={{ delay: 0.1, type: "spring", stiffness: 400, damping: 28 }}
         className="absolute bottom-0 left-0 right-0 p-5 space-y-3"
       >
-        {/* Name and Verification */}
+        {/* Name and the handle that identifies the account. The check badge and the follower counts
+            are gone: `Friend` carries no verification field, and the schema has no follow system at
+            all, so both were decoration standing in for identity data (#438). */}
         <div className="flex items-center gap-2">
           <h2 className="text-xl font-bold text-text-primary truncate">
             {displayName}
           </h2>
-          <motion.div
-            className="flex items-center justify-center w-5 h-5 rounded-full bg-text-primary text-background flex-shrink-0"
-            whileHover={{ scale: 1.1, rotate: 5 }}
-          >
-            <Check className="w-3 h-3" />
-          </motion.div>
         </div>
 
-        {/* Description */}
-        <p className="text-text-secondary text-sm leading-relaxed line-clamp-1">
-          {description}
-        </p>
-
-        {/* Stats */}
-        <div className="flex items-center gap-4 pt-1">
-          <div className="flex items-center gap-1.5 text-text-secondary">
-            <Users className="w-3.5 h-3.5" />
-            <span className="font-semibold text-text-primary text-sm">0</span>
-            <span className="text-xs">{t("followers")}</span>
-          </div>
-          <div className="flex items-center gap-1.5 text-text-secondary">
-            <UserCheck className="w-3.5 h-3.5" />
-            <span className="font-semibold text-text-primary text-sm">0</span>
-            <span className="text-xs">{t("following")}</span>
-          </div>
-        </div>
+        {handle ? (
+          // ltr, so an Arabic page does not move the @ and the latin handle around the line.
+          <p dir="ltr" className="text-text-secondary text-sm leading-relaxed truncate text-start">
+            {handle}
+          </p>
+        ) : null}
 
         {/* Action Buttons. Stacked rather than side by side: at the card's narrowest width the row gave
             each button 129px, and the label needs 127px for "View Profile" and 207px for the Arabic
@@ -111,7 +109,7 @@ export function FriendCard({ friend, onRemove }: FriendCardProps) {
             whileTap={{ scale: 0.98 }}
             onClick={(e) => {
               e.preventDefault();
-              onRemove(friend.friend_id);
+              onRemove(friend);
             }}
             className="w-full cursor-pointer py-2.5 px-4 rounded-xl font-semibold text-sm transition-all duration-200 border border-border/20 shadow-sm bg-surface-2 text-text-secondary hover:bg-negative-bg hover:text-negative hover:border-negative/30"
           >

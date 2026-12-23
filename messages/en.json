@@ -443,9 +443,6 @@
     "toggleMenu": "Toggle action menu"
   },
   "friendCard": {
-    "userTagline": "FairShare user",
-    "followers": "followers",
-    "following": "following",
     "viewProfile": "View Profile",
     "remove": "Remove"
   },
@@ -881,7 +878,8 @@
     "cancelRequest": "Cancel request",
     "keep": "Keep",
     "deleteExpenseTitle": "Delete \"{name}\"? This will recalculate all balances.",
-    "removeMemberTitle": "Remove {name} from the group?",
+    "removeMemberTitle": "Remove {name} (@{handle}) from the group?",
+    "removeMemberTitleHandleOnly": "Remove @{handle} from the group?",
     "rejectSettlementTitle": "Reject this settlement?",
     "cancelSettlementTitle": "Cancel this settlement request?"
   },
@@ -1269,7 +1267,7 @@
       "accepted": "Friend request accepted!",
       "declined": "Request declined.",
       "declineFailed": "Failed to decline request.",
-      "removeConfirmTitle": "Remove this friend?",
+      "removeConfirmTitle": "Remove {name}?",
       "removed": "Friend removed.",
       "removeFailed": "Failed to remove friend.",
       "acceptFailed2": "Failed to accept request.",

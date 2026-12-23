@@ -84,9 +84,14 @@ export function useGroupMembers(
   );
 
   const handleRemoveMember = useCallback(
-    async (memberId: string, memberName: string) => {
+    async (memberId: string, memberName: string, memberUsername: string) => {
+      // #438: the handle is the part that makes the confirm unique. A display name is free text with
+      // no uniqueness constraint - two members of the same group can share one - so it travels beside
+      // the handle when there is one, and the handle alone when there is not.
       const confirmed = await toast.confirm(
-        tc("removeMemberTitle", { name: memberName }),
+        memberName && memberName !== memberUsername
+          ? tc("removeMemberTitle", { name: memberName, handle: memberUsername })
+          : tc("removeMemberTitleHandleOnly", { handle: memberUsername }),
         {
           confirmLabel: tc("remove"),
           cancelLabel: tc("cancel")
