@@ -114,6 +114,41 @@ reviews:
         - A colour used as text or as a background must be a token the theme defines for that theme. A
           Tailwind colour class the theme does not define compiles to nothing at all: no background,
           unreadable label, and it fails identically in both themes.
+        - Contrast is measured on the background the element is actually painted on, not on the
+          surface it sits near: a token on a tinted panel or an 8% wash is measured against the
+          composite, in both themes. A palette accent with no `dark:` counterpart is correct in light
+          by construction and fails in dark - check the pair in both themes before approving it.
+        - Copy may name only actions the app can perform. If a sentence tells the reader to do
+          something, check the code path exists and does what the sentence promises - an instruction
+          to "settle first" or "transfer ownership" that the schema or the UI does not support is a
+          dead end shown to a user at the moment they are blocked.
+        - Right-to-left: Arabic is a first-class locale. Numbers, handles and parentheses inside an
+          Arabic sentence need direction handling (`dir`, `bdi`); a Latin run inside RTL text can
+          mirror.
+        - A card or a row shows only data that exists. Flag a placeholder, a fabricated count, a
+          generated avatar or a made-up tagline as if it were real.
+        - A destructive action's confirmation must identify its target by something unique - a handle,
+          an amount and a direction - not by a display name that can repeat, and not by nothing.
+        - A disabled primary button must say why beside it, not only inside the field that blocks it.
+
+    - path: "components/**/*.tsx"
+      instructions: |
+        Check the things a screenshot would show and a type checker cannot:
+
+        - A translation key used here must exist in BOTH catalogues, under the namespace the component
+          actually scopes its translator to. A key asked for through the wrong namespace is the defect
+          class this repo has hit three times in one day.
+        - A colour used as text or as a background must be a token the theme defines for that theme. A
+          Tailwind colour class the theme does not define compiles to nothing at all: no background,
+          unreadable label, and it fails identically in both themes.
+        - Contrast is measured on the background the element is actually painted on, not on the
+          surface it sits near: a token on a tinted panel or an 8% wash is measured against the
+          composite, in both themes. A palette accent with no `dark:` counterpart is correct in light
+          by construction and fails in dark - check the pair in both themes before approving it.
+        - Copy may name only actions the app can perform. If a sentence tells the reader to do
+          something, check the code path exists and does what the sentence promises - an instruction
+          to "settle first" or "transfer ownership" that the schema or the UI does not support is a
+          dead end shown to a user at the moment they are blocked.
         - Right-to-left: Arabic is a first-class locale. Numbers, handles and parentheses inside an
           Arabic sentence need direction handling (`dir`, `bdi`); a Latin run inside RTL text can
           mirror.
