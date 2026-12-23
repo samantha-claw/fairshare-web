@@ -80,7 +80,13 @@ export function FriendCard({ friend, onRemove }: FriendCardProps) {
 
         {handle ? (
           // ltr, so an Arabic page does not move the @ and the latin handle around the line.
-          <p dir="ltr" className="text-text-secondary text-sm leading-relaxed truncate text-start">
+          // #499: shrink-wrapped, not a full-width block. A block with `dir="ltr"` puts its
+          // `text-align: start` at the block's left edge, which on an Arabic page left the handle
+          // 210px from the name above it (measured at 1280: name 547-571, handle starting at 337 in
+          // a content box of 337-571). `inline-block` sizes to the text and keeps the card's start
+          // edge; `max-w-full` is what still lets `truncate` ellipsize a long handle instead of
+          // running past that edge (#401 did the same for the friends search list).
+          <p dir="ltr" className="inline-block max-w-full truncate text-text-secondary text-sm leading-relaxed">
             {handle}
           </p>
         ) : null}

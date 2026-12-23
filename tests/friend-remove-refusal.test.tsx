@@ -160,6 +160,11 @@ afterEach(() => {
   cleanup();
 });
 
+// #497: the handle is isolated as an LTR run so the `@` stays with it inside an Arabic sentence
+// (U+2066 / U+2069). The characters are invisible, so they belong in the expected string: a confirm
+// that named the handle without them is the one the deployment rendered as "etuw@".
+const ISOLATED_BOB = "\u2066@bob\u2069";
+
 describe("#438 the confirm names the account", () => {
   it("puts the handle in the confirmation, not just 'this friend'", async () => {
     // Two connections can share a display name, and this is the only place the user sees what the
@@ -173,7 +178,7 @@ describe("#438 the confirm names the account", () => {
     fireEvent.click(await screen.findByText("remove-bob"));
 
     await waitFor(() =>
-      expect(screen.getByText("friends.removeConfirmTitle:@bob")).toBeTruthy()
+      expect(screen.getByText(`friends.removeConfirmTitle:${ISOLATED_BOB}`)).toBeTruthy()
     );
   });
 
@@ -198,7 +203,7 @@ describe("#438 the confirm names the account", () => {
     fireEvent.click(await screen.findByText("remove-bob"));
 
     await waitFor(() =>
-      expect(screen.getByText("friends.removeConfirmTitle:@bob")).toBeTruthy()
+      expect(screen.getByText(`friends.removeConfirmTitle:${ISOLATED_BOB}`)).toBeTruthy()
     );
   });
 });

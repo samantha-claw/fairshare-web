@@ -131,3 +131,117 @@ describe("every rendered @handle is wrapped in bdi dir=ltr", () => {
     expect(offenders).toEqual([]);
   });
 });
+
+// ── Shape 2: a handle inside a translated sentence, in the catalogue ────────────────────────────
+// #497: the member-removal confirm read "إزالة 33 (etuw@) ..." in Arabic because the `@` lived in
+// the catalogue string, where the .tsx scan above cannot see it. A catalogue value is a sentence in
+// one direction, so the isolation has to be inside the value: U+2066 before the `@`, U+2069 after
+// the placeholder. Only the RTL catalogues are checked - an LTR sentence has no neutral-resolution
+// problem, and wrapping handles there would put invisible characters in text that does not need them.
+const RTL_CATALOGUES = ["messages/ar.json"];
+const HANDLE_IN_SENTENCE = /@\{[^{}]+\}/;
+const ISOLATED_HANDLE = /\u2066@\{[^{}]+\}\u2069/;
+
+function catalogueStrings(locale: string): { path: string; value: string }[] {
+  const out: { path: string; value: string }[] = [];
+  const walk = (node: unknown, path: string) => {
+    if (typeof node === "string") {
+      out.push({ path, value: node });
+      return;
+    }
+    if (node && typeof node === "object") {
+      for (const [key, value] of Object.entries(node as Record<string, unknown>)) {
+        walk(value, path ? `${path}.${key}` : key);
+      }
+    }
+  };
+  walk(JSON.parse(readFileSync(join(ROOT, locale), "utf8")), "");
+  return out;
+}
+
+function catalogueHandleSites() {
+  return RTL_CATALOGUES.flatMap((locale) =>
+    catalogueStrings(locale)
+      .filter((entry) => HANDLE_IN_SENTENCE.test(entry.value))
+      .map((entry) => ({ locale, ...entry }))
+  );
+}
+
+describe("every @handle in an RTL catalogue sentence is isolated", () => {
+  it("finds the sites at all, so a passing run is not a passing scan of nothing", () => {
+    expect(catalogueHandleSites().length).toBeGreaterThanOrEqual(5);
+  });
+
+  it("wraps the @ and the placeholder together in one isolate", () => {
+    const offenders = catalogueHandleSites()
+      .filter(({ value }) => !ISOLATED_HANDLE.test(value))
+      .map(({ locale, path, value }) => `${locale} ${path} = ${value.slice(0, 60)}`);
+    expect(offenders).toEqual([]);
+  });
+
+  it("flags the shape it was written for", () => {
+    // The string the deployment rendered, and the same string with the isolate in place.
+    expect(ISOLATED_HANDLE.test("إزالة {name} (@{handle}) من المجموعة؟")).toBe(false);
+    expect(ISOLATED_HANDLE.test("إزالة {name} (\u2066@{handle}\u2069) من المجموعة؟")).toBe(true);
+    // An isolate around the placeholder but outside the @ would still let the @ float: not enough.
+    expect(ISOLATED_HANDLE.test("إزالة {name} (@\u2066{handle}\u2069) من المجموعة؟")).toBe(false);
+  });
+});
+
+// ── Shape 3: a handle interpolated into a translated sentence, from source ──────────────────────
+// The friend-removal confirm builds its handle at the call site and passes it into a sentence:
+// `t("friends.removeConfirmTitle", { name: `@${username}` })`. Nothing in that line is JSX, so no
+// element can isolate it, and `@{` does not appear, so the scan above does not see it either. The
+// rule is the same one: the run has to be isolated where it is interpolated.
+const SENTENCE_DIRS = ["app", "components", "hooks", "providers", "lib"];
+const TEMPLATE_HANDLE = /@\$\{[^}]*\}/;
+const TRANSLATOR_CALL = /\btc?\s*\(/;
+const ISOLATED_TEMPLATE = /(?:\u2066|\\u2066)@\$\{[^}]*\}(?:\u2069|\\u2069)/;
+
+function sourceFiles(dir: string): string[] {
+  const out: string[] = [];
+  const walk = (path: string) => {
+    for (const entry of readdirSync(path)) {
+      const full = join(path, entry);
+      if (statSync(full).isDirectory()) {
+        if (entry === "node_modules" || entry === ".next") continue;
+        walk(full);
+      } else if (entry.endsWith(".ts") || entry.endsWith(".tsx")) {
+        out.push(full);
+      }
+    }
+  };
+  walk(dir);
+  return out;
+}
+
+function sentenceHandleLines() {
+  return SENTENCE_DIRS.flatMap((dir) => sourceFiles(join(ROOT, dir))).flatMap((file) =>
+    readFileSync(file, "utf8")
+      .split("\n")
+      .flatMap((text, index) => {
+        const trimmed = text.trim();
+        if (trimmed.startsWith("//") || trimmed.startsWith("*")) return [];
+        if (!TEMPLATE_HANDLE.test(trimmed) || !TRANSLATOR_CALL.test(trimmed)) return [];
+        return [{ path: relative(ROOT, file), line: index + 1, text: trimmed }];
+      })
+  );
+}
+
+describe("a handle interpolated into a translated sentence is isolated in source", () => {
+  it("finds the sites at all, so a passing run is not a passing scan of nothing", () => {
+    expect(sentenceHandleLines().length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("isolates each one", () => {
+    const offenders = sentenceHandleLines()
+      .filter((site) => !ISOLATED_TEMPLATE.test(site.text))
+      .map((site) => `${site.path}:${site.line} ${site.text.slice(0, 90)}`);
+    expect(offenders).toEqual([]);
+  });
+
+  it("flags the shape it was written for", () => {
+    expect(ISOLATED_TEMPLATE.test('t("x", { name: `@${u}` })')).toBe(false);
+    expect(ISOLATED_TEMPLATE.test('t("x", { name: `\\u2066@${u}\\u2069` })')).toBe(true);
+  });
+});
