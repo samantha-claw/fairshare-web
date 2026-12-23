@@ -110,14 +110,29 @@ export const CHECKS = [
     // #460 — the malformed half of the group-id 200. No session needed: the shape is decided in
     // middleware before anything reads the database, which is why CI can hold this half and not the
     // signed-in one.
-    name: "a malformed group id in English is a real 404",
+    name: "a malformed group id in English is a real 404 with the group card",
     path: "/en/dashboard/groups/not-a-uuid",
-    expect: { status: 404, contains: ['dir="ltr"', 'lang="en"'] },
+    // #460 — the status alone was not enough: a0bd18e answered 404 with the generic card and a link
+    // to the marketing home page. The group card's own sentence and its way back are the assertion.
+    // The title and the link target are rendered facts. A bare "Group not found" would also match
+    // the serialised message catalogue in the payload, which is how #482's wrong screen passed.
+    expect: {
+      status: 404,
+      contains: [
+        'dir="ltr"',
+        'lang="en"',
+        "<title>Group not found",
+        'href="/en/dashboard/groups"',
+      ],
+    },
   },
   {
-    name: "a malformed group id in Arabic is a real 404, right to left",
+    name: "a malformed group id in Arabic is a real 404 with the group card, right to left",
     path: "/ar/dashboard/groups/not-a-uuid",
-    expect: { status: 404, contains: ['dir="rtl"', 'lang="ar"'] },
+    expect: {
+      status: 404,
+      contains: ['dir="rtl"', 'lang="ar"', "<title>المجموعة غير موجودة", 'href="/ar/dashboard/groups"'],
+    },
   },
   {
     // The other half of #460: a well-formed id that does not exist keeps its 200 for now, because

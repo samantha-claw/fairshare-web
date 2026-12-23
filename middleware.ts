@@ -1,6 +1,7 @@
 import createMiddleware from "next-intl/middleware";
 import { NextResponse, type NextRequest } from "next/server";
 import { routing } from "./i18n/routing";
+import { markGroupNotFound } from "./lib/group-404";
 import { malformedGroupPath } from "./lib/group-path";
 import { carryLocaleOnto } from "./lib/middleware-locale-carry";
 import {
@@ -52,12 +53,20 @@ export async function middleware(request: NextRequest) {
   const malformed = malformedGroupPath(request.nextUrl.pathname);
   if (malformed) {
     const url = request.nextUrl.clone();
-    url.pathname = `/${malformed.locale}/group-not-found`;
+    // A path with no route on purpose: with `status: 404` Next answers from the not-found boundary
+    // whatever this points at, and a route here would only be a page nobody sees (measured on
+    // a0bd18e - the rewrite rendered the generic card, not the route it named).
+    url.pathname = `/${malformed.locale}/_group-not-found`;
     url.search = "";
     const rewrite = NextResponse.rewrite(url, { status: 404 });
-    // #460 — the rewrite replaces the intl response, so the locale it resolved has to come with it.
-    // The copy lives in lib/middleware-locale-carry.ts so it can be tested against real responses.
-    return setResponseSecurityHeaders(carryLocaleOnto(rewrite, intlResponse), nonce, policy);
+    // #460 — the rewrite replaces the intl response, so the locale it resolved has to come with it,
+    // and the boundary has to be told which card to render. Both go on the rewrite's request-header
+    // overrides; the copy lives in lib/ so it can be tested against real NextResponse objects.
+    return setResponseSecurityHeaders(
+      markGroupNotFound(carryLocaleOnto(rewrite, intlResponse)),
+      nonce,
+      policy
+    );
   }
 
   return setResponseSecurityHeaders(intlResponse, nonce, policy);
