@@ -880,11 +880,11 @@
     "reject": "Reject",
     "cancelRequest": "Cancel request",
     "keep": "Keep",
-    "deleteExpenseTitle": "Delete \"{name}\"? This will recalculate all balances.",
+    "deleteExpenseTitle": "Delete \"{name}\" ({amount})? This will recalculate all balances.",
     "removeMemberTitle": "Remove {name} (@{handle}) from the group?",
     "removeMemberTitleHandleOnly": "Remove @{handle} from the group?",
-    "rejectSettlementTitle": "Reject this settlement?",
-    "cancelSettlementTitle": "Cancel this settlement request?"
+    "rejectSettlementTitle": "Reject the {amount} settlement from {from} to {to}?",
+    "cancelSettlementTitle": "Cancel the {amount} settlement request from {from} to {to}?"
   },
   "notifications": {
     "accept": "Accept",

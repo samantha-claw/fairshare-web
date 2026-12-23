@@ -81,7 +81,7 @@ interface AllExpensesModalProps {
   currentUser: string | null;
   isOwner: boolean;
   onEditExpense: (exp: Expense) => void;
-  onDeleteExpense: (id: string, name: string) => void;
+  onDeleteExpense: (id: string, name: string, amount: number) => void;
 }
 
 type ExpenseWithAvatar = Omit<Expense, "profiles" | "expense_splits"> & {
@@ -446,7 +446,7 @@ export function AllExpensesModal({
                         <button
                           type="button"
                           onClick={() => {
-                            onDeleteExpense(exp.id, exp.name);
+                            onDeleteExpense(exp.id, exp.name, exp.amount);
                             onClose();
                           }}
                           className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-2 text-xs font-medium text-text-secondary shadow-sm transition-all duration-200 hover:border-red-300 hover:bg-red-50 hover:text-red-700 dark:hover:border-red-500/30 dark:hover:bg-red-500/15 dark:hover:text-red-400 active:scale-95"
