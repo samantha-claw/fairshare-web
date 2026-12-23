@@ -77,11 +77,11 @@ export function PendingRequests({
       {/* Header */}
       <div className="flex items-center gap-3 border-b border-border px-5 py-4">
         <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-amber-500/10">
-          <Clock className="h-4 w-4 text-amber-600" />
+          <Clock className="h-4 w-4 text-amber-700 dark:text-amber-300" />
         </div>
         <h2 className="text-sm font-bold text-text-primary">{t("title")}</h2>
         {totalCount > 0 && (
-          <span className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-amber-500/10 px-1.5 text-xs font-bold text-amber-600">
+          <span className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-amber-500/10 px-1.5 text-xs font-bold text-amber-700 dark:text-amber-300">
             {totalCount}
           </span>
         )}

@@ -89,7 +89,7 @@ export function SummaryCards({
         <div className="flex items-center gap-3">
           <div
             className={`flex h-10 w-10 items-center justify-center rounded-lg ${
-              pendingCount > 0 ? "bg-amber-100 text-amber-600" : "bg-surface-2 text-text-secondary"
+              pendingCount > 0 ? "bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300" : "bg-surface-2 text-text-secondary"
             }`}
           >
             <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
