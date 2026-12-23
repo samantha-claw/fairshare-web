@@ -35,6 +35,9 @@ interface Notification {
   created_at: string;
   actor_id: string | null;
   actor: { display_name: string | null; avatar_url: string | null } | null;
+  // #493: the facts the sentence is made of, written by the triggers. `{}` means the row predates
+  // #489's migration. The read is `select("*")`, so this is on every row it returns.
+  params: Record<string, unknown> | null;
 }
 
 // ── Skeleton ────────────────────────────────────────────

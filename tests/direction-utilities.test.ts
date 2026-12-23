@@ -1,0 +1,165 @@
+// @vitest-environment node
+// #502: a physical-direction utility in a component that renders in both directions is a bug the suite
+// cannot see. #497, #498 and #499 were each found by eye; #501's reviewer reverted the activity rail's
+// six logical classes (`ps-10`, `start-[18px]`, `start-0`) and every test stayed green, which is the
+// argument the shadow-token guard (#484) and the translation-key guard (#494) already won for their
+// classes.
+//
+// This asserts the invariant rather than today's strings: no component class names a physical side,
+// unless the allowlist below carries it with a reason. The allowlist is a ratchet, not a parking lot -
+// an entry that stops being needed fails the second test, so the list can only shrink, and every entry
+// names the file, the class and why it is still there.
+//
+// What it is not: a render check. It does not prove the rail mirrors; it proves the class that mirrors
+// it is still logical. The rendered proof is the capture work in #501.
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+import {
+  hitKey,
+  physicalDirectionUtility,
+  scanDirectionUtilities,
+  type DirectionHit,
+  type Source,
+} from "./fixtures/direction-utilities";
+import { DIRECTION_ALLOWLIST } from "./fixtures/direction-utilities-allowlist";
+
+const root = fileURLToPath(new URL("..", import.meta.url));
+
+function sourceFiles(dir: string, found: string[] = []): string[] {
+  for (const entry of readdirSync(join(root, dir), { withFileTypes: true })) {
+    const path = `${dir}/${entry.name}`;
+    if (entry.isDirectory()) sourceFiles(path, found);
+    else if (/\.(ts|tsx)$/.test(entry.name) && !entry.name.endsWith(".d.ts")) found.push(path);
+  }
+  return found;
+}
+
+// Every directory that can hold a component rendering under both locales.
+const sources: Source[] = ["app", "components"]
+  .flatMap((dir) => sourceFiles(dir))
+  .map((path) => ({ path, text: readFileSync(join(root, path), "utf8") }));
+
+const hits = scanDirectionUtilities(sources);
+// A class inside an explicit `dir="ltr"` element names the side on purpose - an `@handle` in an RTL
+// page is the case - so it is reported here and never failed.
+const offenders = hits.filter((hit) => !hit.insideExplicitLtr);
+const allowlisted = (hit: DirectionHit) => hitKey(hit) in DIRECTION_ALLOWLIST;
+
+function describeHit(hit: DirectionHit): string {
+  return `${hit.file}:${hit.line} \`${hit.token}\` (${hit.names})`;
+}
+
+describe("#502 no component class names a physical side", () => {
+  it("has no physical-direction utility outside the allowlist", () => {
+    const unexpected = offenders.filter((hit) => !allowlisted(hit));
+    expect(
+      unexpected,
+      `these classes name a side of the screen, which mirrors in Arabic. Use the logical utility ` +
+        `(ps-/pe-, ms-/me-, start-/end-, text-start/text-end, border-s/border-e, rounded-s/rounded-e), ` +
+        `or add the entry to tests/fixtures/direction-utilities-allowlist.ts with a reason and the ` +
+        `sweep issue that owns it:\n${unexpected.map(describeHit).join("\n")}`
+    ).toEqual([]);
+  });
+
+  it("keeps the allowlist honest: every entry is still needed, and says why", () => {
+    const present = new Set(offenders.map(hitKey));
+    const stale = Object.keys(DIRECTION_ALLOWLIST).filter((key) => !present.has(key));
+    expect(
+      stale,
+      `these allowlist entries no longer match a physical-direction utility, so the entry is stale - ` +
+        `delete it in the same change that fixed the class:\n${stale.join("\n")}`
+    ).toEqual([]);
+
+    const unexplained = Object.entries(DIRECTION_ALLOWLIST).filter(
+      ([, reason]) => reason.trim().length < 20 || !/#\d+/.test(reason)
+    );
+    expect(
+      unexplained,
+      `every allowlist entry needs a reason and the issue that owns it:\n${unexplained
+        .map(([key, reason]) => `${key} -> ${JSON.stringify(reason)}`)
+        .join("\n")}`
+    ).toEqual([]);
+  });
+
+  it("never allowlists a class the reader already knows is correct", () => {
+    const correct = hits.filter((hit) => hit.insideExplicitLtr).map(hitKey);
+    const needless = correct.filter((key) => key in DIRECTION_ALLOWLIST);
+    expect(
+      needless,
+      `these sit inside an explicit dir="ltr" element, so they are correct as written and must not be ` +
+        `allowlisted - the entry would hide the reason:\n${needless.join("\n")}`
+    ).toEqual([]);
+  });
+});
+
+// The reader has to be right about the tree before it is loud. #494's first version invented seven
+// offenders because it could not tell a translator passed as a parameter from one used directly; a
+// guard with false positives gets suppressed, so the shapes that must NOT match are pinned here.
+describe("#502 the reader reads classes, not substrings", () => {
+  const scan = (path: string, text: string) => scanDirectionUtilities([{ path, text }]);
+
+  it("matches the utilities that name a side, with their variants and signs", () => {
+    const found = scan(
+      "components/probe.tsx",
+      `export const A = () => (
+        <div className="relative pl-10 md:pr-2 -left-32 text-right border-l-2 rounded-r-lg start-0" />
+      );`
+    );
+    expect(found.map((hit) => hit.token).sort()).toEqual(
+      ["-left-32", "border-l-2", "md:pr-2", "pl-10", "rounded-r-lg", "text-right"].sort()
+    );
+  });
+
+  it("does not match a longer utility that merely starts with one", () => {
+    const found = scan(
+      "components/probe.tsx",
+      `export const A = () => <div className="rounded-lg rounded-tl-md border-ring text-balance" />;`
+    );
+    expect(found).toEqual([]);
+  });
+
+  it("does not match a class name embedded in another word, or a comment", () => {
+    const found = scan(
+      "components/probe.tsx",
+      `// pl-10 was here before #501 moved it to ps-10
+       export const A = () => <div className="example-pl-thing not-left-0" />;`
+    );
+    expect(found).toEqual([]);
+  });
+
+  it("finds a class built through cn(), a template literal, or a conditional", () => {
+    const found = scan(
+      "components/probe.tsx",
+      "export const A = ({ on }: { on: boolean }) => (\n" +
+        '  <div className={cn("base", on && "pl-2", `text-${on ? "left" : "right"}`)} />\n' +
+        ");"
+    );
+    expect(found.map((hit) => hit.token)).toEqual(["pl-2"]);
+  });
+
+  it("treats a class inside an explicit dir=ltr element as correct, not as an offender", () => {
+    const found = scan(
+      "components/probe.tsx",
+      `export const A = () => <p dir="ltr" className="text-left pl-2">@handle</p>;`
+    );
+    expect(found.map((hit) => [hit.token, hit.insideExplicitLtr]).sort()).toEqual([
+      ["pl-2", true],
+      ["text-left", true],
+    ]);
+  });
+
+  it("reports the line the class is on", () => {
+    const found = scan("components/probe.tsx", `export const A = () => (\n  <div className="pl-1" />\n);`);
+    expect(found.map((hit) => hit.line)).toEqual([2]);
+  });
+
+  it("knows which side a class names, for the failure message", () => {
+    expect(physicalDirectionUtility("ps-10")).toBeNull();
+    expect(physicalDirectionUtility("start-0")).toBeNull();
+    expect(physicalDirectionUtility("text-start")).toBeNull();
+    expect(physicalDirectionUtility("pl-10")).toBe("padding or margin on one side");
+    expect(physicalDirectionUtility("right-1/2")).toBe("inset on one side");
+  });
+});
