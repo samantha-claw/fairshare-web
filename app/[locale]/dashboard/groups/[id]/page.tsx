@@ -382,9 +382,11 @@ export default function GroupDetailsPage() {
         deleteConfirmText={settingsCtl.deleteConfirmText}
         onDeleteConfirmTextChange={settingsCtl.setDeleteConfirmText}
         deletingGroup={settingsCtl.deletingGroup}
+        deleteError={settingsCtl.deleteError}
         leavingGroup={settingsCtl.leavingGroup}
         onDeleteGroup={settingsCtl.handleDeleteGroup}
         onLeaveGroup={settingsCtl.handleLeaveGroup}
+        onCurrencyChanged={data.refetch}
       />
 
       <QRShareModal

@@ -30,6 +30,11 @@ export function useGroupSettings(
   const [deleteConfirmText, setDeleteConfirmText] = useState("");
   const [deletingGroup, setDeletingGroup] = useState(false);
   const [leavingGroup, setLeavingGroup] = useState(false);
+  // #473: every outcome of a delete attempt is shown inline beside the Danger Zone control, and the
+  // delete flow no longer toasts. The E2E pass read the modal as silent after a P0252 refusal; a sentence
+  // that stays where the action was taken cannot be missed the way a transient toast can, and having one
+  // place report the outcome keeps the toast from saying it twice.
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   /* ── Delete group (owner only) ───────────────────────── */
   const handleDeleteGroup = useCallback(async () => {
@@ -39,44 +44,48 @@ export function useGroupSettings(
     }
 
     setDeletingGroup(true);
+    setDeleteError(null);
     try {
       // #240 — a delete that matches no row comes back with no error, so the affected rows are asked
       // for and an empty result is treated as a refusal. Without this the hook navigated to the
       // dashboard as though the group were gone, while the row was still there.
-      const { data: deletedGroups, error: deleteError } = await supabase
+      const { data: deletedGroups, error: deleteFailure } = await supabase
         .from("groups")
         .delete()
         .eq("id", groupId)
         .eq("owner_id", currentUser!)
         .select("id");
 
-      if (deleteError) {
+      if (deleteFailure) {
         // #250 — the database refuses to delete a group that still holds money, and says which way out
         // applies with `P0252` rather than by matching prose. The counts come from `DETAIL`, so the
         // reader is told what is in the way instead of a bare failure. A refusal whose counts cannot be
         // read still gets its own sentence, because "delete failed" would read as a bug.
-        if (deleteError.code === GROUP_HOLDS_MONEY_CODE) {
-          const held = parseGroupMoneyDetail(deleteError.details);
-          toast.error(
+        if (deleteFailure.code === GROUP_HOLDS_MONEY_CODE) {
+          const held = parseGroupMoneyDetail(deleteFailure.details);
+          // #473: this one is inline only. It is not a transient failure the user can ignore: the group
+          // stays, and the sentence says what has to happen first, so it belongs beside the control that
+          // was refused rather than in a toast that disappears before it can be acted on.
+          setDeleteError(
             held
               ? t("groupSettings.deleteBlockedByMoney", held)
               : t("groupSettings.deleteBlockedByMoneyNoCounts")
           );
           return;
         }
-        toast.error(t("groupSettings.deleteFailed"));
+        setDeleteError(t("groupSettings.deleteFailed"));
         return;
       }
 
       if (!deletedGroups?.length) {
-        toast.error(t("groupSettings.deleteRefused"));
+        setDeleteError(t("groupSettings.deleteRefused"));
         return;
       }
 
       router.replace("/dashboard");
     } catch (err) {
       console.error(err);
-      toast.error(t("expenses.unexpectedError"));
+      setDeleteError(t("expenses.unexpectedError"));
     } finally {
       setDeletingGroup(false);
     }
@@ -162,6 +171,7 @@ export function useGroupSettings(
     deleteConfirmText,
     setDeleteConfirmText,
     deletingGroup,
+    deleteError,
     leavingGroup,
     handleDeleteGroup,
     handleLeaveGroup,

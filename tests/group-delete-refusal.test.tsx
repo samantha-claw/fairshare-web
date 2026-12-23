@@ -100,6 +100,7 @@ function GroupSurface() {
       deleteConfirmText={settings.deleteConfirmText}
       onDeleteConfirmTextChange={settings.setDeleteConfirmText}
       deletingGroup={settings.deletingGroup}
+      deleteError={settings.deleteError}
       leavingGroup={settings.leavingGroup}
       onDeleteGroup={settings.handleDeleteGroup}
       onLeaveGroup={settings.handleLeaveGroup}
@@ -167,7 +168,9 @@ describe("#240 group delete, as the user sees it", () => {
 
     await deleteThroughTheModal();
 
-    await waitFor(() => expect(screen.getByText("groupSettings.deleteBlockedByMoney")).toBeTruthy());
+    // #473: inline, beside the control, not a toast that disappears before it can be acted on.
+    const alert = await waitFor(() => screen.getByRole("alert"));
+    expect(alert.textContent).toBe("groupSettings.deleteBlockedByMoney");
     // The generic failure would read as a bug; this is a refusal with a reason.
     expect(screen.queryByText("groupSettings.deleteFailed")).toBeNull();
     expect(h.replace).not.toHaveBeenCalled();
@@ -179,7 +182,7 @@ describe("#240 group delete, as the user sees it", () => {
     await deleteThroughTheModal();
 
     await waitFor(() =>
-      expect(screen.getByText("groupSettings.deleteBlockedByMoneyNoCounts")).toBeTruthy()
+      expect(screen.getByRole("alert").textContent).toBe("groupSettings.deleteBlockedByMoneyNoCounts")
     );
     expect(screen.queryByText("groupSettings.deleteFailed")).toBeNull();
     expect(h.replace).not.toHaveBeenCalled();
@@ -206,6 +209,88 @@ describe("#240 group delete, as the user sees it", () => {
     // is a claim the code cannot make either.
     expect(value).not.toMatch(/still there|still exists|لا تزال موجودة|لا يزال موجود/i);
     expect(value).toMatch(/refresh|حدّث/i);
+  });
+
+  it.each(["en", "ar"])("holds both true things in the %s copy: the delete removes the data, and the block", async (locale) => {
+    const { readFileSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const messages = JSON.parse(
+      readFileSync(join(process.cwd(), "messages", `${locale}.json`), "utf8")
+    );
+    const copy = messages.groupSettings.deleteWarning as string;
+
+    // #473: the foreign keys cascade, so a delete that goes through does remove the group's expenses,
+    // settlements and member data - the original sentence was right about that. The trigger stops the
+    // delete entirely while any of them exist. Both statements are true at once, so the copy carries
+    // both, and this rejects the wrong correction as well as the silence it started from.
+    const removed = locale === "en"
+      ? [/permanently removes/i, /expenses/i, /settlements/i, /member data/i, /cannot be undone/i]
+      : [/يزيل نهائياً/, /مصاريفها/, /تسوياتها/, /بيانات أعضائها/, /لا يمكن التراجع/];
+    const blocked = locale === "en" ? [/cannot be deleted/i] : [/لا يمكن حذف/];
+    for (const word of [...removed, ...blocked]) expect(copy, `${locale}: ${word}`).toMatch(word);
+
+    const falseClaim = locale === "en"
+      ? /(not deleted with it|never removes|does not delete expenses)/i
+      : /(لا تُحذف المصاريف|لا يحذف المصاريف)/;
+    expect(copy, `${locale}: false claim`).not.toMatch(falseClaim);
+  });
+
+  it.each(["en", "ar"])("names only advice an owner can actually take, in the %s copy", async (locale) => {
+    const { readFileSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const messages = JSON.parse(
+      readFileSync(join(process.cwd(), "messages", `${locale}.json`), "utf8")
+    );
+    const copy = messages.groupSettings.deleteWarning as string;
+
+    // Settling does not unblock: `respond_to_settlement` sets `status = 'completed'` (or 'rejected') and
+    // the row stays, while `guard_group_delete` counts settlement rows regardless of status. Advising
+    // someone to settle sends them to a dead end, so the copy may not say it.
+    expect(copy, `${locale}: settle advice`).not.toMatch(locale === "en" ? /\bsettle\b/i : /سوِّ|سوّ/);
+    // Transferring ownership and leaving is a database function with no caller in the app
+    // (`transfer_group_ownership` has no call site), so it is not advice the copy can give either.
+    expect(copy, `${locale}: transfer advice`).not.toMatch(
+      locale === "en" ? /transfer|leave the group/i : /نقل الملكية|اترك المجموعة/
+    );
+    // `cancel_settlement` looks the row up by id, `from_user` and `status = 'pending'`, so the owner
+    // cannot cancel a settlement someone else sent. The copy may not imply that they can.
+    expect(copy, `${locale}: implies the owner cancels others`).not.toMatch(
+      locale === "en" ? /cancel its pending settlements/i : /ألغِ تسوياتها/
+    );
+
+    // What an owner can actually do, and what genuinely cannot be removed.
+    const realPaths = locale === "en"
+      ? [/delete its expenses/i, /only be cancelled by the member who sent it/i, /still pending/i,
+         /completed or rejected settlement cannot be removed/i]
+      : [/يمكنك حذف مصاريفها/, /إلا من العضو الذي أرسلها/, /معلّقة/, /تسوية مكتملة أو مرفوضة/];
+    for (const path of realPaths) expect(copy, `${locale}: ${path}`).toMatch(path);
+  });
+
+  it("only names paths the app can actually take", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    // Every action the copy names has to exist as a call the app makes. Deleting an expense and
+    // cancelling a pending settlement both do; `transfer_group_ownership` does not, which is why the
+    // copy stopped naming it.
+    const expenses = readFileSync(join(process.cwd(), "hooks/group/use-group-expenses.ts"), "utf8");
+    const settlements = readFileSync(join(process.cwd(), "hooks/group/use-group-settlements.ts"), "utf8");
+    expect(expenses).toContain('supabase.rpc("delete_expense"');
+    expect(settlements).toContain('supabase.rpc("cancel_settlement"');
+  });
+
+  it("shows the refusal inline, next to the control, and not as a toast", async () => {
+    h.deleteResult = {
+      data: null,
+      error: { code: "P0252", details: "expenses=1 settlements=0", message: "This group still holds money" },
+    };
+
+    await deleteThroughTheModal();
+
+    const alert = await waitFor(() => screen.getByRole("alert"));
+    expect(alert.textContent).toBe("groupSettings.deleteBlockedByMoney");
+    // It sits inside the modal, under the delete control, so it survives the toast timeout.
+    const button = screen.getByText("deletePermanently");
+    expect(alert.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it.each(["en", "ar"])("has both messages in the %s catalog", async (locale) => {
