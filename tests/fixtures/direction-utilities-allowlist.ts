@@ -110,9 +110,6 @@ export const DIRECTION_ALLOWLIST: Record<string, string> = {
   "components/landing/how-it-works-section.tsx:left-[calc(50%+40px)]": "inset on one side, line 66; pre-existing, sweep #510",
   // components/landing/pricing-section.tsx (1)
   "components/landing/pricing-section.tsx:left-1/2": "inset on one side, line 53; pre-existing, sweep #510",
-  // components/modals/qr/qr-scanner-modal.tsx (4)
-  "components/modals/qr/qr-scanner-modal.tsx:border-l-[3px]": "border on one side, lines 252, 254; pre-existing, sweep #510",
-  "components/modals/qr/qr-scanner-modal.tsx:border-r-[3px]": "border on one side, lines 253, 255; pre-existing, sweep #510",
   // components/notification-settings.tsx (2)
   "components/notification-settings.tsx:left-0.5": "inset on one side, line 274; pre-existing, sweep #510",
   "components/notification-settings.tsx:right-0.5": "inset on one side, line 274; pre-existing, sweep #510",
