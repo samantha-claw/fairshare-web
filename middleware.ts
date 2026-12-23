@@ -1,6 +1,7 @@
 import createMiddleware from "next-intl/middleware";
-import type { NextRequest } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
 import { routing } from "./i18n/routing";
+import { malformedGroupPath } from "./lib/group-path";
 import {
   buildContentSecurityPolicy,
   generateNonce,
@@ -32,6 +33,19 @@ export async function middleware(request: NextRequest) {
   // forwards, and Next stamps the inline scripts it renders with the nonce it finds in the request's
   // own CSP header. Moving this after the call below leaves every page without a usable nonce.
   setRequestSecurityHeaders(request, nonce, policy);
+
+  // #460 — a malformed group id is settled before the route renders, because on Next 14 a
+  // notFound() inside [locale] still answers 200 (the note in app/not-found.tsx). The rewrite is the
+  // only shape measured to carry a real status; the target route renders #160's card in the
+  // request's own locale. Only the id's shape is checked, so no read and no false 404 on a real
+  // group: a well-formed id that does not exist keeps the page's own check and its 200 for now.
+  const malformed = malformedGroupPath(request.nextUrl.pathname);
+  if (malformed) {
+    const url = request.nextUrl.clone();
+    url.pathname = `/${malformed.locale}/group-not-found`;
+    url.search = "";
+    return setResponseSecurityHeaders(NextResponse.rewrite(url, { status: 404 }), nonce, policy);
+  }
 
   // Locale routing only. Anything that needs to count or refuse a request belongs where the
   // request actually lands, not here.
