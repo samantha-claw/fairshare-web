@@ -260,12 +260,20 @@ describe("a handle interpolated into a translated sentence is isolated in source
 // what keeps an email address - `${local}@${domain}` - out of it: the character before that `@` is
 // the closing brace of an interpolation, not the start of a handle.
 const BOUND_TEMPLATE_HANDLE = /(?:^|[\s("'`]|\u2066|\\u2066)@\$\{[^}]*\}/;
-const BOUND_HANDLE = /(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(.*)$/;
+const BOUND_HANDLE = /(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*(?::[^=]+)?=\s*(.*)$/;
 
 type BoundHandle = { name: string; line: number; isolated: boolean };
 
-function boundHandles(source: string): Map<string, BoundHandle> {
-  const found = new Map<string, BoundHandle>();
+/**
+ * Every binding whose template carries a handle, keyed by name and kept per line.
+ *
+ * Per line, not one per name: a second binding of the same name would otherwise overwrite the first,
+ * and an isolated binding later in the file would hide an unisolated one earlier. Two bindings of one
+ * name in a file is rare, and when it happens the safe reading is that any of them may be the one the
+ * call receives - so the rule fails if any binding of a used name is unisolated.
+ */
+function boundHandles(source: string): BoundHandle[] {
+  const found: BoundHandle[] = [];
   source.split("\n").forEach((text, index) => {
     const trimmed = text.trim();
     if (trimmed.startsWith("//") || trimmed.startsWith("*")) return;
@@ -273,7 +281,7 @@ function boundHandles(source: string): Map<string, BoundHandle> {
     if (!match) return;
     const [, name, right] = match;
     if (!BOUND_TEMPLATE_HANDLE.test(right)) return;
-    found.set(name, { name, line: index + 1, isolated: ISOLATED_TEMPLATE.test(right) });
+    found.push({ name, line: index + 1, isolated: ISOLATED_TEMPLATE.test(right) });
   });
   return found;
 }
@@ -284,15 +292,13 @@ function handlesPassedToTranslators(): PassedHandle[] {
   return SENTENCE_DIRS.flatMap((dir) => sourceFiles(join(ROOT, dir))).flatMap((file) => {
     const source = readFileSync(file, "utf8");
     const bindings = boundHandles(source);
-    if (bindings.size === 0) return [];
+    if (bindings.length === 0) return [];
     const path = relative(ROOT, file);
     return source.split("\n").flatMap((text, index) => {
       const trimmed = text.trim();
       if (trimmed.startsWith("//") || trimmed.startsWith("*")) return [];
       if (!TRANSLATOR_CALL.test(trimmed)) return [];
-      const used = [...bindings.values()].filter((binding) =>
-        new RegExp(`\\b${binding.name}\\b`).test(trimmed)
-      );
+      const used = bindings.filter((binding) => new RegExp(`\\b${binding.name}\\b`).test(trimmed));
       return used.map((binding) => ({ path, line: index + 1, text: trimmed, binding }));
     });
   });
@@ -312,23 +318,23 @@ describe("a handle bound to a name and passed into a translated sentence is isol
       't("friends.x", { name: title });',
     ].join("\n");
     const bindings = boundHandles(source);
-    expect([...bindings.keys()]).toEqual(["title"]);
-    expect(bindings.get("title")?.isolated).toBe(false);
+    expect(bindings.map((binding) => binding.name)).toEqual(["title"]);
+    expect(bindings[0].isolated).toBe(false);
   });
 
   it("accepts the isolated binding, in both the escape and the literal form", () => {
     const escaped = "const title = `\\u2066@${username}\\u2069 removed`;";
     const literal = "const title = `\u2066@${username}\u2069 removed`;";
-    expect(boundHandles(escaped).get("title")?.isolated).toBe(true);
-    expect(boundHandles(literal).get("title")?.isolated).toBe(true);
+    expect(boundHandles(escaped)[0].isolated).toBe(true);
+    expect(boundHandles(literal)[0].isolated).toBe(true);
   });
 
   it("does not mistake an email address or ordinary copy for a handle", () => {
     const email = "const mail = `${local}@${domain}`;";
     const copy = "const note = `Email us at ${support} today`;";
     const at = "const label = `Reach the team at the address below`;";
-    expect(boundHandles(email).size).toBe(0);
-    expect(boundHandles(copy).size).toBe(0);
-    expect(boundHandles(at).size).toBe(0);
+    expect(boundHandles(email)).toEqual([]);
+    expect(boundHandles(copy)).toEqual([]);
+    expect(boundHandles(at)).toEqual([]);
   });
 });
