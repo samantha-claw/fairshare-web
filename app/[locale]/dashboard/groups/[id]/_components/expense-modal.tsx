@@ -127,6 +127,20 @@ export function ExpenseModal({
   }) : undefined, [splitType, currency, expenseAmount, members, allocations, editingExpenseId, initialSplitType, initialAmount, initialSplits]);
   const valid = sharesDraft?.valid ?? isValidSplit;
 
+  // #436 / #481 — the submit button is disabled for two reasons and said neither of them, while the
+  // split block states its own reason inside the block and the category carries only a `(required)`
+  // tag beside its label. Both reasons are derived from the same two conditions that disable the
+  // button (`category === null` and `!valid`), so the sentence cannot drift away from what actually
+  // blocks the submit, and it sits where the person is looking when the button does nothing.
+  const submitHint =
+    submitting || (category !== null && valid)
+      ? null
+      : category === null && !valid
+        ? t("submitNeedsCategoryAndMember")
+        : category === null
+          ? t("submitNeedsCategory")
+          : t("submitNeedsMember");
+
   // ─── Update scroll shadows ───
   const updateShadows = () => {
     const el = scrollRef.current;
@@ -350,6 +364,15 @@ export function ExpenseModal({
         {/* ██  FIXED BOTTOM — Action Buttons         ██ */}
         {/* ═══════════════════════════════════════════ */}
         <div className="shrink-0 border-t border-border bg-surface-2/80 px-5 py-4 sm:px-6">
+          {submitHint && (
+            <p
+              className="mb-2 text-center text-xs text-text-secondary"
+              role="status"
+              data-testid="expense-submit-hint"
+            >
+              {submitHint}
+            </p>
+          )}
           <div className="flex gap-3">
             <button
               type="button"

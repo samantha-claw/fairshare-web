@@ -24,6 +24,13 @@ export function useGroupSettings(
   const supabase = createClient();
   const toast = useToast();
   const t = useTranslations("toasts");
+  // #480 — the leave refusal's two sentences live under `groupSettings`, where the settings modal
+  // also reads `settleFirst` for the notice it shows while Leave is disabled. Asking for them through
+  // the `toasts` translator resolved to `toasts.groupSettings.settleFirst`, which does not exist, and
+  // with no `getMessageFallback` anywhere the user was shown the key path at the moment the server
+  // refused the leave. A translator scoped to `groupSettings` reads the one sentence both screens
+  // already share, so the copy cannot drift apart and nothing is duplicated into a second namespace.
+  const tSettings = useTranslations("groupSettings");
   const locale = useLocale();
 
   const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false);
@@ -85,7 +92,7 @@ export function useGroupSettings(
       router.replace("/dashboard");
     } catch (err) {
       console.error(err);
-      setDeleteError(t("expenses.unexpectedError"));
+      setDeleteError(tSettings("unexpectedError"));
     } finally {
       setDeletingGroup(false);
     }
@@ -97,6 +104,7 @@ export function useGroupSettings(
     supabase,
     router,
     t,
+    tSettings,
     toast,
   ]);
 
@@ -138,10 +146,10 @@ export function useGroupSettings(
       if (leaveError) {
         toast.error(
           leaveError.code === "23514"
-            ? t("groupSettings.settleFirst")
+            ? tSettings("settleFirst")
             : leaveError.code === "42501"
-              ? t("groupSettings.ownerCannotLeave")
-              : t("expenses.unexpectedError")
+              ? tSettings("ownerCannotLeave")
+              : tSettings("unexpectedError")
         );
         return;
       }
@@ -149,7 +157,7 @@ export function useGroupSettings(
       router.replace("/dashboard");
     } catch (err) {
       console.error(err);
-      toast.error(t("expenses.unexpectedError"));
+      toast.error(tSettings("unexpectedError"));
     } finally {
       setLeavingGroup(false);
     }
@@ -161,6 +169,7 @@ export function useGroupSettings(
     supabase,
     router,
     t,
+    tSettings,
     toast,
     locale,
   ]);

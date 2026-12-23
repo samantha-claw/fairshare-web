@@ -421,7 +421,10 @@
     "editTitle": "Edit Expense",
     "addTitle": "Add Expense",
     "saving": "Saving...",
-    "saveChanges": "Save Changes"
+    "saveChanges": "Save Changes",
+    "submitNeedsCategory": "Choose a category to continue.",
+    "submitNeedsMember": "Select at least one member to continue.",
+    "submitNeedsCategoryAndMember": "Choose a category and at least one member to continue."
   },
   "expensesTab": {
     "splitBy": "Split by",
@@ -545,7 +548,8 @@
     "canLeave": "You can leave this group since your balance is settled. This action cannot be undone.",
     "settleFirstTitle": "Settle your balances first",
     "leaving": "Leaving\u2026",
-    "ownerCannotLeave": "The group owner cannot leave. Delete the group instead."
+    "ownerCannotLeave": "The group owner cannot leave. Delete the group instead.",
+    "unexpectedError": "Unexpected error. Please try again."
   },
   "groupActivity": {
     "title": "Group activity",
