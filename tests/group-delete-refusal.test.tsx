@@ -266,6 +266,27 @@ describe("#240 group delete, as the user sees it", () => {
     for (const path of realPaths) expect(copy, `${locale}: ${path}`).toMatch(path);
   });
 
+  it.each(["en", "ar"])("gives the same working advice in the %s refusal sentence", async (locale) => {
+    const { readFileSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const messages = JSON.parse(
+      readFileSync(join(process.cwd(), "messages", `${locale}.json`), "utf8")
+    );
+    const keys = ["deleteBlockedByMoney", "deleteBlockedByMoneyNoCounts"];
+
+    for (const key of keys) {
+      const copy = messages.toasts.groupSettings[key] as string;
+      // The runtime sentence is the one the user actually reads when the refusal lands, so it needs the
+      // same check as the static paragraph: settling does not unblock, and the owner cannot cancel
+      // someone else's settlement, so neither may be advised here.
+      expect(copy, `${locale}:${key}: settle advice`).not.toMatch(locale === "en" ? /\bsettle\b/i : /سوِّ|سوّ/);
+      const works = locale === "en"
+        ? [/delete the expenses/i, /only be cancelled by the member who sent it/i, /still pending/i]
+        : [/احذف المصاريف/, /إلا من العضو الذي أرسلها/, /معلّقة/];
+      for (const path of works) expect(copy, `${locale}:${key}: ${path}`).toMatch(path);
+    }
+  });
+
   it("only names paths the app can actually take", async () => {
     const { readFileSync } = await import("node:fs");
     const { join } = await import("node:path");

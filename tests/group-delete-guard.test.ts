@@ -81,6 +81,27 @@ describe("the sentence the reader gets", () => {
     expect(many).not.toMatch(/[{}]|P0252/);
   });
 
+  it.each(catalogs)("advises only what unblocks, in %s, for both refusal sentences", (locale) => {
+    const t = translate(locale);
+    const sentences = [
+      t("toasts.groupSettings.deleteBlockedByMoney", { expenses: 1, settlements: 1 }),
+      t("toasts.groupSettings.deleteBlockedByMoneyNoCounts"),
+    ];
+
+    for (const sentence of sentences) {
+      // Settling does not unblock: `respond_to_settlement` sets the row's status and leaves the row,
+      // and `guard_group_delete` counts rows regardless of status. Advising it here sends the reader
+      // to a dead end, so the rendered sentence may not say it.
+      expect(sentence, locale).not.toMatch(locale === "en" ? /\bsettle\b/i : /سوِّ|سوّ/);
+      // What does work, and who can do it: the owner deletes expenses; only the sender can cancel a
+      // settlement, and only while it is pending.
+      const works = locale === "en"
+        ? [/delete the expenses/i, /only be cancelled by the member who sent it/i, /still pending/i]
+        : [/احذف المصاريف/, /إلا من العضو الذي أرسلها/, /معلّقة/];
+      for (const path of works) expect(sentence, `${locale}: ${path}`).toMatch(path);
+    }
+  });
+
   it.each(catalogs)("has a sentence for a refusal whose counts cannot be read in %s", (locale) => {
     const t = translate(locale);
     const sentence = t("toasts.groupSettings.deleteBlockedByMoneyNoCounts");
