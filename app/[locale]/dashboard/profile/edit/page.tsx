@@ -78,12 +78,12 @@ function InputField({
       <label htmlFor={fieldName} className="mb-2 flex items-center justify-between">
         <span className="flex items-center gap-1.5 text-sm font-semibold text-text-primary">
           {label}
-          {required && <span className="text-rose-400">*</span>}
+          {required && <span className="text-rose-700 dark:text-rose-400">*</span>}
         </span>
         {maxLength && (
           <span
             className={`text-[10px] font-medium ${
-              value.length > maxLength ? "text-rose-500" : "text-text-tertiary"
+              value.length > maxLength ? "text-rose-700 dark:text-rose-400" : "text-text-tertiary"
             }`}
           >
             {value.length}/{maxLength}
@@ -95,7 +95,7 @@ function InputField({
         <div className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2">
           <Icon
             className={`h-4 w-4 ${
-              error ? "text-rose-400" : "text-text-tertiary"
+              error ? "text-rose-700 dark:text-rose-400" : "text-text-tertiary"
             }`}
           />
         </div>
@@ -120,7 +120,7 @@ function InputField({
         <p
           id={`${fieldName}-error`}
           role="alert"
-          className="mt-1.5 flex items-center gap-1 text-xs font-medium text-rose-600"
+          className="mt-1.5 flex items-center gap-1 text-xs font-medium text-rose-600 dark:text-rose-400"
         >
           <AlertCircle className="h-3 w-3" />
           {error}
@@ -163,7 +163,7 @@ function TextAreaField({
         {maxLength && (
           <span
             className={`text-[10px] font-medium ${
-              value.length > maxLength ? "text-rose-500" : "text-text-tertiary"
+              value.length > maxLength ? "text-rose-700 dark:text-rose-400" : "text-text-tertiary"
             }`}
           >
             {value.length}/{maxLength}
@@ -175,7 +175,7 @@ function TextAreaField({
         <div className="pointer-events-none absolute left-4 top-3.5">
           <Icon
             className={`h-4 w-4 ${
-              error ? "text-rose-400" : "text-text-tertiary"
+              error ? "text-rose-700 dark:text-rose-400" : "text-text-tertiary"
             }`}
           />
         </div>
@@ -199,7 +199,7 @@ function TextAreaField({
         <p
           id={`${fieldName}-error`}
           role="alert"
-          className="mt-1.5 flex items-center gap-1 text-xs font-medium text-rose-600"
+          className="mt-1.5 flex items-center gap-1 text-xs font-medium text-rose-600 dark:text-rose-400"
         >
           <AlertCircle className="h-3 w-3" />
           {error}
@@ -354,7 +354,7 @@ export default function EditProfilePage() {
               <button
                 type="button"
                 onClick={e.handleAvatarRemove}
-                className="inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold text-rose-500 transition-all hover:bg-rose-50"
+                className="inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold text-rose-700 dark:text-rose-400 transition-all hover:bg-rose-50 dark:hover:bg-rose-500/15"
               >
                 <Trash2 className="h-3.5 w-3.5" />
                 {t("removePhoto")}
@@ -364,7 +364,7 @@ export default function EditProfilePage() {
 
           {/* Avatar error */}
           {e.errors.avatar_url && (
-            <p className="mt-2 flex items-center gap-1 text-xs font-medium text-rose-600">
+            <p className="mt-2 flex items-center gap-1 text-xs font-medium text-rose-600 dark:text-rose-400">
               <AlertCircle className="h-3 w-3" />
               {e.errors.avatar_url === AVATAR_DELETE_FAILED
                 ? t("avatarDeleteFailed")
@@ -380,7 +380,7 @@ export default function EditProfilePage() {
           {/* General Error */}
           {e.errors.general && (
             <div className="mb-6 flex items-center gap-2 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3">
-              <AlertCircle className="h-4 w-4 flex-shrink-0 text-rose-500" />
+              <AlertCircle className="h-4 w-4 flex-shrink-0 text-rose-700" />
               <p className="text-sm font-medium text-rose-700">
                 {/* #400: only our own sentences reach this line. A code we know gets its sentence,
                     and anything else - a stray string, an exception that slipped through - gets the

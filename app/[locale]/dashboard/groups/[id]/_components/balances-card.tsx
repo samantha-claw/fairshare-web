@@ -138,7 +138,7 @@ export function BalancesCard({
                           <p className="truncate text-sm font-bold text-text-primary">
                             {fromName}
                           </p>
-                          <p className="text-[11px] font-medium text-red-500">
+                          <p className="text-[11px] font-medium text-text-danger">
                             {t("owes")}
                           </p>
                         </div>
@@ -252,7 +252,7 @@ export function BalancesCard({
                               className={`text-[10px] font-medium ${
                                 isPositive
                                   ? "text-emerald-700 dark:text-emerald-400"
-                                  : "text-red-400"
+                                  : "text-text-danger"
                               }`}
                             >
                               {isPositive
