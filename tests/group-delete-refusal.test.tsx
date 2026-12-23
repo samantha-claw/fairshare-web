@@ -211,7 +211,7 @@ describe("#240 group delete, as the user sees it", () => {
     expect(value).toMatch(/refresh|حدّث/i);
   });
 
-  it.each(["en", "ar"])("says in the %s copy what the delete does not remove", async (locale) => {
+  it.each(["en", "ar"])("holds both true things in the %s copy: the delete removes the data, and the block", async (locale) => {
     const { readFileSync } = await import("node:fs");
     const { join } = await import("node:path");
     const messages = JSON.parse(
@@ -219,12 +219,22 @@ describe("#240 group delete, as the user sees it", () => {
     );
     const copy = messages.groupSettings.deleteWarning as string;
 
-    // #473: the old sentence promised the delete removes expenses, settlements and member data, which is
-    // the opposite of what the guard allows. It has to name what stays and say the group cannot be
-    // deleted while it holds any of it.
-    const words = locale === "en" ? [/expenses/i, /settlements/i, /cannot be deleted/i] : [/مصاريف/, /تسويات/, /لا يمكن حذف/];
-    for (const word of words) expect(copy, `${locale}: ${word}`).toMatch(word);
-    expect(copy, locale).not.toMatch(/remove all expenses|removes all expenses|جميع المصاريف/);
+    // #473: the foreign keys cascade, so a delete that goes through does remove the group's expenses,
+    // settlements and member data - the original sentence was right about that. The trigger stops the
+    // delete entirely while any of them exist. Both statements are true at once, so the copy has to
+    // carry both, and this test rejects the wrong correction as well as the silence it started from.
+    const removed = locale === "en"
+      ? [/permanently removes/i, /expenses/i, /settlements/i, /member data/i, /cannot be undone/i]
+      : [/يزيل نهائياً/, /مصاريفها/, /تسوياتها/, /بيانات أعضائها/, /لا يمكن التراجع/];
+    const blocked = locale === "en" ? [/cannot be deleted/i] : [/لا يمكن حذف/];
+    for (const word of [...removed, ...blocked]) expect(copy, `${locale}: ${word}`).toMatch(word);
+
+    // The claim I put in the first draft of this fix, which was false: that the delete leaves the
+    // money behind. Rejecting it here is what keeps a plausible-sounding correction from landing.
+    const falseClaim = locale === "en"
+      ? /(not deleted with it|never removes|does not delete expenses)/i
+      : /(لا تُحذف المصاريف|لا يحذف المصاريف)/;
+    expect(copy, `${locale}: false claim`).not.toMatch(falseClaim);
   });
 
   it("shows the refusal inline, next to the control, and not as a toast", async () => {
