@@ -37,8 +37,10 @@ function sourceFiles(dir: string, found: string[] = []): string[] {
 
 // Every directory that can hold a component, a hook or a provider deciding a direction. `lib/` is
 // deliberately absent: `lib/direction.ts` is the definition this rule points at.
-const sources: Source[] = ["app", "components", "hooks", "providers"]
-  .flatMap((dir) => sourceFiles(dir))
+const SCAN_DIRS = ["app", "components", "hooks", "providers"];
+const filesByDir = new Map(SCAN_DIRS.map((dir) => [dir, sourceFiles(dir)]));
+const sources: Source[] = [...filesByDir.values()]
+  .flat()
   .map((path) => ({ path, text: readFileSync(join(root, path), "utf8") }));
 
 const hits = scanDirectionExpressions(sources);
@@ -51,6 +53,21 @@ const KNOWN_DIRECTION_EXPRESSIONS: Record<string, string> = {};
 const allowlisted = (hit: DirectionExpression) => expressionKey(hit) in KNOWN_DIRECTION_EXPRESSIONS;
 
 describe("#513 every direction decision goes through directionFor", () => {
+  // A guard that reads nothing passes for the same reason a clean tree does, and from the outside the
+  // two are indistinguishable. #519's reviewer broke the file filter and the suite stayed green,
+  // which is that failure mode exactly - so this asserts per directory rather than in total: one
+  // directory silently dropping out is the same blindness as all four, and it is what happens the
+  // next time someone edits SCAN_DIRS.
+  it("reads every directory in the scan set, so a green run is not a scan of nothing", () => {
+    const silent = SCAN_DIRS.filter((dir) => (filesByDir.get(dir) ?? []).length === 0);
+    expect(
+      silent,
+      `these directories are in the scan set but contributed no file, so nothing in them is being ` +
+        `read and a green run says nothing about them: ${silent.join(", ")}`
+    ).toEqual([]);
+  });
+
+
   it("has no hand-written rtl/ltr conditional outside the allowlist", () => {
     const unexpected = hits.filter((hit) => !allowlisted(hit));
     expect(
