@@ -226,7 +226,15 @@ export default function GroupDetailsPage() {
 
       {/* ── Tabs ─────────────────────────────────────── */}
       <div className="mx-auto max-w-4xl px-4">
-        <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
+        <Tabs
+          value={activeTab}
+          onValueChange={setActiveTab}
+          // #498: the Radix Root defaults to ltr, so the tab strip and every panel under it laid out
+          // LTR in Arabic while the page header above them was RTL. Passing the page direction here
+          // fixes the strip and the panels together, and the arrow keys with them.
+          dir={locale === "ar" ? "rtl" : "ltr"}
+          className="w-full"
+        >
           <TabsList className="mt-4">
             <TabsTrigger value="overview">{t('groupTabs.overview')}</TabsTrigger>
             <TabsTrigger value="expenses">
@@ -384,6 +392,7 @@ export default function GroupDetailsPage() {
         deletingGroup={settingsCtl.deletingGroup}
         deleteError={settingsCtl.deleteError}
         leavingGroup={settingsCtl.leavingGroup}
+        leaveError={settingsCtl.leaveError}
         onDeleteGroup={settingsCtl.handleDeleteGroup}
         onLeaveGroup={settingsCtl.handleLeaveGroup}
         onCurrencyChanged={data.refetch}
