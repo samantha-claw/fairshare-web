@@ -9,9 +9,11 @@
 -- What this file asserts, in order:
 --   1. `notifications.params` exists, is jsonb, is NOT NULL, and defaults to an empty object - that
 --      default is what marks a row as written before the cutover;
---   2. the object check bites: a notification cannot store params that are not a JSON object;
---   3. all five notification triggers still carry their search_path pin, because this migration
+--   2. all five notification triggers still carry their search_path pin, because this migration
 --      rewrote them and a bare CREATE OR REPLACE would have dropped it;
+--   3. the object check bites: a notification cannot store params that are not a JSON object - and
+--      it is asserted by name first, so a missing constraint is reported as a missing constraint
+--      rather than as whatever the probe insert fails on next;
 --   4. an expense split writes `expense_added` with the payer, the expense name, the group, the
 --      currency and the member's share, and the share in params is the same text the message shows;
 --   5. a settlement writes `settlement_requested` with the sender, the amount, the currency and the
@@ -88,25 +90,20 @@ BEGIN
   IF v_default IS NULL OR v_default NOT LIKE '''{}''%' THEN
     RAISE EXCEPTION '#449: notifications.params defaults to %, not an empty object, so a row written without params is not marked as a legacy row', v_default;
   END IF;
+
+  -- Named here as well as exercised below: when the check is missing, the behavioural block below
+  -- would otherwise report whatever the insert fails on next, which is not the thing that broke.
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+     WHERE conrelid = 'public.notifications'::regclass
+       AND conname = 'notifications_params_object'
+  ) THEN
+    RAISE EXCEPTION '#449: the notifications_params_object check is missing, so params can hold any JSON value';
+  END IF;
 END
 $$;
 
--- 2. The object check bites -------------------------------------------------------------------------
-DO $$
-BEGIN
-  BEGIN
-    INSERT INTO public.notifications (user_id, type, title, message, params)
-    VALUES ((SELECT v FROM t_ids WHERE k='u1'), 'expense', 'shape check', 'shape check', '"not an object"'::jsonb);
-
-    RAISE EXCEPTION '#449: a notification accepted params that are a JSON string, so every reader of params has to defend itself';
-  EXCEPTION
-    WHEN check_violation THEN
-      NULL;  -- expected: the constraint refused it
-  END;
-END
-$$;
-
--- 3. The five rewritten triggers are still pinned ----------------------------------------------------
+-- 2. The five rewritten triggers are still pinned ----------------------------------------------------
 DO $$
 DECLARE
   v_count   integer;
@@ -198,6 +195,21 @@ VALUES ((SELECT v FROM t_ids WHERE k='f1'), (SELECT v FROM t_ids WHERE k='u1'),
         (SELECT v FROM t_ids WHERE k='u2'), 'pending')
 ON CONFLICT (id) DO NOTHING;
 
+-- 3. The object check bites -------------------------------------------------------------------------
+DO $$
+BEGIN
+  BEGIN
+    INSERT INTO public.notifications (user_id, type, title, message, params)
+    VALUES ((SELECT v FROM t_ids WHERE k='u1'), 'expense', 'shape check', 'shape check', '"not an object"'::jsonb);
+
+    RAISE EXCEPTION '#449: a notification accepted params that are a JSON string, so every reader of params has to defend itself';
+  EXCEPTION
+    WHEN check_violation THEN
+      NULL;  -- expected: the constraint refused it
+  END;
+END
+$$;
+
 -- 4. An expense split carries the facts the sentence is made of ---------------------------------------
 DO $$
 DECLARE
@@ -234,6 +246,13 @@ BEGIN
   IF position(v_note.params->>'amount' IN v_note.message) = 0 THEN
     RAISE EXCEPTION '#449: the stored message and params disagree about the amount: message reads %, params says %',
       v_note.message, v_note.params->>'amount';
+  END IF;
+
+  -- `->>` renders a JSON number and a JSON string identically, so the text check above cannot see
+  -- the difference. This is the one that can: a jsonb number arrives in JavaScript as a float.
+  IF jsonb_typeof(v_note.params->'amount') <> 'string' THEN
+    RAISE EXCEPTION '#449: params.amount is stored as %, not text, so the client receives a float',
+      jsonb_typeof(v_note.params->'amount');
   END IF;
 
   SELECT g.currency INTO v_group_cur FROM public.groups g WHERE g.id = (SELECT v FROM t_ids WHERE k='g1');
@@ -288,6 +307,11 @@ BEGIN
   IF position(v_note.params->>'amount' IN v_note.message) = 0 THEN
     RAISE EXCEPTION '#449: the settlement message and its params disagree about the amount: % vs %',
       v_note.message, v_note.params->>'amount';
+  END IF;
+
+  IF jsonb_typeof(v_note.params->'amount') <> 'string' THEN
+    RAISE EXCEPTION '#449: settlement params.amount is stored as %, not text, so the client receives a float',
+      jsonb_typeof(v_note.params->'amount');
   END IF;
 
   SELECT g.name INTO v_group_name FROM public.groups g WHERE g.id = (SELECT v FROM t_ids WHERE k='g1');

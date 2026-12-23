@@ -196,9 +196,9 @@ BEGIN
   SELECT name INTO v_group_name
     FROM groups WHERE id = NEW.group_id;
 
-  -- `group_name` carries the group's real name, or null if the row has gone; the message keeps its
-  -- own "a group" fallback so the stored sentence still reads, and the client can tell the two apart
-  -- because the parameter is null rather than the words "a group".
+  -- `group_name` carries the group's real name. It cannot be null while `group_members.group_id`
+  -- holds its foreign key, so no client rule is needed for a missing one; the message keeps its own
+  -- "a group" fallback only because that sentence predates this migration and does not change.
   INSERT INTO notifications (user_id, type, title, message, link, params)
   VALUES (
     NEW.user_id,
