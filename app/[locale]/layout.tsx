@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { DirectionProvider } from "@/components/direction-provider";
 
 export async function generateMetadata({ params: { locale } }: { params: { locale: string } }): Promise<Metadata> {
   return {
@@ -13,8 +14,16 @@ export async function generateMetadata({ params: { locale } }: { params: { local
 
 export default function LocaleLayout({
   children,
+  params,
 }: {
   children: React.ReactNode;
+  params: { locale: string };
 }) {
-  return children;
+  // #503: Radix primitives that take a direction default to `ltr` and read it from this provider,
+  // not from the `dir` attribute on `<html>`. Without it every Radix Select ran LTR in Arabic while
+  // its own stylesheet followed the page - the item text and the check indicator landed on opposite
+  // sides, and the arrow keys moved the highlight the wrong way. One provider here is the fix for
+  // every Select, including the next one; a `dir` prop per root would have to be remembered.
+  const dir = params.locale === "ar" ? "rtl" : "ltr";
+  return <DirectionProvider dir={dir}>{children}</DirectionProvider>;
 }
