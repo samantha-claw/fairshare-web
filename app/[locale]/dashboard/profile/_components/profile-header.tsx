@@ -306,7 +306,7 @@ export function ProfileHeader({
               <div className="flex w-full items-center justify-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 py-3.5 text-sm font-bold text-emerald-700">
                 <UserCheck className="h-5 w-5" />
                 {t("friends")}
-                <Sparkles className="h-4 w-4 text-emerald-400" />
+                <Sparkles className="h-4 w-4 text-emerald-700" />
               </div>
             )}
           </div>

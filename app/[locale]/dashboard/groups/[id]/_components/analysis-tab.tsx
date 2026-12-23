@@ -909,7 +909,7 @@ export function AnalysisTab({
       {categoryTrendData.length > 1 && (
         <Card delay={0.45}>
           <CardHeader
-            icon={<ArrowUpRight className="h-5 w-5 text-emerald-500" />}
+            icon={<ArrowUpRight className="h-5 w-5 text-emerald-700 dark:text-emerald-400" />}
             title={t("categoryOverTime")}
             subtitle={t("categoryOverTimeSub")}
           />
@@ -1017,7 +1017,7 @@ export function AnalysisTab({
       {topExpenses.length > 0 && (
         <Card delay={0.55}>
           <CardHeader
-            icon={<Receipt className="h-5 w-5 text-amber-500" />}
+            icon={<Receipt className="h-5 w-5 text-amber-700 dark:text-amber-300" />}
             title={t("largestExpenses")}
             subtitle={t("top5ByAmount")}
           />
