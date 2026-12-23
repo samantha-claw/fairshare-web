@@ -128,7 +128,7 @@ export function PendingSettlements({
                     <button
                       onClick={() => onReject(s.id)}
                       disabled={isProcessing}
-                      className="inline-flex items-center gap-1 rounded-md border border-border bg-surface px-3 py-1.5 text-xs font-medium text-red-600 dark:text-red-400 shadow-sm transition-colors hover:bg-red-50 hover:text-red-700 dark:hover:bg-red-500/15 disabled:cursor-not-allowed disabled:opacity-50"
+                      className="inline-flex items-center gap-1 rounded-md border border-border bg-surface px-3 py-1.5 text-xs font-medium text-red-600 dark:text-red-400 shadow-sm transition-colors hover:bg-red-50 hover:text-red-700 dark:hover:bg-red-500/15 dark:hover:text-red-400 disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       {isProcessing ? (
                         <Spinner className="h-3.5 w-3.5" />
