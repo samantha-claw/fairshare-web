@@ -235,7 +235,7 @@ describe("#240 group delete, as the user sees it", () => {
     expect(copy, `${locale}: false claim`).not.toMatch(falseClaim);
   });
 
-  it.each(["en", "ar"])("names only advice that unblocks in the %s copy", async (locale) => {
+  it.each(["en", "ar"])("names only advice an owner can actually take, in the %s copy", async (locale) => {
     const { readFileSync } = await import("node:fs");
     const { join } = await import("node:path");
     const messages = JSON.parse(
@@ -243,19 +243,26 @@ describe("#240 group delete, as the user sees it", () => {
     );
     const copy = messages.groupSettings.deleteWarning as string;
 
-    // Settling does not unblock: `update_settlement_status` sets `status = 'completed'` and the row
-    // stays, while `guard_group_delete` counts settlement rows regardless of status. Advising someone
-    // to settle sends them to a dead end, so the copy may not say it.
+    // Settling does not unblock: `respond_to_settlement` sets `status = 'completed'` (or 'rejected') and
+    // the row stays, while `guard_group_delete` counts settlement rows regardless of status. Advising
+    // someone to settle sends them to a dead end, so the copy may not say it.
     expect(copy, `${locale}: settle advice`).not.toMatch(locale === "en" ? /\bsettle\b/i : /سوِّ|سوّ/);
     // Transferring ownership and leaving is a database function with no caller in the app
     // (`transfer_group_ownership` has no call site), so it is not advice the copy can give either.
     expect(copy, `${locale}: transfer advice`).not.toMatch(
       locale === "en" ? /transfer|leave the group/i : /نقل الملكية|اترك المجموعة/
     );
-    // What does unblock, and only that.
+    // `cancel_settlement` looks the row up by id, `from_user` and `status = 'pending'`, so the owner
+    // cannot cancel a settlement someone else sent. The copy may not imply that they can.
+    expect(copy, `${locale}: implies the owner cancels others`).not.toMatch(
+      locale === "en" ? /cancel its pending settlements/i : /ألغِ تسوياتها/
+    );
+
+    // What an owner can actually do, and what genuinely cannot be removed.
     const realPaths = locale === "en"
-      ? [/delete its expenses/i, /cancel its pending settlements/i]
-      : [/احذف مصاريفها/, /ألغِ تسوياتها المعلّقة/];
+      ? [/delete its expenses/i, /only be cancelled by the member who sent it/i, /still pending/i,
+         /completed or rejected settlement cannot be removed/i]
+      : [/يمكنك حذف مصاريفها/, /إلا من العضو الذي أرسلها/, /معلّقة/, /تسوية مكتملة أو مرفوضة/];
     for (const path of realPaths) expect(copy, `${locale}: ${path}`).toMatch(path);
   });
 
