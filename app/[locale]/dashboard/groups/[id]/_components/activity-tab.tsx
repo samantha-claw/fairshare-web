@@ -59,16 +59,16 @@ export function ActivityTab({ allActivities, currency }: ActivityTabProps) {
               initial={{ opacity: 0, x: -20 }}
               animate={{ opacity: 1, x: 0 }}
               transition={{ delay: index * 0.05 }}
-              className="relative pl-10"
+              className="relative ps-10"
             >
               {/* Timeline connector */}
               {index < allActivities.length - 1 && (
-                <div className="absolute left-[18px] top-10 bottom-0 w-px bg-border" />
+                <div className="absolute start-[18px] top-10 bottom-0 w-px bg-border" />
               )}
 
               {/* Icon */}
               <div
-                className={`absolute left-0 top-0 flex h-9 w-9 items-center justify-center rounded-xl ${
+                className={`absolute start-0 top-0 flex h-9 w-9 items-center justify-center rounded-xl ${
                   isSettleUp ? "bg-positive/10" : "bg-surface-2"
                 }`}
               >
@@ -147,15 +147,15 @@ export function ActivityTab({ allActivities, currency }: ActivityTabProps) {
               initial={{ opacity: 0, x: -20 }}
               animate={{ opacity: 1, x: 0 }}
               transition={{ delay: index * 0.05 }}
-              className="relative pl-10"
+              className="relative ps-10"
             >
               {/* Timeline connector */}
               {index < allActivities.length - 1 && (
-                <div className="absolute left-[18px] top-10 bottom-0 w-px bg-border" />
+                <div className="absolute start-[18px] top-10 bottom-0 w-px bg-border" />
               )}
 
               {/* Icon */}
-              <div className="absolute left-0 top-0 flex h-9 w-9 items-center justify-center rounded-xl bg-positive/10">
+              <div className="absolute start-0 top-0 flex h-9 w-9 items-center justify-center rounded-xl bg-positive/10">
                 <Handshake className="h-4 w-4 text-positive" />
               </div>
 
