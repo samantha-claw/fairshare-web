@@ -271,6 +271,12 @@ export function GroupReportDocument({
               reader would lose without it, so it needs no label and no alt text. The path is not
               mirrored - a bolt has no handedness - but the box it sits in aligns to the start edge,
               with the same expression the balance card's text column uses below. */}
+          {/* #541 — the ternary names a PHYSICAL side on purpose. This renderer resolves align-self
+              physically and ignores the Page's `direction`, so "flex-end" means the right edge even
+              in Arabic; naming the logical end would put the mark on the wrong side. If an upgrade
+              ever makes align-self direction-aware, this has to become a logical value in the same
+              change - tests/pdf-cover-align-physical.test.tsx fails first, because it pins the
+              renderer's behaviour rather than this prop's value. */}
           <Svg
             style={[styles.brandGlyph, { alignSelf: rtl ? "flex-end" : "flex-start" }]}
             viewBox="0 0 24 24"
