@@ -92,15 +92,22 @@ export function friendRequestActions(
 
   const claimed = new Set<string>();
   for (const notification of notifications) {
+    // Only friend-request rows take part in the claiming pass. The decision for every other type
+    // belongs to the singular, and a notification of another type must not claim its sender: an
+    // expense from the same person says nothing about whether their request can still be answered.
     if (notification.type !== "friend_request") continue;
     const sender = notification.actor_id;
-    const event = friendRequestEvent(notification);
 
-    // #493 — an accepted row, or one too old to carry an event, claims the sender without offering
-    // anything itself: whatever happened to that request, an older "sent" row must not offer buttons
-    // for it afterwards. It is resolved before the #141 check below, so it is never labelled stale -
-    // "request no longer pending" under a sentence saying the request was accepted is the defect.
-    if (event !== "friend_request_sent") {
+    // #509 — the decision itself is the singular's, which the unit tests drive. This loop owns only
+    // the part one row cannot know: whether a newer row has already spoken for this sender.
+    const decision = friendRequestAction(notification, index, requestsLoaded);
+
+    // #493 — null means "no entry": an accepted row, a row too old to carry an event, or a pending
+    // list not read yet. Each still claims its sender, and none is labelled stale - "request no
+    // longer pending" under a sentence saying the request was accepted is the defect. This has to
+    // run before the #141 check below: an accepted row whose sender a newer row already claimed
+    // would otherwise read as stale and print exactly that.
+    if (decision === null) {
       if (sender) claimed.add(sender);
       continue;
     }
@@ -110,9 +117,7 @@ export function friendRequestActions(
       continue;
     }
     if (sender) claimed.add(sender);
-
-    const requestId = sender ? index.get(sender) : undefined;
-    actions.set(notification.id, requestId ? { kind: "respond", requestId } : { kind: "stale" });
+    actions.set(notification.id, decision);
   }
   return actions;
 }
