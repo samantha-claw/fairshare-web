@@ -51,18 +51,17 @@ export function friendRequestEvent(notification: { params?: unknown }): FriendRe
 
 export function friendRequestAction(
   notification: { type: string; actor_id: string | null; params?: unknown },
-  index: ReadonlyMap<string, string>,
-  requestsLoaded = true
+  index: ReadonlyMap<string, string>
 ): FriendRequestAction | null {
   if (notification.type !== "friend_request") return null;
   // #493 — an accepted notification is an outcome, not a request to answer, and a row with no event
   // cannot be told apart from one. Neither gets a button: the first would offer Accept and Decline
   // under a sentence saying the request was already accepted, and the second would guess.
   if (friendRequestEvent(notification) !== "friend_request_sent") return null;
-  // #141 — an empty index means "not loaded yet" as well as "no pending rows". Until the pending
-  // list has actually been read, the card must not claim the request is gone: a live request can
-  // put its notification on screen a beat before the refetch that adds it to the index.
-  if (!requestsLoaded) return null;
+  // #535 — "not loaded yet" has one owner, and it is not this function. `friendRequestActions`
+  // returns an empty map before it reads a row, so the singular is only ever asked once the pending
+  // list has been read. It used to take a `requestsLoaded` flag and check it here as well, which
+  // read as though a caller might ask before the read, and left two guards to keep in step.
   const requestId = notification.actor_id ? index.get(notification.actor_id) : undefined;
   return requestId ? { kind: "respond", requestId } : { kind: "stale" };
 }
@@ -100,13 +99,14 @@ export function friendRequestActions(
 
     // #509 — the decision itself is the singular's, which the unit tests drive. This loop owns only
     // the part one row cannot know: whether a newer row has already spoken for this sender.
-    const decision = friendRequestAction(notification, index, requestsLoaded);
+    const decision = friendRequestAction(notification, index);
 
-    // #493 — null means "no entry": an accepted row, a row too old to carry an event, or a pending
-    // list not read yet. Each still claims its sender, and none is labelled stale - "request no
-    // longer pending" under a sentence saying the request was accepted is the defect. This has to
-    // run before the #141 check below: an accepted row whose sender a newer row already claimed
-    // would otherwise read as stale and print exactly that.
+    // #493 — null means "no entry": an accepted row, or one too old to carry an event. Each still
+    // claims its sender, and neither is labelled stale - "request no longer pending" under a
+    // sentence saying the request was accepted is the defect. This has to run before the #141 check
+    // below: an accepted row whose sender a newer row already claimed would otherwise read as stale
+    // and print exactly that. A pending list that has not been read never reaches here, because the
+    // early return above owns that case (#535).
     if (decision === null) {
       if (sender) claimed.add(sender);
       continue;
