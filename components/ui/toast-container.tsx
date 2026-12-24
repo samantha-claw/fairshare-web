@@ -5,10 +5,15 @@ import { Check, X, AlertCircle, Info } from "lucide-react";
 import { useTranslations } from "next-intl";
 import type { Toast } from "@/hooks/use-toast";
 
+// #525: the toast card does not flip with the theme - `STYLES` below is the same pastel wash in light
+// and dark - so the icons on it must not flip either. A `dark:` variant here paints the dark-theme
+// colour onto a light card: `dark:text-emerald-400` measured 1.84:1 on `bg-emerald-50`, under the 3:1
+// floor for a non-text graphic. One colour per icon, measured on its own wash in both themes:
+// emerald-700 5.09:1, red-700 5.87:1, blue-700 6.28:1.
 const ICONS = {
-  success: <Check className="h-4 w-4 text-emerald-700 dark:text-emerald-400" />,
-  error: <AlertCircle className="h-4 w-4 text-red-500" />,
-  info: <Info className="h-4 w-4 text-blue-500" />,
+  success: <Check className="h-4 w-4 text-emerald-700" />,
+  error: <AlertCircle className="h-4 w-4 text-red-700" />,
+  info: <Info className="h-4 w-4 text-blue-700" />,
 };
 
 const STYLES = {
