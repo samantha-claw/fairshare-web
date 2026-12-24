@@ -52,6 +52,10 @@ export function useProfile(options: UseProfileOptions = {}) {
   const supabase = createClient();
   const toast = useToast();
   const t = useTranslations("toasts");
+  // #492: this hook's `t` is the `toasts` namespace, and every other call in it resolves under that
+  // prefix. The sentence for this outcome lives under `notifications`, so it needs its own translator
+  // rather than a root one - pointing `t` at the root would silently break the other calls here.
+  const tNotifications = useTranslations("notifications");
 
   /* ── Core State ──────────────────────────────────── */
   const [loading, setLoading] = useState(true);
@@ -324,7 +328,7 @@ export function useProfile(options: UseProfileOptions = {}) {
       if (outcome === "no-longer-pending") {
         // Answered or withdrawn elsewhere a moment ago. Say that, and render what the row actually is
         // instead of claiming there is no relationship.
-        toast.info(t("notifications.requestNoLongerPending"));
+        toast.info(tNotifications("requestNoLongerPending"));
         await fetchData();
         return;
       }

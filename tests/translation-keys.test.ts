@@ -52,7 +52,6 @@ const missing = missingKeys(catalogues, scan.calls);
 // than by line, so an unrelated edit above it does not move the entry and hide a new offender.
 const KNOWN_MISSING: Record<string, string> = {
   "components/ui/expense-filters.tsx:expensesTab.clearSearch": "#491",
-  "hooks/use-profile.ts:toasts.notifications.requestNoLongerPending": "#492",
 };
 
 const allowlisted = (call: TranslationCall) => `${call.file}:${describeKey(call)}` in KNOWN_MISSING;
