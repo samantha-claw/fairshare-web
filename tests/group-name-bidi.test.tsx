@@ -42,7 +42,7 @@ vi.mock("@/lib/supabase/client", () => ({
 
 // The page's own data layer, replaced with one group whose name carries a bracket. Every field the
 // page reads is present, so the header renders for the same reason it renders in the app.
-const h = vi.hoisted(() => ({ description: undefined as string | null | undefined }));
+const h = vi.hoisted(() => ({ description: undefined as string | null | undefined, name: undefined as string | undefined }));
 
 vi.mock("@/hooks/group", () => {
   const noop = () => {};
@@ -75,7 +75,7 @@ vi.mock("@/hooks/group", () => {
   return {
     // Read the description at call time: the mock module is built once, so a value captured at import
     // would ignore whatever each case sets.
-    useGroupData: () => ({ ...data, group: { ...data.group, description: h.description } }),
+    useGroupData: () => ({ ...data, group: { ...data.group, name: h.name ?? data.group.name, description: h.description } }),
     useGroupActivityLog: () => ({ activities: [], loading: false }),
     useGroupExpenses: () => ({
       category: "", editingExpenseId: null, expenseAmount: "", expenseName: "", initialAmount: "",
@@ -308,7 +308,7 @@ describe("#587 the heading is cut against the run's direction", () => {
       const heading = container.querySelector("header h1");
       // 13 characters including the ellipsis fit in 130px, so the head of the name survives and the
       // cut is marked at its end - the defect was the opposite way round.
-      expect(heading?.querySelector("bdi")?.textContent).toBe("[E2E] UI che…");
+      expect(heading?.querySelector("bdi")?.textContent).toBe("[E2E] UI ch…");
       expect(observed.length).toBe(1);
     } finally {
       HTMLCanvasElement.prototype.getContext = getContext;
@@ -383,7 +383,8 @@ describe("#587 the cut is recomputed when the font arrives", () => {
       async () => {
         const { container } = render(<GroupPage />);
         const heading = container.querySelector("header h1 bdi");
-        // Fallback metrics: 14 characters fit in 200px, so the cut is short.
+        // Fallback metrics, measured against the box minus the pixel of slack the fit keeps, so the
+        // cut is short.
         expect(heading?.textContent).toBe("[E2E] UI chec…");
 
         perCharacter = 10;
@@ -394,7 +395,7 @@ describe("#587 the cut is recomputed when the font arrives", () => {
 
         // Real metrics: the same width now fits more of the name, and the cut is recomputed rather
         // than left where the fallback put it.
-        expect(heading?.textContent).toBe("[E2E] UI check 23 D…");
+        expect(heading?.textContent).toBe("[E2E] UI check 23 …");
       }
     );
   });
@@ -408,5 +409,66 @@ describe("#587 the cut is recomputed when the font arrives", () => {
         expect(container.querySelector("header h1 bdi")?.textContent).toBe("[E2E] UI chec…");
       }
     );
+  });
+});
+
+// #590: canvas `measureText` is not the layout's arithmetic, so its cut can be a few pixels wider than
+// the box. On the deployed build that showed up at 1280 - h1 clientWidth 598 against scrollWidth 604 -
+// where the heading's own overflow clipped the run again and the browser drew its own ellipsis at the
+// block's inline end. This case stages exactly that: canvas reports a narrower width than the layout
+// does, and the fit has to notice and shrink rather than trust it.
+describe("#590 the cut fits the rendered box, not just the canvas measurement", () => {
+  const NAME_LONG = "[UI TEST] Latin truncation sample with a name long enough to cut";
+
+  const withLayout = async (run: () => Promise<void> | void) => {
+    const width = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth");
+    const scroll = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollWidth");
+    Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, value: 598 });
+    // A "layout" that charges 10px per character, while canvas below charges 9: the canvas answer is
+    // therefore about 10% wider than the box once it is rendered.
+    Object.defineProperty(HTMLElement.prototype, "scrollWidth", {
+      configurable: true,
+      get() {
+        const bdi = (this as HTMLElement).querySelector?.("bdi");
+        return (bdi?.textContent?.length ?? 0) * 10;
+      },
+    });
+    const getContext = HTMLCanvasElement.prototype.getContext;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (HTMLCanvasElement.prototype as any).getContext = () => ({
+      font: "",
+      measureText: (text: string) => ({ width: text.length * 9 }),
+    });
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const previousObserver = (globalThis as any).ResizeObserver;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (globalThis as any).ResizeObserver = class {
+      observe() {}
+      disconnect() {}
+    };
+    try {
+      await run();
+    } finally {
+      HTMLCanvasElement.prototype.getContext = getContext;
+      if (width) Object.defineProperty(HTMLElement.prototype, "clientWidth", width);
+      if (scroll) Object.defineProperty(HTMLElement.prototype, "scrollWidth", scroll);
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (globalThis as any).ResizeObserver = previousObserver;
+    }
+  };
+
+  it("shrinks the cut until it fits the box, with one ellipsis at its end", async () => {
+    await withLayout(() => {
+      h.name = NAME_LONG;
+      const { container } = render(<GroupPage />);
+      const cut = container.querySelector("header h1 bdi")?.textContent ?? "";
+
+      // The canvas answer would have been ~66 characters; the box holds 59.
+      expect(cut.length * 10).toBeLessThanOrEqual(597);
+      expect(cut.endsWith("…")).toBe(true);
+      expect(cut.match(/…/g)?.length).toBe(1);
+      // And it is still a prefix of the name, so the start survives.
+      expect(NAME_LONG.startsWith(cut.slice(0, -1))).toBe(true);
+    });
   });
 });

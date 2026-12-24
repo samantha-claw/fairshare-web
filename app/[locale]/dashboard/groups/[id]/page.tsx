@@ -192,9 +192,13 @@ export default function GroupDetailsPage() {
                 Latin name keeps its beginning and the ellipsis follows its last visible character.
                 `dir="auto"` would do it too and was declined in #475: it moves a Latin name to the
                 left edge of the RTL layout. */}
+            {/* #590: `overflow-hidden` and no `text-overflow`, so the component's cut is the only
+                ellipsis that can appear. With `truncate`, a cut a pixel wider than the box let the
+                browser draw its own marker at the block's inline end - the wrong end in an RTL
+                heading - which is the defect this component exists to remove. */}
             <TruncatedRun
               text={data.group.name}
-              className="truncate text-xl font-bold text-text-primary"
+              className="overflow-hidden whitespace-nowrap text-xl font-bold text-text-primary"
             />
             <p className="text-sm text-text-secondary">
               {data.members.length} {data.members.length !== 1 ? t('common.members') : t('common.member')} ·{" "}
