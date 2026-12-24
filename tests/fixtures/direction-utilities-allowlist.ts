@@ -5,7 +5,7 @@
 // list looking current. Each key names the file and the exact class, so the same class copied into a
 // new file still fails the guard rather than inheriting an entry.
 //
-// Why a baseline at all: 85 entries across 34 user-visible files is a rendered-RTL verification
+// Why a baseline at all: 76 entries covering 101 occurrences across 33 user-visible files is a rendered-RTL verification
 // job per screen, which is [UI]'s to do, not something to bundle into the PR that introduces the
 // reader. A guard that fails on everything already in the tree gets switched off instead of fixed.
 export const DIRECTION_ALLOWLIST: Record<string, string> = {
@@ -27,10 +27,10 @@ export const DIRECTION_ALLOWLIST: Record<string, string> = {
   "app/[locale]/dashboard/friends/_components/add-friend-search.tsx:pl-11": "padding or margin on one side, line 112; pre-existing, sweep #510",
   "app/[locale]/dashboard/friends/_components/add-friend-search.tsx:pr-11": "padding or margin on one side, line 112; pre-existing, sweep #510",
   "app/[locale]/dashboard/friends/_components/add-friend-search.tsx:right-3": "inset on one side, line 121; pre-existing, sweep #510",
-  // app/[locale]/dashboard/friends/_components/friend-card.tsx (4)
+  // app/[locale]/dashboard/friends/_components/friend-card.tsx (2)
   "app/[locale]/dashboard/friends/_components/friend-card.tsx:left-0": "inset on one side, lines 63, 70; pre-existing, sweep #510",
   "app/[locale]/dashboard/friends/_components/friend-card.tsx:right-0": "inset on one side, lines 63, 70; pre-existing, sweep #510",
-  // app/[locale]/dashboard/friends/add/page.tsx (8)
+  // app/[locale]/dashboard/friends/add/page.tsx (6)
   "app/[locale]/dashboard/friends/add/page.tsx:left-0": "inset on one side, lines 101, 108; pre-existing, sweep #510",
   "app/[locale]/dashboard/friends/add/page.tsx:left-4": "inset on one side, line 248; pre-existing, sweep #510",
   "app/[locale]/dashboard/friends/add/page.tsx:pl-12": "padding or margin on one side, line 256; pre-existing, sweep #510",
@@ -45,7 +45,7 @@ export const DIRECTION_ALLOWLIST: Record<string, string> = {
   "app/[locale]/dashboard/groups/[id]/_components/add-member-modal.tsx:pl-10": "padding or margin on one side, line 100; pre-existing, sweep #510",
   "app/[locale]/dashboard/groups/[id]/_components/add-member-modal.tsx:pr-10": "padding or margin on one side, line 100; pre-existing, sweep #510",
   "app/[locale]/dashboard/groups/[id]/_components/add-member-modal.tsx:right-3": "inset on one side, line 106; pre-existing, sweep #510",
-  // app/[locale]/dashboard/groups/[id]/_components/all-expenses-modal.tsx (2)
+  // app/[locale]/dashboard/groups/[id]/_components/all-expenses-modal.tsx (1)
   "app/[locale]/dashboard/groups/[id]/_components/all-expenses-modal.tsx:-ml-1.5": "padding or margin on one side, lines 388, 409; pre-existing, sweep #510",
   // app/[locale]/dashboard/groups/[id]/_components/analysis-tab.tsx (3)
   "app/[locale]/dashboard/groups/[id]/_components/analysis-tab.tsx:-right-4": "inset on one side, line 206; pre-existing, sweep #510",
@@ -59,33 +59,27 @@ export const DIRECTION_ALLOWLIST: Record<string, string> = {
   // app/[locale]/dashboard/groups/[id]/_components/expenses-tab.tsx (2)
   "app/[locale]/dashboard/groups/[id]/_components/expenses-tab.tsx:left-1/2": "inset on one side, line 63; pre-existing, sweep #510",
   "app/[locale]/dashboard/groups/[id]/_components/expenses-tab.tsx:text-right": "text alignment on one side, line 298; pre-existing, sweep #510",
-      // app/[locale]/dashboard/groups/[id]/_components/settle-modal.tsx (2)
-  "app/[locale]/dashboard/groups/[id]/_components/settle-modal.tsx:left-3": "inset on one side, line 106; pre-existing, sweep #510",
-  "app/[locale]/dashboard/groups/[id]/_components/settle-modal.tsx:pl-14": "padding or margin on one side, line 113; pre-existing, sweep #510",
-  // app/[locale]/dashboard/groups/[id]/_components/split-selector.tsx (5)
+  // app/[locale]/dashboard/groups/[id]/_components/split-selector.tsx (3)
   "app/[locale]/dashboard/groups/[id]/_components/split-selector.tsx:-right-0.5": "inset on one side, line 461; pre-existing, sweep #510",
   "app/[locale]/dashboard/groups/[id]/_components/split-selector.tsx:ml-1": "padding or margin on one side, line 481; pre-existing, sweep #510",
   "app/[locale]/dashboard/groups/[id]/_components/split-selector.tsx:text-right": "text alignment on one side, lines 526, 569, 578; pre-existing, sweep #510",
   // app/[locale]/dashboard/profile/_components/activity-log.tsx (1)
   "app/[locale]/dashboard/profile/_components/activity-log.tsx:left-[15px]": "inset on one side, line 82; pre-existing, sweep #510",
-  // app/[locale]/dashboard/profile/_components/profile-header.tsx (5)
+  // app/[locale]/dashboard/profile/_components/profile-header.tsx (4)
   "app/[locale]/dashboard/profile/_components/profile-header.tsx:-right-12": "inset on one side, line 83; pre-existing, sweep #510",
   "app/[locale]/dashboard/profile/_components/profile-header.tsx:left-1/2": "inset on one side, line 85; pre-existing, sweep #510",
   "app/[locale]/dashboard/profile/_components/profile-header.tsx:left-1/4": "inset on one side, line 84; pre-existing, sweep #510",
   "app/[locale]/dashboard/profile/_components/profile-header.tsx:right-2": "inset on one side, line 133; pre-existing, sweep #510",
-  // app/[locale]/dashboard/profile/_components/share-profile-modal.tsx (3)
+  // app/[locale]/dashboard/profile/_components/share-profile-modal.tsx (2)
   "app/[locale]/dashboard/profile/_components/share-profile-modal.tsx:-right-8": "inset on one side, line 69; pre-existing, sweep #510",
   "app/[locale]/dashboard/profile/_components/share-profile-modal.tsx:left-8": "inset on one side, line 70; pre-existing, sweep #510",
-  // app/[locale]/dashboard/profile/edit/page.tsx (11)
+  // app/[locale]/dashboard/profile/edit/page.tsx (5)
   "app/[locale]/dashboard/profile/edit/page.tsx:-left-16": "inset on one side, line 289; pre-existing, sweep #510",
   "app/[locale]/dashboard/profile/edit/page.tsx:-right-20": "inset on one side, line 288; pre-existing, sweep #510",
   "app/[locale]/dashboard/profile/edit/page.tsx:-right-8": "inset on one side, line 294; pre-existing, sweep #510",
   "app/[locale]/dashboard/profile/edit/page.tsx:left-1/4": "inset on one side, line 295; pre-existing, sweep #510",
-  "app/[locale]/dashboard/profile/edit/page.tsx:left-4": "inset on one side, lines 95, 175; pre-existing, sweep #510",
   "app/[locale]/dashboard/profile/edit/page.tsx:ml-auto": "padding or margin on one side, line 629; pre-existing, sweep #510",
-  "app/[locale]/dashboard/profile/edit/page.tsx:pl-11": "padding or margin on one side, lines 111, 190; pre-existing, sweep #510",
-  "app/[locale]/dashboard/profile/edit/page.tsx:pr-4": "padding or margin on one side, lines 111, 190; pre-existing, sweep #510",
-  // components/export-button.tsx (3)
+  // components/export-button.tsx (1)
   "components/export-button.tsx:text-left": "text alignment on one side, lines 105, 119, 133; pre-existing, sweep #510",
   // components/landing/faq-section.tsx (2)
   "components/landing/faq-section.tsx:pr-4": "padding or margin on one side, line 62; pre-existing, sweep #510",
@@ -103,7 +97,7 @@ export const DIRECTION_ALLOWLIST: Record<string, string> = {
   "components/landing/how-it-works-section.tsx:left-[calc(50%+40px)]": "inset on one side, line 66; pre-existing, sweep #510",
   // components/landing/pricing-section.tsx (1)
   "components/landing/pricing-section.tsx:left-1/2": "inset on one side, line 53; pre-existing, sweep #510",
-  // components/modals/qr/qr-scanner-modal.tsx (4)
+  // components/modals/qr/qr-scanner-modal.tsx (2)
   "components/modals/qr/qr-scanner-modal.tsx:border-l-[3px]": "border on one side, lines 252, 254; pre-existing, sweep #510",
   "components/modals/qr/qr-scanner-modal.tsx:border-r-[3px]": "border on one side, lines 253, 255; pre-existing, sweep #510",
   // components/notification-settings.tsx (2)
@@ -115,12 +109,8 @@ export const DIRECTION_ALLOWLIST: Record<string, string> = {
   "components/ui/expanding-search.tsx:ml-3": "padding or margin on one side, line 71; pre-existing, sweep #510",
   "components/ui/expanding-search.tsx:mr-2": "padding or margin on one side, line 89; pre-existing, sweep #510",
   "components/ui/expanding-search.tsx:pr-2": "padding or margin on one side, line 80; pre-existing, sweep #510",
-  // components/ui/expense-filters.tsx (5)
-  "components/ui/expense-filters.tsx:left-3": "inset on one side, line 93; pre-existing, sweep #510",
+  // components/ui/expense-filters.tsx (1)
   "components/ui/expense-filters.tsx:ml-auto": "padding or margin on one side, line 195; pre-existing, sweep #510",
-  "components/ui/expense-filters.tsx:pl-9": "padding or margin on one side, line 99; pre-existing, sweep #510",
-  "components/ui/expense-filters.tsx:pr-3": "padding or margin on one side, line 99; pre-existing, sweep #510",
-  "components/ui/expense-filters.tsx:right-3": "inset on one side, line 106; pre-existing, sweep #510",
   // components/ui/modal.tsx (1)
   "components/ui/modal.tsx:text-left": "text alignment on one side, line 104; pre-existing, sweep #510",
   // components/ui/progressive-blur.tsx (2)

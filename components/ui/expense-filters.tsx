@@ -90,20 +90,20 @@ export function ExpenseFilters({ expenses, currentUserId, onFilteredChange }: Ex
       {/* Search Bar + Filter Toggle */}
       <div className="flex gap-2">
         <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-text-tertiary" />
+          <Search className="absolute start-3 top-1/2 -translate-y-1/2 h-4 w-4 text-text-tertiary" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder={t("searchExpenses")}
-            className="w-full rounded-xl border border-border bg-surface pl-9 pr-3 py-2.5 text-sm text-text-primary placeholder:text-text-tertiary focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            className="w-full rounded-xl border border-border bg-surface ps-9 pe-3 py-2.5 text-sm text-text-primary placeholder:text-text-tertiary focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
           />
           {searchQuery && (
             <button
               type="button"
               aria-label={t("clearSearch")}
               onClick={() => setSearchQuery("")}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-text-tertiary hover:text-text-primary"
+              className="absolute end-3 top-1/2 -translate-y-1/2 text-text-tertiary hover:text-text-primary"
             >
               <X className="h-3.5 w-3.5" />
             </button>
