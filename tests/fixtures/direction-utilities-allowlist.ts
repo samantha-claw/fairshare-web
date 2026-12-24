@@ -5,8 +5,10 @@
 // list looking current. Each key names the file and the exact class, so the same class copied into a
 // new file still fails the guard rather than inheriting an entry.
 //
-// #510 removed 79 of the 91 entries this file started with. The 12 that remain, across 3 files, are
-// the ones inside files owned by #524 until it lands; the sweep finishes there.
+// #510 removed 79 entries from this list: 91 across 35 files at the base this branch started from
+// (`5573668`), 12 across 3 here. The 12 are the ones inside files owned by #524 until it lands, and the
+// sweep finishes there. Main's list has moved separately since and reads 85 across 34 at `32dceec`, so
+// the 91 is this branch's starting point, not main's current count.
 //
 // Why a baseline at all: 12 entries across 3 user-visible files is still a rendered-RTL verification
 // job per screen, which is [UI]'s to do, not something to bundle into the PR that introduces the
