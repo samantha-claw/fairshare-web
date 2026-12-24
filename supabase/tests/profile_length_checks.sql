@@ -54,20 +54,28 @@ LANGUAGE sql IMMUTABLE AS $$
   SELECT ('e5550000-0000-0000-0000-0000000000' || lpad(p_n::text, 2, '0'))::uuid;
 $$;
 
+-- Fixtures: 40 users, so every id below has a profile row to write to. `handle_new_user` creates it.
+INSERT INTO auth.users (id, email, raw_user_meta_data)
+SELECT pg_temp.uid(i), 'len_seed_' || i || '@example.test',
+       jsonb_build_object('username', 'len_seed_' || i)
+FROM generate_series(1, 40) AS i
+ON CONFLICT (id) DO NOTHING;
+
 -- ── 1. Shape ──────────────────────────────────────────────────────────────────────────────────────
 DO $$
 DECLARE
-  v_expected text[][] := ARRAY[
-    ['profiles_display_name_len', '50'],
-    ['profiles_full_name_len',    '100'],
-    ['profiles_bio_len',          '250']
-  ];
   v_name text;
   v_bound text;
   v_def text;
   v_ok boolean;
 BEGIN
-  FOREACH v_name, v_bound IN ARRAY v_expected LOOP
+  FOR v_name, v_bound IN
+    SELECT * FROM (VALUES
+      ('profiles_display_name_len', '50'),
+      ('profiles_full_name_len',    '100'),
+      ('profiles_bio_len',          '250')
+    ) AS t(name, bound)
+  LOOP
     SELECT pg_get_constraintdef(oid), contype = 'c' AND convalidated
       INTO v_def, v_ok
     FROM pg_constraint
@@ -96,17 +104,19 @@ SELECT pg_temp.check(pg_temp.set_field(pg_temp.uid(3), 'bio', repeat('b', 251)) 
 DO $$
 DECLARE
   v_msg text;
-  v_pairs text[][] := ARRAY[
-    ['display_name', 'profiles_display_name_len'],
-    ['full_name',    'profiles_full_name_len'],
-    ['bio',          'profiles_bio_len']
-  ];
   v_field text;
   v_name text;
 BEGIN
-  FOREACH v_field, v_name IN ARRAY v_pairs LOOP
+  FOR v_field, v_name IN
+    SELECT * FROM (VALUES
+      ('display_name', 'profiles_display_name_len'),
+      ('full_name',    'profiles_full_name_len'),
+      ('bio',          'profiles_bio_len')
+    ) AS t(field, name)
+  LOOP
     BEGIN
-      PERFORM pg_temp.set_field(pg_temp.uid(9), v_field, repeat('x', 400));
+      EXECUTE format('UPDATE public.profiles SET %I = $1 WHERE id = $2', v_field)
+        USING repeat('x', 400), pg_temp.uid(9);
       v_msg := 'no error';
     EXCEPTION WHEN others THEN
       v_msg := SQLERRM;
@@ -176,7 +186,6 @@ DO $$
 DECLARE
   v_id uuid := pg_temp.uid(22);
   v_row record;
-  v_inserted integer;
 BEGIN
   DELETE FROM public.profiles WHERE id = v_id;
   DELETE FROM auth.users WHERE id = v_id;
@@ -188,7 +197,7 @@ BEGIN
   -- The gap the backfill exists for: a user without a profile row.
   DELETE FROM public.profiles WHERE id = v_id;
 
-  SELECT public.backfill_missing_profiles() INTO v_inserted;
+  PERFORM public.backfill_missing_profiles();
 
   SELECT char_length(full_name) AS fl, char_length(display_name) AS dl
     INTO v_row
