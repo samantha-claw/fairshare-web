@@ -248,6 +248,10 @@ export default function GroupDetailsPage() {
               onClick={() => setIsShareModalOpen(true)}
               className="flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-2 text-sm font-medium text-text-primary transition-all hover:bg-surface-2"
               title={t('groupDetail.shareTitle')}
+              // #601: the label below is hidden by a breakpoint, so below sm this button is an icon
+              // with nothing to name it. `title` is not an accessible name on touch and is not the
+              // name every assistive technology exposes, so the name is set explicitly.
+              aria-label={t('groupDetail.shareTitle')}
             >
               <QrCode className="h-4 w-4" />
               <span className="hidden sm:inline">{t('groupDetail.share')}</span>
@@ -256,6 +260,8 @@ export default function GroupDetailsPage() {
               onClick={() => settingsCtl.setIsSettingsModalOpen(true)}
               className="flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-2 text-sm font-medium text-text-secondary transition-all hover:bg-surface-2"
               title={t('groupDetail.settingsTitle')}
+              // #601: the only route to group settings on a phone, so it has to have a name there.
+              aria-label={t('groupDetail.settingsTitle')}
             >
               <Settings className="h-4 w-4" />
               <span className="hidden sm:inline">{t('groupDetail.settings')}</span>
