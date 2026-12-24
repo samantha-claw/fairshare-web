@@ -10,6 +10,7 @@
 // driven.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, waitFor } from "@testing-library/react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { NextIntlClientProvider } from "next-intl";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -17,10 +18,19 @@ import { resolve } from "node:path";
 // The reduced-motion path is driven from here rather than from `matchMedia`: framer-motion resolves
 // that query once, in module state, so a stub installed mid-file does not reach the hook. This keeps
 // the hook honest and lets one file cover all three paths.
-const motion = vi.hoisted(() => ({ reduced: false }));
+const motion = vi.hoisted(() => ({ reduced: false, animateCalls: 0 }));
 vi.mock("framer-motion", async (importOriginal) => {
   const actual = await importOriginal<typeof import("framer-motion")>();
-  return { ...actual, useReducedMotion: () => motion.reduced };
+  return {
+    ...actual,
+    useReducedMotion: () => motion.reduced,
+    // Counted rather than replaced: the reduced-motion case has to prove the animation is never
+    // driven, not merely that the value happens to be right.
+    animate: (...args: Parameters<typeof actual.animate>) => {
+      motion.animateCalls += 1;
+      return actual.animate(...args);
+    },
+  };
 });
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
@@ -73,6 +83,7 @@ const asNumber = (text: string | null | undefined): number | null => {
 
 beforeEach(() => {
   motion.reduced = false;
+  motion.animateCalls = 0;
 });
 
 afterEach(() => {
@@ -80,12 +91,23 @@ afterEach(() => {
 });
 
 describe("#616 the total card shows the amount, not a climb to it", () => {
-  it("renders the amount on the first paint, with no timer advanced and no animation driven", () => {
+  it("carries the amount in the markup of a real first render, where no effect runs at all", () => {
+    // #616 review: `render()` in RTL flushes effects, so a component that starts at zero and sets the
+    // amount in an effect passes a DOM first-paint assertion while still painting zero. This path runs
+    // no effects, so a zero initial state cannot hide behind one.
+    const markup = renderToStaticMarkup(tab(TOTAL));
+
+    expect(markup).toContain("$17.50");
+    expect(markup).not.toContain("$0.00");
+  });
+
+  it("shows the amount as soon as it is mounted, with no frame driven", () => {
     const { container } = render(tab(TOTAL));
 
-    // Read synchronously after render: nothing has been advanced, no frame has run, and the value is
-    // already the final one. A card that starts at zero reads "$0.00" here.
+    // After mount, effects included: the value is the amount and no animation was ever started. This
+    // is the mounted state, not the first paint - the case above is the first paint.
     expect(amountNode(container)?.textContent).toBe("$17.50");
+    expect(motion.animateCalls).toBe(0);
   });
 
   it("reaches the new value after a change, and passes only through values between the two", async () => {
@@ -114,15 +136,53 @@ describe("#616 the total card shows the amount, not a climb to it", () => {
     }
   });
 
-  it("settles a change well under a second", async () => {
+  it("keeps the range when the amount falls as well as when it rises", async () => {
+    const { container, rerender } = render(tab(RAISED));
+    const node = amountNode(container) as HTMLElement;
+    expect(node.textContent).toBe("$20.00");
+
+    const seen: number[] = [];
+    const observer = new MutationObserver(() => {
+      const value = asNumber(node.textContent);
+      if (value !== null) seen.push(value);
+    });
+    observer.observe(node, { characterData: true, childList: true, subtree: true });
+
+    rerender(tab(TOTAL));
+    await waitFor(() => expect(asNumber(node.textContent)).toBe(17.5));
+    observer.disconnect();
+
+    // A tween from 20 down to 10 that passes through 25 is a different defect from one that overshoots
+    // upward, and only one of them is caught by the rising case.
+    expect(seen.length).toBeGreaterThan(0);
+    for (const value of seen) {
+      expect(value).toBeGreaterThanOrEqual(17.5);
+      expect(value).toBeLessThanOrEqual(20);
+    }
+  });
+
+  it("settles a change in about the tween's own duration - not instantly, not slowly", async () => {
     const { container, rerender } = render(tab(TOTAL));
     const node = amountNode(container) as HTMLElement;
+
+    const seen: number[] = [];
+    const observer = new MutationObserver(() => {
+      const value = asNumber(node.textContent);
+      if (value !== null) seen.push(value);
+    });
+    observer.observe(node, { characterData: true, childList: true, subtree: true });
 
     const started = Date.now();
     rerender(tab(RAISED));
     await waitFor(() => expect(asNumber(node.textContent)).toBe(20));
+    const elapsed = Date.now() - started;
+    observer.disconnect();
 
-    expect(Date.now() - started).toBeLessThan(1000);
+    // The tween is 300ms: an upper bound alone would pass a fix that removed the animation entirely,
+    // so the lower side is a value strictly between the endpoints having been rendered - a jump from
+    // one to the other writes only the final value, so it cannot produce one.
+    expect(elapsed).toBeLessThanOrEqual(600);
+    expect(seen.some((value) => value > 17.5 && value < 20)).toBe(true);
   });
 
   it("shows the amount immediately on mount and on change when reduced motion is requested", async () => {
@@ -137,5 +197,9 @@ describe("#616 the total card shows the amount, not a climb to it", () => {
     // On change: the new amount, synchronously. No waitFor, no frame, no timer.
     rerender(tab(RAISED));
     expect(asNumber(node.textContent)).toBe(20);
+
+    // And the animation was never driven on either path: a fix that only corrected the initial value
+    // and left the tween in place would fail here.
+    expect(motion.animateCalls).toBe(0);
   });
 });
