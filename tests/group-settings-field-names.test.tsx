@@ -17,6 +17,11 @@ vi.mock("@/i18n/navigation", () => ({
 vi.mock("@/lib/supabase/client", () => ({
     createClient: () => ({ rpc: async () => ({ data: true, error: null }) }),
 }));
+// #478 part 2: the settings modal now reads the toast provider for its success sentence, and these
+// cases render it without one. Mocked rather than wrapped, the same way the other modal harnesses do.
+vi.mock("@/hooks/use-toast", () => ({
+    useToast: () => ({ success: vi.fn(), error: vi.fn(), confirm: vi.fn() }),
+}));
 
 import { SettingsModal } from "@/app/[locale]/dashboard/groups/[id]/_components/settings-modal";
 
@@ -46,6 +51,8 @@ describe("#465 the delete-confirm field is named by its instruction", () => {
                 onDeleteConfirmTextChange={() => {}}
                 deletingGroup={false}
                 leavingGroup={false}
+                transferring={false}
+                onTransferOwnership={async () => null}
                 onDeleteGroup={() => {}}
                 onLeaveGroup={() => {}}
             />
