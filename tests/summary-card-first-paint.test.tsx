@@ -58,6 +58,7 @@ function tab(totalGroupExpensesMinor: number) {
       <OverviewTab
         totalGroupExpensesMinor={totalGroupExpensesMinor}
         totalGroupExpensesSkipped={0}
+        totalGroupExpensesByCurrency={[]}
         myNetBalance={250}
         balances={null}
         currency="USD"
