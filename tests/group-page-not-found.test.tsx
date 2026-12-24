@@ -22,8 +22,12 @@ const select = vi.fn(() => ({ eq }));
 const from = vi.fn(() => ({ select }));
 
 vi.mock("next/navigation", () => ({ notFound: () => notFound() }));
+// The real `createClient` in lib/supabase/server.ts is async, so the mock returns a promise too.
+// A mock that returned a plain object let a missing `await` pass four tests while the page would
+// have thrown at runtime; with a promise, the missing await fails the suite itself rather than
+// waiting for tsc to notice the type.
 vi.mock("@/lib/supabase/server", () => ({
-  createClient: () => ({ from }),
+  createClient: async () => ({ from }),
 }));
 
 import GroupLayout from "@/app/[locale]/dashboard/groups/[id]/layout";
