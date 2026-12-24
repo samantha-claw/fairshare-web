@@ -82,8 +82,9 @@ function createMeasurer(): HTMLElement {
     pointerEvents: "none",
     // #611: `nowrap`, not `pre`. The heading is `whitespace-nowrap`, which collapses runs of spaces,
     // so a measurer that kept them reported a wider run than the page would render and cut a name
-    // with a doubled space early - 4.44px per extra space at 16px Arial. `nowrap` collapses exactly as
-    // the heading does while still refusing to wrap.
+    // with a doubled space early. Measured in Chromium on a name carrying eleven doubled spaces:
+    // 48.89px wider at 16px Arial and 61.13px at 20px, which is 4.44px per extra space at 16px. `nowrap`
+    // collapses exactly as the heading does while still refusing to wrap.
     whiteSpace: "nowrap",
   });
   document.body.appendChild(measurer);
