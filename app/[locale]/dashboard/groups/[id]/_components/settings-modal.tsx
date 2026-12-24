@@ -99,8 +99,13 @@ export function SettingsModal({
   // #478: the option text carries the handle, and an `<option>` holds text only - no `<bdi>` is legal
   // inside it - so the handle is isolated with U+2066 (LRI) / U+2069 (PDI) instead. LRI rather than
   // FSI: a handle is left-to-right by definition and has no first strong character to resolve from,
-  // which is the opposite of the display name beside it. `tests/rtl-handle-bdi.test.ts` accepts this
-  // shape for catalogue strings for the same reason, and the picker test pins the isolate here.
+  // which is the opposite of the display name beside it.
+  //
+  // Nothing else protects this. `tests/rtl-handle-bdi.test.ts` scans for a literal `@{`, and this line
+  // reads `@${member.username}`, so the repo-wide guard does not see this site at all - it accepts the
+  // isolate shape in catalogue strings for the same reason, but it does not reach here. What holds the
+  // behaviour is the assertion in tests/settings-transfer-ownership.test.tsx that the rendered option
+  // text contains the isolate. Do not delete it because a guard appears to cover this.
   const optionLabel = (member: Member) =>
     `${memberLabel(member)} (\u2066@${member.username}\u2069)`;
 
