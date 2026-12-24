@@ -97,7 +97,7 @@ export function ExportButton({ data, className = "" }: ExportButtonProps) {
         <div
           ref={menuRef}
           role="menu"
-          className="absolute right-0 top-full z-50 mt-2 w-56 overflow-hidden rounded-xl border border-border bg-surface shadow-xl animate-in slide-in-from-top-2"
+          className="absolute end-0 top-full z-50 mt-2 w-56 overflow-hidden rounded-xl border border-border bg-surface shadow-xl animate-in slide-in-from-top-2"
         >
           <button
             role="menuitem"
