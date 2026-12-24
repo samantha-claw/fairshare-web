@@ -125,6 +125,11 @@ export function CurrencySetting({ groupId, currency, onChanged }: CurrencySettin
         }
 
         await readLock();
+        // #582: the read above returns early once this component is gone, and the notify has to consult
+        // the same flag. It is a call into the page that owned the control, made on behalf of a control
+        // that is no longer on screen - wasted while the page outlives it, a write into a torn-down tree
+        // the day a surface unmounts with it.
+        if (cancelledRef.current) return;
         // #472: the page owns the group row, so it is the one that has to re-read it. Refreshing the
         // router here re-rendered server components this page does not use and left the screen stale.
         onChanged?.();
