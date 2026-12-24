@@ -435,8 +435,11 @@ export default function CreateGroupPage() {
                   {/* #297: the counter has no warning colour. It compared `length > maxLength` under a
                       `maxLength`, so the state could never fire from the keyboard, and the form's danger
                       colour already means "this field is in error" - it comes with `aria-invalid` and a
-                      message under the field. Ruled: the count is information, so it stays plain. */}
-                  <span className="text-[10px] font-medium text-text-secondary">
+                      message under the field. Ruled: the count is information, so it stays plain.
+                      #553: tertiary, not secondary - the profile page's counter is the same element and
+                      sits beside a hint that is already tertiary, so this is the token the element uses
+                      wherever it appears. */}
+                  <span className="text-[10px] font-medium text-text-tertiary">
                     {g.name.length}/{GROUP_NAME_MAX_LENGTH}
                   </span>
                 </label>
@@ -488,8 +491,9 @@ export default function CreateGroupPage() {
                   <span className="flex items-center gap-1.5 text-sm font-semibold text-text-primary">
                     {t('groups.descriptionLabel')}
                   </span>
-                  {/* #297: same as the name counter above - no warning colour, for the same reason. */}
-                  <span className="text-[10px] font-medium text-text-secondary">
+                  {/* #297: same as the name counter above - no warning colour, for the same reason.
+                      #553: and tertiary, for the same reason as well. */}
+                  <span className="text-[10px] font-medium text-text-tertiary">
                     {g.description.length}/500
                   </span>
                 </label>
