@@ -56,7 +56,7 @@ vi.mock("@/hooks/use-profile-edit", async (importOriginal) => {
       // Both counters are pushed past their maximum, which typing cannot do: `maxLength` stops the
       // keystroke. That is the state the old warning colour was written for, and the one it could never
       // reach from the keyboard.
-      formData: { display_name: "d".repeat(51), username: "u".repeat(31), full_name: "khaled", bio: "", avatar_url: "" },
+      formData: { display_name: "d".repeat(51), username: "u".repeat(31), full_name: "f".repeat(101), bio: "b".repeat(251), avatar_url: "" },
       errors: {},
       saving: false,
       saveSuccess: false,
@@ -178,7 +178,10 @@ describe("#297 no counter carries a warning colour", () => {
   it("renders the profile edit page's counters in the form's normal text colour, both themes", () => {
     const { container } = render(<ProfileEditPage />);
     const found = counters(container);
-    expect(found.length).toBeGreaterThan(0);
+    // Four counters on this page, all past their own maximum: display name (50), username (30), full
+    // name (100) and the bio textarea (250) - the last one from a different component than the other
+    // three, which is why a count alone would let a site go unexercised.
+    expect(found.map((c) => c.textContent?.trim())).toEqual(["51/50", "31/30", "101/100", "251/250"]);
     for (const theme of ["light", "dark"] as const) {
       const expected = token(theme, "text-tertiary");
       for (const counter of found) {
