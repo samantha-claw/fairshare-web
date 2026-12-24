@@ -10,7 +10,9 @@ vi.mock("@/lib/direction", () => ({
   directionFor: vi.fn((locale: string) => (locale === "ar" ? "ltr" : "rtl")),
 }));
 
-import { Page, Svg } from "@react-pdf/renderer";
+import { Page, Svg, Text } from "@react-pdf/renderer";
+import type { Expense, Member } from "@/types/group";
+import { getCategoryInfo } from "@/types/group";
 import { directionFor } from "@/lib/direction";
 import { GroupReportDocument } from "@/lib/pdf/group-report";
 
@@ -94,5 +96,109 @@ describe("#516 the report takes its direction from directionFor", () => {
     // the start. A mark fixed at the physical left would read "flex-start" in both.
     expect(coverGlyphAlign("en")).toBe("flex-end");
     expect(coverGlyphAlign("ar")).toBe("flex-start");
+  });
+});
+
+// #536: the page style was the only direction decision this file pinned. Three more derive from the
+// same `rtl`, and each could go back to `locale === "ar"` and stay green - so each gets a fixture
+// that renders it and an assertion on the answer rather than on a literal.
+const member: Member = {
+  id: "u1",
+  username: "sam",
+  full_name: "Sam Sample",
+  display_name: "Sam",
+  avatar_url: "",
+  profiles: { username: "sam", full_name: "Sam Sample", display_name: "Sam", avatar_url: "" },
+};
+
+const expense: Expense = {
+  id: "e1",
+  name: "Dinner",
+  amount: 1200,
+  created_at: date,
+  paid_by: "u1",
+  category: "food",
+  profiles: { full_name: "Sam Sample", username: "sam", display_name: "Sam" },
+  expense_splits: [{ user_id: "u1", amount: 600 }],
+};
+
+function richReport(locale: string) {
+  return GroupReportDocument({
+    locale,
+    group: { id: "group", name: "Fixture", currency: "USD", owner_id: "u1", created_at: date },
+    members: [member],
+    formerMembers: [],
+    expenses: [expense],
+    currencyBalances: [
+      {
+        user_id: "u1",
+        display_name: "Sam",
+        avatar_url: "",
+        total_paid: 1200,
+        total_owed: 600,
+        net_balance: 600,
+        currency: "USD",
+      },
+    ],
+    plan: [],
+    pendingSettlements: [],
+    completedSettlements: [],
+    totalGroupExpensesMinor: 1200,
+    currentUserId: "u1",
+  });
+}
+
+function styleEntries(node: ReactElement<Record<string, unknown>>): Record<string, unknown>[] {
+  const style = node.props.style;
+  return Array.isArray(style) ? (style as Record<string, unknown>[]) : [style as Record<string, unknown>];
+}
+
+function textOf(children: unknown): string {
+  if (typeof children === "string" || typeof children === "number") return String(children);
+  if (Array.isArray(children)) return children.map(textOf).join("");
+  if (children && typeof children === "object" && "props" in children) {
+    return textOf((children as ReactElement<{ children: unknown }>).props.children);
+  }
+  return "";
+}
+
+// The rows the report lays out: the stats row, the table header, every table row, the balance card's
+// inner row, and the settlement cards. A fixture with one expense and one balance produces four.
+function reversedRows(locale: string) {
+  return nodes(richReport(locale)).filter((node) =>
+    styleEntries(node).some((entry) => entry?.flexDirection === "row-reverse")
+  );
+}
+
+function alignItemsValues(locale: string) {
+  return nodes(richReport(locale))
+    .flatMap(styleEntries)
+    .map((entry) => entry?.alignItems)
+    .filter(Boolean);
+}
+
+function categoryBadgeHasEmoji(locale: string) {
+  const emoji = getCategoryInfo("food").emoji;
+  expect(emoji.length).toBeGreaterThan(0);
+  return nodes(richReport(locale)).some(
+    (node) => node.type === Text && textOf(node.props.children).includes(emoji)
+  );
+}
+
+describe("#536 every direction decision in the report comes from the same answer", () => {
+  it("reverses the rows it lays out when directionFor answers rtl, and not otherwise", () => {
+    // "en" is rtl under the mock, so every laid-out row reverses; "ar" is ltr and none does.
+    expect(reversedRows("en").length).toBeGreaterThanOrEqual(4);
+    expect(reversedRows("ar")).toEqual([]);
+  });
+
+  it("aligns the balance card's text column to the start edge", () => {
+    expect(alignItemsValues("en")).toContain("flex-end");
+    expect(alignItemsValues("ar")).toContain("flex-start");
+  });
+
+  it("drops the category emoji in rtl and keeps it in ltr", () => {
+    expect(categoryBadgeHasEmoji("en")).toBe(false);
+    expect(categoryBadgeHasEmoji("ar")).toBe(true);
   });
 });
