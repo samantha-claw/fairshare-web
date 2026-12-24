@@ -6,7 +6,7 @@
 //
 // Two render sites, two mechanisms, because they are different kinds of thing: the header holds the
 // name in an element, so `<bdi>` isolates the run; the confirm sentence interpolates the name into a
-// plain string, so the isolate characters U+2066/U+2069 do it.
+// plain string, so the isolate characters U+2068 (FSI)/U+2069 (PDI) do it.
 //
 // What this file can and cannot prove: jsdom has no bidi engine, so neither site's glyph order is
 // observable here. The order is measured in a browser and shown in the PR capture. What is pinned here
@@ -16,7 +16,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-const LRI = "\u2066";
+const FSI = "\u2068";
 const PDI = "\u2069";
 const NAME = "[E2E] UI check 23 Dec";
 
@@ -31,9 +31,12 @@ describe("#475 a Latin group name keeps its own direction inside the Arabic UI",
   it("isolates the name in the confirm sentence", () => {
     const modal = read("app/[locale]/dashboard/groups/[id]/_components/settings-modal.tsx");
 
-    // The interpolated value carries exactly one isolate pair around the name. Written as the escape
-    // sequences the source uses, so a bare `${group.name}` - the defect - does not match.
-    expect(modal).toContain("name: `\\u2066${group.name}\\u2069`");
+    // The interpolated value carries an isolate pair around the name. Written as the escape sequences
+    // the source uses, so a bare `${group.name}` - the defect - does not match. Either isolate opener
+    // is accepted: FSI (U+2068) resolves by the run's first strong character and LRI (U+2066) forces
+    // left-to-right, and this guard is about the name being isolated at all, not which opener was
+    // chosen - FSI is what ships because it leaves an Arabic name alone.
+    expect(modal).toMatch(/name: `\\u206[68]\$\{group\.name\}\\u2069`/);
     expect(modal).not.toMatch(/typeToConfirm",\s*\{\s*name:\s*`?\$\{group\.name\}`?\s*\}/);
   });
 
@@ -49,18 +52,18 @@ describe("#475 a Latin group name keeps its own direction inside the Arabic UI",
   it("uses the Arabic sentence the fix assumes", () => {
     // The Arabic catalogue interpolates {name} in a quoted run inside an RTL sentence, which is why
     // the isolate has to be part of the interpolated value rather than around the whole string.
-    const sentence = fill(ar.groupSettings.typeToConfirm, { name: `${LRI}${NAME}${PDI}` });
+    const sentence = fill(ar.groupSettings.typeToConfirm, { name: `${FSI}${NAME}${PDI}` });
 
-    expect(sentence).toContain(`${LRI}${NAME}${PDI}`);
-    expect(sentence).toContain(`${LRI}[E2E]`);
+    expect(sentence).toContain(`${FSI}${NAME}${PDI}`);
+    expect(sentence).toContain(`${FSI}[E2E]`);
     expect(sentence).toContain(`Dec${PDI}`);
-    expect((sentence.match(new RegExp(LRI, "g")) ?? []).length).toBe(1);
+    expect((sentence.match(new RegExp(FSI, "g")) ?? []).length).toBe(1);
     expect((sentence.match(new RegExp(PDI, "g")) ?? []).length).toBe(1);
   });
 
   it("leaves the English sentence alone", () => {
     const sentence = fill(en.groupSettings.typeToConfirm, { name: NAME });
     expect(sentence).toContain(`"${NAME}"`);
-    expect(sentence).not.toContain(LRI);
+    expect(sentence).not.toContain(FSI);
   });
 });
