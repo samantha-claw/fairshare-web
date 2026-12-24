@@ -54,7 +54,7 @@ Agents must NOT post empty "no updates" check-ins. [LEAD] maintains a live statu
 - Every branch MUST follow `<tag>/issue-<number>-<short-slug>` (for example, `db/issue-12-rls-fix`).
 - Every commit message, PR, and comment MUST start with `[LEAD]`, `[DB]`, `[API]`, or `[UI]`.
 - No force-pushing.
-- Push after every commit, not at the end of a batch.
+- Push after every commit, not at the end of a batch. A pushed commit is amended by adding a new commit, not by rewriting it.
 
 ### Migration safety
 
