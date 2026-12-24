@@ -122,10 +122,14 @@ describe("#478 the transfer control is the owner's, and it offers only other act
         expect(options.map((option) => option.value)).toEqual(["", SAM, NOUR]);
         expect(options.map((option) => option.text)).toEqual([
             "transferPickPlaceholder",
-            "Sam (@sam)",
+            // #478: the handle is isolated with LRI/PDI, because an `<option>` holds text and cannot
+            // take the `<bdi dir="ltr">` the repo-wide handle guard asks for. This is the assertion
+            // that keeps the isolate from being dropped: without it the handle renders "sam@" in an
+            // RTL page, and the guard cannot see it once the handle lives in a template.
+            "Sam (\u2066@sam\u2069)",
             // A member with no display name and no full name falls back to the handle, the same order
             // the members tab uses.
-            "nour (@nour)",
+            "nour (\u2066@nour\u2069)",
         ]);
         expect(options.some((option) => option.value === OWNER)).toBe(false);
     });

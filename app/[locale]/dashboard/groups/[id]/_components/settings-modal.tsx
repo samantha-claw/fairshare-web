@@ -96,6 +96,13 @@ export function SettingsModal({
     transferCandidates.find((member) => member.id === transferTargetId) ?? null;
   // The same order the members tab uses: display name, then full name, then the handle.
   const memberLabel = (member: Member) => member.display_name || member.full_name || member.username;
+  // #478: the option text carries the handle, and an `<option>` holds text only - no `<bdi>` is legal
+  // inside it - so the handle is isolated with U+2066 (LRI) / U+2069 (PDI) instead. LRI rather than
+  // FSI: a handle is left-to-right by definition and has no first strong character to resolve from,
+  // which is the opposite of the display name beside it. `tests/rtl-handle-bdi.test.ts` accepts this
+  // shape for catalogue strings for the same reason, and the picker test pins the isolate here.
+  const optionLabel = (member: Member) =>
+    `${memberLabel(member)} (\u2066@${member.username}\u2069)`;
 
   const handleClose = () => {
     onDeleteConfirmTextChange("");
@@ -229,7 +236,7 @@ export function SettingsModal({
                   <option value="">{t("transferPickPlaceholder")}</option>
                   {transferCandidates.map((member) => (
                     <option key={member.id} value={member.id}>
-                      {memberLabel(member)} (@{member.username})
+                      {optionLabel(member)}
                     </option>
                   ))}
                 </select>
