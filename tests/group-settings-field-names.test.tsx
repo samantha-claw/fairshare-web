@@ -59,7 +59,9 @@ describe("#465 the delete-confirm field is named by its instruction", () => {
         // with anything appended after it.
         const field = screen.getByLabelText("typeToConfirm:\u2068Riyadh\u2069") as HTMLInputElement;
         expect(field.id).toBe("group-delete-confirm");
-        expect(field.placeholder).toBe("Riyadh");
+        // #537: the placeholder carries the same bidi isolates as the label, so a Latin group name
+        // keeps its own direction there too - the isolates are the only addition to the bare name.
+        expect(field.placeholder).toBe("\u2068Riyadh\u2069");
         expect(field.labels?.length).toBe(1);
         expect(field.labels?.[0].textContent).toContain("typeToConfirm");
         expect(field.labels?.[0].textContent).toBe("typeToConfirm:\u2068Riyadh\u2069");
