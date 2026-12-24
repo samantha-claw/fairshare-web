@@ -166,8 +166,10 @@ describe("#478 nothing transfers until the confirm sentence has been read", () =
 
         pickAndConfirm(SAM);
 
-        // #475: the name travels inside FSI/PDI, so an Arabic sentence keeps the name's own direction.
-        expect(screen.getByText("transferConfirm:\u2068Sam\u2069")).toBeTruthy();
+        // #475/#602: the name travels inside FSI/PDI, so an Arabic sentence keeps the name's own
+        // direction, and the handle rides inside it with its own LRI/PDI - the same label the picker
+        // offers, so the sentence a person commits on cannot be weaker than the one they chose from.
+        expect(screen.getByText("transferConfirm:\u2068Sam (\u2066@sam\u2069)\u2069")).toBeTruthy();
         expect(onTransfer).not.toHaveBeenCalled();
 
         fireEvent.click(screen.getByRole("button", { name: "transferConfirmButton" }));
@@ -337,6 +339,31 @@ describe("#478 the control is disabled while the transfer is in flight", () => {
         const cancel = screen.getByRole("button", { name: "transferCancel" }) as HTMLButtonElement;
         expect(confirm.disabled).toBe(true);
         expect(cancel.disabled).toBe(true);
+    });
+});
+
+describe("#602 the confirm names the member the way the picker does", () => {
+    // Two members whose display name is the same word. The picker has always told them apart by their
+    // handle; the sentence a person commits on did not, and the commit is one irreversible click with
+    // no typed name to slow it. This is the case that fails on the name-only sentence.
+    const twoSams = [
+        member(OWNER, "Owner Person", "Owner Person", "owner"),
+        member(SAM, "Sam", "Sam Reyes", "sam"),
+        member(NOUR, "Sam", "Sam Two", "sam_two"),
+    ] as never[];
+
+    const sentenceFor = (targetId: string) => {
+        render(<SettingsModal {...baseProps} members={twoSams} onTransferOwnership={vi.fn()} />);
+        pickAndConfirm(targetId);
+        const sentence = screen.getByText(/^transferConfirm:/).textContent;
+        cleanup();
+        return sentence;
+    };
+
+    it("tells two members with the same display name apart, each with its own handle", () => {
+        expect(sentenceFor(SAM)).toBe("transferConfirm:\u2068Sam (\u2066@sam\u2069)\u2069");
+        expect(sentenceFor(NOUR)).toBe("transferConfirm:\u2068Sam (\u2066@sam_two\u2069)\u2069");
+        expect(sentenceFor(SAM)).not.toBe(sentenceFor(NOUR));
     });
 });
 
