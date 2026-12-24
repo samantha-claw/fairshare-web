@@ -1020,6 +1020,8 @@
     "removePhoto": "Remove Photo",
     "avatarDeleteFailed": "Your photo is gone from your profile, but the stored file could not be deleted.",
     "avatarCannotConvert": "This photo is in a format this browser cannot convert. Save it as a JPEG or PNG, or choose another file.",
+    "avatarInvalidType": "Please select a valid image file.",
+    "avatarTooLarge": "Image must be under 5MB.",
     "profileUpdateFailed": "Your changes were not saved: the profile could not be found. Nothing was deleted.",
 "profileLoadFailed": "Your profile could not be loaded. Reload the page and try again.",
 "profileSaveFailed": "Your changes were not saved. Please try again.",

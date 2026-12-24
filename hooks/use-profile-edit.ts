@@ -55,6 +55,19 @@ export const AVATAR_DELETE_FAILED = "avatar-delete-failed";
 export const AVATAR_CANNOT_CONVERT = "avatar-cannot-convert";
 
 /**
+ * #415: the chosen file is not an image this app accepts. A code like the three around it, so the
+ * page translates it; the sentence used to be written here, in English, and an Arabic profile page
+ * printed it as it stood.
+ */
+export const AVATAR_INVALID_TYPE = "avatar-invalid-type";
+
+/**
+ * #415: the chosen image is over the bucket's limit, either as chosen or after conversion. Same
+ * reason as above - the sentence lives in the catalogue, not in this hook.
+ */
+export const AVATAR_TOO_LARGE = "avatar-too-large";
+
+/**
  * #238: the update reported no error and changed no row, so the profile still points at the picture.
  * Asking for the row back is the only way to tell the two apart, and the page translates this code.
  */
@@ -309,10 +322,10 @@ setUserId(user.id);
       ...prev,
       avatar_url:
         problem === "size"
-          ? "Image must be under 5MB."
+          ? AVATAR_TOO_LARGE
           : problem === "cannot-convert"
             ? AVATAR_CANNOT_CONVERT
-            : "Please select a valid image file.",
+            : AVATAR_INVALID_TYPE,
     }));
   }
 

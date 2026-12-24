@@ -62,6 +62,8 @@ vi.mock("@/hooks/use-profile-edit", async (importOriginal) => {
 import EditProfilePage from "@/app/[locale]/dashboard/profile/edit/page";
 import {
   AVATAR_CANNOT_CONVERT,
+  AVATAR_INVALID_TYPE,
+  AVATAR_TOO_LARGE,
   PROFILE_LOAD_FAILED,
   PROFILE_SAVE_FAILED,
   PROFILE_UPDATE_FAILED,
@@ -140,5 +142,45 @@ describe("#345 the unconvertible-photo message says what to do, in both language
   it("never shows the raw code", () => {
     const { container } = renderPage({ avatar_url: AVATAR_CANNOT_CONVERT });
     expect(container.textContent).not.toContain(AVATAR_CANNOT_CONVERT);
+  });
+});
+
+// #415: the two remaining avatar messages were English literals set in the hook, so the Arabic page
+// printed them as they stood. Both are codes now, and this is the test that should have caught it:
+// an Arabic render must not contain the English sentence, and the English render must still read
+// exactly as it did before the change.
+describe("#415 the avatar file messages are translated, not printed in English", () => {
+  const cases = [
+    { code: AVATAR_INVALID_TYPE, key: "avatarInvalidType", english: "Please select a valid image file." },
+    { code: AVATAR_TOO_LARGE, key: "avatarTooLarge", english: "Image must be under 5MB." },
+  ] as const;
+
+  for (const { code, key, english } of cases) {
+    it(`says the ${key} sentence in English, unchanged`, () => {
+      const { container } = renderPage({ avatar_url: code });
+
+      expect(screen.getByText(messages.profileEdit[key])).toBeTruthy();
+      // The sentence moved from the hook into the catalogue, so the rendered words are the same ones.
+      expect(messages.profileEdit[key]).toBe(english);
+      expect(container.textContent).not.toContain(code);
+    });
+
+    it(`says it in Arabic, and never the English sentence`, () => {
+      const { container } = renderPage({ avatar_url: code }, "ar");
+
+      expect(screen.getByText(arabic.profileEdit[key])).toBeTruthy();
+      expect(container.textContent).not.toContain(english);
+      expect(container.textContent).not.toContain(code);
+    });
+  }
+
+  it("has real Arabic copy for both, not the English copied across", () => {
+    for (const { key } of cases) {
+      const sentence = arabic.profileEdit[key] as string;
+      expect(sentence).toBeTruthy();
+      expect(sentence).not.toBe(messages.profileEdit[key]);
+      // Arabic script, so a fallback that silently kept the English fails here.
+      expect(sentence).toMatch(/[\u0600-\u06FF]/);
+    }
   });
 });
