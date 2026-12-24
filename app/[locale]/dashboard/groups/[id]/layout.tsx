@@ -10,12 +10,16 @@ export function generateMetadata({ params }: { params: { locale: string } }): Pr
 
 // #460 — the existence check belongs to the server, and this is the server component above the page.
 //
-// Measured on 951414b, and not yet what this comment used to claim: the status is still 200. The
-// boundary renders and the card is in the payload, but the shell has already gone out by the time
-// this read resolves, so `notFound()` here cannot set the status. The card half is real - the user
-// lands on #160's card with the way back to their groups - and the status half is open. A minimal
-// Next 14.2.35 app with the same shape answers 404, so something in this tree flushes first; the
-// segment's generateMetadata is the first suspect and is being measured on api/460-probe-no-metadata.
+// Measured, and not what this comment used to claim: the status is still 200. The boundary renders
+// and the card is in the payload, but the shell has already gone out by the time this read resolves,
+// so `notFound()` here cannot set the status. The card half is real - the reader lands on #160's card
+// with the way back to their groups - and the status half is open.
+//
+// This segment's generateMetadata was the first suspect and is cleared: a probe removed it from the
+// segment entirely and the miss still answered 200. That probe branch was deleted after the
+// measurement, so there is nothing to go and read - the result is the point, not a branch. A bare
+// Next 14.2.35 app of the same shape answers 404, so the difference is somewhere in this tree and
+// has not been named.
 //
 // The page is a client component: it renders a spinner while `useGroupData` runs and draws a card in
 // the browser when the group is not there, so every id - a typo, a deleted group, a group the
