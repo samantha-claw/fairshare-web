@@ -8,7 +8,7 @@
 // The rule is current state, not history: the lock holds while the group has any expenses OR any
 // settlements, and deleting the last one re-opens the change. The copy says that, because "has
 // expenses" is the wrong description of it and a group holding only a pending settlement is locked.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { createClient } from "@/lib/supabase/client";
 import { CURRENCIES } from "@/lib/currencies";
@@ -52,11 +52,19 @@ export function CurrencySetting({ groupId, currency, onChanged }: CurrencySettin
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
-    // `isCancelled` is checked before every post-await write, not only the first: the read can resolve
-    // after the component is gone, and then any setState here writes into a torn-down tree. That is the
-    // line CI names (`setLocked` in the error branch) and it is why the write is guarded rather than
-    // the promise being ignored.
-    const readLock = useCallback(async (isCancelled: () => boolean = () => false) => {
+    // #471: the flag lives on the component, not in a parameter. It used to be an optional argument
+    // defaulting to `() => false`, which made the unsafe call the one you got by typing the least: the
+    // mount effect passed a real flag, and the two reads `handleChange` starts inherited "never
+    // cancelled" and wrote into state unconditionally. Now every call site is guarded by construction
+    // and no caller can opt out by omission.
+    const cancelledRef = useRef(false);
+
+    // The flag is checked before every post-await write, not only the first: the read can resolve after
+    // the component is gone, and then any setState here writes into a torn-down tree. That is the line
+    // CI names (`setLocked` in the error branch) and it is why the write is guarded rather than the
+    // promise being ignored.
+    const readLock = useCallback(async () => {
+        const isCancelled = () => cancelledRef.current;
         try {
             const supabase = createClient();
             const { data, error: readError } = await supabase.rpc("group_currency_locked", {
@@ -80,10 +88,12 @@ export function CurrencySetting({ groupId, currency, onChanged }: CurrencySettin
     }, [groupId]);
 
     useEffect(() => {
-        let cancelled = false;
-        void readLock(() => cancelled);
+        // Reset on mount: a re-run of this effect (or a remount of the same instance) must not inherit
+        // a flag the previous cleanup set.
+        cancelledRef.current = false;
+        void readLock();
         return () => {
-            cancelled = true;
+            cancelledRef.current = true;
         };
     }, [readLock]);
 
