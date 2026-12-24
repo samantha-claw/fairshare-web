@@ -66,20 +66,34 @@ export function QRShareModal({
 
   // ── Copy link ────────────────────────────────────────
   const handleCopy = useCallback(async () => {
-    try {
-      await navigator.clipboard.writeText(value);
+    // #562: the button says Copied only when the copy actually happened. It used to be set on both
+    // paths, so a refused clipboard write and a failed fallback both reported success - and this is
+    // the one action the modal exists for, so a false confirmation sends the wrong link or none.
+    const confirmCopied = () => {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
-    } catch {
-      const textarea = document.createElement("textarea");
-      textarea.value = value;
-      document.body.appendChild(textarea);
-      textarea.select();
-      document.execCommand("copy");
-      document.body.removeChild(textarea);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+    };
+
+    // The Clipboard API is absent entirely on an insecure origin, which is not a hypothetical state:
+    // the write is skipped and the textarea path is the only route.
+    if (navigator.clipboard?.writeText) {
+      try {
+        await navigator.clipboard.writeText(value);
+        confirmCopied();
+        return;
+      } catch {
+        // Refused: fall through to the textarea path rather than reporting success.
+      }
     }
+
+    const textarea = document.createElement("textarea");
+    textarea.value = value;
+    document.body.appendChild(textarea);
+    textarea.select();
+    // `execCommand` returns false when it fails, and that boolean is the only signal it gives.
+    const copiedByFallback = document.execCommand("copy");
+    document.body.removeChild(textarea);
+    if (copiedByFallback) confirmCopied();
   }, [value]);
 
   // ── Download QR ──────────────────────────────────────
