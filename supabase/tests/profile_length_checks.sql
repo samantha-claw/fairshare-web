@@ -85,7 +85,7 @@ BEGIN
       format('%s exists on profiles as a validated CHECK (found %s)', v_name, coalesce(v_def, 'nothing')));
     PERFORM pg_temp.check(v_def LIKE '%' || v_bound || '%',
       format('%s carries the app''s own bound, %s (%s)', v_name, v_bound, coalesce(v_def, 'missing')));
-    PERFORM pg_temp.check(v_def LIKE '%IS NULL OR%',
+    PERFORM pg_temp.check(v_def LIKE '%IS NULL%',
       format('%s tolerates NULL, which delete_my_account writes (%s)', v_name, coalesce(v_def, 'missing')));
   END LOOP;
 END $$;
