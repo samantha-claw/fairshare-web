@@ -66,16 +66,14 @@ export function TruncatedRun({ text, className }: TruncatedRunProps) {
     const fit = () => {
       const style = getComputedStyle(element);
       context.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
-      // #590 review: the search and the check below have to talk about the same box. Canvas measures
-      // text, so its budget is the content box - clientWidth minus the padding, minus the pixel of
-      // slack that keeps a rounding error from costing a character. The predicate below is an overflow
-      // test against clientWidth, because `scrollWidth` includes the padding box and is never less
-      // than clientWidth: comparing it to a content-box budget is false whenever there is any content,
-      // which shrank every heading to a single ellipsis.
-      const paddingLeft = parseFloat(style.paddingLeft || "0");
-      const paddingRight = parseFloat(style.paddingRight || "0");
-      const budget = element.clientWidth - paddingLeft - paddingRight - 1;
-      let cut = truncateToWidth(text, budget, (candidate) => context.measureText(candidate).width);
+      // #596: one box, not two. The canvas search is a first guess and the loop below is the arbiter,
+      // because it is the only thing that measures the element that actually renders. Keeping a
+      // second, content-box budget here is what produced the #590 review defect - a predicate
+      // comparing `scrollWidth` against a budget that was not the same box - so the search gets the
+      // same box the predicate uses and the loop corrects it either way.
+      let cut = truncateToWidth(text, element.clientWidth - 1, (candidate) =>
+        context.measureText(candidate).width
+      );
       if (element.clientWidth === 0) {
         setShown(cut);
         return;
