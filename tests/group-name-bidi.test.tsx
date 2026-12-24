@@ -825,11 +825,18 @@ describe("#601 every header button has a name of its own", () => {
     }
   });
 
-  it("does not name a button with an empty string", () => {
+  // #605: this case used to assert `getAttribute("aria-label")?.trim()` was not `""`, which an absent
+  // attribute satisfies (`undefined !== ""`), so it could not tell a missing name from a blank one and
+  // the case above was the only one that bit. It now asserts presence and then non-blankness, so it
+  // fails on the thing its name claims.
+  it("never leaves a header button's name absent or blank", () => {
     const { container } = render(<GroupPage />);
 
     for (const button of Array.from(container.querySelectorAll("header button"))) {
-      expect(button.getAttribute("aria-label")?.trim()).not.toBe("");
+      const title = button.getAttribute("title");
+      const name = button.getAttribute("aria-label");
+      expect(name, `button with title "${title}" carries no aria-label at all`).toBeTruthy();
+      expect(name?.trim(), `button with title "${title}" carries a blank aria-label`).not.toBe("");
     }
   });
 });
