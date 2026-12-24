@@ -69,7 +69,25 @@ export function TruncatedRun({ text, className }: TruncatedRunProps) {
     // recomputed on resize rather than only on mount.
     const observer = new ResizeObserver(fit);
     observer.observe(element);
-    return () => observer.disconnect();
+
+    // A webfont that arrives after this first measurement leaves the cut computed from the fallback's
+    // metrics, and a font swap does not necessarily change the box, so the observer above cannot see
+    // it. Without this, the too-long string is then clipped by the heading's own `truncate` - the
+    // browser's ellipsis at the block's inline end, which is the wrong-end marker this component
+    // exists to remove, back on the first paint of every page load.
+    let active = true;
+    const refit = () => {
+      if (active) fit();
+    };
+    const fonts = typeof document === "undefined" ? undefined : document.fonts;
+    void fonts?.ready.then(refit).catch(() => undefined);
+    fonts?.addEventListener?.("loadingdone", refit);
+
+    return () => {
+      active = false;
+      observer.disconnect();
+      fonts?.removeEventListener?.("loadingdone", refit);
+    };
   }, [text]);
 
   return (

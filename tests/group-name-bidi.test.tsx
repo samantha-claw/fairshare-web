@@ -15,7 +15,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 
 const FSI = "\u2068";
 const PDI = "\u2069";
@@ -323,5 +323,90 @@ describe("#587 the heading is cut against the run's direction", () => {
     const { container } = render(<GroupPage />);
     const heading = container.querySelector("header h1");
     expect(heading?.querySelector("bdi")?.textContent).toBe(NAME);
+  });
+});
+
+// #587 review: the cut is computed from canvas metrics at render time, so a webfont arriving after
+// that leaves it measured against the fallback - too long, and the heading's own `truncate` then
+// clips it with the browser's ellipsis at the block's inline end, which is the wrong-end marker this
+// whole change removes. A font swap does not necessarily change the box, so the ResizeObserver cannot
+// see it; the component re-fits when `document.fonts.ready` resolves and on `loadingdone`.
+describe("#587 the cut is recomputed when the font arrives", () => {
+  const withStubs = async (
+    perCharacter: () => number,
+    fonts: { ready: Promise<void>; addEventListener?: () => void; removeEventListener?: () => void },
+    run: () => Promise<void> | void
+  ) => {
+    const width = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth");
+    Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, value: 200 });
+    const getContext = HTMLCanvasElement.prototype.getContext;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (HTMLCanvasElement.prototype as any).getContext = () => ({
+      font: "",
+      measureText: (text: string) => ({ width: text.length * perCharacter() }),
+    });
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const previousObserver = (globalThis as any).ResizeObserver;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (globalThis as any).ResizeObserver = class {
+      observe() {}
+      disconnect() {}
+    };
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const previousFonts = (document as any).fonts;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (document as any).fonts = fonts;
+
+    try {
+      await run();
+    } finally {
+      HTMLCanvasElement.prototype.getContext = getContext;
+      if (width) Object.defineProperty(HTMLElement.prototype, "clientWidth", width);
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (globalThis as any).ResizeObserver = previousObserver;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (document as any).fonts = previousFonts;
+    }
+  };
+
+  it("re-cuts once the real font is ready instead of keeping the fallback's measurement", async () => {
+    // 14px per character while the fallback is in use, 10px once the real font loads.
+    let perCharacter = 14;
+    let resolveReady: () => void = () => {};
+    const ready = new Promise<void>((resolve) => {
+      resolveReady = resolve;
+    });
+
+    await withStubs(
+      () => perCharacter,
+      { ready },
+      async () => {
+        const { container } = render(<GroupPage />);
+        const heading = container.querySelector("header h1 bdi");
+        // Fallback metrics: 14 characters fit in 200px, so the cut is short.
+        expect(heading?.textContent).toBe("[E2E] UI chec…");
+
+        perCharacter = 10;
+        resolveReady();
+        await act(async () => {
+          await ready;
+        });
+
+        // Real metrics: the same width now fits more of the name, and the cut is recomputed rather
+        // than left where the fallback put it.
+        expect(heading?.textContent).toBe("[E2E] UI check 23 D…");
+      }
+    );
+  });
+
+  it("does not touch the cut when the fonts API is absent", async () => {
+    await withStubs(
+      () => 14,
+      undefined as never,
+      () => {
+        const { container } = render(<GroupPage />);
+        expect(container.querySelector("header h1 bdi")?.textContent).toBe("[E2E] UI chec…");
+      }
+    );
   });
 });
