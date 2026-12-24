@@ -10,7 +10,7 @@
 //     composited over that background;
 //   - the mobile menu is --surface;
 //   - a hover is a surface change of its own (hover:bg-surface-2);
-//   - a toast card does not flip with the theme, so its wash is the same pastel in both.
+//   - a toast card follows the theme (#544), so its icons are measured on --surface in both.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render } from "@testing-library/react";
 import { readFileSync } from "node:fs";
@@ -154,6 +154,13 @@ const switcherSurfaces = (t: typeof LIGHT) => [
   ["hover surface", t.surface2],
 ] as const;
 
+/** The background utility a card carries, so a leftover pastel wash is visible as one. */
+const backgroundOf = (className: string): string => {
+  const found = className.split(/\s+/).filter((c) => /^bg-[a-z0-9-]+$/.test(c));
+  if (found.length !== 1) throw new Error(`expected one background on the card, got: ${found.join(" ") || "none"}`);
+  return found[0];
+};
+
 const colourClasses = (className: string) =>
   className.split(/\s+/).filter((c) => /^(dark:)?text-[a-z]+-\d{2,3}$/.test(c));
 
@@ -188,18 +195,33 @@ describe("#525 the palette sites #518 left beside its fixes", () => {
     }
   });
 
-  it("clears 3:1 for each toast icon on its own wash, in both themes", () => {
+  it("follows the theme on the toast card, and keeps each type readable on it", () => {
     const { container } = render(<ToastContainer toasts={TOASTS} onDismiss={() => {}} />);
     // The type icon is the toast row's own child; the dismiss X sits inside its button.
     const icons = [...container.querySelectorAll('[role="alert"] > svg')];
+    const cards = [...container.querySelectorAll('[role="alert"]')];
 
     expect(icons.length).toBe(TOASTS.length);
+
     for (const [index, toast] of TOASTS.entries()) {
+      // #544: the card takes the themed surface. A pastel wash left behind here is the defect - it
+      // would be the same colour in both themes, which is what made the icons unflippable in #525.
+      expect(backgroundOf(cards[index].className), `${toast.type} card background`).toBe("bg-surface");
+
       const classes = colourClasses(icons[index].getAttribute("class") ?? "");
-      // The card does not flip, so an icon that flips paints the dark-theme colour onto a light wash.
-      expect(classes.filter((c) => c.startsWith("dark:")), `${toast.type} icon carries a dark: variant`).toEqual([]);
-      const colour = paletteFor(classes, false);
-      expect(ratio(colour, WASH[toast.type]), `${toast.type} icon on its wash`).toBeGreaterThanOrEqual(3);
+      for (const theme of ["light", "dark"] as const) {
+        const colour = paletteFor(classes, theme === "dark");
+        expect(ratio(colour, hex(TOKEN_HEX[theme]["surface"])), `${theme} ${toast.type} icon on --surface`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+
+    // With the wash gone, the colour is the only thing telling the three types apart, so they have to
+    // stay distinct in each theme rather than collapsing to one accent.
+    for (const theme of ["light", "dark"] as const) {
+      const colours = TOASTS.map((toast, index) =>
+        paletteFor(colourClasses(icons[index].getAttribute("class") ?? ""), theme === "dark").join(",")
+      );
+      expect(new Set(colours).size, `${theme}: the three toast types are distinguishable`).toBe(3);
     }
   });
 

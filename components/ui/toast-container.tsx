@@ -5,21 +5,32 @@ import { Check, X, AlertCircle, Info } from "lucide-react";
 import { useTranslations } from "next-intl";
 import type { Toast } from "@/hooks/use-toast";
 
-// #525: the toast card does not flip with the theme - `STYLES` below is the same pastel wash in light
-// and dark - so the icons on it must not flip either. A `dark:` variant here paints the dark-theme
-// colour onto a light card: `dark:text-emerald-400` measured 1.84:1 on `bg-emerald-50`, under the 3:1
-// floor for a non-text graphic. One colour per icon, measured on its own wash in both themes:
-// emerald-700 5.09:1, red-700 5.87:1, blue-700 6.28:1.
+// #544: the card follows the theme. It used to keep a light pastel wash in both, so a dark-theme user
+// got a bright card over a dark page; it now takes `--surface` and `--text-primary` like every other
+// surface in the app, and the meaning that the wash used to carry moves to the start edge and the icon.
+//
+// The three types keep their own colour, one step darker in light and one lighter in dark, measured on
+// `--surface` in both themes - icon first, edge second, both clear of the floors (4.5:1 for the icon as
+// a graphic, 3:1 for the edge as a boundary):
+//   success  emerald-700 / dark:emerald-400
+//   error    red-700     / dark:red-400
+//   info     blue-700    / dark:blue-300
+//
+// `border-s-*` is the logical start edge, so the accent sits on the left in English and on the right in
+// Arabic without a second rule. The wash is gone, so nothing here depends on it any more: with the
+// surface themed, the icons flip with the theme again - that is the difference #525 could not make.
 const ICONS = {
-  success: <Check className="h-4 w-4 text-emerald-700" />,
-  error: <AlertCircle className="h-4 w-4 text-red-700" />,
-  info: <Info className="h-4 w-4 text-blue-700" />,
+  success: <Check className="h-4 w-4 text-emerald-700 dark:text-emerald-400" />,
+  error: <AlertCircle className="h-4 w-4 text-red-700 dark:text-red-400" />,
+  info: <Info className="h-4 w-4 text-blue-700 dark:text-blue-300" />,
 };
 
+const CARD = "border-border border-s-4 bg-surface text-text-primary";
+
 const STYLES = {
-  success: "border-emerald-200 bg-emerald-50 text-emerald-800",
-  error: "border-red-200 bg-red-50 text-red-800",
-  info: "border-blue-200 bg-blue-50 text-blue-800",
+  success: `${CARD} border-s-emerald-700 dark:border-s-emerald-400`,
+  error: `${CARD} border-s-red-700 dark:border-s-red-400`,
+  info: `${CARD} border-s-blue-700 dark:border-s-blue-300`,
 };
 
 interface ToastContainerProps {
