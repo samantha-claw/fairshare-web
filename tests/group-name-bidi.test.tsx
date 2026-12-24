@@ -624,3 +624,107 @@ describe("#589 the late-font and unmount paths of the re-fit", () => {
     }
   });
 });
+
+// #590 review: the predicate used to compare `scrollWidth` - which includes the padding box and is
+// never less than `clientWidth` - against a content-box budget, so it was false whenever there was
+// any content and every heading shrank to a single ellipsis. The suite missed it because the stub
+// reported `scrollWidth` as content-only, a value no browser produces. These cases use browser-true
+// values: `scrollWidth` is `max(clientWidth, content + padding)`.
+describe("#590 review the overflow test agrees with the box it measures", () => {
+  const NAME_LONG = "[UI TEST] Latin truncation sample with a name long enough to cut";
+
+  /**
+   * `clientWidth` 598. Canvas charges `canvasPerChar`; the layout charges `layoutPerChar` on the
+   * content plus the padding, which is what a browser reports as `scrollWidth`.
+   */
+  const install = (options: { canvasPerChar: number; layoutPerChar: number; padding: number; clientWidth?: number }) => {
+    const clientWidth = options.clientWidth ?? 598;
+    const width = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth");
+    const scroll = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollWidth");
+    Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, value: clientWidth });
+    Object.defineProperty(HTMLElement.prototype, "scrollWidth", {
+      configurable: true,
+      get() {
+        const bdi = (this as HTMLElement).querySelector?.("bdi");
+        const content = (bdi?.textContent?.length ?? 0) * options.layoutPerChar + options.padding * 2;
+        return Math.max(clientWidth, content);
+      },
+    });
+    const getContext = HTMLCanvasElement.prototype.getContext;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (HTMLCanvasElement.prototype as any).getContext = () => ({
+      font: "",
+      measureText: (text: string) => ({ width: text.length * options.canvasPerChar }),
+    });
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const previousObserver = (globalThis as any).ResizeObserver;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (globalThis as any).ResizeObserver = class {
+      observe() {}
+      disconnect() {}
+    };
+    const previousStyle = window.getComputedStyle;
+    window.getComputedStyle = ((element: Element) => {
+      const real = previousStyle(element);
+      return new Proxy(real, {
+        get(target, property: string) {
+          if (property === "paddingLeft" || property === "paddingRight") return `${options.padding}px`;
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const value = (target as any)[property];
+          return typeof value === "function" ? value.bind(target) : value;
+        },
+      });
+    }) as typeof window.getComputedStyle;
+
+    return () => {
+      HTMLCanvasElement.prototype.getContext = getContext;
+      if (width) Object.defineProperty(HTMLElement.prototype, "clientWidth", width);
+      if (scroll) Object.defineProperty(HTMLElement.prototype, "scrollWidth", scroll);
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (globalThis as any).ResizeObserver = previousObserver;
+      window.getComputedStyle = previousStyle;
+    };
+  };
+
+  const cutFor = (options: { canvasPerChar: number; layoutPerChar: number; padding: number }) => {
+    const restore = install(options);
+    try {
+      h.name = NAME_LONG;
+      const { container } = render(<GroupPage />);
+      return container.querySelector("header h1 bdi")?.textContent ?? "";
+    } finally {
+      restore();
+    }
+  };
+
+  it("keeps the whole cut when the content fits with no padding", () => {
+    // 40 characters at 10px = 400px of content in a 598px box: fits, so nothing is shrunk.
+    const cut = cutFor({ canvasPerChar: 9, layoutPerChar: 10, padding: 0 });
+    expect(cut.length * 10).toBeLessThanOrEqual(598);
+    expect(cut.length).toBeGreaterThan(40);
+  });
+
+  it("shrinks when the content overflows with no padding", () => {
+    const cut = cutFor({ canvasPerChar: 9, layoutPerChar: 10, padding: 0 });
+    const width = (cut.length - 1) * 10;
+    expect(width).toBeLessThanOrEqual(598);
+    // The broken predicate shrank to a single ellipsis on every heading, which also "fits": the cut
+    // has to be close to the box, not merely inside it.
+    expect(cut.length).toBeGreaterThan(40);
+  });
+
+  it("keeps the whole cut when it fits inside the padding box", () => {
+    const cut = cutFor({ canvasPerChar: 9, layoutPerChar: 10, padding: 10 });
+    // 20px of padding, so the content may be at most 578: the cut has to respect the padding.
+    expect((cut.length - 1) * 10 + 20).toBeLessThanOrEqual(598);
+    expect(cut.length).toBeGreaterThan(40);
+  });
+
+  it("shrinks when the content overflows a padded box", () => {
+    const cut = cutFor({ canvasPerChar: 9, layoutPerChar: 10, padding: 10 });
+    expect((cut.length - 1) * 10 + 20).toBeLessThanOrEqual(598);
+    expect(cut.length).toBeGreaterThan(40);
+    expect(cut.endsWith("…")).toBe(true);
+    expect(cut.match(/…/g)?.length).toBe(1);
+  });
+});

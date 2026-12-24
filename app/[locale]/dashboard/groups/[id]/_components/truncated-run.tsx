@@ -66,11 +66,15 @@ export function TruncatedRun({ text, className }: TruncatedRunProps) {
     const fit = () => {
       const style = getComputedStyle(element);
       context.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
-      // #590 review: canvas measures text width while `clientWidth` includes padding, so the budget
-      // subtracts the padding as well as the pixel of slack. Without this the search would over-allow
-      // by exactly the padding if this heading ever gains any.
-      const budget =
-        element.clientWidth - parseFloat(style.paddingLeft || "0") - parseFloat(style.paddingRight || "0") - 1;
+      // #590 review: the search and the check below have to talk about the same box. Canvas measures
+      // text, so its budget is the content box - clientWidth minus the padding, minus the pixel of
+      // slack that keeps a rounding error from costing a character. The predicate below is an overflow
+      // test against clientWidth, because `scrollWidth` includes the padding box and is never less
+      // than clientWidth: comparing it to a content-box budget is false whenever there is any content,
+      // which shrank every heading to a single ellipsis.
+      const paddingLeft = parseFloat(style.paddingLeft || "0");
+      const paddingRight = parseFloat(style.paddingRight || "0");
+      const budget = element.clientWidth - paddingLeft - paddingRight - 1;
       let cut = truncateToWidth(text, budget, (candidate) => context.measureText(candidate).width);
       if (element.clientWidth === 0) {
         setShown(cut);
@@ -82,7 +86,10 @@ export function TruncatedRun({ text, className }: TruncatedRunProps) {
         // the canvas answer stands rather than being shrunk to nothing.
         if (!bdi || element.scrollWidth === 0) return true;
         bdi.textContent = candidate;
-        return element.scrollWidth <= budget;
+        // Overflow test, not a budget test: `scrollWidth` is never less than `clientWidth`, so this
+        // asks only "does the rendered content stick out of the box", which is the question with a
+        // real-browser answer.
+        return element.scrollWidth <= element.clientWidth;
       };
       let guard = cut.length + 1;
       while (cut.length > 1 && !fits(cut) && guard-- > 0) {
