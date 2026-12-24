@@ -80,7 +80,11 @@ function createMeasurer(): HTMLElement {
     top: "0",
     visibility: "hidden",
     pointerEvents: "none",
-    whiteSpace: "pre",
+    // #611: `nowrap`, not `pre`. The heading is `whitespace-nowrap`, which collapses runs of spaces,
+    // so a measurer that kept them reported a wider run than the page would render and cut a name
+    // with a doubled space early - 4.44px per extra space at 16px Arial. `nowrap` collapses exactly as
+    // the heading does while still refusing to wrap.
+    whiteSpace: "nowrap",
   });
   document.body.appendChild(measurer);
   return measurer;
