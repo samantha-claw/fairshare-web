@@ -105,6 +105,10 @@ function InputField({
           value={value}
           onChange={(e) => onChange(e.target.value)}
           placeholder={placeholder}
+          // #550: the counter was the only reader of `maxLength` - the field itself never carried it, so
+          // the browser let a user type past the cap the counter printed and the save-time schema
+          // enforced. Forwarding it closes the keyboard route; the schema check stays for the rest.
+          maxLength={maxLength}
           disabled={disabled}
           aria-invalid={error ? "true" : undefined}
           aria-describedby={error ? `${fieldName}-error` : undefined}
@@ -184,6 +188,8 @@ function TextAreaField({
           value={value}
           onChange={(e) => onChange(e.target.value)}
           placeholder={placeholder}
+          // #550: same as the input above - the prop reached the counter and never the element.
+          maxLength={maxLength}
           rows={3}
           aria-invalid={error ? "true" : undefined}
           aria-describedby={error ? `${fieldName}-error` : undefined}
