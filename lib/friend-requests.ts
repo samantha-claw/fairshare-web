@@ -49,6 +49,17 @@ export function friendRequestEvent(notification: { params?: unknown }): FriendRe
   return event === "friend_request_sent" || event === "friend_request_accepted" ? event : null;
 }
 
+/**
+ * The decision for one notification: respond with the request id, or stale when the sender has no
+ * pending row.
+ *
+ * Precondition, and it is not enforced here: `index` must come from a pending list that has been
+ * read. An index built before the refetch resolves a live request to `stale`, which prints "request
+ * no longer pending" under a request the user can still answer. `friendRequestActions` guarantees
+ * this today - it returns an empty map before it reads a row - and this function stopped taking the
+ * `requestsLoaded` flag when it became a constant there (#535). A new direct caller has to carry
+ * that precondition itself.
+ */
 export function friendRequestAction(
   notification: { type: string; actor_id: string | null; params?: unknown },
   index: ReadonlyMap<string, string>
