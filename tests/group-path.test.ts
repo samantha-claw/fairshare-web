@@ -3,7 +3,7 @@
 // here is which paths the rule claims, because a rule that claims too much would 404 a real screen
 // and a rule that claims too little leaves the 200 the issue is about.
 import { describe, expect, it } from "vitest";
-import { isGroupIdShaped, malformedGroupPath } from "@/lib/group-path";
+import { isGroupIdShaped, malformedGroupPath, wellFormedGroupPath } from "@/lib/group-path";
 
 const UUID = "11111111-1111-1111-1111-111111111111";
 
@@ -92,6 +92,35 @@ describe("malformedGroupPath", () => {
       } else {
         expect(result, path).toBeNull();
       }
+    }
+  });
+});
+
+// The other half of the rule: the paths whose id could name a group. Middleware marks these so the
+// not-found boundary renders the group card, and it must mark exactly these - a malformed id is
+// already answered by the rewrite above it, and anything that is not a group path must not be
+// marked at all, or an unrelated 404 would offer "back to groups".
+describe("wellFormedGroupPath", () => {
+  it("claims a locale-prefixed group path with a uuid id", () => {
+    expect(wellFormedGroupPath(`/en/dashboard/groups/${UUID}`)).toEqual({ locale: "en", id: UUID });
+    expect(wellFormedGroupPath(`/ar/dashboard/groups/${UUID}/expenses`)).toEqual({
+      locale: "ar",
+      id: UUID,
+    });
+  });
+
+  it("leaves everything else alone", () => {
+    for (const path of [
+      "/en/dashboard/groups",
+      "/en/dashboard/groups/new",
+      "/en/dashboard/groups/nope",
+      "/en/dashboard/groups/11111111-1111-1111-1111-11111111111",
+      "/fr/dashboard/groups/" + UUID,
+      "/en/dashboard/friends/" + UUID,
+      "/en/dashboard",
+      "/",
+    ]) {
+      expect(wellFormedGroupPath(path), path).toBeNull();
     }
   });
 });
