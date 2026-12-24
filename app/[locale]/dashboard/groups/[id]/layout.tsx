@@ -8,7 +8,14 @@ export function generateMetadata({ params }: { params: { locale: string } }): Pr
   return pageMetadata(params.locale, "group");
 }
 
-// #460 — the status decision belongs to the server, and this is the server component above the page.
+// #460 — the existence check belongs to the server, and this is the server component above the page.
+//
+// Measured on 951414b, and not yet what this comment used to claim: the status is still 200. The
+// boundary renders and the card is in the payload, but the shell has already gone out by the time
+// this read resolves, so `notFound()` here cannot set the status. The card half is real - the user
+// lands on #160's card with the way back to their groups - and the status half is open. A minimal
+// Next 14.2.35 app with the same shape answers 404, so something in this tree flushes first; the
+// segment's generateMetadata is the first suspect and is being measured on api/460-probe-no-metadata.
 //
 // The page is a client component: it renders a spinner while `useGroupData` runs and draws a card in
 // the browser when the group is not there, so every id - a typo, a deleted group, a group the
