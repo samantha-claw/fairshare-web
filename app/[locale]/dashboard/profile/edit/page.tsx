@@ -9,6 +9,8 @@ import {
   USERNAME_TAKEN,
   AVATAR_CANNOT_CONVERT,
   AVATAR_DELETE_FAILED,
+  AVATAR_INVALID_TYPE,
+  AVATAR_TOO_LARGE,
   PROFILE_LOAD_FAILED,
   PROFILE_UPDATE_FAILED,
 } from "@/hooks/use-profile-edit";
@@ -372,11 +374,18 @@ export default function EditProfilePage() {
           {e.errors.avatar_url && (
             <p className="mt-2 flex items-center gap-1 text-xs font-medium text-rose-600 dark:text-rose-400">
               <AlertCircle className="h-3 w-3" />
+              {/* #415: every message the picker can produce is a code, so every one of them gets
+                  its sentence from the catalogue. The raw fallback stays for a string we did not
+                  write, which is the same shape the general banner uses. */}
               {e.errors.avatar_url === AVATAR_DELETE_FAILED
                 ? t("avatarDeleteFailed")
                 : e.errors.avatar_url === AVATAR_CANNOT_CONVERT
                   ? t("avatarCannotConvert")
-                  : e.errors.avatar_url}
+                  : e.errors.avatar_url === AVATAR_INVALID_TYPE
+                    ? t("avatarInvalidType")
+                    : e.errors.avatar_url === AVATAR_TOO_LARGE
+                      ? t("avatarTooLarge")
+                      : e.errors.avatar_url}
             </p>
           )}
         </div>
