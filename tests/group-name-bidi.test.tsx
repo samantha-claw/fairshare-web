@@ -104,6 +104,7 @@ vi.mock("@/hooks/group", () => {
 });
 
 import GroupPage from "@/app/[locale]/dashboard/groups/[id]/page";
+import { truncateToWidth } from "@/app/[locale]/dashboard/groups/[id]/_components/truncated-run";
 import { SettingsModal } from "@/app/[locale]/dashboard/groups/[id]/_components/settings-modal";
 
 const read = (path: string) => readFileSync(resolve(process.cwd(), path), "utf8");
@@ -213,14 +214,16 @@ describe("#474 the group description renders in the header", () => {
     expect(description?.textContent).toBe(DESCRIPTION);
   });
 
-  it("isolates the description the way it isolates the name", () => {
+  it("isolates the description, and takes its own direction so the cut follows the run", () => {
     h.description = DESCRIPTION;
     const { container } = render(<GroupPage />);
 
     const paragraph = container.querySelectorAll("header p")[1];
     expect(paragraph?.querySelector("bdi")?.textContent).toBe(DESCRIPTION);
-    // The paragraph keeps the page's direction; only the run inside it is isolated.
-    expect(paragraph?.getAttribute("dir")).toBeNull();
+    // #587: unlike the heading, this paragraph sets `dir="auto"`, so a Latin description clamps with
+    // its ellipsis after the last visible word instead of before the first one. The alignment moves
+    // with it, which is the accepted cost.
+    expect(paragraph?.getAttribute("dir")).toBe("auto");
   });
 
   it("clamps to two lines so a long description cannot push the header down", () => {
@@ -244,5 +247,81 @@ describe("#474 the group description renders in the header", () => {
     // The members line is the last paragraph in the header's text block, and nothing follows it.
     const members = container.querySelector("header p");
     expect(members?.nextElementSibling?.tagName).not.toBe("P");
+  });
+});
+
+// #587: the heading's own truncation used to cut a Latin name from its start, because
+// `text-overflow: ellipsis` marks the cut at the block's inline end. The placement stays RTL and the
+// cut is made in script instead, against the run's direction. jsdom has no layout, so what is tested
+// here is the pure cut and the fallback; the rendered geometry is measured in a browser.
+describe("#587 the heading is cut against the run's direction", () => {
+  // A stub that charges 10px per character, so the arithmetic is readable in the assertions.
+  const measure = (candidate: string) => candidate.length * 10;
+
+  it("leaves text that fits exactly as it is", () => {
+    expect(truncateToWidth("dinner club", 110, measure)).toBe("dinner club");
+  });
+
+  it("keeps the beginning and puts the ellipsis at the end", () => {
+    // 11 characters fit in 110px including the ellipsis: 10 characters plus "…".
+    const cut = truncateToWidth("[UI TEST] header desc bidi", 110, measure);
+    expect(cut).toBe("[UI TEST] …");
+    expect(cut.startsWith("[UI")).toBe(true);
+    expect(cut.endsWith("…")).toBe(true);
+  });
+
+  it("never returns more than the width allows", () => {
+    for (const width of [10, 20, 37, 55, 90, 140, 260]) {
+      const cut = truncateToWidth("a name long enough to need cutting somewhere", width, measure);
+      expect(measure(cut)).toBeLessThanOrEqual(width);
+    }
+  });
+
+  it("returns nothing when even the ellipsis does not fit", () => {
+    expect(truncateToWidth("anything", 5, measure)).toBe("");
+    expect(truncateToWidth("anything", 0, measure)).toBe("");
+  });
+
+  it("cuts the rendered heading once there is something to measure with", () => {
+    // Give jsdom the two things it lacks, so the component's own wiring runs: a canvas that charges
+    // 10px per character, a ResizeObserver that fires once, and a non-zero clientWidth.
+    const width = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth");
+    Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, value: 130 });
+    const getContext = HTMLCanvasElement.prototype.getContext;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (HTMLCanvasElement.prototype as any).getContext = () => ({
+      font: "",
+      measureText: (text: string) => ({ width: text.length * 10 }),
+    });
+    const observed: Array<() => void> = [];
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (globalThis as any).ResizeObserver = class {
+      constructor(callback: () => void) {
+        observed.push(callback);
+      }
+      observe() {}
+      disconnect() {}
+    };
+
+    try {
+      const { container } = render(<GroupPage />);
+      const heading = container.querySelector("header h1");
+      // 13 characters including the ellipsis fit in 130px, so the head of the name survives and the
+      // cut is marked at its end - the defect was the opposite way round.
+      expect(heading?.querySelector("bdi")?.textContent).toBe("[E2E] UI che…");
+      expect(observed.length).toBe(1);
+    } finally {
+      HTMLCanvasElement.prototype.getContext = getContext;
+      if (width) Object.defineProperty(HTMLElement.prototype, "clientWidth", width);
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      delete (globalThis as any).ResizeObserver;
+    }
+  });
+
+  it("falls back to the full name when there is nothing to measure with", () => {
+    // jsdom has no canvas context and no ResizeObserver, which is the path a test renders through.
+    const { container } = render(<GroupPage />);
+    const heading = container.querySelector("header h1");
+    expect(heading?.querySelector("bdi")?.textContent).toBe(NAME);
   });
 });

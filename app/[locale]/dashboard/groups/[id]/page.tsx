@@ -29,6 +29,7 @@ import {
 
 // ── Tab Components ─────────────────────────────────
 import { OverviewTab } from "./_components/overview-tab";
+import { TruncatedRun } from "./_components/truncated-run";
 import { SettleTab } from "./_components/settle-tab";
 import { AnalysisTab } from "./_components/analysis-tab";
 import { MembersTab } from "./_components/members-tab";
@@ -187,9 +188,14 @@ export default function GroupDetailsPage() {
                 Latin name to the left edge of an RTL layout - a layout change the defect does not
                 ask for. The confirm sentence in the settings modal cannot use either: it is an
                 interpolated string, not an element, so it uses the isolate characters instead. */}
-            <h1 className="truncate text-xl font-bold text-text-primary">
-              <bdi>{data.group.name}</bdi>
-            </h1>
+            {/* #587: the cut is made against the run's direction rather than the paragraph's, so a
+                Latin name keeps its beginning and the ellipsis follows its last visible character.
+                `dir="auto"` would do it too and was declined in #475: it moves a Latin name to the
+                left edge of the RTL layout. */}
+            <TruncatedRun
+              text={data.group.name}
+              className="truncate text-xl font-bold text-text-primary"
+            />
             <p className="text-sm text-text-secondary">
               {data.members.length} {data.members.length !== 1 ? t('common.members') : t('common.member')} ·{" "}
               {currency}
@@ -204,7 +210,7 @@ export default function GroupDetailsPage() {
                 (#475). Nothing renders when the group has none: `create_group` stores NULL rather
                 than an empty string, so the guard is a truthiness check and needs no trim. */}
             {data.group.description && (
-              <p className="mt-1 line-clamp-2 break-words text-sm text-text-secondary">
+              <p className="mt-1 line-clamp-2 break-words text-sm text-text-secondary" dir="auto">
                 <bdi>{data.group.description}</bdi>
               </p>
             )}
