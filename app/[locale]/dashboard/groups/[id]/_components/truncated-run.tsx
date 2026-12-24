@@ -37,6 +37,58 @@ export function truncateToWidth(
   return low > 0 ? text.slice(0, low) + ellipsis : ellipsis;
 }
 
+/**
+ * Marks the element the fit measures with. It is created imperatively and lives beside the React tree
+ * rather than in it, so a measurement never writes into a node React owns (#595).
+ */
+export const MEASURER_ATTRIBUTE = "data-truncated-run-measurer";
+
+/**
+ * Every property that can change how wide a run lays out. The measurer copies these from the rendered
+ * heading, so its width is the run's width rather than the canvas's approximation of it (#590).
+ */
+const METRIC_PROPERTIES = [
+  "fontStyle",
+  "fontVariant",
+  "fontWeight",
+  "fontSize",
+  "fontFamily",
+  "letterSpacing",
+  "wordSpacing",
+  "fontStretch",
+  "fontFeatureSettings",
+  "fontKerning",
+  "textTransform",
+] as const;
+
+/**
+ * The measuring element: a `<bdi>`, the same element the run renders inside, laid out by the browser
+ * off-screen. `white-space: pre` so a candidate keeps its spaces and never wraps, `visibility: hidden`
+ * rather than `display: none` because a display-none node has no layout and measures zero.
+ */
+function createMeasurer(): HTMLElement {
+  const measurer = document.createElement("bdi");
+  measurer.setAttribute(MEASURER_ATTRIBUTE, "");
+  Object.assign(measurer.style, {
+    position: "absolute",
+    left: "-9999px",
+    top: "0",
+    visibility: "hidden",
+    pointerEvents: "none",
+    whiteSpace: "pre",
+  });
+  document.body.appendChild(measurer);
+  return measurer;
+}
+
+function syncMeasurer(measurer: HTMLElement, from: CSSStyleDeclaration): void {
+  for (const property of METRIC_PROPERTIES) {
+    measurer.style[property] = from[property] ?? "";
+  }
+}
+
+const pixels = (value: string | undefined): number => Number.parseFloat(value ?? "") || 0;
+
 interface TruncatedRunProps {
   text: string;
   className?: string;
@@ -55,45 +107,39 @@ export function TruncatedRun({ text, className }: TruncatedRunProps) {
   useEffect(() => {
     const element = ref.current;
     if (!element || typeof ResizeObserver === "undefined") return;
-    const context = document.createElement("canvas").getContext("2d");
-    if (!context) return;
+    // #595: the measurement happens in a node of its own, beside React's tree. The rendered `<bdi>` is
+    // never written to by this effect: the only thing that reaches it is a state change.
+    const measurer = createMeasurer();
 
-    // #590: canvas `measureText` is not the layout's own arithmetic, so its answer can be a few pixels
-    // wider than the box. That is not a rounding nuisance: the heading's own overflow would then clip
-    // the run a second time, and the marker it draws sits at the block's inline end - the wrong end.
-    // So the search is done with canvas for speed and the winner is then checked against the real
-    // rendered width, shrinking a character at a time until it fits with a pixel to spare.
+    // #590/#596/#599: the limit is the content box, and the thing measured is the run itself.
+    //
+    // The old instrument asked `scrollWidth <= clientWidth`, which is the padding box and is never
+    // less than `clientWidth`, so it could not express "the run fits inside the content box" at all -
+    // #599. It also had to verify with `scrollWidth` because canvas `measureText` is an approximation
+    // of the layout's arithmetic rather than the same arithmetic - #590 - and that verification wrote
+    // into the rendered `<bdi>` one character at a time - #595.
+    //
+    // Measuring a real element with the same font, in the box it has to fit, answers both at once: the
+    // width is the browser's own, so nothing needs verifying afterwards, and the search is a binary
+    // search over the string, so one fit costs a logarithmic number of layouts rather than one per
+    // character.
     const fit = () => {
       const style = getComputedStyle(element);
-      context.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
-      // #596: one box, not two. The canvas search is a first guess and the loop below is the arbiter,
-      // because it is the only thing that measures the element that actually renders. Keeping a
-      // second, content-box budget here is what produced the #590 review defect - a predicate
-      // comparing `scrollWidth` against a budget that was not the same box - so the search gets the
-      // same box the predicate uses and the loop corrects it either way.
-      let cut = truncateToWidth(text, element.clientWidth - 1, (candidate) =>
-        context.measureText(candidate).width
-      );
-      if (element.clientWidth === 0) {
-        setShown(cut);
+      const contentBox =
+        element.clientWidth - pixels(style.paddingLeft) - pixels(style.paddingRight);
+      // No layout to fit against: jsdom, or an element that is not being displayed. The run is shown
+      // whole rather than cut against a box that does not exist.
+      if (!(contentBox > 0)) {
+        setShown(text);
         return;
       }
-      const bdi = element.querySelector("bdi");
-      const fits = (candidate: string) => {
-        // No layout engine (jsdom) reports a zero scrollWidth: there is nothing to verify against, so
-        // the canvas answer stands rather than being shrunk to nothing.
-        if (!bdi || element.scrollWidth === 0) return true;
-        bdi.textContent = candidate;
-        // Overflow test, not a budget test: `scrollWidth` is never less than `clientWidth`, so this
-        // asks only "does the rendered content stick out of the box", which is the question with a
-        // real-browser answer.
-        return element.scrollWidth <= element.clientWidth;
-      };
-      let guard = cut.length + 1;
-      while (cut.length > 1 && !fits(cut) && guard-- > 0) {
-        cut = cut.length > 1 ? cut.slice(0, -2) + "…" : cut;
-      }
-      setShown(cut);
+      syncMeasurer(measurer, style);
+      setShown(
+        truncateToWidth(text, contentBox, (candidate) => {
+          measurer.textContent = candidate;
+          return measurer.getBoundingClientRect().width;
+        })
+      );
     };
 
     fit();
@@ -119,6 +165,7 @@ export function TruncatedRun({ text, className }: TruncatedRunProps) {
       active = false;
       observer.disconnect();
       fonts?.removeEventListener?.("loadingdone", refit);
+      measurer.remove();
     };
   }, [text]);
 

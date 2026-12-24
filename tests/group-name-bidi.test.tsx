@@ -109,7 +109,10 @@ vi.mock("@/hooks/group", () => {
 });
 
 import GroupPage from "@/app/[locale]/dashboard/groups/[id]/page";
-import { truncateToWidth } from "@/app/[locale]/dashboard/groups/[id]/_components/truncated-run";
+import {
+  MEASURER_ATTRIBUTE,
+  truncateToWidth,
+} from "@/app/[locale]/dashboard/groups/[id]/_components/truncated-run";
 import { firstStrongDirection } from "@/lib/text-direction";
 import { SettingsModal } from "@/app/[locale]/dashboard/groups/[id]/_components/settings-modal";
 
@@ -262,10 +265,110 @@ describe("#474 the group description renders in the header", () => {
   });
 });
 
+// The fit measures a hidden `<bdi>` of its own rather than canvas or `scrollWidth`. This is that
+// element's layout as a browser reports it: the width of its own text, with no floor and no padding.
+// `perChar` is a linear model of the font - enough to pin the search's arithmetic, not real glyph
+// metrics, which are measured on the deployed page rather than here.
+const installMeasureLayout = (options: {
+  clientWidth?: number;
+  perChar: () => number;
+  padding?: number;
+}) => {
+  const clientWidth = options.clientWidth ?? 598;
+  const padding = options.padding ?? 0;
+  const clientWidthDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth");
+  Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, value: clientWidth });
+
+  // Both layout reads are counted, the measurer's rect and the old instrument's scrollWidth, so the
+  // cost of one fit is comparable between the two.
+  const state = { rectReads: 0, scrollReads: 0 };
+  const scrollDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollWidth");
+  Object.defineProperty(HTMLElement.prototype, "scrollWidth", {
+    configurable: true,
+    get(this: HTMLElement) {
+      state.scrollReads += 1;
+      return scrollDescriptor?.get ? scrollDescriptor.get.call(this) : clientWidth;
+    },
+  });
+
+  const realRect = HTMLElement.prototype.getBoundingClientRect;
+  HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+    if (this.hasAttribute(MEASURER_ATTRIBUTE)) {
+      state.rectReads += 1;
+      const width = (this.textContent?.length ?? 0) * options.perChar();
+      return {
+        width,
+        height: 20,
+        top: 0,
+        left: 0,
+        right: width,
+        bottom: 20,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      } as DOMRect;
+    }
+    return realRect.call(this);
+  };
+
+  const previousStyle = window.getComputedStyle;
+  window.getComputedStyle = ((element: Element) => {
+    const real = previousStyle(element);
+    return new Proxy(real, {
+      get(target, property: string) {
+        if (property === "paddingLeft" || property === "paddingRight") return `${padding}px`;
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const value = (target as any)[property];
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+  }) as typeof window.getComputedStyle;
+
+  const fits: Array<() => void> = [];
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const previousObserver = (globalThis as any).ResizeObserver;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  (globalThis as any).ResizeObserver = class {
+    constructor(callback: () => void) {
+      fits.push(callback);
+    }
+    observe() {}
+    disconnect() {}
+  };
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const previousFonts = (document as any).fonts;
+
+  return {
+    state,
+    fits,
+    setFonts(fonts: unknown) {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (document as any).fonts = fonts;
+    },
+    measurers: () => document.querySelectorAll(`[${MEASURER_ATTRIBUTE}]`).length,
+    restore() {
+      if (clientWidthDescriptor) Object.defineProperty(HTMLElement.prototype, "clientWidth", clientWidthDescriptor);
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      else delete (HTMLElement.prototype as any).clientWidth;
+      if (scrollDescriptor) Object.defineProperty(HTMLElement.prototype, "scrollWidth", scrollDescriptor);
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      else delete (HTMLElement.prototype as any).scrollWidth;
+      HTMLElement.prototype.getBoundingClientRect = realRect;
+      window.getComputedStyle = previousStyle;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (globalThis as any).ResizeObserver = previousObserver;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (document as any).fonts = previousFonts;
+    },
+  };
+};
+
 // #587: the heading's own truncation used to cut a Latin name from its start, because
 // `text-overflow: ellipsis` marks the cut at the block's inline end. The placement stays RTL and the
 // cut is made in script instead, against the run's direction. jsdom has no layout, so what is tested
-// here is the pure cut and the fallback; the rendered geometry is measured in a browser.
+// here is the pure cut, the wiring against a measuring element, and the fallback; the rendered
+// geometry is measured on the deployed page.
 describe("#587 the heading is cut against the run's direction", () => {
   // A stub that charges 10px per character, so the arithmetic is readable in the assertions.
   const measure = (candidate: string) => candidate.length * 10;
@@ -294,90 +397,48 @@ describe("#587 the heading is cut against the run's direction", () => {
     expect(truncateToWidth("anything", 0, measure)).toBe("");
   });
 
-  it("cuts the rendered heading once there is something to measure with", () => {
-    // Give jsdom the two things it lacks, so the component's own wiring runs: a canvas that charges
-    // 10px per character, a ResizeObserver that fires once, and a non-zero clientWidth.
-    const width = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth");
-    Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, value: 130 });
-    const getContext = HTMLCanvasElement.prototype.getContext;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (HTMLCanvasElement.prototype as any).getContext = () => ({
-      font: "",
-      measureText: (text: string) => ({ width: text.length * 10 }),
-    });
-    const observed: Array<() => void> = [];
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (globalThis as any).ResizeObserver = class {
-      constructor(callback: () => void) {
-        observed.push(callback);
-      }
-      observe() {}
-      disconnect() {}
-    };
-
+  it("cuts the rendered heading against the content box", () => {
+    const layout = installMeasureLayout({ clientWidth: 130, perChar: () => 10 });
     try {
       const { container } = render(<GroupPage />);
-      const heading = container.querySelector("header h1");
-      // 13 characters including the ellipsis fit in 130px, so the head of the name survives and the
-      // cut is marked at its end - the defect was the opposite way round.
-      expect(heading?.querySelector("bdi")?.textContent).toBe("[E2E] UI ch…");
-      expect(observed.length).toBe(1);
+      const heading = container.querySelector("header h1 bdi");
+      // 130px at 10px per character is 13 characters: twelve of the name plus the ellipsis, so the
+      // head of the name survives and the cut is marked at its end - the defect was the opposite way.
+      expect(heading?.textContent).toBe("[E2E] UI che…");
+      expect(layout.fits.length).toBe(1);
+      // The measurement happened in the measurer, which is not in the heading.
+      expect(layout.measurers()).toBe(1);
     } finally {
-      HTMLCanvasElement.prototype.getContext = getContext;
-      if (width) Object.defineProperty(HTMLElement.prototype, "clientWidth", width);
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      delete (globalThis as any).ResizeObserver;
+      layout.restore();
     }
   });
 
   it("falls back to the full name when there is nothing to measure with", () => {
-    // jsdom has no canvas context and no ResizeObserver, which is the path a test renders through.
+    // jsdom has no layout: a zero content box means there is nothing to fit against, so the name is
+    // shown whole rather than cut against a box that does not exist.
     const { container } = render(<GroupPage />);
     const heading = container.querySelector("header h1");
     expect(heading?.querySelector("bdi")?.textContent).toBe(NAME);
   });
 });
 
-// #587 review: the cut is computed from canvas metrics at render time, so a webfont arriving after
-// that leaves it measured against the fallback - too long, and the heading's own `truncate` then
-// clips it with the browser's ellipsis at the block's inline end, which is the wrong-end marker this
-// whole change removes. A font swap does not necessarily change the box, so the ResizeObserver cannot
-// see it; the component re-fits when `document.fonts.ready` resolves and on `loadingdone`.
+// #587 review: the cut is computed from the font in use at the time, so a webfont arriving after that
+// leaves it measured against the fallback - too long, and the heading's own `truncate` then clips it
+// with the browser's ellipsis at the block's inline end, which is the wrong-end marker this whole
+// change removes. A font swap does not necessarily change the box, so the ResizeObserver cannot see
+// it; the component re-fits when `document.fonts.ready` resolves and on `loadingdone`.
 describe("#587 the cut is recomputed when the font arrives", () => {
-  const withStubs = async (
+  const withLayout = async (
     perCharacter: () => number,
-    fonts: { ready: Promise<void>; addEventListener?: () => void; removeEventListener?: () => void },
+    fonts: { ready: Promise<void>; addEventListener?: () => void; removeEventListener?: () => void } | undefined,
     run: () => Promise<void> | void
   ) => {
-    const width = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth");
-    Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, value: 200 });
-    const getContext = HTMLCanvasElement.prototype.getContext;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (HTMLCanvasElement.prototype as any).getContext = () => ({
-      font: "",
-      measureText: (text: string) => ({ width: text.length * perCharacter() }),
-    });
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const previousObserver = (globalThis as any).ResizeObserver;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (globalThis as any).ResizeObserver = class {
-      observe() {}
-      disconnect() {}
-    };
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const previousFonts = (document as any).fonts;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (document as any).fonts = fonts;
-
+    const layout = installMeasureLayout({ clientWidth: 200, perChar: perCharacter });
+    layout.setFonts(fonts);
     try {
       await run();
     } finally {
-      HTMLCanvasElement.prototype.getContext = getContext;
-      if (width) Object.defineProperty(HTMLElement.prototype, "clientWidth", width);
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (globalThis as any).ResizeObserver = previousObserver;
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (document as any).fonts = previousFonts;
+      layout.restore();
     }
   };
 
@@ -389,14 +450,13 @@ describe("#587 the cut is recomputed when the font arrives", () => {
       resolveReady = resolve;
     });
 
-    await withStubs(
+    await withLayout(
       () => perCharacter,
       { ready },
       async () => {
         const { container } = render(<GroupPage />);
         const heading = container.querySelector("header h1 bdi");
-        // Fallback metrics, measured against the box minus the pixel of slack the fit keeps, so the
-        // cut is short.
+        // Fallback metrics in a 200px box: thirteen characters of the name plus the ellipsis.
         expect(heading?.textContent).toBe("[E2E] UI chec…");
 
         perCharacter = 10;
@@ -405,17 +465,17 @@ describe("#587 the cut is recomputed when the font arrives", () => {
           await ready;
         });
 
-        // Real metrics: the same width now fits more of the name, and the cut is recomputed rather
-        // than left where the fallback put it.
-        expect(heading?.textContent).toBe("[E2E] UI check 23 …");
+        // Real metrics: the same box now holds nineteen characters of the name instead of thirteen, so
+        // the cut is recomputed rather than left where the fallback put it.
+        expect(heading?.textContent).toBe("[E2E] UI check 23 D…");
       }
     );
   });
 
   it("does not touch the cut when the fonts API is absent", async () => {
-    await withStubs(
+    await withLayout(
       () => 14,
-      undefined as never,
+      undefined,
       () => {
         const { container } = render(<GroupPage />);
         expect(container.querySelector("header h1 bdi")?.textContent).toBe("[E2E] UI chec…");
@@ -424,64 +484,31 @@ describe("#587 the cut is recomputed when the font arrives", () => {
   });
 });
 
-// #590: canvas `measureText` is not the layout's arithmetic, so its cut can be a few pixels wider than
-// the box. On the deployed build that showed up at 1280 - h1 clientWidth 598 against scrollWidth 604 -
-// where the heading's own overflow clipped the run again and the browser drew its own ellipsis at the
-// block's inline end. This case stages exactly that: canvas reports a narrower width than the layout
-// does, and the fit has to notice and shrink rather than trust it.
-describe("#590 the cut fits the rendered box, not just the canvas measurement", () => {
+// #590: the deployed defect was a cut a few pixels wider than the box, because canvas `measureText`
+// approximates the layout's arithmetic instead of sharing it. The fit no longer approximates: it
+// measures an element laid out with the heading's own font, so the width it searches against is the
+// width the run will have. This case pins the outcome the defect broke - one ellipsis, at the run's
+// end, inside the box.
+describe("#590 the cut fits the rendered box", () => {
   const NAME_LONG = "[UI TEST] Latin truncation sample with a name long enough to cut";
 
-  const withLayout = async (run: () => Promise<void> | void) => {
-    const width = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth");
-    const scroll = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollWidth");
-    Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, value: 598 });
-    // A "layout" that charges 10px per character, while canvas below charges 9: the canvas answer is
-    // therefore about 10% wider than the box once it is rendered.
-    Object.defineProperty(HTMLElement.prototype, "scrollWidth", {
-      configurable: true,
-      get() {
-        const bdi = (this as HTMLElement).querySelector?.("bdi");
-        return (bdi?.textContent?.length ?? 0) * 10;
-      },
-    });
-    const getContext = HTMLCanvasElement.prototype.getContext;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (HTMLCanvasElement.prototype as any).getContext = () => ({
-      font: "",
-      measureText: (text: string) => ({ width: text.length * 9 }),
-    });
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const previousObserver = (globalThis as any).ResizeObserver;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (globalThis as any).ResizeObserver = class {
-      observe() {}
-      disconnect() {}
-    };
+  it("keeps the cut inside the box with one ellipsis at its end", () => {
+    const layout = installMeasureLayout({ clientWidth: 598, perChar: () => 10 });
     try {
-      await run();
-    } finally {
-      HTMLCanvasElement.prototype.getContext = getContext;
-      if (width) Object.defineProperty(HTMLElement.prototype, "clientWidth", width);
-      if (scroll) Object.defineProperty(HTMLElement.prototype, "scrollWidth", scroll);
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (globalThis as any).ResizeObserver = previousObserver;
-    }
-  };
-
-  it("shrinks the cut until it fits the box, with one ellipsis at its end", async () => {
-    await withLayout(() => {
       h.name = NAME_LONG;
       const { container } = render(<GroupPage />);
       const cut = container.querySelector("header h1 bdi")?.textContent ?? "";
 
-      // The canvas answer would have been ~66 characters; the box holds 59.
-      expect(cut.length * 10).toBeLessThanOrEqual(597);
+      expect(cut.length * 10).toBeLessThanOrEqual(598);
       expect(cut.endsWith("…")).toBe(true);
       expect(cut.match(/…/g)?.length).toBe(1);
-      // And it is still a prefix of the name, so the start survives.
+      // Still a prefix of the name, so the start survives.
       expect(NAME_LONG.startsWith(cut.slice(0, -1))).toBe(true);
-    });
+      // Close to the box rather than merely inside it: a fit that collapses to one ellipsis also fits.
+      expect(cut.length).toBeGreaterThan(40);
+    } finally {
+      layout.restore();
+    }
   });
 });
 
@@ -548,52 +575,24 @@ describe("#593 firstStrongDirection", () => {
 });
 
 // #589: the font re-fit adds three paths and only the `fonts.ready` one was guarded. These cover the
-// other two, each proven by removing the mechanism it guards.
+// `loadingdone` path and the unmount path, both through the measuring element the fit now uses.
 describe("#589 the late-font and unmount paths of the re-fit", () => {
   const install = (fonts: { ready: Promise<void>; listeners?: Record<string, () => void> }) => {
-    const width = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth");
-    Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, value: 200 });
-    const getContext = HTMLCanvasElement.prototype.getContext;
-    const state = { perCharacter: 14, measureCalls: 0 };
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (HTMLCanvasElement.prototype as any).getContext = () => ({
-      font: "",
-      measureText: (text: string) => {
-        state.measureCalls += 1;
-        return { width: text.length * state.perCharacter };
-      },
-    });
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const previousObserver = (globalThis as any).ResizeObserver;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (globalThis as any).ResizeObserver = class {
-      observe() {}
-      disconnect() {}
-    };
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const previousFonts = (document as any).fonts;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (document as any).fonts = {
+    const state = { perCharacter: 14 };
+    const layout = installMeasureLayout({ clientWidth: 200, perChar: () => state.perCharacter });
+    layout.setFonts({
       ready: fonts.ready,
       addEventListener: (type: string, handler: () => void) => {
         if (fonts.listeners) fonts.listeners[type] = handler;
       },
       removeEventListener: () => {},
-    };
-    const restore = () => {
-      HTMLCanvasElement.prototype.getContext = getContext;
-      if (width) Object.defineProperty(HTMLElement.prototype, "clientWidth", width);
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (globalThis as any).ResizeObserver = previousObserver;
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (document as any).fonts = previousFonts;
-    };
-    return { state, restore };
+    });
+    return { state, layout };
   };
 
   it("re-cuts when loadingdone fires, not only when fonts.ready resolves", async () => {
     const listeners: Record<string, () => void> = {};
-    const { state, restore } = install({ ready: new Promise<void>(() => {}), listeners });
+    const { state, layout } = install({ ready: new Promise<void>(() => {}), listeners });
     try {
       const { container } = render(<GroupPage />);
       const heading = container.querySelector("header h1 bdi");
@@ -606,205 +605,112 @@ describe("#589 the late-font and unmount paths of the re-fit", () => {
         listeners.loadingdone?.();
       });
 
-      expect(heading?.textContent).toBe("[E2E] UI check 23 …");
+      expect(heading?.textContent).toBe("[E2E] UI check 23 D…");
     } finally {
-      restore();
+      layout.restore();
     }
   });
 
   it("does not measure again after unmount", async () => {
     const listeners: Record<string, () => void> = {};
-    const { state, restore } = install({ ready: new Promise<void>(() => {}), listeners });
+    const { layout } = install({ ready: new Promise<void>(() => {}), listeners });
     try {
       const view = render(<GroupPage />);
       view.unmount();
-      const afterUnmount = state.measureCalls;
+      const afterUnmount = layout.state.rectReads;
 
       await act(async () => {
         listeners.loadingdone?.();
       });
 
-      // Nothing re-fitted into a dead tree, and nothing threw.
-      expect(state.measureCalls).toBe(afterUnmount);
+      // Nothing re-fitted into a dead tree, and the measurer left with it rather than staying in the
+      // body.
+      expect(layout.state.rectReads).toBe(afterUnmount);
+      expect(layout.measurers()).toBe(0);
     } finally {
-      restore();
+      layout.restore();
     }
   });
 });
 
-// #590 review: the predicate used to compare `scrollWidth` - which includes the padding box and is
-// never less than `clientWidth` - against a content-box budget, so it was false whenever there was
-// any content and every heading shrank to a single ellipsis. The suite missed it because the stub
-// reported `scrollWidth` as content-only, a value no browser produces. These cases use browser-true
-// values: `scrollWidth` is `max(clientWidth, content + padding)`.
-describe("#590 review the overflow test agrees with the box it measures", () => {
-  const NAME_LONG = "[UI TEST] Latin truncation sample with a name long enough to cut";
-
-  /**
-   * `clientWidth` 598. Canvas charges `canvasPerChar`; the layout charges `layoutPerChar` on the
-   * content plus the padding, which is what a browser reports as `scrollWidth`.
-   */
-  const install = (options: { canvasPerChar: number; layoutPerChar: number; padding: number; clientWidth?: number }) => {
-    const clientWidth = options.clientWidth ?? 598;
-    const width = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth");
-    const scroll = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollWidth");
-    Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, value: clientWidth });
-    Object.defineProperty(HTMLElement.prototype, "scrollWidth", {
-      configurable: true,
-      get() {
-        const bdi = (this as HTMLElement).querySelector?.("bdi");
-        const content = (bdi?.textContent?.length ?? 0) * options.layoutPerChar + options.padding * 2;
-        return Math.max(clientWidth, content);
-      },
-    });
-    const getContext = HTMLCanvasElement.prototype.getContext;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (HTMLCanvasElement.prototype as any).getContext = () => ({
-      font: "",
-      measureText: (text: string) => ({ width: text.length * options.canvasPerChar }),
-    });
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const previousObserver = (globalThis as any).ResizeObserver;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (globalThis as any).ResizeObserver = class {
-      observe() {}
-      disconnect() {}
-    };
-    const previousStyle = window.getComputedStyle;
-    window.getComputedStyle = ((element: Element) => {
-      const real = previousStyle(element);
-      return new Proxy(real, {
-        get(target, property: string) {
-          if (property === "paddingLeft" || property === "paddingRight") return `${options.padding}px`;
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          const value = (target as any)[property];
-          return typeof value === "function" ? value.bind(target) : value;
-        },
-      });
-    }) as typeof window.getComputedStyle;
-
-    return () => {
-      HTMLCanvasElement.prototype.getContext = getContext;
-      if (width) Object.defineProperty(HTMLElement.prototype, "clientWidth", width);
-      if (scroll) Object.defineProperty(HTMLElement.prototype, "scrollWidth", scroll);
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (globalThis as any).ResizeObserver = previousObserver;
-      window.getComputedStyle = previousStyle;
-    };
-  };
-
-  const cutFor = (options: { canvasPerChar: number; layoutPerChar: number; padding: number }) => {
-    const restore = install(options);
-    try {
-      h.name = NAME_LONG;
-      const { container } = render(<GroupPage />);
-      return container.querySelector("header h1 bdi")?.textContent ?? "";
-    } finally {
-      restore();
-    }
-  };
-
-  it("keeps the whole cut when the content fits with no padding", () => {
-    // 40 characters at 10px = 400px of content in a 598px box: fits, so nothing is shrunk.
-    const cut = cutFor({ canvasPerChar: 9, layoutPerChar: 10, padding: 0 });
-    expect(cut.length * 10).toBeLessThanOrEqual(598);
-    expect(cut.length).toBeGreaterThan(40);
-  });
-
-  it("shrinks when the content overflows with no padding", () => {
-    const cut = cutFor({ canvasPerChar: 9, layoutPerChar: 10, padding: 0 });
-    const width = (cut.length - 1) * 10;
-    expect(width).toBeLessThanOrEqual(598);
-    // The broken predicate shrank to a single ellipsis on every heading, which also "fits": the cut
-    // has to be close to the box, not merely inside it.
-    expect(cut.length).toBeGreaterThan(40);
-  });
-
-  it("keeps the whole cut when it fits inside the padding box", () => {
-    const cut = cutFor({ canvasPerChar: 9, layoutPerChar: 10, padding: 10 });
-    // 20px of padding, so the content may be at most 578: the cut has to respect the padding.
-    expect((cut.length - 1) * 10 + 20).toBeLessThanOrEqual(598);
-    expect(cut.length).toBeGreaterThan(40);
-  });
-
-  it("shrinks when the content overflows a padded box", () => {
-    const cut = cutFor({ canvasPerChar: 9, layoutPerChar: 10, padding: 10 });
-    expect((cut.length - 1) * 10 + 20).toBeLessThanOrEqual(598);
-    expect(cut.length).toBeGreaterThan(40);
-    expect(cut.endsWith("…")).toBe(true);
-    expect(cut.match(/…/g)?.length).toBe(1);
-  });
-});
-
-// #596: the canvas budget used to subtract the padding, which is a second box in the same function -
-// the thing that produced the #590 review defect. The loop is the arbiter now, and this is the
-// configuration where the difference shows: a canvas that reports text WIDER than the layout does.
-// A pessimistic search under-offers, and the loop can only shrink, so the padding subtraction cost
-// characters that would have fitted. Removing it lengthens the cut and the loop still lands inside
-// the box.
-describe("#596 one box: a pessimistic canvas no longer costs characters", () => {
+// #599: the fit limit is the content box. The old predicate asked `scrollWidth <= clientWidth`, which
+// is the padding box and is never less than `clientWidth`, so it could not express "the run fits the
+// content box" at all; with padding, a run could take the inset.
+describe("#599 the fit limit is the content box", () => {
   const NAME_LONG = "[UI TEST] Latin truncation sample with a name long enough to cut";
 
   const cutWith = (padding: number) => {
-    const clientWidth = 598;
-    const width = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth");
-    const scroll = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollWidth");
-    Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, value: clientWidth });
-    Object.defineProperty(HTMLElement.prototype, "scrollWidth", {
-      configurable: true,
-      get() {
-        const bdi = (this as HTMLElement).querySelector?.("bdi");
-        // Browser-true: the padding box, never less than clientWidth.
-        return Math.max(clientWidth, (bdi?.textContent?.length ?? 0) * 10 + padding * 2);
-      },
-    });
-    const getContext = HTMLCanvasElement.prototype.getContext;
-    // Canvas charges 12 where the layout charges 10: the search thinks the text is wider than it is.
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (HTMLCanvasElement.prototype as any).getContext = () => ({
-      font: "",
-      measureText: (text: string) => ({ width: text.length * 12 }),
-    });
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const previousObserver = (globalThis as any).ResizeObserver;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (globalThis as any).ResizeObserver = class {
-      observe() {}
-      disconnect() {}
-    };
-    const previousStyle = window.getComputedStyle;
-    window.getComputedStyle = ((element: Element) => {
-      const real = previousStyle(element);
-      return new Proxy(real, {
-        get(target, property: string) {
-          if (property === "paddingLeft" || property === "paddingRight") return `${padding}px`;
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          const value = (target as any)[property];
-          return typeof value === "function" ? value.bind(target) : value;
-        },
-      });
-    }) as typeof window.getComputedStyle;
+    const layout = installMeasureLayout({ clientWidth: 598, perChar: () => 10, padding });
     try {
       h.name = NAME_LONG;
       const { container } = render(<GroupPage />);
       return container.querySelector("header h1 bdi")?.textContent ?? "";
     } finally {
-      HTMLCanvasElement.prototype.getContext = getContext;
-      if (width) Object.defineProperty(HTMLElement.prototype, "clientWidth", width);
-      if (scroll) Object.defineProperty(HTMLElement.prototype, "scrollWidth", scroll);
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (globalThis as any).ResizeObserver = previousObserver;
-      window.getComputedStyle = previousStyle;
+      layout.restore();
     }
   };
 
-  it("offers the whole box to a pessimistic search, and the loop keeps it inside", () => {
-    const cut = cutWith(20);
-    // 597px of budget at 12px per character fits 49 characters including the ellipsis; subtracting
-    // 40px of padding first would have offered only 46.
-    expect(cut.length).toBe(49);
-    // And the loop's own check still holds: content plus padding fits the box.
-    expect((cut.length - 1) * 10 + 40).toBeLessThanOrEqual(598);
+  it("stops the run at the content box rather than the padding box", () => {
+    const unpadded = cutWith(0);
+    const padded = cutWith(40);
+
+    // 40px of padding each side leaves 518px of content in a 598px box, and the run has to fit it.
+    expect((padded.length - 1) * 10).toBeLessThanOrEqual(518);
+    expect(padded.endsWith("…")).toBe(true);
+    expect(padded.length).toBeGreaterThan(40);
+    // The inset costs characters rather than being used by the run.
+    expect(padded.length).toBeLessThan(unpadded.length);
+  });
+});
+
+// #595: the fit used to verify by writing candidate strings into the rendered `<bdi>` and reading
+// `scrollWidth` after each one - a write into React-owned DOM and a layout per character. It now
+// measures a hidden element of its own, and the search over the string is binary.
+describe("#595 the fit measures outside React and costs a logarithmic number of layouts", () => {
+  const NAME_LONG = "[UI TEST] Latin truncation sample with a name long enough to cut";
+
+  it("reads the layout a logarithmic number of times, not once per character", () => {
+    const layout = installMeasureLayout({ clientWidth: 598, perChar: () => 10 });
+    try {
+      h.name = NAME_LONG;
+      render(<GroupPage />);
+
+      const reads = layout.state.rectReads + layout.state.scrollReads;
+      // log2(63) is six steps, plus the two ends of the search measured before the loop starts. The
+      // per-character loop this replaces read the layout once per character, so it could not be
+      // under this bound.
+      expect(reads).toBeGreaterThan(0);
+      expect(reads).toBeLessThanOrEqual(10);
+    } finally {
+      layout.restore();
+    }
+  });
+
+  it("does not write into the rendered bdi when a re-fit produces the same cut", async () => {
+    const layout = installMeasureLayout({ clientWidth: 598, perChar: () => 10 });
+    try {
+      h.name = NAME_LONG;
+      const { container } = render(<GroupPage />);
+      const bdi = container.querySelector("header h1 bdi") as HTMLElement;
+      const cut = bdi.textContent;
+
+      const mutations: MutationRecord[] = [];
+      const observer = new MutationObserver((records) => mutations.push(...records));
+      observer.observe(bdi, { characterData: true, childList: true, subtree: true });
+
+      // The same box, so the same cut. An instrument that verifies by writing into this node leaves it
+      // changed even though React has nothing to render.
+      await act(async () => {
+        layout.fits[0]?.();
+      });
+      await Promise.resolve();
+      observer.disconnect();
+
+      expect(bdi.textContent).toBe(cut);
+      expect(mutations.length).toBe(0);
+    } finally {
+      layout.restore();
+    }
   });
 });
 
