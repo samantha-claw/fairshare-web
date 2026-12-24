@@ -42,9 +42,13 @@ vi.mock("@/lib/supabase/client", () => ({
 
 // The page's own data layer, replaced with one group whose name carries a bracket. Every field the
 // page reads is present, so the header renders for the same reason it renders in the app.
+const h = vi.hoisted(() => ({ description: undefined as string | null | undefined }));
+
 vi.mock("@/hooks/group", () => {
   const noop = () => {};
-  const group = { id: "g1", name: "[E2E] UI check 23 Dec", owner_id: "u1", currency: "USD", created_at: "2026-12-01T00:00:00Z" };
+  // #474: the description is read from the hoisted slot so each case can set it, including null,
+  // which is what the RPC returns for a group created without one.
+  const group = { id: "g1", name: "[E2E] UI check 23 Dec", description: h.description, owner_id: "u1", currency: "USD", created_at: "2026-12-01T00:00:00Z" };
   const data = {
     group,
     members: [{ id: "u1", name: "Mu", balance: 0 }],
@@ -69,7 +73,9 @@ vi.mock("@/hooks/group", () => {
     refetch: noop,
   };
   return {
-    useGroupData: () => data,
+    // Read the description at call time: the mock module is built once, so a value captured at import
+    // would ignore whatever each case sets.
+    useGroupData: () => ({ ...data, group: { ...data.group, description: h.description } }),
     useGroupActivityLog: () => ({ activities: [], loading: false }),
     useGroupExpenses: () => ({
       category: "", editingExpenseId: null, expenseAmount: "", expenseName: "", initialAmount: "",
@@ -182,5 +188,61 @@ describe("#475 a group name keeps its own direction inside the Arabic UI", () =>
     const sentence = fill(en.groupSettings.typeToConfirm, { name: NAME });
     expect(sentence).toContain(`"${NAME}"`);
     expect(sentence).not.toContain(FSI);
+  });
+});
+
+// #474: the description the create form asks for was stored and rendered nowhere. It now sits in the
+// header under the members and currency line, clamped to two lines, isolated like the name. jsdom has
+// no layout, so the clamp itself is measured in a browser (see the PR captures); what these assert is
+// that the element is there, in the right place, with the clamp classes and the isolation, and that a
+// group without a description renders nothing at all.
+describe("#474 the group description renders in the header", () => {
+  const DESCRIPTION = "[E2E] dinner club 23 Dec";
+
+  afterEach(() => {
+    h.description = undefined;
+  });
+
+  it("renders the description under the members and currency line", () => {
+    h.description = DESCRIPTION;
+    const { container } = render(<GroupPage />);
+
+    const members = container.querySelector("header p");
+    expect(members).not.toBeNull();
+    const description = members?.nextElementSibling as HTMLElement | null;
+    expect(description?.textContent).toBe(DESCRIPTION);
+  });
+
+  it("isolates the description the way it isolates the name", () => {
+    h.description = DESCRIPTION;
+    const { container } = render(<GroupPage />);
+
+    const paragraph = container.querySelectorAll("header p")[1];
+    expect(paragraph?.querySelector("bdi")?.textContent).toBe(DESCRIPTION);
+    // The paragraph keeps the page's direction; only the run inside it is isolated.
+    expect(paragraph?.getAttribute("dir")).toBeNull();
+  });
+
+  it("clamps to two lines so a long description cannot push the header down", () => {
+    h.description = "x ".repeat(400);
+    const { container } = render(<GroupPage />);
+
+    const paragraph = container.querySelectorAll("header p")[1];
+    expect(paragraph?.className).toContain("line-clamp-2");
+    // A single unbroken run must wrap rather than widen the header.
+    expect(paragraph?.className).toContain("break-words");
+  });
+
+  it.each([
+    ["absent", undefined],
+    ["null, which is what the RPC returns", null],
+    ["an empty string", ""],
+  ])("renders nothing when the description is %s", (_label, value) => {
+    h.description = value as string | null | undefined;
+    const { container } = render(<GroupPage />);
+
+    // The members line is the last paragraph in the header's text block, and nothing follows it.
+    const members = container.querySelector("header p");
+    expect(members?.nextElementSibling?.tagName).not.toBe("P");
   });
 });
