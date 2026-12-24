@@ -51,11 +51,15 @@ describe("#465 the delete-confirm field is named by its instruction", () => {
             />
         );
 
-        // The label carries the instruction, so that is what names the field.
-        const field = screen.getByLabelText("typeToConfirm:Riyadh") as HTMLInputElement;
+        // The label carries the instruction, so that is what names the field. Since #475 the name is
+        // wrapped in bidi isolates (U+2066/U+2069) so a Latin group name keeps its own direction in
+        // the Arabic UI; they are invisible and the field is still named by the instruction, so the
+        // query tolerates them and the assertion below pins that they are the only addition.
+        const field = screen.getByLabelText(/^typeToConfirm:.*Riyadh/) as HTMLInputElement;
         expect(field.id).toBe("group-delete-confirm");
         expect(field.placeholder).toBe("Riyadh");
         expect(field.labels?.length).toBe(1);
         expect(field.labels?.[0].textContent).toContain("typeToConfirm");
+        expect(field.labels?.[0].textContent).toContain("\u2066Riyadh\u2069");
     });
 });
