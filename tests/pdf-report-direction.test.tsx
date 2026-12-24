@@ -10,7 +10,7 @@ vi.mock("@/lib/direction", () => ({
   directionFor: vi.fn((locale: string) => (locale === "ar" ? "ltr" : "rtl")),
 }));
 
-import { Page } from "@react-pdf/renderer";
+import { Page, Svg } from "@react-pdf/renderer";
 import { directionFor } from "@/lib/direction";
 import { GroupReportDocument } from "@/lib/pdf/group-report";
 
@@ -31,20 +31,42 @@ function render(locale: string) {
   });
 }
 
+function nodes(element: unknown): ReactElement<Record<string, unknown>>[] {
+  if (Array.isArray(element)) return element.flatMap(nodes);
+  if (element === null || typeof element !== "object" || !("props" in element)) return [];
+  const node = element as ReactElement<Record<string, unknown>>;
+  return [node, ...nodes(node.props.children)];
+}
+
 // The children of `Document` are an array and the Page is first, the same shape the other PDF tests
 // walk. The type is asserted rather than assumed: the cover gained an Svg, and if anything is ever
 // put ahead of the Page this fails here instead of quietly checking the wrong element's style.
-function pageStyle(locale: string): Record<string, unknown>[] {
+function page(locale: string): ReactElement<Record<string, unknown>> {
   const report = render(locale) as ReactElement<{ children: unknown }>;
   const children = report.props.children;
-  const page = (Array.isArray(children) ? children : [children])[0] as ReactElement<{ style: unknown }>;
-  expect(page.type).toBe(Page);
-  const style = page.props.style;
+  const first = (Array.isArray(children) ? children : [children])[0] as ReactElement<Record<string, unknown>>;
+  expect(first.type).toBe(Page);
+  return first;
+}
+
+function pageStyle(locale: string): Record<string, unknown>[] {
+  const style = page(locale).props.style;
   return Array.isArray(style) ? (style as Record<string, unknown>[]) : [style as Record<string, unknown>];
 }
 
 const hasArabicFont = (style: Record<string, unknown>[]) =>
   style.some((entry) => entry?.fontFamily === "IBM Plex Sans Arabic");
+
+// The cover mark sits at the start edge, so it has to move with the direction. Reading it off the
+// Svg's own style is what pins it: the rendered check is UI's, but a document that stopped aligning
+// the mark fails here.
+function coverGlyphAlign(locale: string): unknown {
+  const svg = nodes(page(locale)).find((node) => node.type === Svg);
+  expect(svg, "the cover no longer draws the mark").toBeDefined();
+  const style = svg?.props.style;
+  const entries = Array.isArray(style) ? (style as Record<string, unknown>[]) : [style as Record<string, unknown>];
+  return entries.map((entry) => entry?.alignSelf).find(Boolean);
+}
 
 describe("#516 the report takes its direction from directionFor", () => {
   it("lays out a locale directionFor calls rtl as rtl", () => {
@@ -65,5 +87,12 @@ describe("#516 the report takes its direction from directionFor", () => {
     expect(style.some((entry) => entry?.textAlign === "right")).toBe(false);
     expect(hasArabicFont(style)).toBe(false);
     expect(vi.mocked(directionFor)).toHaveBeenCalledWith("ar");
+  });
+
+  it("puts the cover mark at the start edge, so it follows the direction", () => {
+    // "en" is rtl under the mock, so the mark aligns to the end edge; "ar" is ltr and it aligns to
+    // the start. A mark fixed at the physical left would read "flex-start" in both.
+    expect(coverGlyphAlign("en")).toBe("flex-end");
+    expect(coverGlyphAlign("ar")).toBe("flex-start");
   });
 });

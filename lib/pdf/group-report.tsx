@@ -268,9 +268,13 @@ export function GroupReportDocument({
       <Page size="A4" style={[styles.page, pageDirection]}>
         <View style={styles.coverHeader}>
           {/* Decorative: the mark that heads the cover, not information. It carries no meaning a
-              reader would lose without it, so it needs no label and no alt text, and it is drawn on
-              both covers rather than mirrored - it is not a direction cue. */}
-          <Svg style={styles.brandGlyph} viewBox="0 0 24 24">
+              reader would lose without it, so it needs no label and no alt text. The path is not
+              mirrored - a bolt has no handedness - but the box it sits in aligns to the start edge,
+              with the same expression the balance card's text column uses below. */}
+          <Svg
+            style={[styles.brandGlyph, { alignSelf: rtl ? "flex-end" : "flex-start" }]}
+            viewBox="0 0 24 24"
+          >
             <Path d="M13 2 L4 14 H10 L9 22 L19 10 H13 Z" fill="#FFFFFF" />
           </Svg>
           <Text style={styles.brandName}>FairShare</Text>
