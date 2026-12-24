@@ -19,7 +19,8 @@ export interface GroupInvite {
 export interface Group {
   id: string;
   name: string;
-  description?: string;
+  /** #474: the RPC returns JSON null for a group created without one, so null as well as absent. */
+  description?: string | null;
   owner_id: string;
   created_at: string;
   currency: string;
