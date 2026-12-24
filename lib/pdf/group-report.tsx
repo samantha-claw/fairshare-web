@@ -34,13 +34,23 @@ const BRAND = {
   redBg: "#FEF2F2",
 };
 
+// #556: the cover's two numbers live here and the stylesheet is built from them, so
+// tests/pdf-cover-align-physical.test.tsx computes the mark's expected edge from the cover instead of
+// declaring its own copy. Editing the style below without this constant is the drift that guard now
+// fails on; changing the constant moves the document and the guard together.
+export const COVER = { paddingHorizontal: 48, markWidth: 22 } as const;
+
 const styles = StyleSheet.create({
   page: { fontFamily: "Helvetica", fontSize: 10, color: BRAND.dark, paddingTop: 0, paddingBottom: 40, paddingHorizontal: 0 },
-  coverHeader: { backgroundColor: BRAND.indigo, paddingVertical: 40, paddingHorizontal: 48, borderBottomLeftRadius: 0, borderBottomRightRadius: 0 },
-  brandName: { fontSize: 11, color: BRAND.emerald, letterSpacing: 4, textTransform: "uppercase", marginBottom: 16 },
+  coverHeader: { backgroundColor: BRAND.indigo, paddingVertical: 40, paddingHorizontal: COVER.paddingHorizontal, borderBottomLeftRadius: 0, borderBottomRightRadius: 0 },
+  // #539: the wordmark is a Latin word, and the RTL page sets the Arabic face on the whole Page, so
+  // without naming the face here it is drawn in the Arabic face's Latin glyphs - a different typeface
+  // and different tracking from the English cover, under the same letterSpacing. Naming the Latin face
+  // makes both covers the same drawing of the same word.
+  brandName: { fontFamily: "Helvetica", fontSize: 11, color: BRAND.emerald, letterSpacing: 4, textTransform: "uppercase", marginBottom: 16 },
   // The cover mark is a drawing, not a font. It was `fontSize: 28` around a glyph character, which
   // only worked while the mark was text.
-  brandGlyph: { width: 22, height: 22, marginBottom: 12 },
+  brandGlyph: { width: COVER.markWidth, height: COVER.markWidth, marginBottom: 12 },
   groupName: { fontSize: 28, color: BRAND.white, fontWeight: "bold", marginBottom: 8 },
   coverMeta: { fontSize: 12, color: "rgba(255,255,255,0.8)", marginBottom: 4 },
   content: { paddingHorizontal: 48, paddingTop: 28 },
@@ -82,7 +92,8 @@ const styles = StyleSheet.create({
   statusBadge: { fontSize: 8, paddingVertical: 3, paddingHorizontal: 8, borderRadius: 4, textTransform: "uppercase", letterSpacing: 0.5 },
   footer: { position: "absolute", bottom: 20, left: 48, right: 48, flexDirection: "row", justifyContent: "space-between", borderTopWidth: 1, borderTopColor: "#E2E8F0", paddingTop: 10 },
   footerText: { fontSize: 7, color: BRAND.slateLight },
-  footerBrand: { fontSize: 7, color: BRAND.indigo, fontWeight: "bold" },
+  // #539: same cause as the cover wordmark, same fix - the footer sits on the same page font.
+  footerBrand: { fontFamily: "Helvetica", fontSize: 7, color: BRAND.indigo, fontWeight: "bold" },
   emptyContainer: { padding: 24, backgroundColor: BRAND.slateBg, borderRadius: 8, alignItems: "center" },
   emptyText: { fontSize: 10, color: BRAND.slate },
   pageBreak: { marginTop: 16 },
@@ -356,7 +367,10 @@ export function GroupReportDocument({
                     <Text style={[styles.tableCellMuted, styles.colDate]}>{formatDate(expense.created_at, locale)}</Text>
                     <Text style={[styles.tableCellBold, styles.colDesc]}>{expense.name || t(locale, "unknown")}</Text>
                     <View style={styles.colCategory}>
-                      <Text style={styles.categoryBadge}>{rtl ? "" : `${category.emoji} `}{pdfCategoryLabel(locale, category.value)}</Text>
+                      {/* #540: the label alone. The emoji was only ever drawn for the LTR document, and Helvetica has no
+                        glyph for it, so the renderer printed the surrogate halves as stray Latin characters over
+                        the start of every chip. The chip's meaning is its label. */}
+                      <Text style={styles.categoryBadge}>{pdfCategoryLabel(locale, category.value)}</Text>
                     </View>
                     <Text style={[styles.tableCell, styles.colPaidBy]}>{paidByName}</Text>
                     <Text style={[styles.tableCellBold, styles.colAmount, { direction: "ltr" }]}>{formatPdfStoredAmount(expense.amount, group.currency || "USD", locale)}</Text>

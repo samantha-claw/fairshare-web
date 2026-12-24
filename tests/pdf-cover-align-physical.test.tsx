@@ -8,8 +8,14 @@
 // inversion - swap flex-start and flex-end everywhere and both documents still agree with each other
 // while the mark has moved to the wrong edge - so the mark's left edge is read out of the render and
 // checked against the page the test itself declares. Nothing read back out of the render builds the
-// expectation: the numbers come from PAGE_WIDTH, PAGE_HEIGHT, PADDING and MARK below, so a legitimate
-// change to the layout moves the expectation with it, and an inversion still fails.
+// expectation: the numbers come from PAGE_WIDTH, PAGE_HEIGHT and the cover's own COVER metrics, so a
+// legitimate change to the layout moves the expectation with it, and an inversion still fails.
+//
+// #556: PADDING and MARK used to be declared here, at the cover's values, with nothing tying them to
+// the cover - change coverHeader.paddingHorizontal in the source and this file stayed green because
+// its expectation moved nowhere. They now come from `COVER`, which the stylesheet is built from, and
+// the last test below renders the real cover and reads the mark out of that document, so the numbers
+// are checked against the thing that uses them.
 //
 // The coordinate is read by inflating each stream block and taking the first `x 0 m` - the move-to
 // that starts the path. Slicing on the stream boundary is what makes it inflate; a naive slice that
@@ -18,13 +24,15 @@ import { describe, expect, it } from "vitest";
 import React from "react";
 import { inflateSync } from "node:zlib";
 import { Document, Page, Path, Svg, renderToBuffer } from "@react-pdf/renderer";
+import { COVER } from "@/lib/pdf/group-report";
+import { markLeftEdge as markLeftEdgeInReport, renderReport } from "./pdf-document-streams";
 
 // A4 in points, declared here so the expectation is computed from what the test renders rather than
-// from a number read back out of it.
+// from a number read back out of it. The cover's two numbers are the cover's own (#556), not a copy.
 const PAGE_WIDTH = 595.28;
 const PAGE_HEIGHT = 841.89;
-const PADDING = 48;
-const MARK = 22;
+const PADDING = COVER.paddingHorizontal;
+const MARK = COVER.markWidth;
 
 function normalize(buffer: Buffer): string {
   return buffer
@@ -92,4 +100,13 @@ describe("#541 the cover mark lands on the edge align-self names, physically", (
   it("renders the same document the same way, so the comparisons above mean something", async () => {
     expect(normalize(await renderMark("rtl", "flex-end"))).toBe(normalize(await renderMark("rtl", "flex-end")));
   });
+
+  // #556: the synthetic page above pins the renderer. This reads the real cover, so the two numbers
+  // are checked against the document that uses them rather than against a page this file built.
+  it.each([["en", PADDING], ["ar", PAGE_WIDTH - PADDING - MARK]])(
+    "puts the real cover's mark on the edge the cover's numbers name (%s)",
+    async (locale, expected) => {
+      expect(markLeftEdgeInReport(await renderReport(locale))).toBeCloseTo(expected, 2);
+    }
+  );
 });
