@@ -2,7 +2,7 @@ import createMiddleware from "next-intl/middleware";
 import { NextResponse, type NextRequest } from "next/server";
 import { routing } from "./i18n/routing";
 import { markGroupNotFound } from "./lib/group-404";
-import { malformedGroupPath } from "./lib/group-path";
+import { malformedGroupPath, wellFormedGroupPath } from "./lib/group-path";
 import { carryLocaleOnto } from "./lib/middleware-locale-carry";
 import {
   buildContentSecurityPolicy,
@@ -67,6 +67,16 @@ export async function middleware(request: NextRequest) {
       nonce,
       policy
     );
+  }
+
+  // #460 - a well-formed group id is the layout's to decide: it reads the row with the user's own
+  // session and calls notFound() on a miss, so the status stays with the read. The card is this
+  // file's business, because the not-found boundary cannot tell a group path from any other 404
+  // without being told. Marking the request here is what keeps the way out pointing at the user's
+  // groups rather than the marketing home - the same mark the rewrite above uses, on the request
+  // that render will actually see.
+  if (wellFormedGroupPath(request.nextUrl.pathname)) {
+    return setResponseSecurityHeaders(markGroupNotFound(intlResponse), nonce, policy);
   }
 
   return setResponseSecurityHeaders(intlResponse, nonce, policy);
