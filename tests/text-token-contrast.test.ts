@@ -241,7 +241,10 @@ describe("every colour utility names a colour the theme defines", () => {
             const bare = token.replace(VARIANT, "");
             const match = UTILITY.exec(bare);
             if (!match) continue;
-            const name = match[1];
+            // `border-s-emerald-700` is the inline-start border colour and `border-s-4` its width: the
+            // side is a position, not part of the colour's name. Without this every logical-side border
+            // reads as an undefined colour, which is how #544's start edge was flagged.
+            const name = bare.startsWith("border-") ? match[1].replace(/^[sexytblr]-/, "") : match[1];
             // `ring-offset-2`, `outline-offset-2` and `bg-clip-text` are widths and modes, not colours.
             if (/^(?:offset-|clip|gradient-to)/.test(name)) continue;
             if (defined.has(name) || PALETTE.test(name) || KEYWORD.has(name) || NOT_A_COLOUR.has(name)) continue;
