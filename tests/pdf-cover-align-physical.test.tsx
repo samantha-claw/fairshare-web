@@ -1,25 +1,30 @@
 // @vitest-environment node
 // #541: the cover mark is placed with `alignSelf: rtl ? "flex-end" : "flex-start"`, and that is
 // correct only because this renderer resolves align-self PHYSICALLY - it ignores the Page's
-// `direction`. The #536 guard asserts the prop's value, not its effect, so an upgrade that made
-// align-self direction-aware, or that inverted the two edges, would move the Arabic mark to the wrong
-// side with every other test still green.
+// `direction`. The #536 guard asserts the prop's value, not its effect, so an upgrade that changed
+// what the value means would move the Arabic mark to the wrong side with every other test green.
 //
-// Two one-element documents that differ only in the direction they declare and the align-self they
-// ask for. Reading them against each other pins both halves without hardcoding a coordinate:
+// The absolute case is the one that matters. Relative comparisons between documents survive a global
+// inversion - swap flex-start and flex-end everywhere and both documents still agree with each other
+// while the mark has moved to the wrong edge - so the mark's left edge is read out of the render and
+// checked against the page the test itself declares. Nothing read back out of the render builds the
+// expectation: the numbers come from PAGE_WIDTH, PAGE_HEIGHT, PADDING and MARK below, so a legitimate
+// change to the layout moves the expectation with it, and an inversion still fails.
 //
-//   physicality  (rtl, flex-end) and (ltr, flex-start) land on OPPOSITE edges - different content.
-//                A direction-aware renderer resolves both to the same physical edge and they match.
-//   polarity     (rtl, flex-end) and (ltr, flex-end) land on the SAME edge - identical content,
-//                because nothing else in this document depends on direction. An inverted flex-end
-//                would send the rtl one to the other side and they would differ.
-//
-// The bytes are compared after stripping the fields that change per render (creation date, document
-// id); without that, two identical documents differ and nothing here would prove anything. The first
-// case is the control that keeps that normalisation honest.
+// The coordinate is read by inflating each stream block and taking the first `x 0 m` - the move-to
+// that starts the path. Slicing on the stream boundary is what makes it inflate; a naive slice that
+// keeps the trailing newline does not.
 import { describe, expect, it } from "vitest";
 import React from "react";
+import { inflateSync } from "node:zlib";
 import { Document, Page, Path, Svg, renderToBuffer } from "@react-pdf/renderer";
+
+// A4 in points, declared here so the expectation is computed from what the test renders rather than
+// from a number read back out of it.
+const PAGE_WIDTH = 595.28;
+const PAGE_HEIGHT = 841.89;
+const PADDING = 48;
+const MARK = 22;
 
 function normalize(buffer: Buffer): string {
   return buffer
@@ -29,35 +34,62 @@ function normalize(buffer: Buffer): string {
     .replace(/\/ID \[<[0-9a-fA-F]+> ?<[0-9a-fA-F]+>\]/g, "/ID [<FIXED><FIXED>]");
 }
 
-async function renderMark(direction: "rtl" | "ltr", alignSelf: "flex-end" | "flex-start") {
-  const buffer = await renderToBuffer(
-    <Document>
-      <Page size="A4" style={{ direction, paddingHorizontal: 48 }}>
-        <Svg style={{ width: 22, height: 22, alignSelf }} viewBox="0 0 24 24">
-          <Path d="M13 2 L4 14 H10 L9 22 L19 10 H13 Z" fill="#FFFFFF" />
-        </Svg>
-      </Page>
-    </Document>
-  );
-  return normalize(Buffer.from(buffer));
+/** The mark's left edge, in points, read from the rendered content stream. */
+function markLeftEdge(buffer: Buffer): number {
+  let index = 0;
+  for (;;) {
+    const start = buffer.indexOf("stream", index);
+    if (start < 0) break;
+    const end = buffer.indexOf("endstream", start);
+    if (end < 0) break;
+
+    let dataStart = start + "stream".length;
+    if (buffer[dataStart] === 0x0d) dataStart += 1;
+    if (buffer[dataStart] === 0x0a) dataStart += 1;
+
+    let text = "";
+    try {
+      text = inflateSync(buffer.subarray(dataStart, end)).toString("latin1");
+    } catch {
+      index = end + 1;
+      continue;
+    }
+    const move = text.match(/([\d.]+) 0 m/);
+    if (move) return Number(move[1]);
+    index = end + 1;
+  }
+  throw new Error("no content stream carried the mark's path");
 }
 
-describe("#541 align-self is resolved physically, and flex-end still means the right edge", () => {
-  it("renders the same document the same way, so the comparisons below mean something", async () => {
-    expect(await renderMark("rtl", "flex-end")).toBe(await renderMark("rtl", "flex-end"));
+async function renderMark(direction: "rtl" | "ltr", alignSelf: "flex-end" | "flex-start") {
+  return Buffer.from(
+    await renderToBuffer(
+      <Document>
+        <Page size={[PAGE_WIDTH, PAGE_HEIGHT]} style={{ direction, paddingHorizontal: PADDING }}>
+          <Svg style={{ width: MARK, height: MARK, alignSelf }} viewBox="0 0 24 24">
+            <Path d="M13 2 L4 14 H10 L9 22 L19 10 H13 Z" fill="#FFFFFF" />
+          </Svg>
+        </Page>
+      </Document>
+    )
+  );
+}
+
+const leftEdge = PADDING;
+const rightEdge = PAGE_WIDTH - PADDING - MARK;
+
+describe("#541 the cover mark lands on the edge align-self names, physically", () => {
+  it("puts flex-start at the padding edge and flex-end at the far edge, under an rtl page", async () => {
+    expect(markLeftEdge(await renderMark("rtl", "flex-start"))).toBeCloseTo(leftEdge, 2);
+    expect(markLeftEdge(await renderMark("rtl", "flex-end"))).toBeCloseTo(rightEdge, 2);
   });
 
-  it("puts flex-end on a different edge from flex-start even under an rtl page", async () => {
-    // Equal output would mean both landed on the same physical edge - the direction-aware behaviour
-    // that would break the cover's ternary without failing anything else in the suite.
-    expect(await renderMark("rtl", "flex-end")).not.toBe(await renderMark("ltr", "flex-start"));
+  it("does the same under an ltr page, because the resolution is physical", async () => {
+    expect(markLeftEdge(await renderMark("ltr", "flex-start"))).toBeCloseTo(leftEdge, 2);
+    expect(markLeftEdge(await renderMark("ltr", "flex-end"))).toBeCloseTo(rightEdge, 2);
   });
 
-  it("puts flex-end on the same edge whichever direction the page declares", async () => {
-    // Nothing else in this document depends on direction, so if flex-end means "the right edge" the
-    // two agree. If an upgrade inverted the pair, the rtl one would land on the left and these would
-    // differ - which is the second way the cover could go wrong while the first case stayed green.
-    expect(await renderMark("rtl", "flex-end")).toBe(await renderMark("ltr", "flex-end"));
-    expect(await renderMark("rtl", "flex-start")).toBe(await renderMark("ltr", "flex-start"));
+  it("renders the same document the same way, so the comparisons above mean something", async () => {
+    expect(normalize(await renderMark("rtl", "flex-end"))).toBe(normalize(await renderMark("rtl", "flex-end")));
   });
 });
