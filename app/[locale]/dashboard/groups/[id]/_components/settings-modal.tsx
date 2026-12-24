@@ -130,7 +130,14 @@ export function SettingsModal({
               {t("deleteWarning")}
             </p>
             <label htmlFor="group-delete-confirm" className="mb-2 block text-xs font-medium text-text-secondary">
-              {t("typeToConfirm", { name: group.name })}
+              {/* #475: the same name in the same RTL paragraph, but this one is interpolated into a
+                  sentence rather than sitting in an element of its own, so there is no element to put
+                  an attribute on. U+2068 (FSI) / U+2069 (PDI) isolate the name as one run and let it
+                  resolve by its own first strong character - the job `<bdi>` does in JSX, and why it
+                  is FSI and not LRI (U+2066): LRI forces left-to-right, which fixes a Latin name and
+                  forces an Arabic one, moving its bracket to the wrong end. Without either, the
+                  bracket moves. They are invisible in a diff and are the fix, not stray bytes. */}
+              {t("typeToConfirm", { name: `\u2068${group.name}\u2069` })}
             </label>
             <input
               id="group-delete-confirm"
