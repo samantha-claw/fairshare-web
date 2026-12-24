@@ -109,6 +109,22 @@ const fill = (tpl: string, values: Record<string, string>) =>
 
 const settingsGroup = { id: "g1", name: NAME, owner_id: "u1", created_at: "2026-12-01T00:00:00Z", currency: "USD" } as never;
 
+const modalProps = {
+  isOpen: true,
+  onClose: () => {},
+  group: settingsGroup,
+  members: [],
+  isOwner: true,
+  canLeave: false,
+  myNetBalance: 0,
+  deleteConfirmText: "",
+  onDeleteConfirmTextChange: () => {},
+  deletingGroup: false,
+  leavingGroup: false,
+  onDeleteGroup: () => {},
+  onLeaveGroup: () => {},
+};
+
 afterEach(cleanup);
 
 describe("#475 a group name keeps its own direction inside the Arabic UI", () => {
@@ -124,28 +140,32 @@ describe("#475 a group name keeps its own direction inside the Arabic UI", () =>
   });
 
   it("renders the confirm sentence with the name isolated", () => {
-    render(
-      <SettingsModal
-        isOpen
-        onClose={() => {}}
-        group={settingsGroup}
-        members={[]}
-        isOwner
-        canLeave={false}
-        myNetBalance={0}
-        deleteConfirmText=""
-        onDeleteConfirmTextChange={() => {}}
-        deletingGroup={false}
-        leavingGroup={false}
-        onDeleteGroup={() => {}}
-        onLeaveGroup={() => {}}
-      />
-    );
+    render(<SettingsModal {...modalProps} />);
 
     const field = screen.getByLabelText(`typeToConfirm:${FSI}${NAME}${PDI}`) as HTMLInputElement;
     // The whole rendered label: the instruction, and the name wrapped once, bracket inside.
     expect(field.labels?.[0].textContent).toBe(`typeToConfirm:${FSI}${NAME}${PDI}`);
     expect(field.labels?.length).toBe(1);
+  });
+
+  // #537: the two name sites this modal renders outside the confirm sentence. Both are the same
+  // defect as the header, in the same file, and both are asserted on what renders.
+  it("renders the Group Info name inside a bdi", () => {
+    render(<SettingsModal {...modalProps} />);
+
+    const label = screen.getByText("groupNameLabel");
+    const value = label.nextElementSibling;
+    expect(value?.querySelector("bdi")?.textContent).toBe(NAME);
+    // The paragraph keeps the page's direction; only the run inside it is isolated.
+    expect(value?.getAttribute("dir")).toBeNull();
+  });
+
+  it("isolates the name in the delete-confirm placeholder", () => {
+    render(<SettingsModal {...modalProps} />);
+
+    const field = screen.getByLabelText(`typeToConfirm:${FSI}${NAME}${PDI}`) as HTMLInputElement;
+    // A placeholder is an attribute value, so it carries the characters rather than an element.
+    expect(field.placeholder).toBe(`${FSI}${NAME}${PDI}`);
   });
 
   it("uses the Arabic sentence the fix assumes", () => {
