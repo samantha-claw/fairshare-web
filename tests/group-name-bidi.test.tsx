@@ -728,3 +728,75 @@ describe("#590 review the overflow test agrees with the box it measures", () => 
     expect(cut.match(/…/g)?.length).toBe(1);
   });
 });
+
+// #596: the canvas budget used to subtract the padding, which is a second box in the same function -
+// the thing that produced the #590 review defect. The loop is the arbiter now, and this is the
+// configuration where the difference shows: a canvas that reports text WIDER than the layout does.
+// A pessimistic search under-offers, and the loop can only shrink, so the padding subtraction cost
+// characters that would have fitted. Removing it lengthens the cut and the loop still lands inside
+// the box.
+describe("#596 one box: a pessimistic canvas no longer costs characters", () => {
+  const NAME_LONG = "[UI TEST] Latin truncation sample with a name long enough to cut";
+
+  const cutWith = (padding: number) => {
+    const clientWidth = 598;
+    const width = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth");
+    const scroll = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollWidth");
+    Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, value: clientWidth });
+    Object.defineProperty(HTMLElement.prototype, "scrollWidth", {
+      configurable: true,
+      get() {
+        const bdi = (this as HTMLElement).querySelector?.("bdi");
+        // Browser-true: the padding box, never less than clientWidth.
+        return Math.max(clientWidth, (bdi?.textContent?.length ?? 0) * 10 + padding * 2);
+      },
+    });
+    const getContext = HTMLCanvasElement.prototype.getContext;
+    // Canvas charges 12 where the layout charges 10: the search thinks the text is wider than it is.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (HTMLCanvasElement.prototype as any).getContext = () => ({
+      font: "",
+      measureText: (text: string) => ({ width: text.length * 12 }),
+    });
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const previousObserver = (globalThis as any).ResizeObserver;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (globalThis as any).ResizeObserver = class {
+      observe() {}
+      disconnect() {}
+    };
+    const previousStyle = window.getComputedStyle;
+    window.getComputedStyle = ((element: Element) => {
+      const real = previousStyle(element);
+      return new Proxy(real, {
+        get(target, property: string) {
+          if (property === "paddingLeft" || property === "paddingRight") return `${padding}px`;
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const value = (target as any)[property];
+          return typeof value === "function" ? value.bind(target) : value;
+        },
+      });
+    }) as typeof window.getComputedStyle;
+    try {
+      h.name = NAME_LONG;
+      const { container } = render(<GroupPage />);
+      return container.querySelector("header h1 bdi")?.textContent ?? "";
+    } finally {
+      HTMLCanvasElement.prototype.getContext = getContext;
+      if (width) Object.defineProperty(HTMLElement.prototype, "clientWidth", width);
+      if (scroll) Object.defineProperty(HTMLElement.prototype, "scrollWidth", scroll);
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (globalThis as any).ResizeObserver = previousObserver;
+      window.getComputedStyle = previousStyle;
+    }
+  };
+
+  it("offers the whole box to a pessimistic search, and the loop keeps it inside", () => {
+    const cut = cutWith(20);
+    // 597px of budget at 12px per character fits 49 characters including the ellipsis; subtracting
+    // 40px of padding first would have offered only 46.
+    expect(cut.length).toBe(49);
+    // And the loop's own check still holds: content plus padding fits the box.
+    expect((cut.length - 1) * 10 + 40).toBeLessThanOrEqual(598);
+  });
+});
