@@ -2,12 +2,15 @@ import React from "react";
 import {
   Document,
   Page,
+  Path,
+  Svg,
   Text,
   View,
   StyleSheet,
 } from "@react-pdf/renderer";
 import type { Group, Member, Expense, CurrencyBalance, Settlement } from "@/types/group";
 import { bucketByCurrency, formatBalanceAmount } from "@/lib/currency-balances";
+import { directionFor } from "@/lib/direction";
 import { formatPdfAmount, formatPdfStoredAmount } from "@/lib/pdf/money-token";
 import { formatTransfer, transferBuckets, type SimplifiedTransfer } from "@/lib/settle-plan";
 import { getCategoryInfo } from "@/types/group";
@@ -35,7 +38,9 @@ const styles = StyleSheet.create({
   page: { fontFamily: "Helvetica", fontSize: 10, color: BRAND.dark, paddingTop: 0, paddingBottom: 40, paddingHorizontal: 0 },
   coverHeader: { backgroundColor: BRAND.indigo, paddingVertical: 40, paddingHorizontal: 48, borderBottomLeftRadius: 0, borderBottomRightRadius: 0 },
   brandName: { fontSize: 11, color: BRAND.emerald, letterSpacing: 4, textTransform: "uppercase", marginBottom: 16 },
-  brandIcon: { fontSize: 28, marginBottom: 12 },
+  // The cover mark is a drawing, not a font. It was `fontSize: 28` around a glyph character, which
+  // only worked while the mark was text.
+  brandGlyph: { width: 22, height: 22, marginBottom: 12 },
   groupName: { fontSize: 28, color: BRAND.white, fontWeight: "bold", marginBottom: 8 },
   coverMeta: { fontSize: 12, color: "rgba(255,255,255,0.8)", marginBottom: 4 },
   content: { paddingHorizontal: 48, paddingTop: 28 },
@@ -242,7 +247,10 @@ export function GroupReportDocument({
   group, members, expenses, currencyBalances, plan, formerMembers, pendingSettlements, completedSettlements,
   totalGroupExpensesMinor, currentUserId, locale = "en",
 }: GroupReportProps) {
-  const rtl = locale === "ar";
+  // #516 — the PDF asks the same question the page does. `directionFor` is the one place a locale
+  // becomes a direction, and deciding it here with `locale === "ar"` let the document and the screen
+  // disagree the day that rule changed.
+  const rtl = directionFor(locale) === "rtl";
   const pageDirection = rtl ? { fontFamily: "IBM Plex Sans Arabic", direction: "rtl" as const, textAlign: "right" as const } : {};
   const rowDirection = rtl ? { flexDirection: "row-reverse" as const } : {};
   const formatBalance = (amount: number, code: string) =>
@@ -259,7 +267,16 @@ export function GroupReportDocument({
     <Document>
       <Page size="A4" style={[styles.page, pageDirection]}>
         <View style={styles.coverHeader}>
-          {!rtl && <Text style={styles.brandIcon}>⚡</Text>}
+          {/* Decorative: the mark that heads the cover, not information. It carries no meaning a
+              reader would lose without it, so it needs no label and no alt text. The path is not
+              mirrored - a bolt has no handedness - but the box it sits in aligns to the start edge,
+              with the same expression the balance card's text column uses below. */}
+          <Svg
+            style={[styles.brandGlyph, { alignSelf: rtl ? "flex-end" : "flex-start" }]}
+            viewBox="0 0 24 24"
+          >
+            <Path d="M13 2 L4 14 H10 L9 22 L19 10 H13 Z" fill="#FFFFFF" />
+          </Svg>
           <Text style={styles.brandName}>FairShare</Text>
           <Text style={styles.groupName}>{group.name}</Text>
           <Text style={styles.coverMeta}>

@@ -111,6 +111,21 @@ describe("#141 only the newest notification per sender answers the request", () 
     expect(actions.get("n-1")).toEqual({ kind: "stale" });
     expect(actions.get("n-2")).toEqual({ kind: "stale" });
   });
+
+  it("does not let a newer notification of another type claim its sender", () => {
+    // The type guard in the claiming pass is what stops this. Without it the expense row claims the
+    // sender, and the request row below it - a row the user can still answer - reads stale.
+    const actions = friendRequestActions(
+      [
+        { id: "n-expense", type: "expense", actor_id: sender },
+        { id: "n-request", type: "friend_request", params: sentEvent, actor_id: sender },
+      ],
+      index,
+      true
+    );
+    expect(actions.has("n-expense")).toBe(false);
+    expect(actions.get("n-request")).toEqual({ kind: "respond", requestId: "req-2" });
+  });
 });
 
 describe("#141 a decline only reports success when a row was deleted", () => {
