@@ -55,6 +55,11 @@ import { SettingsModal } from "@/app/[locale]/dashboard/groups/[id]/_components/
 
 const GROUP = { id: GROUP_ID, name: "Trip", currency: "USD", owner_id: ME } as never;
 
+// #537: the confirm field's placeholder carries bidi isolates around the group name, so that a Latin
+// name keeps its own direction inside the RTL UI. An exact match on the bare name no longer finds the
+// field; the isolates are the only difference.
+const PLACEHOLDER = "\u2068Trip\u2069";
+
 type Call = { method: string; args: unknown[] };
 
 function makeChain(table: string) {
@@ -115,7 +120,7 @@ async function deleteThroughTheModal() {
     </ToastProvider>
   );
 
-  fireEvent.change(screen.getByPlaceholderText("Trip"), { target: { value: "Trip" } });
+  fireEvent.change(screen.getByPlaceholderText(PLACEHOLDER), { target: { value: "Trip" } });
   fireEvent.click(screen.getByText("deletePermanently"));
 }
 
@@ -140,7 +145,7 @@ describe("#240 group delete, as the user sees it", () => {
     await waitFor(() => expect(screen.getByText("groupSettings.deleteRefused")).toBeTruthy());
     // The screen must not behave as though the group were gone.
     expect(h.replace).not.toHaveBeenCalled();
-    expect(screen.getByPlaceholderText("Trip")).toBeTruthy();
+    expect(screen.getByPlaceholderText(PLACEHOLDER)).toBeTruthy();
   });
 
   it("leaves the page only when a row was actually deleted", async () => {

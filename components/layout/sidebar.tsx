@@ -91,7 +91,10 @@ export function Sidebar({ displayName, onSignOut, isMobile = false }: SidebarPro
         </Link>
 
         {/* Language Switcher */}
-        <LanguageSwitcher className="flex w-full items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-sidebar-text hover:bg-sidebar-hover hover:text-sidebar-active transition-colors" />
+        {/* #525: the switcher's own locale colour is a `dark:` variant, which the cascade puts after every
+            plain utility - so a plain `text-sidebar-text` here loses to it in dark mode while winning in
+            light, and the item changed colour with the theme. The sidebar owns this colour, so it says so. */}
+        <LanguageSwitcher className="flex w-full items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-sidebar-text! hover:bg-sidebar-hover hover:text-sidebar-active! transition-colors" />
 
         {/* Theme toggle */}
         <button
