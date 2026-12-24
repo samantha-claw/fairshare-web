@@ -26,17 +26,39 @@ import type { Group, Balance } from "@/types/group";
  * refusal gets the generic sentence rather than a blank or a raw token on screen.
  */
 const TRANSFER_REFUSALS: Array<[token: string, key: string]> = [
+  ["NO_SUCH_GROUP", "transferNoSuchGroup"],
+  ["NOT_GROUP_OWNER", "transferNotOwner"],
+  ["CANNOT_TRANSFER_TO_SELF", "transferToSelf"],
   ["CANNOT_TRANSFER_TO_DELETED_ACCOUNT", "transferToDeletedAccount"],
   ["CANNOT_TRANSFER_TO_NON_MEMBER", "transferToNonMember"],
-  ["CANNOT_TRANSFER_TO_SELF", "transferToSelf"],
-  ["NOT_GROUP_OWNER", "transferNotOwner"],
-  ["NO_SUCH_GROUP", "transferNoSuchGroup"],
 ];
+
+/**
+ * The table, longest token first, sorted here rather than typed in order.
+ *
+ * The match below is a substring test, so a token that contains another has to win: if a future
+ * refusal were named `CANNOT_TRANSFER_TO_SELF_AND_OTHERS`, `CANNOT_TRANSFER_TO_SELF` would match it
+ * first and report the wrong sentence. Where the shorter token happens to sit in the literal above is
+ * not a guarantee anybody can review, so the order is derived from the lengths and a test pins that.
+ */
+const TRANSFER_REFUSALS_LONGEST_FIRST = [...TRANSFER_REFUSALS].sort(([a], [b]) => b.length - a.length);
+
+/** The refusal names the mapping knows. Exported so a test can compare them with the migration. */
+export const TRANSFER_REFUSAL_TOKENS = TRANSFER_REFUSALS.map(([token]) => token);
+
+/**
+ * The same names in the order they are tried. Exported so a test can assert the order is derived and
+ * not typed: among today's five no name contains another, so nothing observable depends on the order
+ * yet, and that is exactly why the guarantee needs an assertion rather than a comment.
+ */
+export const TRANSFER_REFUSAL_TOKENS_LONGEST_FIRST = TRANSFER_REFUSALS_LONGEST_FIRST.map(
+  ([token]) => token
+);
 
 /** The `groupSettings` key for a transfer refusal. Exported so the mapping is testable on its own. */
 export function transferRefusalKey(message: string | null | undefined): string {
   if (!message) return "transferFailed";
-  const match = TRANSFER_REFUSALS.find(([token]) => message.includes(token));
+  const match = TRANSFER_REFUSALS_LONGEST_FIRST.find(([token]) => message.includes(token));
   return match ? match[1] : "transferFailed";
 }
 

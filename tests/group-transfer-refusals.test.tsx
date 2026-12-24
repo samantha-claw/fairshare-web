@@ -41,7 +41,12 @@ vi.mock("@/lib/supabase/client", () => ({
     createClient: () => ({ rpc: h.rpc, from: vi.fn() }),
 }));
 
-import { transferRefusalKey, useGroupSettings } from "@/hooks/group/use-group-settings";
+import {
+    TRANSFER_REFUSAL_TOKENS,
+    TRANSFER_REFUSAL_TOKENS_LONGEST_FIRST,
+    transferRefusalKey,
+    useGroupSettings,
+} from "@/hooks/group/use-group-settings";
 
 const GROUP = { id: GROUP_ID, name: "Trip", currency: "USD", owner_id: ME } as never;
 
@@ -95,13 +100,35 @@ describe("#478 the transfer RPC's refusals each get their own sentence", () => {
         expect(transferRefusalKey(undefined)).toBe("transferFailed");
     });
 
-    it("does not read a longer refusal as a shorter one it contains", () => {
-        // CANNOT_TRANSFER_TO_NON_MEMBER and CANNOT_TRANSFER_TO_DELETED_ACCOUNT share a prefix with
-        // CANNOT_TRANSFER_TO_SELF only up to "TO_", but the table is ordered longest-first so a future
-        // token that does contain a shorter one still resolves to itself.
+    it("tries the longest token first, by derivation rather than by where it was typed", () => {
+        // The match is a substring test, so a token that contains another has to win - and among
+        // today's five none contains another, which is why this has to assert the ORDER rather than a
+        // behavioural consequence of it. Sorting the other way round fails this and nothing else.
+        const lengths = TRANSFER_REFUSAL_TOKENS_LONGEST_FIRST.map((token) => token.length);
+        expect(lengths).toEqual([...lengths].sort((a, b) => b - a));
+        expect([...TRANSFER_REFUSAL_TOKENS_LONGEST_FIRST].sort()).toEqual([...TRANSFER_REFUSAL_TOKENS].sort());
+
+        // And the property the order exists for, exercised on a name that contains a real one: a
+        // refusal named CANNOT_TRANSFER_TO_SELF_AND_OTHERS must read as the token it contains.
+        expect(transferRefusalKey("CANNOT_TRANSFER_TO_SELF_AND_OTHERS")).toBe("transferToSelf");
         expect(transferRefusalKey("CANNOT_TRANSFER_TO_DELETED_ACCOUNT")).toBe("transferToDeletedAccount");
-        expect(transferRefusalKey("CANNOT_TRANSFER_TO_NON_MEMBER")).toBe("transferToNonMember");
         expect(transferRefusalKey("NOT_GROUP_OWNER")).toBe("transferNotOwner");
+    });
+
+    it("names exactly the refusals the migration raises, read from the migration", () => {
+        // The mapping and the function are two files, and a renamed RAISE would otherwise leave the
+        // app answering with the generic sentence forever. The migration is read here rather than a
+        // copy of the names being pasted into this test, because a copy pins nothing.
+        const sql = readFileSync(
+            resolve(process.cwd(), "supabase/migrations/20261212320000_transfer_group_ownership.sql"),
+            "utf8"
+        );
+        const raised = new Set(
+            Array.from(sql.matchAll(/RAISE\s+EXCEPTION\s+'([A-Z_]+)'/g), (match) => match[1])
+        );
+
+        expect(raised.size, "the migration raises refusals this test could read").toBeGreaterThan(0);
+        expect([...TRANSFER_REFUSAL_TOKENS].sort()).toEqual([...raised].sort());
     });
 
     it("returns the new owner's row and no error on success", async () => {
