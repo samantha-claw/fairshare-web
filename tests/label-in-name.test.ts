@@ -16,12 +16,15 @@ import { describe, expect, it } from "vitest";
 const catalogue = (locale: string) =>
   JSON.parse(readFileSync(resolve(process.cwd(), `messages/${locale}.json`), "utf8")).groupDetail;
 
-// [visible label key, accessible name key], both under groupDetail. The export button's visible text
-// and its name are the same key, and its in-flight label is checked separately below.
+// [visible label key, accessible name key], both under groupDetail.
+//
+// The export button is deliberately absent: its visible text and its accessible name are the same
+// key, so a pair for it would assert that a string contains itself and could never fail. Its real
+// assertion is the in-flight case below, where the visible text changes to `generating` while the
+// name stays `download`.
 const PAIRS: Array<[string, string]> = [
   ["share", "shareTitle"],
   ["settings", "settingsTitle"],
-  ["export.download", "export.download"],
 ];
 
 const pick = (node: Record<string, unknown>, path: string): unknown =>
