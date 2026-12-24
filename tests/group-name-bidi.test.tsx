@@ -68,6 +68,8 @@ vi.mock("@/hooks/group", () => {
     allActivities: [],
     totalGroupExpensesMinor: 0,
     totalGroupExpensesSkipped: false,
+    // #615: the overview lists rows recorded in another currency beside the group's total.
+    totalGroupExpensesByCurrency: [],
     currentUser: "u1",
     isOwner: true,
     canLeave: false,

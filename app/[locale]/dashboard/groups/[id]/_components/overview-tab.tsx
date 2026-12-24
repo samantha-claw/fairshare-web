@@ -23,6 +23,12 @@ interface OverviewTabProps {
   totalGroupExpensesMinor: number;
   /** How many expenses the total had to leave out because they could not be read exactly. */
   totalGroupExpensesSkipped: number;
+  /**
+   * #615: expenses recorded in a currency other than the group's, each already summed in its own minor
+   * units. They are listed beside the total, never added to it - the group's currency is the figure
+   * that leads, and a second currency is a second figure rather than a conversion.
+   */
+  totalGroupExpensesByCurrency: { currency: string; minor: number }[];
   myNetBalance: number;
   balances: CurrencyBalance[] | null;
   currency: string;
@@ -193,6 +199,7 @@ function AnimatedBalanceCard({
 export function OverviewTab({
   totalGroupExpensesMinor,
   totalGroupExpensesSkipped,
+  totalGroupExpensesByCurrency,
   myNetBalance,
   balances,
   currency,
@@ -258,6 +265,25 @@ export function OverviewTab({
 
       {/* #112 review: the total leaves out any expense it could not read exactly, so the screen says
           so instead of showing a figure that reads as the whole group's. */}
+      {/* #615: a group can hold rows in more than one currency - `expenses.currency` is per row, and a
+          group whose currency changed keeps its old rows. They are summed in their own minor units and
+          listed here rather than added to the total above, because adding them is only right when the
+          two currencies share an exponent and never right when they do not. No conversion: this app has
+          no rate to convert with, and inventing one would make the figure a guess. */}
+      {totalGroupExpensesByCurrency.length > 0 && (
+        <p className="text-xs text-text-tertiary">
+          {t("alsoRecorded", {
+            amounts: totalGroupExpensesByCurrency
+              .map(({ currency: rowCurrency, minor }) =>
+                // Each amount is an LTR run inside an RTL sentence, so it carries its own isolate, the
+                // way every other amount interpolated into a sentence does.
+                "\u2068" + formatMoney(minor, rowCurrency, locale) + "\u2069"
+              )
+              .join(" \u00b7 "),
+          })}
+        </p>
+      )}
+
       {totalGroupExpensesSkipped > 0 && (
         <p className="text-xs text-text-tertiary">
           {t("skippedNotice", { count: totalGroupExpensesSkipped })}
