@@ -179,8 +179,16 @@ export default function GroupDetailsPage() {
       <header className="sticky top-0 z-40 border-b border-border bg-surface px-4 py-4">
         <div className="mx-auto flex max-w-4xl items-center justify-between gap-4">
           <div className="min-w-0 flex-1">
+            {/* #475: a Latin group name inside the Arabic UI is one run dropped into an RTL
+                paragraph, so a bracket in it - a neutral character - takes the paragraph's direction
+                and lands at the other end of the name (`[E2E] UI check` reads `UI check [E2E`).
+                `<bdi>` isolates the run and nothing else. `dir="auto"` on the heading would fix the
+                bracket too, but it also gives the whole heading the name's direction, which moves a
+                Latin name to the left edge of an RTL layout - a layout change the defect does not
+                ask for. The confirm sentence in the settings modal cannot use either: it is an
+                interpolated string, not an element, so it uses the isolate characters instead. */}
             <h1 className="truncate text-xl font-bold text-text-primary">
-              {data.group.name}
+              <bdi>{data.group.name}</bdi>
             </h1>
             <p className="text-sm text-text-secondary">
               {data.members.length} {data.members.length !== 1 ? t('common.members') : t('common.member')} ·{" "}
