@@ -18,20 +18,23 @@ import nextConfig from "../next.config.mjs";
 // not, and where an import would have passed unnoticed.
 const SCANNED_DIRS = ["app", "components", "hooks", "i18n", "lib", "providers", "contexts"];
 
-// Every way this app could adopt `next/image`: an ESM import or re-export (`import Image from
-// "next/image"`, `export ... from`), a CommonJS `require("next/image")`, and a dynamic import - bare
-// (`await import("next/image")`) or wrapped (`dynamic(() => import("next/image"))`). All of them
-// carry the module specifier, so they are matched on that rather than on a particular binding.
+// Every way this app could adopt `next/image` carries the same thing: the quoted module specifier.
+// An ESM import or re-export, a CommonJS `require`, a bare `await import(...)`, `dynamic(() => import(...))`,
+// and a dynamic import carrying a webpack magic comment
+// (`await import(/* webpackChunkName: "image" */ "next/image")`) all contain `"next/image"`.
 //
-// #558: the dynamic-import pattern was missing, so `const m = await import("next/image")` and
-// `dynamic(() => import("next/image"))` both left this suite green - the second being the shape a
-// code-split image component would actually take. The third test below pins each shape as source
-// text, so the guard is proven rather than assumed.
-const ADOPTION_PATTERNS = [
-  /from\s+["']next\/image["']/,
-  /require\(\s*["']next\/image["']\s*\)/,
-  /import\s*\(\s*["']next\/image["']\s*\)/,
-];
+// #558: the guard used to match three call shapes and missed the dynamic ones - `await import` and
+// `dynamic(() => import(...))` both left this suite green, and so did the magic-comment form, which
+// is the documented way to name a lazy chunk and therefore the shape a code-split image component
+// actually takes. Matching the specifier instead of the call covers every shape that names the
+// module, including ones nobody has thought of; the third test below pins the shapes that have been
+// thought of, so the guard is documented as well as broad.
+//
+// The trade, stated so nobody has to rediscover it: a comment or a string in a scanned directory
+// that merely mentions the specifier also fails this test. Nothing in those directories mentions it
+// today, and the failure names the file, so the cost is one reworded line - against a false negative
+// that would let the endpoint go live with a consumer, which is the thing this test exists to stop.
+const ADOPTION_PATTERNS = [/["']next\/image["']/];
 
 function sourceFiles(dir: string): string[] {
   const full = path.join(process.cwd(), dir);
@@ -71,11 +74,13 @@ describe("#97 the image optimizer is off", () => {
       'const Image = require("next/image");',
       'const m = await import("next/image");',
       'const Image = dynamic(() => import("next/image"));',
+      'const m = await import(/* webpackChunkName: "image" */ "next/image");',
     ];
     const notAdoption = [
       'import img from "./image";',
       'import { Image } from "next/image-lib";',
       'const local = await import("./image");',
+      'import { Images } from "next/images";',
     ];
 
     for (const source of adoption) {
