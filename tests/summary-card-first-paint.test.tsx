@@ -160,6 +160,10 @@ describe("#616 the total card shows the amount, not a climb to it", () => {
       expect(value).toBeGreaterThanOrEqual(17.5);
       expect(value).toBeLessThanOrEqual(20);
     }
+    // #617 review: the range alone is satisfied by a tween that never runs and jumps at the end - the
+    // old value is inside the range too. A value strictly between the endpoints having been rendered
+    // is what says the change was animated at all, the same shape the settle case uses.
+    expect(seen.some((value) => value > 17.5 && value < 20)).toBe(true);
   });
 
   it("settles a change in about the tween's own duration - not instantly, not slowly", async () => {
