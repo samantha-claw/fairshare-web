@@ -15,6 +15,8 @@ const h = vi.hoisted(() => ({
 }));
 
 vi.mock("next-intl", () => ({
+  // #402: the profile hook reads the active locale to build the share link.
+  useLocale: () => "en",
   useTranslations: () => (key: string, values?: Record<string, string>) =>
     values ? `${key}:${JSON.stringify(values)}` : key,
 }));

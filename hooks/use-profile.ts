@@ -4,7 +4,7 @@ import { useEffect, useState, useCallback } from "react";
 import { useRouter } from "@/i18n/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { useToast } from "@/hooks/use-toast";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import type {
   UserProfile,
   FriendStatus,
@@ -51,6 +51,7 @@ export function useProfile(options: UseProfileOptions = {}) {
   const router = useRouter();
   const supabase = createClient();
   const toast = useToast();
+  const locale = useLocale();
   const t = useTranslations("toasts");
   // #492: this hook's `t` is the `toasts` namespace, and every other call in it resolves under that
   // prefix. The sentence for this outcome lives under `notifications`, so it needs its own translator
@@ -84,9 +85,13 @@ export function useProfile(options: UseProfileOptions = {}) {
   /* ── Derived ─────────────────────────────────────── */
   const isOwnProfile = !targetUserId || currentUserId === targetUserId;
 
+  // #402: the share link carries the locale. `/dashboard/profile/<id>` is not a route in this app -
+  // the middleware redirects it to the default locale - so an Arabic user's copied link, Web Share
+  // payload and QR code all opened in English. Nothing threw and the page resolved, which is why this
+  // survived: the share was silently localised wrong rather than broken.
   const profileUrl =
     typeof window !== "undefined" && profile
-      ? `${window.location.origin}/dashboard/profile/${profile.id}`
+      ? `${window.location.origin}/${locale}/dashboard/profile/${profile.id}`
       : "";
 
   /* ── Fetch Data ──────────────────────────────────── */
