@@ -82,9 +82,9 @@ function InputField({
         </span>
         {maxLength && (
           <span
-            className={`text-[10px] font-medium ${
-              value.length > maxLength ? "text-rose-700 dark:text-rose-400" : "text-text-tertiary"
-            }`}
+            // #297: no warning colour - it compared `length > maxLength` under a `maxLength`, so it
+            // could never fire, and a danger colour here would show the error signal with nothing wrong.
+            className="text-[10px] font-medium text-text-tertiary"
           >
             {value.length}/{maxLength}
           </span>
@@ -162,9 +162,9 @@ function TextAreaField({
         </span>
         {maxLength && (
           <span
-            className={`text-[10px] font-medium ${
-              value.length > maxLength ? "text-rose-700 dark:text-rose-400" : "text-text-tertiary"
-            }`}
+            // #297: no warning colour - it compared `length > maxLength` under a `maxLength`, so it
+            // could never fire, and a danger colour here would show the error signal with nothing wrong.
+            className="text-[10px] font-medium text-text-tertiary"
           >
             {value.length}/{maxLength}
           </span>
