@@ -275,9 +275,12 @@ describe("#478 on success the modal closes, the page refetches, and the row name
         expect(onTransferred).toHaveBeenCalledTimes(1);
         expect(toast.success).toHaveBeenCalledTimes(1);
 
-        // The sentence is the row's name. The member list says "Sam"; the database said otherwise, and
-        // what is reported has to be what happened.
-        expect(toast.success).toHaveBeenCalledWith("transferDone:\u2068Sam Reyes Jr\u2069");
+        // The sentence is the row's name, with the handle the row carries - the label the picker and
+        // the confirm use, so the person is named the same way at every step of the flow. The member
+        // list says "Sam"; the database said otherwise, and what is reported has to be what happened.
+        expect(toast.success).toHaveBeenCalledWith(
+            "transferDone:\u2068Sam Reyes Jr (\u2066@sam_renamed\u2069)\u2069"
+        );
         expect(toast.error).not.toHaveBeenCalled();
     });
 
@@ -290,7 +293,13 @@ describe("#478 on success the modal closes, the page refetches, and the row name
         pickAndConfirm(SAM);
         fireEvent.click(screen.getByRole("button", { name: "transferConfirmButton" }));
 
-        await waitFor(() => expect(toast.success).toHaveBeenCalledWith("transferDone:\u2068sam_renamed\u2069"));
+        // A row can carry a handle and no display name. The label is then the handle in the same
+        // shape the picker gives a member with no display name, rather than an invented name.
+        await waitFor(() =>
+            expect(toast.success).toHaveBeenCalledWith(
+                "transferDone:\u2068sam_renamed (\u2066@sam_renamed\u2069)\u2069"
+            )
+        );
     });
 
     it("closes the modal through the same path as the close button, so the next open starts empty", async () => {
@@ -364,6 +373,51 @@ describe("#602 the confirm names the member the way the picker does", () => {
         expect(sentenceFor(SAM)).toBe("transferConfirm:\u2068Sam (\u2066@sam\u2069)\u2069");
         expect(sentenceFor(NOUR)).toBe("transferConfirm:\u2068Sam (\u2066@sam_two\u2069)\u2069");
         expect(sentenceFor(SAM)).not.toBe(sentenceFor(NOUR));
+    });
+});
+
+describe("#606 the success toast names the owner the way the rest of the flow does", () => {
+    // Two members whose display name is the same word, and a row per member carrying that member's
+    // own handle - the shape the RPC returns. The toast used to say "Sam" for either of them, and the
+    // transfer is irreversible, so that sentence was the only record of who got the group.
+    const twoSams = [
+        member(OWNER, "Owner Person", "Owner Person", "owner"),
+        member(SAM, "Sam", "Sam Reyes", "sam"),
+        member(NOUR, "Sam", "Sam Two", "sam_two"),
+    ] as never[];
+
+    const rowFor = (id: string, username: string) => ({
+        group_id: "99999999-8888-7777-6666-555555555555",
+        new_owner_id: id,
+        new_owner_username: username,
+        new_owner_display_name: "Sam",
+    });
+
+    const toastFor = async (targetId: string) => {
+        const onTransfer = vi.fn(async () =>
+            targetId === SAM ? rowFor(SAM, "sam") : rowFor(NOUR, "sam_two")
+        );
+        render(
+            <SettingsModal
+                {...baseProps}
+                members={twoSams}
+                onClose={vi.fn()}
+                onTransferred={vi.fn()}
+                onTransferOwnership={onTransfer}
+            />
+        );
+        pickAndConfirm(targetId);
+        fireEvent.click(screen.getByRole("button", { name: "transferConfirmButton" }));
+        await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1));
+        const sentence = toast.success.mock.calls[0][0] as string;
+        cleanup();
+        toast.success.mockClear();
+        return sentence;
+    };
+
+    it("tells two members with the same display name apart, each with its own handle", async () => {
+        expect(await toastFor(SAM)).toBe("transferDone:\u2068Sam (\u2066@sam\u2069)\u2069");
+        expect(await toastFor(NOUR)).toBe("transferDone:\u2068Sam (\u2066@sam_two\u2069)\u2069");
     });
 });
 
