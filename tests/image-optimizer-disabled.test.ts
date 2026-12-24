@@ -18,6 +18,21 @@ import nextConfig from "../next.config.mjs";
 // not, and where an import would have passed unnoticed.
 const SCANNED_DIRS = ["app", "components", "hooks", "i18n", "lib", "providers", "contexts"];
 
+// Every way this app could adopt `next/image`: an ESM import or re-export (`import Image from
+// "next/image"`, `export ... from`), a CommonJS `require("next/image")`, and a dynamic import - bare
+// (`await import("next/image")`) or wrapped (`dynamic(() => import("next/image"))`). All of them
+// carry the module specifier, so they are matched on that rather than on a particular binding.
+//
+// #558: the dynamic-import pattern was missing, so `const m = await import("next/image")` and
+// `dynamic(() => import("next/image"))` both left this suite green - the second being the shape a
+// code-split image component would actually take. The third test below pins each shape as source
+// text, so the guard is proven rather than assumed.
+const ADOPTION_PATTERNS = [
+  /from\s+["']next\/image["']/,
+  /require\(\s*["']next\/image["']\s*\)/,
+  /import\s*\(\s*["']next\/image["']\s*\)/,
+];
+
 function sourceFiles(dir: string): string[] {
   const full = path.join(process.cwd(), dir);
   if (!fs.existsSync(full)) return [];
@@ -36,16 +51,38 @@ describe("#97 the image optimizer is off", () => {
   });
 
   it("nothing pulls in next/image, which is what makes the switch free", () => {
-    // Both ways this app could adopt it: an ESM import (`import Image from "next/image"`, also
-    // `export ... from`), and a CommonJS `require("next/image")`. Matched on the module specifier
-    // rather than on a particular binding, so the import can be renamed or destructured freely.
-    const patterns = [/from\s+["']next\/image["']/, /require\(\s*["']next\/image["']\s*\)/];
-
     const importers = SCANNED_DIRS.flatMap(sourceFiles).filter((file) => {
       const source = fs.readFileSync(path.join(process.cwd(), file), "utf8");
-      return patterns.some((pattern) => pattern.test(source));
+      return ADOPTION_PATTERNS.some((pattern) => pattern.test(source));
     });
 
     expect(importers).toEqual([]);
+  });
+
+  it("the patterns catch every adoption shape and nothing else", () => {
+    // #558: a guard is only a guard if the thing it forbids is provably caught, so each shape is
+    // asserted here as source text instead of relying on a probe file someone has to remember to
+    // plant. The negative lines are the ones a careless pattern would swallow: a relative import,
+    // a different package whose name starts the same way, and a relative dynamic import.
+    const adoption = [
+      'import Image from "next/image";',
+      "import { Image } from 'next/image';",
+      'export { default as Image } from "next/image";',
+      'const Image = require("next/image");',
+      'const m = await import("next/image");',
+      'const Image = dynamic(() => import("next/image"));',
+    ];
+    const notAdoption = [
+      'import img from "./image";',
+      'import { Image } from "next/image-lib";',
+      'const local = await import("./image");',
+    ];
+
+    for (const source of adoption) {
+      expect(ADOPTION_PATTERNS.some((pattern) => pattern.test(source)), source).toBe(true);
+    }
+    for (const source of notAdoption) {
+      expect(ADOPTION_PATTERNS.some((pattern) => pattern.test(source)), source).toBe(false);
+    }
   });
 });
