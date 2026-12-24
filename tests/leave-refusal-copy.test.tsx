@@ -113,6 +113,8 @@ function Surface() {
       deletingGroup={settings.deletingGroup}
       deleteError={settings.deleteError}
       leavingGroup={settings.leavingGroup}
+      transferring={false}
+      onTransferOwnership={async () => null}
       leaveError={settings.leaveError}
       onDeleteGroup={settings.handleDeleteGroup}
       onLeaveGroup={settings.handleLeaveGroup}

@@ -13,6 +13,11 @@ const h = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/supabase/client", () => ({ createClient: () => ({ rpc: h.rpc }) }));
+// #478 part 2: the settings modal now reads the toast provider for its success sentence, and these
+// cases render it without one. Mocked rather than wrapped, the same way the other modal harnesses do.
+vi.mock("@/hooks/use-toast", () => ({
+    useToast: () => ({ success: vi.fn(), error: vi.fn(), confirm: vi.fn() }),
+}));
 vi.mock("next-intl", () => ({
     useTranslations: () => (key: string, values?: Record<string, unknown>) =>
         values ? `${key}:${Object.values(values).join(",")}` : key,
@@ -42,6 +47,8 @@ function Harness({ onRefetch }: { onRefetch?: () => void }) {
             onDeleteConfirmTextChange={() => {}}
             deletingGroup={false}
             leavingGroup={false}
+            transferring={false}
+            onTransferOwnership={async () => null}
             onDeleteGroup={() => {}}
             onLeaveGroup={() => {}}
             onCurrencyChanged={() => {

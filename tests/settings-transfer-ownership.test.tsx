@@ -243,7 +243,7 @@ describe("#478 a refusal is a sentence beside the control, and the modal stays o
 
 describe("#478 on success the modal closes, the page refetches, and the row names the new owner", () => {
     const row = {
-        group_id: group.id,
+        group_id: "99999999-8888-7777-6666-555555555555",
         new_owner_id: SAM,
         new_owner_username: "sam_renamed",
         new_owner_display_name: "Sam Reyes Jr",
