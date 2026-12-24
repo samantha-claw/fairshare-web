@@ -92,7 +92,8 @@ describe("#41 the name field and its counter agree", () => {
 
     const span = counter(container);
     expect(span?.textContent?.trim()).toBe(`${GROUP_NAME_MAX_LENGTH + 1}/${GROUP_NAME_MAX_LENGTH}`);
-    expect(span?.className).toContain("text-text-secondary");
+    // #553: tertiary, the token the same counter uses on the profile page.
+    expect(span?.className).toContain("text-text-tertiary");
     expect(span?.className).not.toContain("text-text-danger");
   });
 });
