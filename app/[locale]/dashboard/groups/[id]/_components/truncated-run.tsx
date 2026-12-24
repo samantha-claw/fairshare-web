@@ -58,10 +58,44 @@ export function TruncatedRun({ text, className }: TruncatedRunProps) {
     const context = document.createElement("canvas").getContext("2d");
     if (!context) return;
 
+    // #590: canvas `measureText` is not the layout's own arithmetic, so its answer can be a few pixels
+    // wider than the box. That is not a rounding nuisance: the heading's own overflow would then clip
+    // the run a second time, and the marker it draws sits at the block's inline end - the wrong end.
+    // So the search is done with canvas for speed and the winner is then checked against the real
+    // rendered width, shrinking a character at a time until it fits with a pixel to spare.
     const fit = () => {
       const style = getComputedStyle(element);
       context.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
-      setShown(truncateToWidth(text, element.clientWidth, (candidate) => context.measureText(candidate).width));
+      // #590 review: the search and the check below have to talk about the same box. Canvas measures
+      // text, so its budget is the content box - clientWidth minus the padding, minus the pixel of
+      // slack that keeps a rounding error from costing a character. The predicate below is an overflow
+      // test against clientWidth, because `scrollWidth` includes the padding box and is never less
+      // than clientWidth: comparing it to a content-box budget is false whenever there is any content,
+      // which shrank every heading to a single ellipsis.
+      const paddingLeft = parseFloat(style.paddingLeft || "0");
+      const paddingRight = parseFloat(style.paddingRight || "0");
+      const budget = element.clientWidth - paddingLeft - paddingRight - 1;
+      let cut = truncateToWidth(text, budget, (candidate) => context.measureText(candidate).width);
+      if (element.clientWidth === 0) {
+        setShown(cut);
+        return;
+      }
+      const bdi = element.querySelector("bdi");
+      const fits = (candidate: string) => {
+        // No layout engine (jsdom) reports a zero scrollWidth: there is nothing to verify against, so
+        // the canvas answer stands rather than being shrunk to nothing.
+        if (!bdi || element.scrollWidth === 0) return true;
+        bdi.textContent = candidate;
+        // Overflow test, not a budget test: `scrollWidth` is never less than `clientWidth`, so this
+        // asks only "does the rendered content stick out of the box", which is the question with a
+        // real-browser answer.
+        return element.scrollWidth <= element.clientWidth;
+      };
+      let guard = cut.length + 1;
+      while (cut.length > 1 && !fits(cut) && guard-- > 0) {
+        cut = cut.length > 1 ? cut.slice(0, -2) + "…" : cut;
+      }
+      setShown(cut);
     };
 
     fit();
