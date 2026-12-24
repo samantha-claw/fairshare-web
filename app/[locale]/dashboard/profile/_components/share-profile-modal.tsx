@@ -99,7 +99,10 @@ export function ShareProfileModal({
 
         <button
           onClick={onClose}
-          className="absolute right-4 top-4 rounded-xl bg-surface/15 p-1.5 text-white/80 backdrop-blur-sm transition-colors hover:bg-surface/25 hover:text-white"
+          // #564: `end-4`, not `right-4`. The header row starts at the inline-start edge, which is the
+          // right in Arabic, so a physically-right close button lands on the brand mark. The qr share
+          // modal already does this and does not collide.
+          className="absolute end-4 top-4 rounded-xl bg-surface/15 p-1.5 text-white/80 backdrop-blur-sm transition-colors hover:bg-surface/25 hover:text-white"
         >
           <X className="h-4 w-4" />
         </button>

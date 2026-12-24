@@ -77,11 +77,9 @@ export const DIRECTION_ALLOWLIST: Record<string, string> = {
   "app/[locale]/dashboard/profile/_components/profile-header.tsx:left-1/2": "inset on one side, line 85; pre-existing, sweep #510",
   "app/[locale]/dashboard/profile/_components/profile-header.tsx:left-1/4": "inset on one side, line 84; pre-existing, sweep #510",
   "app/[locale]/dashboard/profile/_components/profile-header.tsx:right-2": "inset on one side, line 133; pre-existing, sweep #510",
-  "app/[locale]/dashboard/profile/_components/profile-header.tsx:right-4": "inset on one side, line 88; pre-existing, sweep #510",
   // app/[locale]/dashboard/profile/_components/share-profile-modal.tsx (3)
   "app/[locale]/dashboard/profile/_components/share-profile-modal.tsx:-right-8": "inset on one side, line 69; pre-existing, sweep #510",
   "app/[locale]/dashboard/profile/_components/share-profile-modal.tsx:left-8": "inset on one side, line 70; pre-existing, sweep #510",
-  "app/[locale]/dashboard/profile/_components/share-profile-modal.tsx:right-4": "inset on one side, line 74; pre-existing, sweep #510",
   // app/[locale]/dashboard/profile/edit/page.tsx (11)
   "app/[locale]/dashboard/profile/edit/page.tsx:-left-16": "inset on one side, line 289; pre-existing, sweep #510",
   "app/[locale]/dashboard/profile/edit/page.tsx:-right-20": "inset on one side, line 288; pre-existing, sweep #510",

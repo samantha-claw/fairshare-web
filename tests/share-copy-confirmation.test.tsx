@@ -87,6 +87,21 @@ describe("#562 the copy button only confirms a copy that happened", () => {
     expect(screen.getByRole("status").textContent).toBe("");
   });
 
+  // #565: the qr modal's rejected-write path. The case above reaches the qr failure line only through
+  // a *missing* Clipboard API, so restoring the #562 bug in the qr catch - confirming there instead of
+  // falling through - left every case green. This is the one that notices.
+  it("does not confirm when the qr modal's clipboard write is refused and the fallback fails", async () => {
+    clipboard(() => Promise.reject(new Error("denied")));
+    const exec = execCommandReturning(false);
+    render(<QRShareModal isOpen onClose={() => {}} value={GROUP_URL} title="Group link" />);
+
+    fireEvent.click(qrCopyButton());
+
+    await waitFor(() => expect(exec).toHaveBeenCalled());
+    expect(document.querySelector("button .lucide-check")).toBeNull();
+    expect(screen.getByRole("status").textContent).toBe("copyFailed");
+  });
+
   it("reads the fallback's answer when the Clipboard API is missing entirely", async () => {
     clipboard(undefined);
     const exec = execCommandReturning(true);

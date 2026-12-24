@@ -85,7 +85,9 @@ export function ProfileHeader({
         <div className="absolute left-1/2 top-1/3 h-24 w-24 -translate-x-1/2 rounded-full bg-surface/10 blur-2xl" />
 
         {/* Top Actions — Glassmorphism */}
-        <div className="absolute right-4 top-4 z-10 flex items-center gap-2">
+        {/* #564: the inline end, so the cluster mirrors to the left in Arabic instead of sitting where
+            the banner's own content ends up. */}
+        <div className="absolute end-4 top-4 z-10 flex items-center gap-2">
           <button
             onClick={onShareProfile}
             className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-surface/10 px-4 py-2 text-sm font-medium text-white backdrop-blur-md transition-all duration-200 hover:bg-surface/20 active:scale-95"
