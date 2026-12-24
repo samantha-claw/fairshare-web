@@ -29,16 +29,27 @@ export function ShareProfileModal({
   username,
 }: ShareProfileModalProps) {
   const [copied, setCopied] = useState(false);
+  // #562: the failure line. Shown for the same span as the confirmation, and cleared when the next
+  // attempt starts, so the card never says two things at once.
+  const [copyFailed, setCopyFailed] = useState(false);
   const t = useTranslations("shareProfileModal");
 
   // #562: the button says Copied only when the copy actually happened. It used to be set on both
   // paths, so a refused clipboard write and a failed fallback both reported success.
   function confirmCopied() {
+    setCopyFailed(false);
     setCopied(true);
     setTimeout(() => setCopied(false), 2500);
   }
 
+  function reportCopyFailed() {
+    setCopied(false);
+    setCopyFailed(true);
+    setTimeout(() => setCopyFailed(false), 2500);
+  }
+
   async function handleCopy() {
+    setCopyFailed(false);
     // The Clipboard API is absent entirely on an insecure origin, which is not a hypothetical state:
     // the write is skipped and the textarea path is the only route.
     if (navigator.clipboard?.writeText) {
@@ -58,7 +69,11 @@ export function ShareProfileModal({
     // `execCommand` returns false when it fails, and that boolean is the only signal it gives.
     const copiedByFallback = document.execCommand("copy");
     document.body.removeChild(textarea);
-    if (copiedByFallback) confirmCopied();
+    if (copiedByFallback) {
+      confirmCopied();
+    } else {
+      reportCopyFailed();
+    }
   }
 
   async function handleNativeShare() {
@@ -158,6 +173,19 @@ export function ShareProfileModal({
               </button>
             )}
         </div>
+
+        {/* #562: a polite live region, mounted at rest and filled on failure, so the line is
+            announced rather than only seen. Empty it takes no space, which keeps the resting card
+            exactly as it was. */}
+        <p
+          role="status"
+          aria-live="polite"
+          className={
+            copyFailed ? "mt-3 text-center text-xs font-medium text-text-secondary" : ""
+          }
+        >
+          {copyFailed ? t("copyFailed") : null}
+        </p>
       </div>
     </Modal>
   );

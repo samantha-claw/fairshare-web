@@ -52,6 +52,8 @@ export function QRShareModal({
   onResetToken,
 }: QRShareModalProps) {
   const [copied, setCopied] = useState(false);
+  // #562: the failure line, shown for the same span as the confirmation and cleared on the next try.
+  const [copyFailed, setCopyFailed] = useState(false);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [resetSuccess, setResetSuccess] = useState(false);
@@ -66,12 +68,20 @@ export function QRShareModal({
 
   // ── Copy link ────────────────────────────────────────
   const handleCopy = useCallback(async () => {
+    setCopyFailed(false);
     // #562: the button says Copied only when the copy actually happened. It used to be set on both
     // paths, so a refused clipboard write and a failed fallback both reported success - and this is
     // the one action the modal exists for, so a false confirmation sends the wrong link or none.
     const confirmCopied = () => {
+      setCopyFailed(false);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
+    };
+
+    const reportCopyFailed = () => {
+      setCopied(false);
+      setCopyFailed(true);
+      setTimeout(() => setCopyFailed(false), 2000);
     };
 
     // The Clipboard API is absent entirely on an insecure origin, which is not a hypothetical state:
@@ -93,7 +103,11 @@ export function QRShareModal({
     // `execCommand` returns false when it fails, and that boolean is the only signal it gives.
     const copiedByFallback = document.execCommand("copy");
     document.body.removeChild(textarea);
-    if (copiedByFallback) confirmCopied();
+    if (copiedByFallback) {
+      confirmCopied();
+    } else {
+      reportCopyFailed();
+    }
   }, [value]);
 
   // ── Download QR ──────────────────────────────────────
@@ -302,6 +316,15 @@ export function QRShareModal({
             )}
           </button>
         </div>
+
+        {/* #562: a polite live region, mounted at rest and filled on failure. */}
+        <p
+          role="status"
+          aria-live="polite"
+          className={copyFailed ? "mt-2 text-xs font-medium text-text-secondary" : ""}
+        >
+          {copyFailed ? t("copyFailed") : null}
+        </p>
       </div>
       )}
 

@@ -1100,6 +1100,7 @@
     "resetting": "جاري إعادة التعيين…",
     "copyLink": "نسخ الرابط",
     "copied": "تم النسخ!",
+    "copyFailed": "تعذّر النسخ. الرابط معروض أعلاه.",
     "downloadQr": "تحميل رمز QR",
     "share": "مشاركة"
   },
@@ -1178,6 +1179,7 @@
     "scanToView": "امسح لعرض ملف {name} الشخصي",
     "copyLink": "نسخ الرابط",
     "copied": "تم النسخ!",
+    "copyFailed": "تعذّر النسخ. الرابط معروض أعلاه.",
     "share": "مشاركة",
     "shareTitle": "{name} على FairShare",
     "shareText": "تحقق من ملف \u2066@{username}\u2069 على FairShare"
