@@ -546,7 +546,13 @@
     "settleFirstTitle": "Settle your balances first",
     "leaving": "Leaving\u2026",
     "ownerCannotLeave": "The group owner cannot leave. Delete the group instead.",
-    "unexpectedError": "Unexpected error. Please try again."
+    "unexpectedError": "Unexpected error. Please try again.",
+    "transferNotOwner": "Only the group owner can transfer ownership.",
+    "transferToSelf": "You already own this group.",
+    "transferToDeletedAccount": "That member's account has been deleted, so ownership cannot be transferred to them.",
+    "transferToNonMember": "That person is not an active member of this group.",
+    "transferNoSuchGroup": "This group no longer exists.",
+    "transferFailed": "Ownership could not be transferred. Please try again."
   },
   "groupActivity": {
     "title": "Group activity",

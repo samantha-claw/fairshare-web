@@ -82,19 +82,26 @@ describe("#494 every translation key the code asks for exists in both catalogues
   });
 
   it("reports the keys it could not resolve instead of passing them", () => {
-    // Not an assertion that there are none - there are 21 at this commit, built from values the code
+    // Not an assertion that there are none - there are 22 at this commit, built from values the code
     // computes. The count is pinned so a new dynamic key is a visible change rather than a quiet one,
     // and every entry is printed below so the hole has a size and a shape instead of a number.
     //
     // It was 20 before this file walked `lib/`: `lib/page-metadata.ts` binds
     // `await getTranslations({ locale, namespace: "meta" })` and calls `t(key)` with a parameter, so
     // it was outside the walk and invisible rather than listed.
+    //
+    // 21 -> 22 with #478 part 1: `hooks/group/use-group-settings.ts` maps
+    // `transfer_group_ownership`'s raised message to a `groupSettings` key
+    // (`tSettings(transferRefusalKey(transferFailure.message))`). The key is computed on purpose -
+    // the RPC raises five refusals on two SQLSTATEs, so the code cannot tell them apart and the
+    // message has to - and `tests/group-transfer-refusals.test.tsx` pins all five plus the generic
+    // fallback, so the indirection is tested even though this scan cannot resolve it.
     console.log(
       ["#494 keys not resolvable statically:"]
         .concat(scan.skipped.map(({ file, line, reason }) => `  ${file}:${line} ${reason}`))
         .join("\n")
     );
-    expect(scan.skipped.length).toBe(21);
+    expect(scan.skipped.length).toBe(22);
     expect(scan.skipped.every(({ reason }) => reason.length > 0)).toBe(true);
   });
 });
