@@ -10,6 +10,7 @@ vi.mock("@/lib/direction", () => ({
   directionFor: vi.fn((locale: string) => (locale === "ar" ? "ltr" : "rtl")),
 }));
 
+import { Page } from "@react-pdf/renderer";
 import { directionFor } from "@/lib/direction";
 import { GroupReportDocument } from "@/lib/pdf/group-report";
 
@@ -31,11 +32,13 @@ function render(locale: string) {
 }
 
 // The children of `Document` are an array and the Page is first, the same shape the other PDF tests
-// walk.
+// walk. The type is asserted rather than assumed: the cover gained an Svg, and if anything is ever
+// put ahead of the Page this fails here instead of quietly checking the wrong element's style.
 function pageStyle(locale: string): Record<string, unknown>[] {
   const report = render(locale) as ReactElement<{ children: unknown }>;
   const children = report.props.children;
   const page = (Array.isArray(children) ? children : [children])[0] as ReactElement<{ style: unknown }>;
+  expect(page.type).toBe(Page);
   const style = page.props.style;
   return Array.isArray(style) ? (style as Record<string, unknown>[]) : [style as Record<string, unknown>];
 }

@@ -2,6 +2,8 @@ import React from "react";
 import {
   Document,
   Page,
+  Path,
+  Svg,
   Text,
   View,
   StyleSheet,
@@ -36,7 +38,9 @@ const styles = StyleSheet.create({
   page: { fontFamily: "Helvetica", fontSize: 10, color: BRAND.dark, paddingTop: 0, paddingBottom: 40, paddingHorizontal: 0 },
   coverHeader: { backgroundColor: BRAND.indigo, paddingVertical: 40, paddingHorizontal: 48, borderBottomLeftRadius: 0, borderBottomRightRadius: 0 },
   brandName: { fontSize: 11, color: BRAND.emerald, letterSpacing: 4, textTransform: "uppercase", marginBottom: 16 },
-  brandIcon: { fontSize: 28, marginBottom: 12 },
+  // The cover mark is a drawing, not a font. It was `fontSize: 28` around a glyph character, which
+  // only worked while the mark was text.
+  brandGlyph: { width: 22, height: 22, marginBottom: 12 },
   groupName: { fontSize: 28, color: BRAND.white, fontWeight: "bold", marginBottom: 8 },
   coverMeta: { fontSize: 12, color: "rgba(255,255,255,0.8)", marginBottom: 4 },
   content: { paddingHorizontal: 48, paddingTop: 28 },
@@ -263,7 +267,12 @@ export function GroupReportDocument({
     <Document>
       <Page size="A4" style={[styles.page, pageDirection]}>
         <View style={styles.coverHeader}>
-          {!rtl && <Text style={styles.brandIcon}>⚡</Text>}
+          {/* Decorative: the mark that heads the cover, not information. It carries no meaning a
+              reader would lose without it, so it needs no label and no alt text, and it is drawn on
+              both covers rather than mirrored - it is not a direction cue. */}
+          <Svg style={styles.brandGlyph} viewBox="0 0 24 24">
+            <Path d="M13 2 L4 14 H10 L9 22 L19 10 H13 Z" fill="#FFFFFF" />
+          </Svg>
           <Text style={styles.brandName}>FairShare</Text>
           <Text style={styles.groupName}>{group.name}</Text>
           <Text style={styles.coverMeta}>
