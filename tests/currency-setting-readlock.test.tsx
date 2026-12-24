@@ -8,6 +8,10 @@
 // assert on: a test that only checked "does not throw" would pass against the bug. This one records
 // every value a state setter is called with, so the write the guard is supposed to prevent is visible
 // even though React discards it.
+//
+// The record does not say which setter produced a value, so a post-unmount `setSaving` or `setError`
+// would appear in it too. That is enough here because the only write in flight at the moment of the
+// unmount is the lock read's - but it is a record of "nothing was written", not a lock-specific one.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 
@@ -117,5 +121,35 @@ describe("#471 a handler-initiated read is guarded by the component's own flag",
         // The follow-up read now says locked, and the mounted component writes that.
         await waitFor(() => expect(select.disabled).toBe(true));
         expect(h.setterCalls.length).toBeGreaterThan(0);
+    });
+
+    it("writes the answer for a second group, because the mount resets the flag", async () => {
+        // The reset at the top of the effect body is the half of the ref that earns it. The effect
+        // re-runs only when the group changes: the cleanup sets the flag true, and the next effect body
+        // has to set it false again. Without that, the flag stays true after the first group change,
+        // every later read returns early, the control never leaves "checking", and it stays disabled for
+        // a group it was never asked about. That is a worse defect than the one this PR fixes, and it
+        // would ship green.
+        let lockReads = 0;
+        h.rpc.mockImplementation(async (name: string) => {
+            if (name === "group_currency_locked") {
+                lockReads += 1;
+                return { data: false, error: null };
+            }
+            return { data: null, error: null };
+        });
+
+        const view = render(<CurrencySetting groupId="g1" currency="USD" />);
+        await waitFor(() => expect(lockReads).toBe(1));
+        await waitFor(() => expect(screen.getByText("currencyHelp")).toBeTruthy());
+
+        const before = h.setterCalls.length;
+        view.rerender(<CurrencySetting groupId="g2" currency="USD" />);
+        await waitFor(() => expect(lockReads).toBe(2));
+        await new Promise((resolve) => setTimeout(resolve, 0));
+
+        // The second group's read reached its write. Delete the reset and this assertion is the one
+        // that fails, with nothing recorded after the rerender.
+        expect(h.setterCalls.slice(before)).toContain("open");
     });
 });
