@@ -10,7 +10,7 @@ const ME = "11111111-2222-3333-4444-555555555555";
 
 const h = vi.hoisted(() => ({
   rpc: vi.fn(),
-  amountRows: [] as { amount: number | string }[],
+  amountRows: [] as { amount: number | string; currency?: string }[],
   fromTable: [] as string[],
   amountQuery: {
     groupId: null as string | null,
@@ -257,5 +257,40 @@ function withCurrency(code: string) {
 
     expect(result.current.totalGroupExpensesMinor).toBe(200);
     expect(result.current.totalGroupExpensesSkipped).toBe(1);
+  });
+});
+
+// #615: every row carries its own currency (`expenses.currency`, DEFAULT 'USD' NOT NULL) and the total
+// read each one with the group's currency instead. Two shapes of the same defect: a row whose exponent
+// differs from the group's, and rows in different currencies that happen to share one.
+describe("#615 the group total is per currency, not every row read in the group's", () => {
+  it("does not read a JPY row with the group's two decimals", async () => {
+    h.amountRows = [
+      { amount: 10, currency: "USD" },
+      { amount: 100, currency: "JPY" },
+    ];
+
+    const { result } = renderHook(() => useGroupData(GROUP));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    // 10.00 USD is 1000 minor units. 100 yen is 100 minor units of its own currency: read with the
+    // group's two decimals it became 10000, which is 100.00 USD - a hundredfold error.
+    expect(result.current.totalGroupExpensesMinor).toBe(1000);
+    expect(result.current.totalGroupExpensesByCurrency).toEqual([{ currency: "JPY", minor: 100 }]);
+  });
+
+  it("does not add a EUR row to a USD total because both have two decimals", async () => {
+    h.amountRows = [
+      { amount: 5, currency: "USD" },
+      { amount: 10, currency: "EUR" },
+    ];
+
+    const { result } = renderHook(() => useGroupData(GROUP));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    // Both are two-decimal currencies, so nothing in the arithmetic looks wrong - the row is simply
+    // counted as if it were dollars.
+    expect(result.current.totalGroupExpensesMinor).toBe(500);
+    expect(result.current.totalGroupExpensesByCurrency).toEqual([{ currency: "EUR", minor: 1000 }]);
   });
 });
