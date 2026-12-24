@@ -21,9 +21,12 @@ vi.mock("next-intl", () => ({
   useLocale: () => "en",
 }));
 vi.mock("next/navigation", () => ({ usePathname: () => "/en" }));
+vi.mock("@/i18n/navigation", () => ({ usePathname: () => "/dashboard", Link: "a" }));
+vi.mock("@/providers/theme-provider", () => ({ useTheme: () => ({ isDark: false, toggle: () => {} }) }));
 
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { ToastContainer } from "@/components/ui/toast-container";
+import { Sidebar } from "@/components/layout/sidebar";
 import type { Toast } from "@/hooks/use-toast";
 
 /* ── oklch -> sRGB, the same conversion the browser does for these palette values ───────────── */
@@ -79,6 +82,64 @@ const ratio = (a: [number, number, number], b: [number, number, number]) => {
   const l2 = luminance(b);
   return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
 };
+
+/* ── Tokens, for the sites that carry one instead of a palette class ──────────────────────────── */
+function tokens(theme: "light" | "dark"): Record<string, string> {
+  const css = readFileSync(join(process.cwd(), "app/[locale]/globals.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const start = theme === "light" ? css.indexOf(":root") : css.indexOf("html.dark");
+  const open = css.indexOf("{", start);
+  let depth = 1;
+  let i = open + 1;
+  while (i < css.length && depth > 0) {
+    if (css[i] === "{") depth += 1;
+    else if (css[i] === "}") depth -= 1;
+    i += 1;
+  }
+  const block = css.slice(open + 1, i - 1);
+  const out: Record<string, string> = {};
+  for (const m of block.matchAll(/--([a-z0-9-]+):\s*([^;]+);/g)) out[m[1]] = m[2].trim();
+  return out;
+}
+
+const TOKEN_HEX = { light: tokens("light"), dark: tokens("dark") };
+
+/**
+ * Which text colour actually wins on an element, from its class list alone.
+ *
+ * jsdom applies no cascade, so this states the rule the browser follows and the tests below rely on,
+ * in this order: an important utility beats a plain one; a `dark:` variant beats a plain one in dark
+ * mode, because Tailwind emits dark variants after the base utilities and equal specificity goes to
+ * the later rule; between two plain utilities the one written later in the attribute wins. The last
+ * clause is the one measured rather than derived - see the sidebar case below, where the caller's
+ * token beats the component's own colour in light mode in the built CSS.
+ */
+function effectiveColour(className: string, theme: "light" | "dark"): [number, number, number] {
+  const classes = className.split(/\s+/).filter(Boolean);
+  const candidates = classes
+    .map((cls) => {
+      const m = cls.match(/^(dark:)?text-([a-z]+(?:-[a-z0-9]+)*)(!)?$/);
+      if (!m) return null;
+      return { name: m[2], dark: Boolean(m[1]), important: Boolean(m[3]) };
+    })
+    .filter((c): c is { name: string; dark: boolean; important: boolean } => c !== null);
+
+  const applicable = candidates.filter((c) => !c.dark || theme === "dark");
+  if (applicable.length === 0) throw new Error(`no text colour in: ${className}`);
+  const important = applicable.filter((c) => c.important);
+  const dark = applicable.filter((c) => c.dark);
+  const winner =
+    important.length > 0
+      ? important[important.length - 1]
+      : dark.length > 0
+        ? dark[dark.length - 1]
+        : applicable[applicable.length - 1];
+
+  const token = TOKEN_HEX[theme][winner.name];
+  if (token) return hex(token);
+  const paletteValue = palette.get(winner.name);
+  if (!paletteValue) throw new Error(`no colour for text-${winner.name}`);
+  return paletteValue;
+}
 
 /* ── The surfaces, from app/[locale]/globals.css ─────────────────────────────────────────────── */
 const LIGHT = { background: hex("#F2F2F2"), surface: hex("#FFFFFF"), surface2: hex("#F7F7F7") };
@@ -139,6 +200,23 @@ describe("#525 the palette sites #518 left beside its fixes", () => {
       expect(classes.filter((c) => c.startsWith("dark:")), `${toast.type} icon carries a dark: variant`).toEqual([]);
       const colour = paletteFor(classes, false);
       expect(ratio(colour, WASH[toast.type]), `${toast.type} icon on its wash`).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it("keeps the sidebar's own colour winning in both themes", () => {
+    // The switcher renders in the sidebar too, with the sidebar's token passed in. The component's
+    // own locale colour is a `dark:` variant, which outranks a plain utility, so without the sidebar
+    // saying the colour is its own the item goes grey in light and blue in dark - the same control
+    // changing colour with the theme. This asserts the resolved colour, not the class that produces
+    // it: delete the important mark and the dark resolution becomes the locale colour, and this fails.
+    const { container } = render(<Sidebar displayName="Mu" onSignOut={() => {}} />);
+    const label = [...container.querySelectorAll("a")].find((a) => a.textContent?.includes("العربية"));
+    expect(label, "the switcher is not in the sidebar").toBeTruthy();
+
+    for (const theme of ["light", "dark"] as const) {
+      const resolved = effectiveColour(label!.className, theme);
+      const expected = hex(TOKEN_HEX[theme]["sidebar-text"]);
+      expect(resolved, `${theme} sidebar item colour`).toEqual(expected);
     }
   });
 });
