@@ -9,8 +9,13 @@ const LOCALES = [
   { code: "ar", label: "العربية" },
 ];
 
+// #525: `en` was `text-blue-500`, which measured 3.36:1 on the landing header's page background,
+// 3.76:1 on --surface, 3.51:1 on its own hover surface and 3.68:1 on the scrolled header - below the
+// 4.5:1 floor for 12px text in every state it appears in. The pair below is measured on the same
+// surfaces: blue-700 clears 6.1:1 on the worst of them, and blue-300 clears the dark ones, including
+// the dark hover surface where blue-500 itself fell to 4.23:1.
 const localeColors: Record<string, string> = {
-  en: "text-blue-500",
+  en: "text-blue-700 dark:text-blue-300",
   ar: "text-emerald-700 dark:text-emerald-400",
 };
 
