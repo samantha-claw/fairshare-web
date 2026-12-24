@@ -113,3 +113,34 @@ describe("#112 the CSV export writes the currency's own precision", () => {
     expect(lines[1]).not.toContain("1234.00");
   });
 });
+
+// #619: `expenses.currency` is per row and the export wrote every row with the group's currency - the
+// amount read with the group's exponent and the group's code in the Currency column. A JPY row in a
+// USD group therefore left the app as "100.00 USD": a hundredfold, and labelled as the wrong currency.
+describe("#619 a row is exported in the currency it was recorded in", () => {
+  const mixed = () =>
+    ({
+      ...data("USD", []),
+      expenses: [
+        { id: "e0", name: "dollars", amount: 10, currency: "USD", created_at: "2026-12-16T00:00:00.000Z", paid_by: "u1", category: "food" },
+        { id: "e1", name: "yen", amount: 100, currency: "JPY", created_at: "2026-12-16T00:00:00.000Z", paid_by: "u1", category: "food" },
+      ],
+    }) as unknown as GroupExportData;
+
+  it("writes the row's own code in the Currency column", async () => {
+    const lines = await csvOf(() => exportGroupExpensesCSV(mixed()));
+
+    const yen = lines[2].split(",");
+    expect(yen[yen.length - 1]).toBe("JPY");
+    const dollars = lines[1].split(",");
+    expect(dollars[dollars.length - 1]).toBe("USD");
+  });
+
+  it("writes the row's own amount, with that currency's precision", async () => {
+    const lines = await csvOf(() => exportGroupExpensesCSV(mixed()));
+
+    const yen = lines[2].split(",");
+    // 100 yen is 100 minor units of JPY: no decimals, and not read at the dollar's two.
+    expect(yen[yen.length - 2]).toBe("100");
+  });
+});
