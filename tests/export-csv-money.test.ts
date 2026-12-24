@@ -143,4 +143,41 @@ describe("#619 a row is exported in the currency it was recorded in", () => {
     // 100 yen is 100 minor units of JPY: no decimals, and not read at the dollar's two.
     expect(yen[yen.length - 2]).toBe("100");
   });
+
+  it("keeps the single-currency TOTAL row exactly as it was, one row, the group's own", async () => {
+    // The shape almost every group gets, pinned whole rather than by a substring: this is the line a
+    // reader diffs against last month's export, so a change to its text, its position or its count has
+    // to be a failing test rather than a surprise in a spreadsheet.
+    const lines = await csvOf(() => exportGroupExpensesCSV(data("USD", [0.1, 0.2])));
+
+    expect(lines).toHaveLength(4);
+    expect(lines[3]).toBe(",TOTAL (2 expenses),,,0.30,USD");
+  });
+
+  it("writes one TOTAL per currency, the group's first, each with its own count", async () => {
+    const lines = await csvOf(() => exportGroupExpensesCSV(mixed()));
+
+    // Group's currency first, then the others: the position a reader looks in is the same every time,
+    // whatever order the rows arrived in.
+    expect(lines[3]).toBe(",TOTAL (1 expense),,,10.00,USD");
+    expect(lines[4]).toBe(",TOTAL (1 expense),,,100,JPY");
+    expect(lines).toHaveLength(5);
+  });
+
+  it("keeps the group's currency first when its rows come last", async () => {
+    // The same two rows in the other order: the TOTAL order follows the currency, not the rows, so
+    // the group's line does not move to the bottom because the yen row happened to be written first.
+    const flipped = {
+      ...data("USD", []),
+      expenses: [
+        { id: "e1", name: "yen", amount: 100, currency: "JPY", created_at: "2026-12-16T00:00:00.000Z", paid_by: "u1", category: "food" },
+        { id: "e0", name: "dollars", amount: 10, currency: "USD", created_at: "2026-12-16T00:00:00.000Z", paid_by: "u1", category: "food" },
+      ],
+    } as unknown as GroupExportData;
+
+    const lines = await csvOf(() => exportGroupExpensesCSV(flipped));
+
+    expect(lines[3]).toBe(",TOTAL (1 expense),,,10.00,USD");
+    expect(lines[4]).toBe(",TOTAL (1 expense),,,100,JPY");
+  });
 });
