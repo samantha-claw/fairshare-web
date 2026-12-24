@@ -62,7 +62,7 @@ vi.mock("@/lib/supabase/client", () => {
   return { createClient: () => client };
 });
 
-import { AVATAR_CANNOT_CONVERT, useProfileEdit } from "@/hooks/use-profile-edit";
+import { AVATAR_CANNOT_CONVERT, AVATAR_INVALID_TYPE, AVATAR_TOO_LARGE, useProfileEdit } from "@/hooks/use-profile-edit";
 
 async function mount() {
   const view = renderHook(() => useProfileEdit());
@@ -133,8 +133,9 @@ describe("#33 the client allows what the bucket allows, and nothing else", () =>
         view.result.current.handleAvatarSelect(fileOf(type));
       });
 
-      // A message about the file, not about the save, and nothing sent to storage.
-      expect(view.result.current.errors.avatar_url).toBe("Please select a valid image file.");
+      // A message about the file, not about the save, and nothing sent to storage. #415: the hook
+      // sets a code, so the sentence comes from the catalogue and an Arabic page is not shown English.
+      expect(view.result.current.errors.avatar_url).toBe(AVATAR_INVALID_TYPE);
       expect(view.result.current.avatarFile).toBeNull();
       expect(h.upload).not.toHaveBeenCalled();
     }
@@ -196,7 +197,7 @@ describe("#33 the client allows what the bucket allows, and nothing else", () =>
     act(() => {
       view.result.current.handleAvatarSelect(fileOf("image/png", AVATAR_MAX_BYTES + 1));
     });
-    expect(view.result.current.errors.avatar_url).toBe("Image must be under 5MB.");
+    expect(view.result.current.errors.avatar_url).toBe(AVATAR_TOO_LARGE);
     expect(view.result.current.avatarFile).toBeNull();
     expect(h.upload).not.toHaveBeenCalled();
   });
