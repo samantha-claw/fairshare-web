@@ -14,6 +14,32 @@ import { GROUP_HOLDS_MONEY_CODE, parseGroupMoneyDetail } from "@/lib/group-delet
 import { useTranslations, useLocale } from "next-intl";
 import type { Group, Balance } from "@/types/group";
 
+/**
+ * #478 — `transfer_group_ownership`'s refusals, as the app reads them.
+ *
+ * The function raises five named refusals (20261212320000_transfer_group_ownership.sql) but only two
+ * SQLSTATEs: `NO_SUCH_GROUP` and `NOT_GROUP_OWNER` are both `42501`, and the three
+ * `CANNOT_TRANSFER_*` refusals are all `23514`. So unlike the delete guard (#250, one code, `P0252`),
+ * the code cannot tell these apart - the raised message carries the name, and this maps on that.
+ *
+ * Longest token first, so a longer name is never read as a shorter one it contains. An unrecognised
+ * refusal gets the generic sentence rather than a blank or a raw token on screen.
+ */
+const TRANSFER_REFUSALS: Array<[token: string, key: string]> = [
+  ["CANNOT_TRANSFER_TO_DELETED_ACCOUNT", "transferToDeletedAccount"],
+  ["CANNOT_TRANSFER_TO_NON_MEMBER", "transferToNonMember"],
+  ["CANNOT_TRANSFER_TO_SELF", "transferToSelf"],
+  ["NOT_GROUP_OWNER", "transferNotOwner"],
+  ["NO_SUCH_GROUP", "transferNoSuchGroup"],
+];
+
+/** The `groupSettings` key for a transfer refusal. Exported so the mapping is testable on its own. */
+export function transferRefusalKey(message: string | null | undefined): string {
+  if (!message) return "transferFailed";
+  const match = TRANSFER_REFUSALS.find(([token]) => message.includes(token));
+  return match ? match[1] : "transferFailed";
+}
+
 export function useGroupSettings(
   groupId: string,
   group: Group | null,
@@ -46,6 +72,11 @@ export function useGroupSettings(
   // leaves the control that produced it looking as though nothing happened. It is held here and shown
   // beside the Leave button instead, the way #473 moved the delete refusal out of a toast.
   const [leaveError, setLeaveError] = useState<string | null>(null);
+  // #478 — the transfer refusal, held the same way and for the same reason: it is a reason to read
+  // beside the control that was refused, not a toast that disappears mid-sentence. Part 2 puts the
+  // control on screen; until it does, nothing calls the action below.
+  const [transferError, setTransferError] = useState<string | null>(null);
+  const [transferring, setTransferring] = useState(false);
 
   /* ── Delete group (owner only) ───────────────────────── */
   const handleDeleteGroup = useCallback(async () => {
@@ -183,6 +214,43 @@ export function useGroupSettings(
     locale,
   ]);
 
+  /* ── Transfer ownership (owner only, #478 part 1) ───────────────────────── */
+  const handleTransferOwnership = useCallback(
+    async (newOwnerId: string) => {
+      setTransferError(null);
+      setTransferring(true);
+      try {
+        // #478 — the function is one transaction: any error means ownership did not change, so the
+        // refusal is the whole outcome and there is no intermediate state to reconcile.
+        const { data, error: transferFailure } = await supabase.rpc("transfer_group_ownership", {
+          p_group_id: groupId,
+          p_new_owner_id: newOwnerId,
+        });
+
+        if (transferFailure) {
+          setTransferError(tSettings(transferRefusalKey(transferFailure.message)));
+          return null;
+        }
+
+        // The function returns the new owner's row, so the caller can name them without a second read.
+        const row = Array.isArray(data) ? data[0] : data;
+        return (row ?? null) as {
+          group_id: string;
+          new_owner_id: string;
+          new_owner_username: string;
+          new_owner_display_name: string | null;
+        } | null;
+      } catch (err) {
+        console.error(err);
+        setTransferError(tSettings("unexpectedError"));
+        return null;
+      } finally {
+        setTransferring(false);
+      }
+    },
+    [groupId, supabase, tSettings]
+  );
+
   return {
     isSettingsModalOpen,
     setIsSettingsModalOpen,
@@ -194,5 +262,8 @@ export function useGroupSettings(
     leaveError,
     handleDeleteGroup,
     handleLeaveGroup,
+    transferError,
+    transferring,
+    handleTransferOwnership,
   };
 }

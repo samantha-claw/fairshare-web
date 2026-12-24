@@ -546,7 +546,13 @@
     "settleFirstTitle": "سوِّ أرصدتك أولاً",
     "leaving": "جاري المغادرة…",
     "ownerCannotLeave": "لا يمكن لمالك المجموعة المغادرة. احذف المجموعة بدلاً من ذلك.",
-    "unexpectedError": "حدث خطأ غير متوقع. حاول مرة أخرى."
+    "unexpectedError": "حدث خطأ غير متوقع. حاول مرة أخرى.",
+    "transferNotOwner": "لا يمكن نقل ملكية المجموعة إلا من مالكها.",
+    "transferToSelf": "أنت مالك هذه المجموعة بالفعل.",
+    "transferToDeletedAccount": "تم حذف حساب هذا العضو، لذا لا يمكن نقل الملكية إليه.",
+    "transferToNonMember": "هذا الشخص ليس عضواً نشطاً في هذه المجموعة.",
+    "transferNoSuchGroup": "لم تعد هذه المجموعة موجودة.",
+    "transferFailed": "تعذّر نقل الملكية. حاول مرة أخرى."
   },
   "groupActivity": {
     "title": "نشاط المجموعة",
