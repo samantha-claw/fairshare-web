@@ -209,7 +209,7 @@ describe("#525 the palette sites #518 left beside its fixes", () => {
     // saying the colour is its own the item goes grey in light and blue in dark - the same control
     // changing colour with the theme. This asserts the resolved colour, not the class that produces
     // it: delete the important mark and the dark resolution becomes the locale colour, and this fails.
-    const { container } = render(<Sidebar displayName="Mu" onSignOut={() => {}} />);
+    const { container } = render(<Sidebar displayName="Mu" avatarUrl="" onSignOut={() => {}} />);
     const label = [...container.querySelectorAll("a")].find((a) => a.textContent?.includes("العربية"));
     expect(label, "the switcher is not in the sidebar").toBeTruthy();
 
