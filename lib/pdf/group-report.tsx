@@ -8,6 +8,7 @@ import {
 } from "@react-pdf/renderer";
 import type { Group, Member, Expense, CurrencyBalance, Settlement } from "@/types/group";
 import { bucketByCurrency, formatBalanceAmount } from "@/lib/currency-balances";
+import { directionFor } from "@/lib/direction";
 import { formatPdfAmount, formatPdfStoredAmount } from "@/lib/pdf/money-token";
 import { formatTransfer, transferBuckets, type SimplifiedTransfer } from "@/lib/settle-plan";
 import { getCategoryInfo } from "@/types/group";
@@ -242,7 +243,10 @@ export function GroupReportDocument({
   group, members, expenses, currencyBalances, plan, formerMembers, pendingSettlements, completedSettlements,
   totalGroupExpensesMinor, currentUserId, locale = "en",
 }: GroupReportProps) {
-  const rtl = locale === "ar";
+  // #516 — the PDF asks the same question the page does. `directionFor` is the one place a locale
+  // becomes a direction, and deciding it here with `locale === "ar"` let the document and the screen
+  // disagree the day that rule changed.
+  const rtl = directionFor(locale) === "rtl";
   const pageDirection = rtl ? { fontFamily: "IBM Plex Sans Arabic", direction: "rtl" as const, textAlign: "right" as const } : {};
   const rowDirection = rtl ? { flexDirection: "row-reverse" as const } : {};
   const formatBalance = (amount: number, code: string) =>
