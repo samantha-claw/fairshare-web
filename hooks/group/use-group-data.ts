@@ -4,7 +4,7 @@ import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { usePathname, useRouter } from "@/i18n/navigation";
 import { currentPathWithSearch, loginHref } from "@/lib/auth/login-href";
 import { createClient } from "@/lib/supabase/client";
-import { sumMinorAmounts } from "@/lib/analysis-money";
+import { sumMinorAmountsByCurrency, type CurrencyMinorTotal } from "@/lib/analysis-money";
 import {
   toSimplifiedTransfers,
   type SimplifiedTransfer,
@@ -71,6 +71,10 @@ export function useGroupData(groupId: string) {
   // #112 review: the sum leaves out a row it cannot read exactly. The count travels with the total so
   // the overview can say the figure is not the whole group's, the same way the analysis tab does.
   const [totalExpensesSkipped, setTotalExpensesSkipped] = useState(0);
+  // #615: the total above is the group's own currency. A row recorded in another currency is kept in
+  // its own bucket rather than added to it, because adding them is only correct when the two share an
+  // exponent and never correct when they do not.
+  const [totalExpensesOther, setTotalExpensesOther] = useState<CurrencyMinorTotal[]>([]);
 
   const [currentUser, setCurrentUser] = useState<string | null>(null);
   const [balances, setBalances] = useState<Balance[]>([]);
@@ -155,12 +159,17 @@ const fetchData = useCallback(async () => {
     // #112: the total is summed in the group's own minor units, so a JPY group and a KWD group
     // cannot pick up a float artifact on the way to the screen, the CSV or the PDF.
     const groupCurrency = ((data.group as Group)?.currency as string) || "USD";
-    let amountMinor = 0;
+    // #615: each row is read in its own currency. `expenses.currency` is per row, so a group whose
+    // currency changed after it had expenses holds rows in more than one; summing them all in the
+    // group's currency read a JPY row with two decimals (a hundredfold error) and added a EUR row to
+    // the dollars because both happen to have two. The group's bucket is the figure the screen leads
+    // with; the others are reported beside it, never added to it.
+    const totalsByCurrency = new Map<string, number>();
     let skippedRows = 0;
     for (let page = 0; page < EXPENSE_AMOUNT_MAX_PAGES; page++) {
       const { data: amountRows, error: amountError } = await supabase
         .from("expenses")
-        .select("amount")
+        .select("amount, currency")
         .eq("group_id", groupId)
         .order("id", { ascending: true })
         .range(page * EXPENSE_AMOUNT_PAGE, page * EXPENSE_AMOUNT_PAGE + EXPENSE_AMOUNT_PAGE - 1);
@@ -168,9 +177,11 @@ const fetchData = useCallback(async () => {
       if (amountError) throw amountError;
       if (version !== requestVersion.current) return;
 
-      const rows = (amountRows ?? []) as { amount: number | string }[];
-      const pageSum = sumMinorAmounts(rows.map((row) => row.amount), groupCurrency);
-      amountMinor += pageSum.totalMinor;
+      const rows = (amountRows ?? []) as { amount: number | string; currency?: string | null }[];
+      const pageSum = sumMinorAmountsByCurrency(rows, groupCurrency);
+      for (const { currency, minor } of pageSum.byCurrency) {
+        totalsByCurrency.set(currency, (totalsByCurrency.get(currency) ?? 0) + minor);
+      }
       skippedRows += pageSum.skipped;
       if (rows.length < EXPENSE_AMOUNT_PAGE) break;
       // A full last page means there may be more; anything shorter is the end. If the cap is ever hit
@@ -179,8 +190,14 @@ const fetchData = useCallback(async () => {
         throw new Error("group total: too many expenses to sum in one pass");
       }
     }
-    setTotalExpensesMinor(amountMinor);
+    setTotalExpensesMinor(totalsByCurrency.get(groupCurrency) ?? 0);
     setTotalExpensesSkipped(skippedRows);
+    setTotalExpensesOther(
+      [...totalsByCurrency.entries()]
+        .filter(([currency]) => currency !== groupCurrency)
+        .map(([currency, minor]) => ({ currency, minor }))
+        .sort((a, b) => a.currency.localeCompare(b.currency))
+    );
     setBalances((data.balances as Balance[]) || []);
     setCurrencyBalances(Array.isArray(data.balances_by_currency) ? data.balances_by_currency : null);
 
@@ -253,6 +270,10 @@ useEffect(() => {
   const totalGroupExpensesMinor = totalExpensesMinor;
   // The rows the total had to leave out. Zero for a group whose every amount is readable.
   const totalGroupExpensesSkipped = totalExpensesSkipped;
+  // #615: rows recorded in a currency other than the group's, each summed in its own minor units.
+  // Never added to the total above - the overview lists them beside it, the way the spending card and
+  // the donut keep their buckets separate (#112).
+  const totalGroupExpensesByCurrency = totalExpensesOther;
 
   const allActivities: ActivityItem[] = useMemo(
     () =>
@@ -289,6 +310,7 @@ useEffect(() => {
     canLeave,
     totalGroupExpensesMinor,
     totalGroupExpensesSkipped,
+    totalGroupExpensesByCurrency,
     allActivities,
 
     refetch: fetchData,

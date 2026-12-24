@@ -21,6 +21,7 @@ vi.mock("@/i18n/navigation", () => ({
 }));
 
 import { OverviewTab } from "@/app/[locale]/dashboard/groups/[id]/_components/overview-tab";
+import { formatMoney } from "@/lib/money";
 
 const messages = (locale: string) =>
   JSON.parse(readFileSync(resolve(process.cwd(), `messages/${locale}.json`), "utf8"));
@@ -30,6 +31,7 @@ type Props = {
   totalGroupExpensesSkipped?: number;
   myNetBalance?: number;
   currency?: string;
+  byCurrency?: { currency: string; minor: number }[];
 };
 
 function renderTab(locale: "en" | "ar", props: Props = {}) {
@@ -38,6 +40,7 @@ function renderTab(locale: "en" | "ar", props: Props = {}) {
       <OverviewTab
         totalGroupExpensesMinor={props.totalGroupExpensesMinor ?? 0}
         totalGroupExpensesSkipped={props.totalGroupExpensesSkipped ?? 0}
+        totalGroupExpensesByCurrency={props.byCurrency ?? []}
         myNetBalance={props.myNetBalance ?? 0}
         balances={null}
         currency={props.currency ?? "USD"}
@@ -93,5 +96,45 @@ describe("#112 the overview says when the total is not the whole group", () => {
     const { container } = renderTab("en", { myNetBalance: 12.5, currency: "USD" });
     const myCard = cardFor(container, messages("en").overviewTab.myBalance);
     expect(myCard.textContent).not.toContain("—");
+  });
+});
+
+// #615: a group can hold rows in more than one currency, and the total used to read every one of them
+// in the group's currency. The figure is now the group's own bucket, and a second currency is listed
+// beside it rather than added to it - there is no rate in this app to add them with.
+describe("#615 a second currency is listed beside the total, not added to it", () => {
+  it("lists the other bucket with its own amount, isolated, in English", () => {
+    const { container } = renderTab("en", {
+      totalGroupExpensesMinor: 1000,
+      byCurrency: [{ currency: "JPY", minor: 100 }],
+    });
+
+    const sentence = messages("en").overviewTab.alsoRecorded.replace(
+      "{amounts}",
+      `\u2068${formatMoney(100, "JPY", "en")}\u2069`
+    );
+    expect(container.textContent).toContain(sentence);
+    // The card's own figure is asserted where it is computed, in tests/group-total-expenses.test.tsx:
+    // the card counts up from zero, so what jsdom sees first is not the value under test here.
+  });
+
+  it("says it in Arabic, from the Arabic catalogue rather than the English fallback", () => {
+    const { container } = renderTab("ar", {
+      totalGroupExpensesMinor: 1000,
+      byCurrency: [{ currency: "EUR", minor: 2000 }],
+    });
+
+    const arabic = messages("ar").overviewTab.alsoRecorded as string;
+    expect(arabic).not.toBe(messages("en").overviewTab.alsoRecorded);
+    const sentence = arabic.replace("{amounts}", `\u2068${formatMoney(2000, "EUR", "ar")}\u2069`);
+    expect(container.textContent).toContain(sentence);
+    expect(/[\u0600-\u06FF]/.test(sentence)).toBe(true);
+  });
+
+  it("says nothing when every row is in the group's currency", () => {
+    const { container } = renderTab("en", { totalGroupExpensesMinor: 1000 });
+    expect(container.textContent).not.toContain(
+      messages("en").overviewTab.alsoRecorded.split("{amounts}")[0].trim()
+    );
   });
 });
