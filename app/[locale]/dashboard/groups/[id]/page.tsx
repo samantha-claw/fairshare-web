@@ -194,6 +194,20 @@ export default function GroupDetailsPage() {
               {data.members.length} {data.members.length !== 1 ? t('common.members') : t('common.member')} ·{" "}
               {currency}
             </p>
+            {/* #474: the description the create form asks for was written to the database and rendered
+                nowhere, so the field went nowhere. It lives here rather than in a tab because the
+                header is the only surface on screen for every tab, and a description is orientation
+                for someone who has just opened the group. Two lines, then the clamp: the header shares
+                this band with the balance summary, and a long description must not push it down.
+                `<bdi>` for the same reason the name has it - this is a user-authored run, so a Latin
+                description carrying a bracket would reorder inside the Arabic page's RTL paragraph
+                (#475). Nothing renders when the group has none: `create_group` stores NULL rather
+                than an empty string, so the guard is a truthiness check and needs no trim. */}
+            {data.group.description && (
+              <p className="mt-1 line-clamp-2 break-words text-sm text-text-secondary">
+                <bdi>{data.group.description}</bdi>
+              </p>
+            )}
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
