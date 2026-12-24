@@ -23,6 +23,11 @@ vi.mock("@/i18n/navigation", () => ({
   Link: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a>,
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
 }));
+// #478 part 2: the settings modal now reads the toast provider for its success sentence, and these
+// cases render it without one. Mocked rather than wrapped, the same way the other modal harnesses do.
+vi.mock("@/hooks/use-toast", () => ({
+    useToast: () => ({ success: vi.fn(), error: vi.fn(), confirm: vi.fn() }),
+}));
 
 import { AddMemberModal } from "@/app/[locale]/dashboard/groups/[id]/_components/add-member-modal";
 import { SettingsModal } from "@/app/[locale]/dashboard/groups/[id]/_components/settings-modal";
@@ -122,6 +127,8 @@ describe("the group and membership surfaces carry no palette colour", () => {
         onDeleteConfirmTextChange={() => {}}
         deletingGroup={false}
         leavingGroup={false}
+        transferring={false}
+        onTransferOwnership={async () => null}
         onDeleteGroup={() => {}}
         onLeaveGroup={() => {}}
       />
