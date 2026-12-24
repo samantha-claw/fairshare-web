@@ -1,9 +1,9 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslations, useLocale } from "next-intl";
 import { formatMoney, toMinorUnitsOrNull } from "@/lib/money";
-import { motion, useSpring, useTransform, animate } from "framer-motion";
+import { motion, useReducedMotion, animate } from "framer-motion";
 import {
   Wallet,
   TrendingUp,
@@ -57,20 +57,49 @@ function AnimatedBalanceCard({
   locale,
 }: AnimatedBalanceCardProps) {
   const t = useTranslations("overviewTab");
-  const springValue = useSpring(0, { damping: 100, stiffness: 100 });
-  // #112: the animation runs on minor units and the integer is formatted, so the frame-by-frame
-  // value never becomes a float major amount the formatter has to round.
-  const displayValue = useTransform(springValue, (latest) => {
-    return formatMoney(Math.round(latest), currency, locale);
-  });
+  const target = Math.abs(amountMinor ?? 0);
+
+  // #616: the first painted value is the amount itself.
+  //
+  // This card used to start at zero and animate up, with a `useSpring` whose settle took about eight
+  // seconds on the deployed build however short the animation's own duration was. For those eight
+  // seconds the DOM held numbers that were never a real total, so a fast reader, a screen reader and
+  // any capture inside that window read one. The state starts at the amount, so there is nothing to
+  // climb from on mount.
+  const [shownMinor, setShownMinor] = useState(target);
+  const settledAt = useRef(target);
+  const reducedMotion = useReducedMotion();
 
   useEffect(() => {
-    const controls = animate(springValue, Math.abs(amountMinor ?? 0), {
-      duration: 2,
+    const from = settledAt.current;
+    settledAt.current = target;
+
+    // Mount, a change that does not move the value, and a person who asked for less motion all land
+    // on the final amount with no frames at all.
+    if (reducedMotion || from === target) {
+      setShownMinor(target);
+      return;
+    }
+
+    // #616: a change after mount may animate, but it is a short tween between two real values, and
+    // every value it passes through lies between them - never a third number on its way somewhere.
+    const controls = animate(from, target, {
+      duration: 0.3,
       ease: "easeOut",
+      onUpdate: (latest: number) => setShownMinor(Math.round(latest)),
+      onComplete: () => setShownMinor(target),
     });
     return () => controls.stop();
-  }, [amountMinor, springValue]);
+  }, [target, reducedMotion]);
+
+  // #616: with reduced motion the amount is rendered from the prop during the same pass, so the
+  // change is on screen in the render that carries it rather than one effect behind it. No frame runs
+  // on either path.
+  const displayMinor = reducedMotion ? target : shownMinor;
+
+  // #112: the animation runs on minor units and the integer is formatted, so no frame's value
+  // becomes a float major amount the formatter has to round.
+  const displayValue = formatMoney(displayMinor, currency, locale);
 
   const getAccentClasses = () => {
     if (accentColor === "positive") {
