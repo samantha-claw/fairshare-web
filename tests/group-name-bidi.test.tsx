@@ -807,3 +807,29 @@ describe("#596 one box: a pessimistic canvas no longer costs characters", () => 
     expect((cut.length - 1) * 10 + 40).toBeLessThanOrEqual(598);
   });
 });
+
+// #601: the three header buttons render an icon plus a `<span className="hidden sm:inline">` label, so
+// below 640px the label is not rendered at all and the only thing left is a `title`. That is not an
+// accessible name on touch and not the name every assistive technology exposes, so each button now
+// carries one explicitly. jsdom applies no breakpoints, so this asserts the name exists rather than
+// that it is the only thing left at 390 - the width was measured on the deployed page.
+describe("#601 every header button has a name of its own", () => {
+  it("names the share, settings and export buttons", () => {
+    const { container } = render(<GroupPage />);
+
+    const buttons = Array.from(container.querySelectorAll("header button"));
+    expect(buttons.length).toBeGreaterThanOrEqual(3);
+    for (const button of buttons) {
+      const name = button.getAttribute("aria-label");
+      expect(name, `button with title "${button.getAttribute("title")}" has no aria-label`).toBeTruthy();
+    }
+  });
+
+  it("does not name a button with an empty string", () => {
+    const { container } = render(<GroupPage />);
+
+    for (const button of Array.from(container.querySelectorAll("header button"))) {
+      expect(button.getAttribute("aria-label")?.trim()).not.toBe("");
+    }
+  });
+});
