@@ -106,7 +106,12 @@ export function SettingsModal({
   // isolate shape in catalogue strings for the same reason, but it does not reach here. What holds the
   // behaviour is the assertion in tests/settings-transfer-ownership.test.tsx that the rendered option
   // text contains the isolate. Do not delete it because a guard appears to cover this.
-  const optionLabel = (member: Member) =>
+  //
+  // #602: the picker and the confirm sentence read the same label. They used to differ - the handle
+  // where a member is chosen, only the name where the choice is committed - and a display name is not
+  // unique, so two members called the same thing produced the same irreversible sentence. One function
+  // is what stops the two drifting apart again.
+  const memberChoiceLabel = (member: Member) =>
     `${memberLabel(member)} (\u2066@${member.username}\u2069)`;
 
   const handleClose = () => {
@@ -241,7 +246,7 @@ export function SettingsModal({
                   <option value="">{t("transferPickPlaceholder")}</option>
                   {transferCandidates.map((member) => (
                     <option key={member.id} value={member.id}>
-                      {optionLabel(member)}
+                      {memberChoiceLabel(member)}
                     </option>
                   ))}
                 </select>
@@ -262,9 +267,13 @@ export function SettingsModal({
                     <p className="mb-3 text-xs text-text-secondary">
                       {/* #475: the name is a run inside a sentence, not an element of its own, so it
                           takes FSI/PDI (U+2068/U+2069) rather than `<bdi>`. LRI would force a Latin
-                          name left-to-right and an Arabic one too, moving the wrong one's punctuation. */}
+                          name left-to-right and an Arabic one too, moving the wrong one's punctuation.
+                          #602: the outer isolate starts on the display name and closes after the whole
+                          label, and the handle keeps its own LRI/PDI nested inside - isolates nest, so
+                          the handle stays left-to-right while the name still resolves by its own first
+                          strong character. */}
                       {t("transferConfirm", {
-                        name: `\u2068${memberLabel(transferTarget)}\u2069`,
+                        name: `\u2068${memberChoiceLabel(transferTarget)}\u2069`,
                       })}
                     </p>
                     <div className="flex gap-2">
