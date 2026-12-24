@@ -21,11 +21,13 @@
 -- trade is worth revisiting.
 --
 -- THE BOUND LIVES HERE, NOT ONLY IN THE FORM. `createGroupSchema` and the create form both stop at 500,
--- and `groups_description_length` (20261224120000) is the same 500 as a CHECK. A form is not an
+-- and `group_description_length` (20261224120000) is the same 500 as a CHECK. A form is not an
 -- enforcement point: the function is granted to `authenticated`, so a session can call it directly.
 -- The refusal carries the number, so a caller learns the rule from the refusal rather than from a
--- document, and it uses the same SQLSTATE the CHECK would raise (23514) with the same message
--- `create_group` uses, so a caller that already handles the create refusal handles this one.
+-- document. It raises `23514`, the code the CHECK raises, and deliberately not the `P0001` that
+-- `create_group`'s plain `RAISE EXCEPTION` produces. `23514` is generic on this database and also
+-- covers ordinary CHECK violations, so a caller cannot match this refusal by SQLSTATE: the message is
+-- what a caller reads, and the UI half surfaces it rather than folding it into a generic failure.
 --
 -- THE LOCK, AND WHAT IT IS FOR. `FOR UPDATE` on the group row serializes two concurrent updates of the
 -- same group. It is not precautionary: without it, both callers can read the same `from` value and
@@ -49,7 +51,7 @@ CREATE OR REPLACE FUNCTION public.update_group_description(_group_id uuid, _desc
 AS $function$
 DECLARE
   -- The one number, in one place, and it is the same 500 as `create_group`, `createGroupSchema` and
-  -- the `groups_description_length` CHECK. Changing it is a four-place change and this is one of them.
+  -- the `group_description_length` CHECK. Changing it is a four-place change and this is one of them.
   c_description_max CONSTANT integer := 500;
   v_uid         uuid := auth.uid();
   v_description text := nullif(btrim(coalesce(_description, '')), '');
