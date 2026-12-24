@@ -105,6 +105,7 @@ vi.mock("@/hooks/group", () => {
 
 import GroupPage from "@/app/[locale]/dashboard/groups/[id]/page";
 import { truncateToWidth } from "@/app/[locale]/dashboard/groups/[id]/_components/truncated-run";
+import { firstStrongDirection } from "@/lib/text-direction";
 import { SettingsModal } from "@/app/[locale]/dashboard/groups/[id]/_components/settings-modal";
 
 const read = (path: string) => readFileSync(resolve(process.cwd(), path), "utf8");
@@ -132,7 +133,12 @@ const modalProps = {
   onLeaveGroup: () => {},
 };
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  // Every case that sets a name or a description resets it, so the mock's group does not leak.
+  h.name = undefined;
+  h.description = undefined;
+});
 
 describe("#475 a group name keeps its own direction inside the Arabic UI", () => {
   it("renders the header name inside a bdi", () => {
@@ -220,10 +226,9 @@ describe("#474 the group description renders in the header", () => {
 
     const paragraph = container.querySelectorAll("header p")[1];
     expect(paragraph?.querySelector("bdi")?.textContent).toBe(DESCRIPTION);
-    // #587: unlike the heading, this paragraph sets `dir="auto"`, so a Latin description clamps with
-    // its ellipsis after the last visible word instead of before the first one. The alignment moves
-    // with it, which is the accepted cost.
-    expect(paragraph?.getAttribute("dir")).toBe("auto");
+    // #593: the direction is set explicitly from the text's first strong character rather than left
+    // to `dir="auto"`, which cannot see through the `<bdi>` inside it.
+    expect(paragraph?.getAttribute("dir")).toBe("ltr");
   });
 
   it("clamps to two lines so a long description cannot push the header down", () => {
@@ -470,5 +475,152 @@ describe("#590 the cut fits the rendered box, not just the canvas measurement", 
       // And it is still a prefix of the name, so the start survives.
       expect(NAME_LONG.startsWith(cut.slice(0, -1))).toBe(true);
     });
+  });
+});
+
+// #593: `dir="auto"` on the description paragraph could not see through its own `<bdi>` - a bdi
+// carries its own auto directionality - so it fell back to LTR and every native Arabic description
+// rendered left-aligned on the Arabic page. The direction is now computed from the first strong
+// character. jsdom has no bidi engine, so what these assert is the attribute the layout is given; the
+// right-edge geometry is measured in a browser.
+describe("#593 the description takes its direction from its own text", () => {
+  const ARABIC = "ملاحظات التخطيط الربعي لرحلة الفريق: يُتابع السفر والإقامة والوجبات المشتركة هنا.";
+
+  afterEach(() => {
+    h.description = undefined;
+  });
+
+  it("sets rtl for a native Arabic description", () => {
+    h.description = ARABIC;
+    const { container } = render(<GroupPage />);
+
+    const paragraph = container.querySelectorAll("header p")[1];
+    expect(paragraph?.getAttribute("dir")).toBe("rtl");
+    // Never `auto`: that is the value that fell back to LTR and put the text on the left.
+    expect(paragraph?.getAttribute("dir")).not.toBe("auto");
+  });
+
+  it("sets ltr for a Latin description", () => {
+    h.description = "[E2E] dinner club 23 Dec";
+    const { container } = render(<GroupPage />);
+
+    expect(container.querySelectorAll("header p")[1]?.getAttribute("dir")).toBe("ltr");
+  });
+
+  it("leaves a description with no strong character to inherit the page", () => {
+    h.description = "2026 · 12 · 25";
+    const { container } = render(<GroupPage />);
+
+    expect(container.querySelectorAll("header p")[1]?.getAttribute("dir")).toBeNull();
+  });
+
+  it("reads the first strong character, not the first character", () => {
+    h.description = "123 — " + ARABIC;
+    const { container } = render(<GroupPage />);
+
+    expect(container.querySelectorAll("header p")[1]?.getAttribute("dir")).toBe("rtl");
+  });
+});
+
+describe("#593 firstStrongDirection", () => {
+  it.each([
+    ["ملاحظات", "rtl"],
+    ["dinner club", "ltr"],
+    ["[Q1] offsite", "ltr"],
+    ["123 456", null],
+    ["", null],
+    ["— · —", null],
+  ])("%j resolves to %j", (text, expected) => {
+    expect(firstStrongDirection(text)).toBe(expected);
+  });
+
+  it("takes the first strong character even when neutrals lead", () => {
+    expect(firstStrongDirection("[E2E] عشاء")).toBe("ltr");
+    expect(firstStrongDirection("«عشاء» dinner")).toBe("rtl");
+  });
+});
+
+// #589: the font re-fit adds three paths and only the `fonts.ready` one was guarded. These cover the
+// other two, each proven by removing the mechanism it guards.
+describe("#589 the late-font and unmount paths of the re-fit", () => {
+  const install = (fonts: { ready: Promise<void>; listeners?: Record<string, () => void> }) => {
+    const width = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth");
+    Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, value: 200 });
+    const getContext = HTMLCanvasElement.prototype.getContext;
+    const state = { perCharacter: 14, measureCalls: 0 };
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (HTMLCanvasElement.prototype as any).getContext = () => ({
+      font: "",
+      measureText: (text: string) => {
+        state.measureCalls += 1;
+        return { width: text.length * state.perCharacter };
+      },
+    });
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const previousObserver = (globalThis as any).ResizeObserver;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (globalThis as any).ResizeObserver = class {
+      observe() {}
+      disconnect() {}
+    };
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const previousFonts = (document as any).fonts;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (document as any).fonts = {
+      ready: fonts.ready,
+      addEventListener: (type: string, handler: () => void) => {
+        if (fonts.listeners) fonts.listeners[type] = handler;
+      },
+      removeEventListener: () => {},
+    };
+    const restore = () => {
+      HTMLCanvasElement.prototype.getContext = getContext;
+      if (width) Object.defineProperty(HTMLElement.prototype, "clientWidth", width);
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (globalThis as any).ResizeObserver = previousObserver;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (document as any).fonts = previousFonts;
+    };
+    return { state, restore };
+  };
+
+  it("re-cuts when loadingdone fires, not only when fonts.ready resolves", async () => {
+    const listeners: Record<string, () => void> = {};
+    const { state, restore } = install({ ready: new Promise<void>(() => {}), listeners });
+    try {
+      const { container } = render(<GroupPage />);
+      const heading = container.querySelector("header h1 bdi");
+      expect(heading?.textContent).toBe("[E2E] UI chec…");
+
+      // The real font arrives and only `loadingdone` says so: a component that listens to `ready`
+      // alone keeps the fallback's cut.
+      state.perCharacter = 10;
+      await act(async () => {
+        listeners.loadingdone?.();
+      });
+
+      expect(heading?.textContent).toBe("[E2E] UI check 23 …");
+    } finally {
+      restore();
+    }
+  });
+
+  it("does not measure again after unmount", async () => {
+    const listeners: Record<string, () => void> = {};
+    const { state, restore } = install({ ready: new Promise<void>(() => {}), listeners });
+    try {
+      const view = render(<GroupPage />);
+      view.unmount();
+      const afterUnmount = state.measureCalls;
+
+      await act(async () => {
+        listeners.loadingdone?.();
+      });
+
+      // Nothing re-fitted into a dead tree, and nothing threw.
+      expect(state.measureCalls).toBe(afterUnmount);
+    } finally {
+      restore();
+    }
   });
 });

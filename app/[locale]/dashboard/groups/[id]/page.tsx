@@ -30,6 +30,7 @@ import {
 // ── Tab Components ─────────────────────────────────
 import { OverviewTab } from "./_components/overview-tab";
 import { TruncatedRun } from "./_components/truncated-run";
+import { firstStrongDirection } from "@/lib/text-direction";
 import { SettleTab } from "./_components/settle-tab";
 import { AnalysisTab } from "./_components/analysis-tab";
 import { MembersTab } from "./_components/members-tab";
@@ -213,8 +214,14 @@ export default function GroupDetailsPage() {
                 description carrying a bracket would reorder inside the Arabic page's RTL paragraph
                 (#475). Nothing renders when the group has none: `create_group` stores NULL rather
                 than an empty string, so the guard is a truthiness check and needs no trim. */}
+            {/* #593: the direction is computed from the description's own first strong character
+                rather than left to `dir="auto"`, which cannot see through the `<bdi>` below and falls
+                back to LTR - which put every native Arabic description left-aligned. */}
             {data.group.description && (
-              <p className="mt-1 line-clamp-2 break-words text-sm text-text-secondary" dir="auto">
+              <p
+                className="mt-1 line-clamp-2 break-words text-sm text-text-secondary"
+                dir={firstStrongDirection(data.group.description) ?? undefined}
+              >
                 <bdi>{data.group.description}</bdi>
               </p>
             )}

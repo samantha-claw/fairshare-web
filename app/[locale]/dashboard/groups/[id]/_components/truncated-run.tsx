@@ -66,7 +66,11 @@ export function TruncatedRun({ text, className }: TruncatedRunProps) {
     const fit = () => {
       const style = getComputedStyle(element);
       context.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
-      const budget = element.clientWidth - 1;
+      // #590 review: canvas measures text width while `clientWidth` includes padding, so the budget
+      // subtracts the padding as well as the pixel of slack. Without this the search would over-allow
+      // by exactly the padding if this heading ever gains any.
+      const budget =
+        element.clientWidth - parseFloat(style.paddingLeft || "0") - parseFloat(style.paddingRight || "0") - 1;
       let cut = truncateToWidth(text, budget, (candidate) => context.measureText(candidate).width);
       if (element.clientWidth === 0) {
         setShown(cut);
