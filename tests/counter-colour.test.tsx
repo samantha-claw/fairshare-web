@@ -168,7 +168,9 @@ describe("#297 no counter carries a warning colour", () => {
     // The name field and the description field, both reading past their limit.
     expect(found.map((c) => c.textContent?.trim())).toEqual(["81/80", "501/500"]);
     for (const theme of ["light", "dark"] as const) {
-      const expected = token(theme, "text-secondary");
+      // #553: the same element on the other page is tertiary, and this is the token it uses wherever it
+      // appears - see the profile case below, which asserts the same one.
+      const expected = token(theme, "text-tertiary");
       for (const counter of found) {
         expect(resolvedColour(counter.className, theme), `${theme} ${counter.textContent}`).toEqual(expected);
       }
@@ -187,6 +189,26 @@ describe("#297 no counter carries a warning colour", () => {
       for (const counter of found) {
         expect(resolvedColour(counter.className, theme), `${theme} ${counter.textContent}`).toEqual(expected);
       }
+    }
+  });
+
+  // #553: the two pages are two renderings of one element, so the assertion that matters is that they
+  // agree - not that each is internally consistent. Read both pages here and compare the colours.
+  it("renders the counter in the same colour on both pages, both themes", async () => {
+    const create = render(<CreateGroupPage />);
+    // The create page renders its skeleton until the session effect resolves.
+    await act(async () => { await Promise.resolve(); });
+    const createCounters = counters(create.container);
+    const profile = render(<ProfileEditPage />);
+    const profileCounters = counters(profile.container);
+
+    expect(createCounters.length).toBeGreaterThan(0);
+    expect(profileCounters.length).toBeGreaterThan(0);
+
+    for (const theme of ["light", "dark"] as const) {
+      const onCreate = resolvedColour(createCounters[0].className, theme);
+      const onProfile = resolvedColour(profileCounters[0].className, theme);
+      expect(onCreate, `${theme}: create vs profile counter colour`).toEqual(onProfile);
     }
   });
 });
