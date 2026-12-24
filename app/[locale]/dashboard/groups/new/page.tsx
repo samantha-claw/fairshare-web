@@ -432,13 +432,11 @@ export default function CreateGroupPage() {
                     {t('groups.groupNameLabel')}
                     <span className="text-text-secondary">*</span>
                   </span>
-                  <span
-                    className={`text-[10px] font-medium ${
-                      g.name.length > GROUP_NAME_MAX_LENGTH
-                        ? "text-text-danger"
-                        : "text-text-secondary"
-                    }`}
-                  >
+                  {/* #297: the counter has no warning colour. It compared `length > maxLength` under a
+                      `maxLength`, so the state could never fire from the keyboard, and the form's danger
+                      colour already means "this field is in error" - it comes with `aria-invalid` and a
+                      message under the field. Ruled: the count is information, so it stays plain. */}
+                  <span className="text-[10px] font-medium text-text-secondary">
                     {g.name.length}/{GROUP_NAME_MAX_LENGTH}
                   </span>
                 </label>
@@ -490,13 +488,8 @@ export default function CreateGroupPage() {
                   <span className="flex items-center gap-1.5 text-sm font-semibold text-text-primary">
                     {t('groups.descriptionLabel')}
                   </span>
-                  <span
-                    className={`text-[10px] font-medium ${
-                      g.description.length > 500
-                        ? "text-text-danger"
-                        : "text-text-secondary"
-                    }`}
-                  >
+                  {/* #297: same as the name counter above - no warning colour, for the same reason. */}
+                  <span className="text-[10px] font-medium text-text-secondary">
                     {g.description.length}/500
                   </span>
                 </label>

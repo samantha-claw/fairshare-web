@@ -75,10 +75,13 @@ describe("#41 the name field and its counter agree", () => {
     expect(span?.className).not.toContain("text-negative");
   });
 
-  it("warns only past the limit, which typing cannot reach because maxLength truncates", async () => {
-    // jsdom does not enforce maxLength, so this is the one way to see the warning state. In a browser
-    // the field stops at the limit, so the warning is unreachable by typing - it fires only if the
-    // value arrives from somewhere other than the keyboard.
+  it("keeps counting past the limit without changing colour, because typing cannot reach it", async () => {
+    // jsdom does not enforce maxLength, so this is the one way to get the value past the limit; in a
+    // browser the field stops at the limit and the state is unreachable by typing.
+    //
+    // #297 ruled that the counter carries no warning colour at all: the state it used to warn in could
+    // never fire, and this form's danger colour already means "this field is in error" - it comes with
+    // aria-invalid and a message under the field. The count stays honest, the colour stays plain.
     const container = await renderPage();
 
     await act(async () => {
@@ -89,6 +92,7 @@ describe("#41 the name field and its counter agree", () => {
 
     const span = counter(container);
     expect(span?.textContent?.trim()).toBe(`${GROUP_NAME_MAX_LENGTH + 1}/${GROUP_NAME_MAX_LENGTH}`);
-    expect(span?.className).toContain("text-text-danger");
+    expect(span?.className).toContain("text-text-secondary");
+    expect(span?.className).not.toContain("text-text-danger");
   });
 });
