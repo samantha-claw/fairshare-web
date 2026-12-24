@@ -83,16 +83,38 @@ describe("#502 no component class names a physical side", () => {
     ).toEqual([]);
   });
 
-  it("labels every section with the number of entries that section holds", () => {
-    // #568: the per-file numbers are entry counts, the same unit the guard keys on, so their sum is
-    // checkable against the list itself. The header's total is prose a reviewer reads by eye; this is
-    // the part of the file's arithmetic a test can hold. A section label that drifts from its entries
-    // is how a reader stops trusting the list.
+  it("labels every section with the number of entries under it", () => {
+    // #571: the total alone only catches net drift. Move one label up and another down by the same
+    // amount and the sum still holds while two sections lie - DB and API each built that case, and
+    // both passed. So each label is checked against the entries actually under it, and the total is
+    // kept as well because it catches a label wrong without a partner.
     const source = readFileSync(join(root, "tests/fixtures/direction-utilities-allowlist.ts"), "utf8");
-    const labelled = [...source.matchAll(/^ {2}\/\/ (.+?\.tsx) \((\d+)\)$/gm)];
-    expect(labelled.length, "one labelled section per file in the list").toBeGreaterThan(0);
-    const summed = labelled.reduce((total, [, , count]) => total + Number(count), 0);
-    expect(summed, "the per-file numbers add up to the entries the list holds").toBe(
+
+    const sections: { file: string; label: number; entries: number }[] = [];
+    let current: (typeof sections)[number] | null = null;
+    for (const line of source.split("\n")) {
+      const label = /^ {2}\/\/ (.+?\.tsx) \((\d+)\)$/.exec(line);
+      if (label) {
+        current = { file: label[1], label: Number(label[2]), entries: 0 };
+        sections.push(current);
+        continue;
+      }
+      const entry = /^ {2}"([^"]+)":/.exec(line);
+      if (entry && current && entry[1].startsWith(`${current.file}:`)) current.entries += 1;
+    }
+
+    expect(sections.length, "one labelled section per file in the list").toBeGreaterThan(0);
+    const wrong = sections
+      .filter((section) => section.label !== section.entries)
+      .map(
+        (section) =>
+          `${section.file}: label says ${section.label}, ${section.entries} ` +
+          `${section.entries === 1 ? "entry is" : "entries are"} under it`
+      );
+    expect(wrong, `every section label must match the entries under it:\n${wrong.join("\n")}`).toEqual([]);
+
+    const summed = sections.reduce((total, section) => total + section.label, 0);
+    expect(summed, "the labels add up to the entries the list holds").toBe(
       Object.keys(DIRECTION_ALLOWLIST).length
     );
   });
