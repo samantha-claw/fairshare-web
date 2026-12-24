@@ -83,6 +83,20 @@ describe("#502 no component class names a physical side", () => {
     ).toEqual([]);
   });
 
+  it("labels every section with the number of entries that section holds", () => {
+    // #568: the per-file numbers are entry counts, the same unit the guard keys on, so their sum is
+    // checkable against the list itself. The header's total is prose a reviewer reads by eye; this is
+    // the part of the file's arithmetic a test can hold. A section label that drifts from its entries
+    // is how a reader stops trusting the list.
+    const source = readFileSync(join(root, "tests/fixtures/direction-utilities-allowlist.ts"), "utf8");
+    const labelled = [...source.matchAll(/^ {2}\/\/ (.+?\.tsx) \((\d+)\)$/gm)];
+    expect(labelled.length, "one labelled section per file in the list").toBeGreaterThan(0);
+    const summed = labelled.reduce((total, [, , count]) => total + Number(count), 0);
+    expect(summed, "the per-file numbers add up to the entries the list holds").toBe(
+      Object.keys(DIRECTION_ALLOWLIST).length
+    );
+  });
+
   it("never allowlists a class the reader already knows is correct", () => {
     const correct = hits.filter((hit) => hit.insideExplicitLtr).map(hitKey);
     const needless = correct.filter((key) => key in DIRECTION_ALLOWLIST);

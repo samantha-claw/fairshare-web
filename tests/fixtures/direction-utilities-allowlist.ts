@@ -5,7 +5,7 @@
 // list looking current. Each key names the file and the exact class, so the same class copied into a
 // new file still fails the guard rather than inheriting an entry.
 //
-// Why a baseline at all: 76 entries covering 101 occurrences across 33 user-visible files is a rendered-RTL verification
+// Why a baseline at all: 76 entries across 33 user-visible files is a rendered-RTL verification
 // job per screen, which is [UI]'s to do, not something to bundle into the PR that introduces the
 // reader. A guard that fails on everything already in the tree gets switched off instead of fixed.
 export const DIRECTION_ALLOWLIST: Record<string, string> = {
