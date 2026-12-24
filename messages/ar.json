@@ -552,7 +552,18 @@
     "transferToDeletedAccount": "تم حذف حساب هذا العضو، لذا لا يمكن نقل الملكية إليه.",
     "transferToNonMember": "هذا الشخص ليس عضواً نشطاً في هذه المجموعة.",
     "transferNoSuchGroup": "لم تعد هذه المجموعة موجودة.",
-    "transferFailed": "تعذّر نقل الملكية. حاول مرة أخرى."
+    "transferFailed": "تعذّر نقل الملكية. حاول مرة أخرى.",
+    "transferTitle": "نقل الملكية",
+    "transferHelp": "سلّم هذه المجموعة إلى عضو آخر. يحصل المالك الجديد على صلاحيات المالك، بما فيها حذف المجموعة، وتبقى أنت عضواً فيها.",
+    "transferPickLabel": "المالك الجديد",
+    "transferPickPlaceholder": "اختر عضواً",
+    "transferNoCandidates": "لا يوجد عضو نشط آخر لنقل الملكية إليه. أضف شخصاً إلى المجموعة أولاً.",
+    "transferConfirm": "اجعل {name} مالكاً لهذه المجموعة؟ ستفقد صلاحيات المالك وتبقى في المجموعة كعضو.",
+    "transferAction": "نقل الملكية",
+    "transferConfirmButton": "نعم، انقل الملكية",
+    "transferCancel": "إلغاء",
+    "transferring": "جارٍ نقل الملكية…",
+    "transferDone": "نُقلت الملكية إلى {name}."
   },
   "groupActivity": {
     "title": "نشاط المجموعة",

@@ -43,6 +43,11 @@ vi.mock("@/lib/supabase/client", () => ({
 // The page's own data layer, replaced with one group whose name carries a bracket. Every field the
 // page reads is present, so the header renders for the same reason it renders in the app.
 const h = vi.hoisted(() => ({ description: undefined as string | null | undefined, name: undefined as string | undefined }));
+// #478 part 2: the settings modal now reads the toast provider for its success sentence, and these
+// cases render it without one. Mocked rather than wrapped, the same way the other modal harnesses do.
+vi.mock("@/hooks/use-toast", () => ({
+    useToast: () => ({ success: vi.fn(), error: vi.fn(), confirm: vi.fn() }),
+}));
 
 vi.mock("@/hooks/group", () => {
   const noop = () => {};
@@ -129,6 +134,8 @@ const modalProps = {
   onDeleteConfirmTextChange: () => {},
   deletingGroup: false,
   leavingGroup: false,
+  transferring: false,
+  onTransferOwnership: async () => null,
   onDeleteGroup: () => {},
   onLeaveGroup: () => {},
 };

@@ -552,7 +552,18 @@
     "transferToDeletedAccount": "That member's account has been deleted, so ownership cannot be transferred to them.",
     "transferToNonMember": "That person is not an active member of this group.",
     "transferNoSuchGroup": "This group no longer exists.",
-    "transferFailed": "Ownership could not be transferred. Please try again."
+    "transferFailed": "Ownership could not be transferred. Please try again.",
+    "transferTitle": "Transfer ownership",
+    "transferHelp": "Hand this group to another member. The new owner gets the owner's controls, including deleting the group; you stay in it as a member.",
+    "transferPickLabel": "New owner",
+    "transferPickPlaceholder": "Choose a member",
+    "transferNoCandidates": "There is no other active member to transfer ownership to. Add someone to the group first.",
+    "transferConfirm": "Make {name} the owner of this group? You will lose the owner's controls and stay in the group as a member.",
+    "transferAction": "Transfer ownership",
+    "transferConfirmButton": "Yes, transfer ownership",
+    "transferCancel": "Cancel",
+    "transferring": "Transferring\u2026",
+    "transferDone": "Ownership transferred to {name}."
   },
   "groupActivity": {
     "title": "Group activity",

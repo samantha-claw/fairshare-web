@@ -433,6 +433,10 @@ export default function GroupDetailsPage() {
         deleteError={settingsCtl.deleteError}
         leavingGroup={settingsCtl.leavingGroup}
         leaveError={settingsCtl.leaveError}
+        transferring={settingsCtl.transferring}
+        transferError={settingsCtl.transferError}
+        onTransferOwnership={settingsCtl.handleTransferOwnership}
+        onTransferred={data.refetch}
         onDeleteGroup={settingsCtl.handleDeleteGroup}
         onLeaveGroup={settingsCtl.handleLeaveGroup}
         onCurrencyChanged={data.refetch}
