@@ -69,9 +69,14 @@ const METRIC_PROPERTIES = [
 function createMeasurer(): HTMLElement {
   const measurer = document.createElement("bdi");
   measurer.setAttribute(MEASURER_ATTRIBUTE, "");
+  // #612: `position: fixed` at the origin, not `absolute` at `left: -9999px`. Off to the left is
+  // outside the document's scrollable area in an LTR page, but in an RTL one it adds that distance to
+  // `documentElement.scrollWidth` - measured at 11279 against a 1280 viewport on the Arabic page, so
+  // every Arabic heading made the whole page scrollable sideways. A fixed element is out of flow and
+  // contributes nothing to the document's scrollable area in either direction.
   Object.assign(measurer.style, {
-    position: "absolute",
-    left: "-9999px",
+    position: "fixed",
+    left: "0",
     top: "0",
     visibility: "hidden",
     pointerEvents: "none",
