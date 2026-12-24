@@ -197,8 +197,14 @@ describe("#536 every direction decision in the report comes from the same answer
     expect(alignItemsValues("ar")).toContain("flex-start");
   });
 
-  it("drops the category emoji in rtl and keeps it in ltr", () => {
+  it("drops the category emoji under both answers", () => {
+    // #536 asked this cell the same direction question as the rest of the report, and it answered by
+    // dropping the emoji for rtl only. #540 then showed the emoji is unprintable in either direction:
+    // the page font is Helvetica, which has no glyph for it, so the LTR document printed the surrogate
+    // halves as stray Latin characters over every chip label. The chip now carries its label alone, so
+    // the answer to the direction question no longer decides anything here - and the mock still runs,
+    // which is what makes this assert the absence under both answers rather than under one locale.
     expect(categoryBadgeHasEmoji("en")).toBe(false);
-    expect(categoryBadgeHasEmoji("ar")).toBe(true);
+    expect(categoryBadgeHasEmoji("ar")).toBe(false);
   });
 });
