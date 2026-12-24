@@ -18,13 +18,37 @@ import nextConfig from "../next.config.mjs";
 // not, and where an import would have passed unnoticed.
 const SCANNED_DIRS = ["app", "components", "hooks", "i18n", "lib", "providers", "contexts"];
 
+// Every way this app could adopt `next/image` carries the same thing: the quoted module specifier.
+// An ESM import or re-export, a CommonJS `require`, a bare `await import(...)`, `dynamic(() => import(...))`,
+// and a dynamic import carrying a webpack magic comment
+// (`await import(/* webpackChunkName: "image" */ "next/image")`) all contain `"next/image"`.
+//
+// #558: the guard used to match three call shapes and missed the dynamic ones - `await import` and
+// `dynamic(() => import(...))` both left this suite green, and so did the magic-comment form, which
+// is the documented way to name a lazy chunk and therefore the shape a code-split image component
+// actually takes. Matching the specifier instead of the call covers every shape that names the
+// module, including ones nobody has thought of; the third test below pins the shapes that have been
+// thought of, so the guard is documented as well as broad.
+//
+// The trade, stated so nobody has to rediscover it: a *quoted* specifier anywhere in a scanned
+// directory fails this test, including one inside a comment or a documentation string. A line that
+// merely mentions the module without quoting it does not fire. Nothing in those directories quotes it
+// today, and the failure names the file, so the cost is one reworded line - against a false negative
+// that would let the endpoint go live with a consumer, which is the thing this test exists to stop.
+//
+// Out of scope, deliberately: the escaped-slash form `"next\/image"`. It is the same specifier
+// written to evade a text scan, and closing it starts a parser arms race against someone who is
+// already trying not to be found. If that day comes the answer is a real resolver, not another
+// character class.
+const ADOPTION_PATTERNS = [/["'`]next\/image["'`]/];
+
 function sourceFiles(dir: string): string[] {
   const full = path.join(process.cwd(), dir);
   if (!fs.existsSync(full)) return [];
   return fs.readdirSync(full, { withFileTypes: true }).flatMap((entry) => {
     const relative = path.join(dir, entry.name);
     if (entry.isDirectory()) return sourceFiles(relative);
-    return /\.(ts|tsx|mjs|js)$/.test(entry.name) ? [relative] : [];
+    return /\.(ts|tsx|jsx|mjs|js)$/.test(entry.name) ? [relative] : [];
   });
 }
 
@@ -36,16 +60,41 @@ describe("#97 the image optimizer is off", () => {
   });
 
   it("nothing pulls in next/image, which is what makes the switch free", () => {
-    // Both ways this app could adopt it: an ESM import (`import Image from "next/image"`, also
-    // `export ... from`), and a CommonJS `require("next/image")`. Matched on the module specifier
-    // rather than on a particular binding, so the import can be renamed or destructured freely.
-    const patterns = [/from\s+["']next\/image["']/, /require\(\s*["']next\/image["']\s*\)/];
-
     const importers = SCANNED_DIRS.flatMap(sourceFiles).filter((file) => {
       const source = fs.readFileSync(path.join(process.cwd(), file), "utf8");
-      return patterns.some((pattern) => pattern.test(source));
+      return ADOPTION_PATTERNS.some((pattern) => pattern.test(source));
     });
 
     expect(importers).toEqual([]);
+  });
+
+  it("the patterns catch every adoption shape and nothing else", () => {
+    // #558: a guard is only a guard if the thing it forbids is provably caught, so each shape is
+    // asserted here as source text instead of relying on a probe file someone has to remember to
+    // plant. The negative lines are the ones a careless pattern would swallow: a relative import,
+    // a different package whose name starts the same way, and a relative dynamic import.
+    const adoption = [
+      'import Image from "next/image";',
+      "import { Image } from 'next/image';",
+      'export { default as Image } from "next/image";',
+      'const Image = require("next/image");',
+      'const m = await import("next/image");',
+      'const Image = dynamic(() => import("next/image"));',
+      'const m = await import(/* webpackChunkName: "image" */ "next/image");',
+      'const m = await import(`next/image`);',
+    ];
+    const notAdoption = [
+      'import img from "./image";',
+      'import { Image } from "next/image-lib";',
+      'const local = await import("./image");',
+      'import { Images } from "next/images";',
+    ];
+
+    for (const source of adoption) {
+      expect(ADOPTION_PATTERNS.some((pattern) => pattern.test(source)), source).toBe(true);
+    }
+    for (const source of notAdoption) {
+      expect(ADOPTION_PATTERNS.some((pattern) => pattern.test(source)), source).toBe(false);
+    }
   });
 });
