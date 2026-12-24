@@ -714,6 +714,30 @@ describe("#595 the fit measures outside React and costs a logarithmic number of 
   });
 });
 
+// #612: the measurer used to sit at `left: -9999px`. Off to the left is outside the document's
+// scrollable area in an LTR page, but in an RTL one it adds that distance to
+// `documentElement.scrollWidth`: the deployed measurement found the Arabic page 11279 wide against a
+// 1280 viewport, with four measurers on it, and 1280 again once they were removed. jsdom has no
+// layout, so what this pins is the position the measurer is given; the scrollable area itself is
+// measured in a browser.
+describe("#612 the measurer does not add to the document's scrollable area", () => {
+  it("positions the measurer fixed at the origin", () => {
+    const layout = installMeasureLayout({ clientWidth: 598, perChar: () => 10 });
+    try {
+      render(<GroupPage />);
+      const measurer = document.querySelector(`[${MEASURER_ATTRIBUTE}]`) as HTMLElement | null;
+
+      expect(measurer).toBeTruthy();
+      expect(measurer?.style.position).toBe("fixed");
+      expect(measurer?.style.left).toBe("0px");
+      expect(measurer?.style.top).toBe("0px");
+      expect(measurer?.style.visibility).toBe("hidden");
+    } finally {
+      layout.restore();
+    }
+  });
+});
+
 // #601: the three header buttons render an icon plus a `<span className="hidden sm:inline">` label, so
 // below 640px the label is not rendered at all and the only thing left is a `title`. That is not an
 // accessible name on touch and not the name every assistive technology exposes, so each button now
