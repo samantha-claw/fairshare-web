@@ -168,6 +168,10 @@ export function MembersTab({
               </Link>
 
               {/* Remove Button (Owner only) */}
+              {/* #567: the wrapper and the menu below it both name the inline end. The menu is
+                  positioned against this wrapper, not the card, so fixing only one of the two moves
+                  the bug: the wrapper alone leaves the menu hanging off the card's outer edge, and
+                  the menu alone pins it to a wrapper that is still on the physical right. */}
               {isOwner && !isGroupOwner && (
                 <div className="absolute top-2 end-2 z-10">
                   <button
