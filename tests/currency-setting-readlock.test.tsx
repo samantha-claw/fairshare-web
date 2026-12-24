@@ -153,3 +153,67 @@ describe("#471 a handler-initiated read is guarded by the component's own flag",
         expect(h.setterCalls.slice(before)).toContain("open");
     });
 });
+
+// #582: the read's guard covered the write but not the notify. A change accepted, then unmounted
+// before the follow-up lock read resolved, still called `onChanged` - the page re-read a group from a
+// control that was no longer on screen. Wasted today, because the page outlives the control in every
+// path it is used from; a write into a torn-down tree the day it does not.
+describe("#582 the notify is inside the same guard as the read", () => {
+    it("does not notify the page when the follow-up read resolves after unmount", async () => {
+        let releaseLockRead: (value: { data: unknown; error: unknown }) => void = () => {};
+        const deferred = new Promise<{ data: unknown; error: unknown }>((resolve) => {
+            releaseLockRead = resolve;
+        });
+
+        let lockReads = 0;
+        h.rpc.mockImplementation(async (name: string) => {
+            if (name === "group_currency_locked") {
+                lockReads += 1;
+                return lockReads === 1 ? { data: false, error: null } : deferred;
+            }
+            return { data: null, error: null };
+        });
+
+        const view = render(<CurrencySetting groupId="g1" currency="USD" onChanged={h.changed} />);
+        const select = screen.getByLabelText("currencyTitle") as HTMLSelectElement;
+        await waitFor(() => expect(select.disabled).toBe(false));
+
+        select.value = "EGP";
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+
+        await waitFor(() =>
+            expect(h.rpc).toHaveBeenCalledWith("change_group_currency", { _group_id: "g1", _currency: "EGP" })
+        );
+        await waitFor(() => expect(lockReads).toBe(2));
+
+        view.unmount();
+        releaseLockRead({ data: true, error: null });
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        await new Promise((resolve) => setTimeout(resolve, 0));
+
+        // The read really did resolve after the unmount, so the notify had a chance to fire.
+        expect(lockReads).toBe(2);
+        expect(h.changed).not.toHaveBeenCalled();
+    });
+
+    it("still notifies when the same read resolves while the component is mounted", async () => {
+        // The control: the assertion above must not be passing because the notify never fires at all.
+        let lockReads = 0;
+        h.rpc.mockImplementation(async (name: string) => {
+            if (name === "group_currency_locked") {
+                lockReads += 1;
+                return { data: false, error: null };
+            }
+            return { data: null, error: null };
+        });
+
+        render(<CurrencySetting groupId="g1" currency="USD" onChanged={h.changed} />);
+        const select = screen.getByLabelText("currencyTitle") as HTMLSelectElement;
+        await waitFor(() => expect(select.disabled).toBe(false));
+
+        select.value = "EGP";
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+
+        await waitFor(() => expect(h.changed).toHaveBeenCalledTimes(1));
+    });
+});
