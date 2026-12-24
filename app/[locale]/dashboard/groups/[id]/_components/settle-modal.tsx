@@ -110,7 +110,7 @@ export function SettleModal({
                 step="0.01"
                 min="0.01"
                 placeholder="0.00"
-                className="w-full rounded-xl border border-border p-3 ps-14 font-mono text-lg focus:border-text-secondary focus:outline-none focus:ring-1 focus:ring-text-secondary"
+                className="w-full rounded-xl border border-border py-3 pe-3 ps-14 font-mono text-lg focus:border-text-secondary focus:outline-none focus:ring-1 focus:ring-text-secondary"
                 value={settleAmount}
                 onChange={(e) => onAmountChange(e.target.value)}
               />

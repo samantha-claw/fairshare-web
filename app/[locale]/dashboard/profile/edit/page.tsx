@@ -92,7 +92,7 @@ function InputField({
       </label>
 
       <div className="relative">
-        <div className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2">
+        <div className="pointer-events-none absolute start-4 top-1/2 -translate-y-1/2">
           <Icon
             className={`h-4 w-4 ${
               error ? "text-rose-700 dark:text-rose-400" : "text-text-tertiary"
@@ -112,7 +112,7 @@ function InputField({
           disabled={disabled}
           aria-invalid={error ? "true" : undefined}
           aria-describedby={error ? `${fieldName}-error` : undefined}
-          className={`block w-full rounded-2xl border bg-surface-2/50 py-3 pl-11 pr-4 text-sm text-text-primary placeholder-gray-400 transition-all duration-200 focus:bg-surface focus:outline-none focus:ring-2 disabled:cursor-not-allowed disabled:opacity-50 ${
+          className={`block w-full rounded-2xl border bg-surface-2/50 py-3 ps-11 pe-4 text-sm text-text-primary placeholder-gray-400 transition-all duration-200 focus:bg-surface focus:outline-none focus:ring-2 disabled:cursor-not-allowed disabled:opacity-50 ${
             error
               ? "border-rose-300 focus:border-rose-400 focus:ring-negative"
               : "border-border focus:border-text-secondary focus:ring-text-secondary"
@@ -176,7 +176,7 @@ function TextAreaField({
       </label>
 
       <div className="relative">
-        <div className="pointer-events-none absolute left-4 top-3.5">
+        <div className="pointer-events-none absolute start-4 top-3.5">
           <Icon
             className={`h-4 w-4 ${
               error ? "text-rose-700 dark:text-rose-400" : "text-text-tertiary"
@@ -193,7 +193,7 @@ function TextAreaField({
           rows={3}
           aria-invalid={error ? "true" : undefined}
           aria-describedby={error ? `${fieldName}-error` : undefined}
-          className={`block w-full resize-none rounded-2xl border bg-surface-2/50 py-3 pl-11 pr-4 text-sm text-text-primary placeholder-gray-400 transition-all duration-200 focus:bg-surface focus:outline-none focus:ring-2 ${
+          className={`block w-full resize-none rounded-2xl border bg-surface-2/50 py-3 ps-11 pe-4 text-sm text-text-primary placeholder-gray-400 transition-all duration-200 focus:bg-surface focus:outline-none focus:ring-2 ${
             error
               ? "border-rose-300 focus:border-rose-400 focus:ring-negative"
               : "border-border focus:border-text-secondary focus:ring-text-secondary"
