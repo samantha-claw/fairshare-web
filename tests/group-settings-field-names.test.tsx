@@ -51,11 +51,19 @@ describe("#465 the delete-confirm field is named by its instruction", () => {
             />
         );
 
-        // The label carries the instruction, so that is what names the field.
-        const field = screen.getByLabelText("typeToConfirm:Riyadh") as HTMLInputElement;
+        // The label carries the instruction, so that is what names the field. Since #475 the name is
+        // wrapped in bidi isolates (U+2068/U+2069) so a group name keeps its own direction in the
+        // Arabic UI. The query stays exact, on the whole accessible name including those characters:
+        // one label element, no second label, because a control with a single `for` label takes that
+        // label's whole text as its name - a regex that skips over the end of the text would pass
+        // with anything appended after it.
+        const field = screen.getByLabelText("typeToConfirm:\u2068Riyadh\u2069") as HTMLInputElement;
         expect(field.id).toBe("group-delete-confirm");
-        expect(field.placeholder).toBe("Riyadh");
+        // #537: the placeholder carries the same bidi isolates as the label, so a Latin group name
+        // keeps its own direction there too - the isolates are the only addition to the bare name.
+        expect(field.placeholder).toBe("\u2068Riyadh\u2069");
         expect(field.labels?.length).toBe(1);
         expect(field.labels?.[0].textContent).toContain("typeToConfirm");
+        expect(field.labels?.[0].textContent).toBe("typeToConfirm:\u2068Riyadh\u2069");
     });
 });

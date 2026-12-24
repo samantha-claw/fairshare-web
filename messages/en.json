@@ -1100,6 +1100,7 @@
     "resetting": "Resetting\u2026",
     "copyLink": "Copy Link",
     "copied": "Copied!",
+    "copyFailed": "Couldn't copy. The link is shown above.",
     "downloadQr": "Download QR",
     "share": "Share"
   },
@@ -1178,6 +1179,7 @@
     "scanToView": "Scan to view {name}'s profile",
     "copyLink": "Copy Link",
     "copied": "Copied!",
+    "copyFailed": "Couldn't copy. The link is shown above.",
     "share": "Share",
     "shareTitle": "{name} on FairShare",
     "shareText": "Check out @{username}'s profile on FairShare"

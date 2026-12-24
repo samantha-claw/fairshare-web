@@ -56,12 +56,15 @@ describe("#141 a fresh request is not stale before the pending list loads", () =
   const index = new Map<string, string>();
 
   it("says nothing about a request while the pending list has not been read", () => {
-    expect(friendRequestAction({ type: "friend_request", params: sentEvent, actor_id: sender }, index, false)).toBeNull();
-    expect(friendRequestActions([], index, false).size).toBe(0);
+    // #535: this is the plural's decision alone. The singular used to take the same flag and check
+    // it again, which made the argument it received a constant - the loop only runs once the list
+    // has been read. One owner, asserted where it lives.
+    const row = { id: "n-1", type: "friend_request", params: sentEvent, actor_id: sender };
+    expect(friendRequestActions([row], index, false).size).toBe(0);
   });
 
   it("still reports stale once the pending list has loaded empty", () => {
-    expect(friendRequestAction({ type: "friend_request", params: sentEvent, actor_id: sender }, index, true)).toEqual({
+    expect(friendRequestAction({ type: "friend_request", params: sentEvent, actor_id: sender }, index)).toEqual({
       kind: "stale",
     });
   });
@@ -110,6 +113,21 @@ describe("#141 only the newest notification per sender answers the request", () 
     );
     expect(actions.get("n-1")).toEqual({ kind: "stale" });
     expect(actions.get("n-2")).toEqual({ kind: "stale" });
+  });
+
+  it("does not let a newer notification of another type claim its sender", () => {
+    // The type guard in the claiming pass is what stops this. Without it the expense row claims the
+    // sender, and the request row below it - a row the user can still answer - reads stale.
+    const actions = friendRequestActions(
+      [
+        { id: "n-expense", type: "expense", actor_id: sender },
+        { id: "n-request", type: "friend_request", params: sentEvent, actor_id: sender },
+      ],
+      index,
+      true
+    );
+    expect(actions.has("n-expense")).toBe(false);
+    expect(actions.get("n-request")).toEqual({ kind: "respond", requestId: "req-2" });
   });
 });
 

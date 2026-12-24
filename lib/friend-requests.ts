@@ -49,20 +49,30 @@ export function friendRequestEvent(notification: { params?: unknown }): FriendRe
   return event === "friend_request_sent" || event === "friend_request_accepted" ? event : null;
 }
 
+/**
+ * The decision for one notification: respond with the request id, or stale when the sender has no
+ * pending row.
+ *
+ * Precondition, and it is not enforced here: `index` must come from a pending list that has been
+ * read. An index built before the refetch resolves a live request to `stale`, which prints "request
+ * no longer pending" under a request the user can still answer. `friendRequestActions` guarantees
+ * this today - it returns an empty map before it reads a row - and this function stopped taking the
+ * `requestsLoaded` flag when it became a constant there (#535). A new direct caller has to carry
+ * that precondition itself.
+ */
 export function friendRequestAction(
   notification: { type: string; actor_id: string | null; params?: unknown },
-  index: ReadonlyMap<string, string>,
-  requestsLoaded = true
+  index: ReadonlyMap<string, string>
 ): FriendRequestAction | null {
   if (notification.type !== "friend_request") return null;
   // #493 — an accepted notification is an outcome, not a request to answer, and a row with no event
   // cannot be told apart from one. Neither gets a button: the first would offer Accept and Decline
   // under a sentence saying the request was already accepted, and the second would guess.
   if (friendRequestEvent(notification) !== "friend_request_sent") return null;
-  // #141 — an empty index means "not loaded yet" as well as "no pending rows". Until the pending
-  // list has actually been read, the card must not claim the request is gone: a live request can
-  // put its notification on screen a beat before the refetch that adds it to the index.
-  if (!requestsLoaded) return null;
+  // #535 — "not loaded yet" has one owner, and it is not this function. `friendRequestActions`
+  // returns an empty map before it reads a row, so the singular is only ever asked once the pending
+  // list has been read. It used to take a `requestsLoaded` flag and check it here as well, which
+  // read as though a caller might ask before the read, and left two guards to keep in step.
   const requestId = notification.actor_id ? index.get(notification.actor_id) : undefined;
   return requestId ? { kind: "respond", requestId } : { kind: "stale" };
 }
@@ -92,15 +102,23 @@ export function friendRequestActions(
 
   const claimed = new Set<string>();
   for (const notification of notifications) {
+    // Only friend-request rows take part in the claiming pass. The decision for every other type
+    // belongs to the singular, and a notification of another type must not claim its sender: an
+    // expense from the same person says nothing about whether their request can still be answered.
     if (notification.type !== "friend_request") continue;
     const sender = notification.actor_id;
-    const event = friendRequestEvent(notification);
 
-    // #493 — an accepted row, or one too old to carry an event, claims the sender without offering
-    // anything itself: whatever happened to that request, an older "sent" row must not offer buttons
-    // for it afterwards. It is resolved before the #141 check below, so it is never labelled stale -
-    // "request no longer pending" under a sentence saying the request was accepted is the defect.
-    if (event !== "friend_request_sent") {
+    // #509 — the decision itself is the singular's, which the unit tests drive. This loop owns only
+    // the part one row cannot know: whether a newer row has already spoken for this sender.
+    const decision = friendRequestAction(notification, index);
+
+    // #493 — null means "no entry": an accepted row, or one too old to carry an event. Each still
+    // claims its sender, and neither is labelled stale - "request no longer pending" under a
+    // sentence saying the request was accepted is the defect. This has to run before the #141 check
+    // below: an accepted row whose sender a newer row already claimed would otherwise read as stale
+    // and print exactly that. A pending list that has not been read never reaches here, because the
+    // early return above owns that case (#535).
+    if (decision === null) {
       if (sender) claimed.add(sender);
       continue;
     }
@@ -110,9 +128,7 @@ export function friendRequestActions(
       continue;
     }
     if (sender) claimed.add(sender);
-
-    const requestId = sender ? index.get(sender) : undefined;
-    actions.set(notification.id, requestId ? { kind: "respond", requestId } : { kind: "stale" });
+    actions.set(notification.id, decision);
   }
   return actions;
 }
