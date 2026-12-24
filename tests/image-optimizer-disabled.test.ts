@@ -30,11 +30,17 @@ const SCANNED_DIRS = ["app", "components", "hooks", "i18n", "lib", "providers", 
 // module, including ones nobody has thought of; the third test below pins the shapes that have been
 // thought of, so the guard is documented as well as broad.
 //
-// The trade, stated so nobody has to rediscover it: a comment or a string in a scanned directory
-// that merely mentions the specifier also fails this test. Nothing in those directories mentions it
+// The trade, stated so nobody has to rediscover it: a *quoted* specifier anywhere in a scanned
+// directory fails this test, including one inside a comment or a documentation string. A line that
+// merely mentions the module without quoting it does not fire. Nothing in those directories quotes it
 // today, and the failure names the file, so the cost is one reworded line - against a false negative
 // that would let the endpoint go live with a consumer, which is the thing this test exists to stop.
-const ADOPTION_PATTERNS = [/["']next\/image["']/];
+//
+// Out of scope, deliberately: the escaped-slash form `"next\/image"`. It is the same specifier
+// written to evade a text scan, and closing it starts a parser arms race against someone who is
+// already trying not to be found. If that day comes the answer is a real resolver, not another
+// character class.
+const ADOPTION_PATTERNS = [/["'`]next\/image["'`]/];
 
 function sourceFiles(dir: string): string[] {
   const full = path.join(process.cwd(), dir);
@@ -42,7 +48,7 @@ function sourceFiles(dir: string): string[] {
   return fs.readdirSync(full, { withFileTypes: true }).flatMap((entry) => {
     const relative = path.join(dir, entry.name);
     if (entry.isDirectory()) return sourceFiles(relative);
-    return /\.(ts|tsx|mjs|js)$/.test(entry.name) ? [relative] : [];
+    return /\.(ts|tsx|jsx|mjs|js)$/.test(entry.name) ? [relative] : [];
   });
 }
 
@@ -75,6 +81,7 @@ describe("#97 the image optimizer is off", () => {
       'const m = await import("next/image");',
       'const Image = dynamic(() => import("next/image"));',
       'const m = await import(/* webpackChunkName: "image" */ "next/image");',
+      'const m = await import(`next/image`);',
     ];
     const notAdoption = [
       'import img from "./image";',
