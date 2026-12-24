@@ -39,14 +39,30 @@ BEGIN
 END $$;
 
 -- Write one column and report what happened: 'ok', or the SQLSTATE the write raised.
+--
+-- #555 review: the row count is asserted, not assumed. A missing fixture row makes the UPDATE match
+-- nothing, raise nothing and return 'ok', so an "is accepted" assertion would stay green with no row
+-- touched - the exact way a guard proves nothing. The UPDATE runs inside its own block so a refusal
+-- still returns its SQLSTATE, and the row-count check sits outside that handler so it raises rather
+-- than being swallowed by it.
 CREATE FUNCTION pg_temp.set_field(p_id uuid, p_field text, p_value text) RETURNS text
 LANGUAGE plpgsql AS $$
+DECLARE
+  v_rows integer;
 BEGIN
-  EXECUTE format('UPDATE public.profiles SET %I = $1 WHERE id = $2', p_field)
-    USING p_value, p_id;
+  BEGIN
+    EXECUTE format('UPDATE public.profiles SET %I = $1 WHERE id = $2', p_field)
+      USING p_value, p_id;
+  EXCEPTION WHEN others THEN
+    RETURN SQLSTATE;
+  END;
+
+  GET DIAGNOSTICS v_rows = ROW_COUNT;
+  IF v_rows <> 1 THEN
+    RAISE EXCEPTION 'FAILED: writing % on % touched % row(s), not 1 - the fixture row is missing, so this assertion would prove nothing', p_field, p_id, v_rows;
+  END IF;
+
   RETURN 'ok';
-EXCEPTION WHEN others THEN
-  RETURN SQLSTATE;
 END $$;
 
 CREATE FUNCTION pg_temp.uid(p_n integer) RETURNS uuid
