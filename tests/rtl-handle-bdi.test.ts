@@ -27,10 +27,90 @@ function tsxFiles(dir: string): string[] {
   return out;
 }
 
+/**
+ * The source with its comments blanked, newlines kept so every line number still matches the file.
+ *
+ * #626 review: these scans read source text and the tag walker parses it, so a commented-out tag
+ * corrupts the stack in both directions - an opening tag inside a block comment opens an element that
+ * never closes, and a `// <span>` closes one that was never opened. Each produced a verdict about a
+ * tag the file does not have. Strings and template literals are stepped over rather than blanked,
+ * because `"https://"` is not a comment and `{"<div>"}` is not a tag.
+ */
+function stripComments(source: string): string {
+  const out = source.split("");
+  const blank = (at: number) => {
+    if (out[at] !== "\n") out[at] = " ";
+  };
+  const frames: { code: boolean; depth: number }[] = [{ code: true, depth: 0 }];
+  let i = 0;
+  while (i < source.length) {
+    const frame = frames[frames.length - 1];
+    const char = source[i];
+    if (frame.code) {
+      if (char === "/" && source[i + 1] === "/") {
+        while (i < source.length && source[i] !== "\n") blank(i++);
+        continue;
+      }
+      if (char === "/" && source[i + 1] === "*") {
+        blank(i++);
+        blank(i++);
+        while (i < source.length && !(source[i] === "*" && source[i + 1] === "/")) blank(i++);
+        if (i < source.length) {
+          blank(i++);
+          blank(i++);
+        }
+        continue;
+      }
+      if (char === '"' || char === "'") {
+        const quote = char;
+        i++;
+        while (i < source.length && source[i] !== quote) {
+          if (source[i] === "\\") i++;
+          i++;
+        }
+        i++;
+        continue;
+      }
+      if (char === "`") {
+        frames.push({ code: false, depth: 0 });
+        i++;
+        continue;
+      }
+      if (char === "{") frame.depth++;
+      if (char === "}") {
+        if (frame.depth === 0 && frames.length > 1) {
+          frames.pop();
+          i++;
+          continue;
+        }
+        frame.depth--;
+      }
+      i++;
+      continue;
+    }
+    if (char === "\\") {
+      i += 2;
+      continue;
+    }
+    if (char === "`") {
+      frames.pop();
+      i++;
+      continue;
+    }
+    if (char === "$" && source[i + 1] === "{") {
+      frames.push({ code: true, depth: 0 });
+      i += 2;
+      continue;
+    }
+    i++;
+  }
+  return out.join("");
+}
+
 /** Lines that render a handle, and are not a comment. */
 function handleLines(source: string): { line: number; text: string }[] {
   const found: { line: number; text: string }[] = [];
-  source.split("\n").forEach((text, index) => {
+  stripComments(source).split("\n").forEach((text, index) => {
     const trimmed = text.trim();
     if (trimmed.startsWith("//") || trimmed.startsWith("*")) return;
     if (!trimmed.includes("@{")) return;
@@ -60,7 +140,7 @@ type IconSite = { iconLine: number; containerStart: number; containerText: strin
  * `tests/rtl-at-sign-order.test.tsx` is what actually asserts the direction and the order.
  */
 function iconHandleSites(source: string): IconSite[] {
-  const lines = source.split("\n");
+  const lines = stripComments(source).split("\n");
   const sites: IconSite[] = [];
   lines.forEach((text, index) => {
     if (!text.includes("<AtSign")) return;
@@ -108,7 +188,7 @@ describe("every icon-based @handle sits in a row that is dir=ltr", () => {
         const lines = readFileSync(file, "utf8").split("\n");
         // The row's opening tag, from the line that carries `flex` down to the line before the icon.
         const opening = lines.slice(site.containerStart, site.iconLine - 1).join("\n");
-        return !opening.includes('dir="ltr"');
+        return !LTR_ATTR.test(opening);
       })
       .map(({ path, site }) => `${path}:${site.iconLine} ${site.containerText.slice(0, 80)}`);
     expect(offenders).toEqual([]);
@@ -221,7 +301,7 @@ function sourceFiles(dir: string): string[] {
 
 function sentenceHandleLines() {
   return SENTENCE_DIRS.flatMap((dir) => sourceFiles(join(ROOT, dir))).flatMap((file) =>
-    readFileSync(file, "utf8")
+    stripComments(readFileSync(file, "utf8"))
       .split("\n")
       .flatMap((text, index) => {
         const trimmed = text.trim();
@@ -281,7 +361,7 @@ type BoundHandle = { name: string; line: number; isolated: boolean };
  */
 function boundHandles(source: string): BoundHandle[] {
   const found: BoundHandle[] = [];
-  source.split("\n").forEach((text, index) => {
+  stripComments(source).split("\n").forEach((text, index) => {
     const trimmed = text.trim();
     if (trimmed.startsWith("//") || trimmed.startsWith("*")) return;
     BOUND_HANDLE.lastIndex = 0;
@@ -320,7 +400,7 @@ type PassedHandle = {
  */
 function callIsInsideBdiLtr(line: string, callIndex: number): boolean {
   const before = line.slice(0, callIndex);
-  return /<bdi[^>]*dir="ltr"[^>]*>\s*\{[^<]*$/.test(before);
+  return /<bdi[^>]*\bdir\s*=\s*["']ltr["'][^>]*>\s*\{[^<]*$/.test(before);
 }
 
 type ScanSource = { path: string; text: string };
@@ -543,6 +623,8 @@ const JSX_PROP_TEMPLATE = /[A-Za-z_$][\w$]*=\{\s*`[^`]*@\$\{[^}]*\}`[^}]*\}/g;
 const CONCAT_HANDLE = /(?:["']@["']\s*\+|\+\s*["']@["'])/;
 const ISOLATE_PRESENT = /(?:\u2066|\\u2066)/;
 const TAG = /<(\/?)([A-Za-z][\w.-]*)((?:[^>"']|"[^"]*"|'[^']*')*?)(\/?)>/g;
+/** `dir="ltr"` and `dir='ltr'` are the same attribute; a scan that reads only one spelling is half a rule. */
+const LTR_ATTR = /\bdir\s*=\s*["']ltr["']/;
 
 /** How far above a render an unclosed `dir="ltr"` element is still that render's container. */
 const LTR_LOOKBACK = 6;
@@ -573,7 +655,7 @@ function insideLtrElement(context: string): boolean {
       continue;
     }
     if (selfClosing) continue;
-    stack.push({ tag, ltr: /\bdir="ltr"/.test(attrs) });
+    stack.push({ tag, ltr: LTR_ATTR.test(attrs) });
   }
   return stack.some((entry) => entry.ltr);
 }
@@ -589,7 +671,7 @@ type TemplateSite = { path: string; line: number; text: string; why: string };
 function templateHandleOffenders(sources: ScanSource[]): TemplateSite[] {
   const out: TemplateSite[] = [];
   for (const { path, text: source } of sources) {
-    const lines = source.split("\n");
+    const lines = stripComments(source).split("\n");
     const bindings = boundHandles(source);
     lines.forEach((raw, index) => {
       const trimmed = raw.trim();
@@ -610,11 +692,15 @@ function templateHandleOffenders(sources: ScanSource[]): TemplateSite[] {
       const above = lines.slice(Math.max(0, index - LTR_LOOKBACK), index).join("\n");
       if (insideLtrElement(above + "\n" + text.slice(0, at))) return;
 
-      // A binding is rendered somewhere else, so its container is judged at the render site.
-      // A function whose body builds the template is not a bound handle value: `const F = (u) => `@${u}``
-      // is a render, and treating it as a binding would judge it by its call sites instead of its own
-      // line. `boundHandles` only asks whether the right-hand side contains a template, which is the
-      // right question for shapes 3 and 4 and the wrong one here.
+      // A binding is rendered somewhere else, so its container is judged at the render site. A
+      // function-valued binding never gets here: see `functionValued` on BoundHandle.
+      // #626 review, fix 3, and where it stops. The exemption is "this line carries an arrow", and it
+      // has to stay that wide: nothing at line level separates `(u) => `@${u}`` from
+      // `onClick={() => go()}`, so a line with any arrow is read as a render line and judged on its own
+      // contents. Narrowing it to "the arrow's body is the template" was the obvious reading and it is
+      // the wrong direction - the line then falls into the binding path below and is excused by one
+      // guarded call site, so `<button onClick={() => go()}>{`@${u}`}</button>` went green while the
+      // handle was unisolated. The probe below pins that, and it fails on the narrowed version.
       const binding = trimmed.includes("=>") ? undefined : bindings.find((b) => b.line === index + 1);
       if (binding) {
         const uses = lines
@@ -735,5 +821,102 @@ describe("#594 a template-literal handle rendered in this tree is isolated", () 
     const source = "export const F = (u: string) => <span>@{u}</span>;";
     const found = handleLines(source).filter((l) => !l.text.includes('<bdi dir="ltr">'));
     expect(found).toHaveLength(1);
+  });
+});
+
+// ── The three shapes #626 review found in the walker itself ─────────────────────────────────────
+// Each is a false verdict produced by reading the file as text: a comment parsed as a tag, one
+// spelling of an attribute read and the other not, and a line-level test for an arrow standing in for
+// a property of the binding. They are here as committed cases so reverting any of the three fixes
+// turns the suite red rather than passing quietly.
+describe("#626 the walker reads code rather than comments", () => {
+  const offenders = (sources: ScanSource[]) =>
+    templateHandleOffenders(sources).map((site) => `${site.path}:${site.line} ${site.why}`);
+
+  it("does not let a commented-out opening tag vouch for a render", () => {
+    const source = 'export const F = (u: string) => <p>{/* <div dir="ltr"> */}{`@${u}`}</p>;';
+    expect(offenders([{ path: "components/probe.tsx", text: source }])).toEqual([
+      "components/probe.tsx:1 template handle with no isolate and no open dir=ltr element",
+    ]);
+  });
+
+  it("does not let a commented-out closing tag unguard a render inside the element", () => {
+    const source = [
+      "const handle = `@${u}`;",
+      "export const F = (u: string) => (",
+      '  <div dir="ltr">',
+      "    {/* the close is written here in prose: </div> */}",
+      "    {handle}",
+      "  </div>",
+      ");",
+    ].join("\n");
+    expect(offenders([{ path: "components/probe.tsx", text: source }])).toEqual([]);
+  });
+
+  it("reads a line comment as a comment, not as a tag", () => {
+    const source = [
+      "const handle = `@${u}`;",
+      "export const F = (u: string) => (",
+      '  <div dir="ltr">',
+      "    // </div> closes it later",
+      "    {handle}",
+      "  </div>",
+      ");",
+    ].join("\n");
+    expect(offenders([{ path: "components/probe.tsx", text: source }])).toEqual([]);
+  });
+});
+
+describe("#626 dir='ltr' is the same attribute as dir=\"ltr\"", () => {
+  const templates = (sources: ScanSource[]) =>
+    templateHandleOffenders(sources).map((site) => `${site.path}:${site.line} ${site.why}`);
+  const passed = (sources: ScanSource[]) =>
+    offendingSites(passedHandleSites(sources)).map((site) => `${site.path}:${site.line}`);
+
+  it("accepts the single-quoted spelling on the element and on a bdi", () => {
+    const element = ["const handle = `@${u}`;", "export const F = (u: string) => <p dir='ltr'>{handle}</p>;"].join("\n");
+    const bdi = [
+      "const handle = `@${u}`;",
+      "export const F = (u: string, t: (k: string) => string) => <bdi dir='ltr'>{t(\"friends.x\", { name: handle })}</bdi>;",
+    ].join("\n");
+    expect(templates([{ path: "components/probe.tsx", text: element }])).toEqual([]);
+    expect(passed([{ path: "components/probe.tsx", text: bdi }])).toEqual([]);
+  });
+
+  it("still flags the double-quoted rtl element, so the attribute is read and not merely matched", () => {
+    const text = ["const handle = `@${u}`;", 'export const F = (u: string) => <p dir="rtl">{handle}</p>;'].join("\n");
+    expect(templates([{ path: "components/probe.tsx", text }])).toEqual([
+      "components/probe.tsx:1 bound as handle, rendered outside an open dir=ltr element",
+    ]);
+  });
+});
+
+describe("#626 a function-valued binding is a render, and a callback arrow cannot exempt a render", () => {
+  const offenders = (sources: ScanSource[]) =>
+    templateHandleOffenders(sources).map((site) => `${site.path}:${site.line} ${site.why}`);
+
+  it("flags a render on a callback-arrow line even when the function is also called somewhere guarded", () => {
+    const source = [
+      "export const F = (u: string) => <button onClick={() => go()}>{`@${u}`}</button>;",
+      'export const G = () => <p dir="ltr">{F("x")}</p>;',
+    ].join("\n");
+    expect(offenders([{ path: "components/probe.tsx", text: source }])).toEqual([
+      "components/probe.tsx:1 template handle with no isolate and no open dir=ltr element",
+    ]);
+  });
+
+  it("never excuses a function-valued binding by a guarded call site", () => {
+    const source = [
+      "const label = (u: string) => `@${u}`;",
+      'export const F = (u: string) => <p dir="ltr">{label(u)}</p>;',
+    ].join("\n");
+    const sites = offenders([{ path: "components/probe.tsx", text: source }]);
+    expect(sites).toHaveLength(1);
+    expect(sites[0]).toContain("components/probe.tsx:1");
+  });
+
+  it("still passes a value binding rendered inside an open dir=ltr element", () => {
+    const source = ["const handle = `@${u}`;", 'export const F = (u: string) => <p dir="ltr">{handle}</p>;'].join("\n");
+    expect(offenders([{ path: "components/probe.tsx", text: source }])).toEqual([]);
   });
 });
