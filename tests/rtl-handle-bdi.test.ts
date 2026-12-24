@@ -512,3 +512,142 @@ describe("the bound-handle rule reads a bdi wrapper, and every declaration on a 
     expect(offenders([{ path: "hooks/probe.ts", text }])).toEqual(["hooks/probe.ts:2"]);
   });
 });
+
+// ── Shape 5: a template-literal handle this tree renders itself ─────────────────────────────────
+// #594: shape 1 scans for the literal `@{`, so `@${u}` is invisible to it, and shapes 3 and 4 only
+// see a template handle when it reaches a translator call. A handle built in a template and rendered
+// as JSX was outside every rule: #591's picker line could lose its isolates and the sweep stayed
+// green, which is the hole this closes.
+//
+// WHAT THIS COVERS, and what it does not, because a source scan that overclaims is worse than one
+// that says where it stops:
+//   * covers a template handle rendered inline on its own line, and one bound to a name and rendered
+//     inside an element carrying `dir="ltr"` (the friend card's shape);
+//   * covers the translator forms through the same isolation test, so one rule now answers for all of
+//     them rather than three answering for none of this one;
+//   * does NOT cover a template handle passed as a JSX prop, `subtitle={`@${u}`}`. The consumer
+//     decides there and the consumer may isolate it in another file - `qr-share-modal.tsx` does
+//     exactly that, with `subtitle.startsWith("@") ? <bdi dir="ltr">{subtitle}</bdi> : subtitle`. A
+//     source scan cannot see through a prop, so this rule promises nothing about that spelling rather
+//     than flagging the one site that gets it right by delegating.
+const JSX_PROP_TEMPLATE = /[A-Za-z_$][\w$]*=\{\s*`[^`]*@\$\{[^}]*\}/;
+const LTR_OPEN = /<[A-Za-z][^>]*\bdir="ltr"/;
+
+/** How far above a render a `dir="ltr"` opening tag is still that render's container. */
+const LTR_LOOKBACK = 4;
+
+type TemplateSite = { path: string; line: number; text: string; why: string };
+
+function templateHandleOffenders(sources: ScanSource[]): TemplateSite[] {
+  const out: TemplateSite[] = [];
+  for (const { path, text: source } of sources) {
+    const lines = source.split("\n");
+    const bindings = boundHandles(source);
+    lines.forEach((text, index) => {
+      const trimmed = text.trim();
+      if (trimmed.startsWith("//") || trimmed.startsWith("*")) return;
+      if (!TEMPLATE_HANDLE.test(trimmed)) return;
+      if (JSX_PROP_TEMPLATE.test(trimmed)) return;
+      if (ISOLATED_TEMPLATE.test(trimmed)) return;
+      if (LTR_OPEN.test(trimmed.slice(0, trimmed.search(TEMPLATE_HANDLE)))) return;
+
+      // A binding is rendered somewhere else, so its container is judged at the render site.
+      const binding = bindings.find((b) => b.line === index + 1);
+      if (binding) {
+        const uses = lines
+          .map((l, i) => ({ l: l.trim(), i }))
+          .filter(({ l, i }) => {
+            if (i === index) return false;
+            if (l.startsWith("//") || l.startsWith("*")) return false;
+            return new RegExp(`\\b${binding.name}\\b`).test(l);
+          });
+        // At least one render, not every mention: a binding is also mentioned in its own conditionals
+        // (`{handle ? (`), and demanding that every one of those sit in a container would flag correct
+        // code. The rule this keeps is the one that matters - the handle is rendered somewhere inside a
+        // `dir="ltr"` element - and the limitation is stated rather than hidden: a file with one guarded
+        // render and one unguarded one passes this rule, and the DOM test is what catches that.
+        const guarded = uses.some(({ i }) => {
+          for (let back = i; back >= 0 && back >= i - LTR_LOOKBACK; back--) {
+            if (LTR_OPEN.test(lines[back])) return true;
+          }
+          return false;
+        });
+        if (guarded) return;
+        out.push({ path, line: index + 1, text: trimmed, why: `bound as ${binding.name}, rendered outside a dir=ltr element` });
+        return;
+      }
+
+      out.push({ path, line: index + 1, text: trimmed, why: "template handle with no isolate and no dir=ltr container" });
+    });
+  }
+  return out;
+}
+
+function templateHandlesUnder(rootDir: string, dirs: string[]) {
+  return templateHandleOffenders(
+    dirs.flatMap((dir) => sourceFiles(join(rootDir, dir))).map((file) => ({
+      path: relative(rootDir, file),
+      text: readFileSync(file, "utf8"),
+    }))
+  );
+}
+
+describe("#594 a template-literal handle rendered in this tree is isolated", () => {
+  it("finds no unisolated template handle in the tree today", () => {
+    const offenders = templateHandlesUnder(ROOT, SENTENCE_DIRS).map(
+      (site) => `${site.path}:${site.line} ${site.why}`
+    );
+    expect(offenders).toEqual([]);
+  });
+
+  it("fails when the picker's isolates are removed, which is the regression #594 names", () => {
+    const source = [
+      "const memberChoiceLabel = (m: { username: string }) =>",
+      "  `Sam (@${m.username})`;",
+      "export const F = (m: { username: string }) => <option>{memberChoiceLabel(m)}</option>;",
+    ].join("\n");
+    expect(templateHandleOffenders([{ path: "components/probe.tsx", text: source }])).toEqual([
+      {
+        path: "components/probe.tsx",
+        line: 2,
+        text: "`Sam (@${m.username})`;",
+        why: "template handle with no isolate and no dir=ltr container",
+      },
+    ]);
+  });
+
+  it("passes the same line once the isolates are back", () => {
+    const source = [
+      "const memberChoiceLabel = (m: { username: string }) =>",
+      "  `Sam (\\u2066@${m.username}\\u2069)`;",
+      "export const F = (m: { username: string }) => <option>{memberChoiceLabel(m)}</option>;",
+    ].join("\n");
+    expect(templateHandleOffenders([{ path: "components/probe.tsx", text: source }])).toEqual([]);
+  });
+
+  it("fails when a bound handle's render loses its dir=ltr container", () => {
+    const withLtr = [
+      "const handle = `@${u}`;",
+      'export const F = (u: string) => <p dir="ltr">{handle}</p>;',
+    ].join("\n");
+    const withoutLtr = [
+      "const handle = `@${u}`;",
+      "export const F = (u: string) => <p>{handle}</p>;",
+    ].join("\n");
+    expect(templateHandleOffenders([{ path: "components/probe.tsx", text: withLtr }])).toEqual([]);
+    expect(templateHandleOffenders([{ path: "components/probe.tsx", text: withoutLtr }])).toHaveLength(1);
+  });
+
+  it("leaves a handle passed as a prop alone, and says why in the rule rather than in a comment here", () => {
+    const source = [
+      'export const F = (u: string) => <Modal subtitle={`@${u}`} />;',
+    ].join("\n");
+    expect(templateHandleOffenders([{ path: "components/probe.tsx", text: source }])).toEqual([]);
+  });
+
+  it("still fails on the literal @{ form, so the new coverage did not replace the old", () => {
+    const source = "export const F = (u: string) => <span>@{u}</span>;";
+    const offenders = handleLines(source).filter((l) => !l.text.includes('<bdi dir="ltr">'));
+    expect(offenders).toHaveLength(1);
+  });
+});
