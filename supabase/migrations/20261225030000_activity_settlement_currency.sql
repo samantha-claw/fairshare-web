@@ -77,15 +77,19 @@
 -- corrected here, because arithmetic that does not add up is the fastest way to make a reader distrust
 -- the parts that are right. Columns: exact + unrecoverable + no `settlement_id` = total.
 --
---   group                  owner          exact  gone  no id  total
---   سفلة جيبوبهم مقدودة      wadabdalla        34    12     23     69
---   Home test              mustafa           14    14     13     41
---   متبقي ايجار             home              18     0      9     27
---   hi                     mustafa            8     4      6     18
---   بف                     simon_1            6     6      6     18
---   كسم الزعفران            ahmed20            2     0      1      3
+--   group     owner      exact  gone  no id  total
+--   group 1   account A     34    12     23     69
+--   group 2   account B     14    14     13     41
+--   group 3   account C     18     0      9     27
+--   group 4   account B      8     4      6     18
+--   group 5   account D      6     6      6     18
+--   group 6   account E      2     0      1      3
 --   ------------------------------------------------------------------
 --   five accounts                            82    36     58    176
+--
+-- The accounts and groups are labelled A-E and 1-6 on purpose: the counts are the record. The handles
+-- and group names are other people's data, they were never needed to describe this backfill, and they
+-- must not be restored.
 --
 -- So 118 addressable (82 + 36), 58 not, 176 in total - which is the same 176 the paragraph above
 -- divides into 82 stamped and 94 left.
