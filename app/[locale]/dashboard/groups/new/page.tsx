@@ -384,7 +384,12 @@ export default function CreateGroupPage() {
     <div className="min-h-screen bg-surface-2">
       <div className="mx-auto max-w-2xl px-4 py-6 sm:px-6 sm:py-8">
         {/* ── Main Form Card ───────────────────────── */}
-        <div className="relative overflow-hidden rounded-3xl border border-border bg-surface shadow-sm">
+        {/* #648: `overflow-clip`, not `overflow-hidden`. Both clip the decorative circles, but
+            `hidden` leaves the card a scroll container - scrollWidth 702 against clientWidth 622 at
+            1280 - so the browser scrolls it into view when a field inside gets focus and the card
+            slides 80px sideways. `clip` clips without creating a scroll container, which is the whole
+            difference here; the circles and the rounded corners look the same. */}
+        <div className="relative overflow-clip rounded-3xl border border-border bg-surface shadow-sm">
           <div className="absolute -end-20 -top-20 h-56 w-56 rounded-full bg-gradient-to-br from-surface-2/50 to-border/30 blur-3xl" />
           <div className="absolute -bottom-16 -start-16 h-40 w-40 rounded-full bg-gradient-to-tr from-surface-2/30 to-border/20 blur-2xl" />
 
