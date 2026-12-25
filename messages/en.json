@@ -230,6 +230,7 @@
     "youOwe": "You owe"
   },
   "common": {
+    "viewAll": "View all",
     "appName": "FairShare",
     "loading": "Loading\u2026",
     "cancel": "Cancel",
@@ -1006,6 +1007,56 @@
     "pendingLabel": "Pending",
     "cancelRequest": "Cancel request"
   },
+  "activity": {
+      "title": "Activity",
+      "count": "{count, plural, =0 {No entries} =1 {1 entry} other {# entries}}",
+      "filterLabel": "Filter activity",
+      "filter": {
+        "all": "All",
+        "expenses": "Expenses",
+        "settlements": "Settlements",
+        "group": "Group"
+      },
+      "loading": "Loading activity…",
+      "failed": "Activity could not be loaded.",
+      "retry": "Try again",
+      "emptyTitle": "No activity yet",
+      "emptyBody": "Expenses, settlements and group changes will appear here.",
+      "loadMore": "Load more",
+      "today": "Today",
+      "yesterday": "Yesterday",
+      "justNow": "just now",
+      "minutesAgo": "{minutes}m ago",
+      "hoursAgo": "{hours}h ago",
+      "daysAgo": "{days}d ago",
+      "tag": {
+        "expense": "Expense",
+        "settlement": "Settlement",
+        "group": "Group"
+      },
+      "step": {
+        "recorded": "recorded",
+        "initiated": "requested",
+        "approved": "approved",
+        "rejected": "rejected",
+        "cancelled": "cancelled"
+      },
+      "action": {
+        "expenseAdded": "Expense added",
+        "expenseDeleted": "Expense deleted",
+        "settlementRecorded": "Settlement recorded",
+        "settlementInitiated": "Settlement requested",
+        "settlementApproved": "Settlement approved",
+        "settlementRejected": "Settlement rejected",
+        "settlementDeleted": "Settlement cancelled",
+        "memberAdded": "Member joined",
+        "memberRemoved": "Member left",
+        "groupCreated": "Group created",
+        "groupUpdated": "Group updated",
+        "ownershipTransferred": "Ownership transferred",
+        "fallback": "Group activity"
+      }
+  },
   "profile": {
     "title": "Profile",
     "editProfile": "Edit Profile",
@@ -1213,6 +1264,7 @@
     "shareText": "Check out @{username}'s profile on FairShare"
   },
   "sidebar": {
+    "activity": "Activity",
     "dashboard": "Dashboard",
     "groups": "Groups",
     "friends": "Friends",

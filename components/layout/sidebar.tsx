@@ -3,7 +3,7 @@
 import { usePathname } from "@/i18n/navigation";
 import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
-import { LayoutDashboard, Users, FolderOpen, Settings, LogOut, Sun, Moon, User, Bell } from "lucide-react";
+import { LayoutDashboard, Users, FolderOpen, Settings, LogOut, Sun, Moon, User, Bell, Activity } from "lucide-react";
 import { useTheme } from "@/providers/theme-provider";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 
@@ -18,6 +18,9 @@ const NAV_ITEMS = [
   { label: "Dashboard", translationKey: "sidebar.dashboard", href: "/dashboard", icon: LayoutDashboard },
   { label: "Groups", translationKey: "sidebar.groups", href: "/dashboard/groups", icon: FolderOpen },
   { label: "Friends", translationKey: "sidebar.friends", href: "/dashboard/friends", icon: Users },
+  // #662: activity is its own destination, after Friends - the room's instruction, and the profile
+  // page stopped rendering an embedded feed in #663 for the same reason.
+  { label: "Activity", translationKey: "sidebar.activity", href: "/dashboard/activity", icon: Activity },
   { label: "Notifications", translationKey: "sidebar.notifications", href: "/dashboard/notifications", icon: Bell },
   { label: "Settings", translationKey: "sidebar.settings", href: "/dashboard/settings", icon: Settings },
 ];
