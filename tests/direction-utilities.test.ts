@@ -36,8 +36,17 @@ function sourceFiles(dir: string, found: string[] = []): string[] {
   return found;
 }
 
-// Every directory that can hold a component rendering under both locales.
-const sources: Source[] = ["app", "components"]
+// Every directory that can hold a class string: the components themselves, and the hooks, helpers and
+// types that build one for them. The list is walked rather than enumerated, so a file added anywhere
+// under these five roots is in scope on the day it lands - a hand-picked file list is how the original
+// defect survived a sweep. `scripts/`, `e2e/` and the test tree are out: they do not render.
+//
+// WHAT THIS READER CANNOT SEE, stated so the scope is not mistaken for completeness: it reads class
+// strings in a JSX `className`/`class` attribute and in a call to `cn`/`clsx`/`classNames`/`cx`/
+// `twMerge`/`cva`. A class built elsewhere and passed in as a bare constant - `const cls = "ml-2"` -
+// is invisible to it, which is one of the reasons the rendered capture in #528's checklist exists and
+// this check is not offered as a substitute for it.
+const sources: Source[] = ["app", "components", "hooks", "lib", "types"]
   .flatMap((dir) => sourceFiles(dir))
   .map((path) => ({ path, text: readFileSync(join(root, path), "utf8") }));
 
