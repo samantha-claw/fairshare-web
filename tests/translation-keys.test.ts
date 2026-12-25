@@ -90,6 +90,14 @@ describe("#494 every translation key the code asks for exists in both catalogues
     // `await getTranslations({ locale, namespace: "meta" })` and calls `t(key)` with a parameter, so
     // it was outside the walk and invisible rather than listed.
     //
+    // 22 -> 27 with #662's activity page, five computed keys, all of them maps rather than keys built
+    // at runtime for the sake of it: `ACTION_LABELS`, `STEP_LABELS` and `TAG_LABELS` in
+    // `activity-row.tsx` are literal catalogue keys indexed by an action or a category, `key as
+    // "justNow"` is the relative-time helper handing its own key to `t`, and `filter.${option}` is the
+    // four-segment strip. Every one of them is covered by `tests/activity-page.test.tsx`, which renders
+    // the page and reads the sentences back, so the indirection is tested even though this scan cannot
+    // resolve it - the same trade the #478 entry below records.
+    //
     // 21 -> 22 with #478 part 1: `hooks/group/use-group-settings.ts` maps
     // `transfer_group_ownership`'s raised message to a `groupSettings` key
     // (`tSettings(transferRefusalKey(transferFailure.message))`). The key is computed on purpose -
@@ -101,7 +109,7 @@ describe("#494 every translation key the code asks for exists in both catalogues
         .concat(scan.skipped.map(({ file, line, reason }) => `  ${file}:${line} ${reason}`))
         .join("\n")
     );
-    expect(scan.skipped.length).toBe(22);
+    expect(scan.skipped.length).toBe(27);
     expect(scan.skipped.every(({ reason }) => reason.length > 0)).toBe(true);
   });
 });

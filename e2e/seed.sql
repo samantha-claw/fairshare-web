@@ -21,28 +21,23 @@ insert into public."activity_log" (id, group_id, user_id, action, metadata, crea
    'ownership_transferred', '{}'::jsonb, now() - interval '26 hours')
 on conflict (id) do nothing;
 
--- #666's two hard cases, for the seeded stack: a settlement whose two steps must collapse into one
--- row carrying the latest step and its time, and a group with more activity rows than one page.
+-- #666's two hard cases, for the seeded stack.
 insert into public."groups" (id, name, owner_id, currency) values
   ('22222222-2222-4222-8222-22222222222a', 'Settlement group', :'uid'::uuid, 'USD'),
   ('22222222-2222-4222-8222-22222222222b', 'Many rows group', :'uid'::uuid, 'USD')
 on conflict (id) do nothing;
-
 insert into public."group_members" (group_id, user_id, role) values
   ('22222222-2222-4222-8222-22222222222a', :'uid'::uuid, 'owner'),
   ('22222222-2222-4222-8222-22222222222b', :'uid'::uuid, 'owner')
 on conflict do nothing;
-
 insert into public."activity_log" (id, group_id, user_id, action, metadata, created_at) values
   ('55555555-5555-4555-8555-555555555551', '22222222-2222-4222-8222-22222222222a', :'uid'::uuid,
    'settlement_recorded', '{"amount":40,"currency":"USD","settlement_id":"66666666-6666-4666-8666-666666666666"}'::jsonb, now() - interval '3 hours'),
   ('55555555-5555-4555-8555-555555555552', '22222222-2222-4222-8222-22222222222a', :'uid'::uuid,
    'settlement_initiated', '{"amount":40,"currency":"USD","settlement_id":"66666666-6666-4666-8666-666666666666"}'::jsonb, now() - interval '2 hours')
 on conflict (id) do nothing;
-
 insert into public."activity_log" (id, group_id, user_id, action, metadata, created_at)
-select
-  ('77777777-7777-4777-8777-7777777777' || lpad(n::text, 2, '0'))::uuid,
+select ('77777777-7777-4777-8777-7777777777' || lpad(n::text, 2, '0'))::uuid,
   '22222222-2222-4222-8222-22222222222b', :'uid'::uuid, 'expense_added',
   jsonb_build_object('expense_name', 'Paging row ' || lpad(n::text, 2, '0'), 'amount', n, 'currency', 'USD'),
   now() - interval '1 day' - (n || ' minutes')::interval
