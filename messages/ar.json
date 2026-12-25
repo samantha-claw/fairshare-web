@@ -591,9 +591,9 @@
     "settlementApproved": "تمت الموافقة على تسوية",
     "settlementRejected": "رُفضت تسوية",
     "settlementDeleted": "حُذفت تسوية",
-    "ownershipTransferred": "نقل {from} ملكية المجموعة إلى {to}",
-    "expenseAddedNamed": "أُضيف مصروف «{name}» بمبلغ {amount}",
-    "expenseDeletedNamed": "حُذف مصروف «{name}» بمبلغ {amount}",
+    "ownershipTransferred": "نقل <from>{fromName}</from> ملكية المجموعة إلى <to>{toName}</to>",
+    "expenseAddedNamed": "أُضيف مصروف «<expense>{name}</expense>» بمبلغ {amount}",
+    "expenseDeletedNamed": "حُذف مصروف «<expense>{name}</expense>» بمبلغ {amount}",
     "currencyChanged": "تغيّرت العملة من {from} إلى {to}",
     "descriptionChanged": "حُدِّث وصف المجموعة",
     "descriptionCleared": "أُفرغ وصف المجموعة"
