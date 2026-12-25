@@ -100,11 +100,22 @@ describe("#635 the description counter counts characters, not UTF-16 units", () 
     expect(counter.textContent?.trim()).toBe(`502/${GROUP_DESCRIPTION_MAX_LENGTH}`);
   });
 
-  it("leaves the field uncapped in UTF-16 units, which is what refused the 251st emoji", async () => {
-    const { field } = await renderForm();
-    // 500 UTF-16 units is 250 astral characters: the attribute stopped the field at half the length the
-    // function accepts, and no HTML attribute can count code points instead.
-    expect(field.getAttribute("maxLength")).toBeNull();
+  it("holds the worst legal value whole, and caps the field only far above it", async () => {
+    const { field, counter } = await renderForm();
+    const cap = Number(field.getAttribute("maxLength"));
+    // The worst legal value is 500 code points of astral text: 1000 UTF-16 units. An HTML `maxlength` is
+    // counted in units, so a cap at or below 1000 would refuse a legal value - which is what
+    // `maxLength={500}` did, at 250 astral characters. The attribute is a paste guard and has to sit
+    // far above the worst case; tightening it toward the bound reintroduces #635.
+    const worst = EMOJI.repeat(GROUP_DESCRIPTION_MAX_LENGTH);
+    expect(worst.length, "the worst case has to be 1000 UTF-16 units").toBe(1000);
+    expect(cap, "a cap at or below the worst case refuses a legal value").toBeGreaterThan(worst.length);
+    expect(cap).toBe(4000);
+
+    fireEvent.change(field, { target: { value: worst } });
+    expect([...field.value].length, "the field holds all 500 code points").toBe(GROUP_DESCRIPTION_MAX_LENGTH);
+    expect(counter.textContent?.trim()).toBe(`500/${GROUP_DESCRIPTION_MAX_LENGTH}`);
+    expect(accepts(worst), "the schema accepts the value the counter calls full").toBe(true);
   });
 });
 
