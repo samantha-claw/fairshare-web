@@ -84,7 +84,8 @@ describe("pasteGuard still bounds a runaway paste", () => {
 //
 //   * the lower end is 4x. `2x` is the floor and a guard sitting exactly there is already caught by the
 //     strict-margin case above; 4x is the smallest multiple that still leaves room to watch the count
-//     go past the limit rather than stopping at the last legal character.
+//     go past the limit rather than stopping at the last legal character. A multiple of 3 clears the
+//     floor and still lands under this end, which is the drift the floor alone cannot see.
 //   * the upper end is 16x. Past that the guard stops being a guard: a runaway paste is what it exists
 //     to cut, and at 20x the cut lands so far out that the field holds a string no bound in the app
 //     comes near.
@@ -114,16 +115,5 @@ describe("#647 the multiple is a range, not only a floor", () => {
         throw new Error(`pasteGuard(${bound}) = ${cap} is over ${MULTIPLE_HIGH}x the bound`);
       }
     }
-  });
-
-  it("catches a multiple that drifts up as well as one that drops toward the floor", () => {
-    // The two directions this property exists for, stated as the numbers they would produce, so a
-    // failure names which way the multiple moved rather than only that it did.
-    const bound = GROUP_DESCRIPTION_MAX_LENGTH;
-    expect(bound * 20, "20x is outside the range, and nothing caught it before #647").toBeGreaterThan(
-      bound * MULTIPLE_HIGH
-    );
-    expect(bound * 3, "3x clears the floor and is still outside the range").toBeGreaterThan(bound * 2);
-    expect(bound * 3).toBeLessThan(bound * MULTIPLE_LOW);
   });
 });
