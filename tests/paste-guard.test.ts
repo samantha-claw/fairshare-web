@@ -76,3 +76,44 @@ describe("pasteGuard still bounds a runaway paste", () => {
     expect(pasteGuard(PROFILE_BIO_MAX_LENGTH)).toBe(2000);
   });
 });
+
+// #647: the floor above is pinned; the multiple is not. Raising the multiple to 20 today fails one
+// case - the description field's expected 4000 - which is a value check, not a property, and a change
+// that happened to keep the call sites' numbers would not be caught at all. So the multiple gets a
+// documented range instead of being inferred from five call sites:
+//
+//   * the lower end is 4x. `2x` is the floor and a guard sitting exactly there is already caught by the
+//     strict-margin case above; 4x is the smallest multiple that still leaves room to watch the count
+//     go past the limit rather than stopping at the last legal character. A multiple of 3 clears the
+//     floor and still lands under this end, which is the drift the floor alone cannot see.
+//   * the upper end is 16x. Past that the guard stops being a guard: a runaway paste is what it exists
+//     to cut, and at 20x the cut lands so far out that the field holds a string no bound in the app
+//     comes near.
+//
+// Both ends are judgement calls, which is exactly why they are written down as a range with a reason
+// rather than left to be read off the call sites' expected values.
+const MULTIPLE_LOW = 4;
+const MULTIPLE_HIGH = 16;
+
+describe("#647 the multiple is a range, not only a floor", () => {
+  it.each(BOUNDS)("%s: the cap sits between 4x and 16x the bound", (_name, bound) => {
+    expect(pasteGuard(bound), `${_name}: below the documented multiple`).toBeGreaterThanOrEqual(
+      bound * MULTIPLE_LOW
+    );
+    expect(pasteGuard(bound), `${_name}: above the documented multiple`).toBeLessThanOrEqual(
+      bound * MULTIPLE_HIGH
+    );
+  });
+
+  it("holds the range for every bound from 1 to 2000, not only the ones in use", () => {
+    for (let bound = 1; bound <= 2000; bound++) {
+      const cap = pasteGuard(bound);
+      if (cap < bound * MULTIPLE_LOW) {
+        throw new Error(`pasteGuard(${bound}) = ${cap} is under ${MULTIPLE_LOW}x the bound`);
+      }
+      if (cap > bound * MULTIPLE_HIGH) {
+        throw new Error(`pasteGuard(${bound}) = ${cap} is over ${MULTIPLE_HIGH}x the bound`);
+      }
+    }
+  });
+});
