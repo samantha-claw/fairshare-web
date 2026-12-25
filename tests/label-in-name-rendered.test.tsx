@@ -103,17 +103,22 @@ describe("#609 each header button's visible label is inside its accessible name"
       </NextIntlClientProvider>
     );
 
-    const buttons = Array.from(container.querySelectorAll("header button[aria-label]"));
-    expect(buttons.length).toBe(2);
+    // The two buttons this guard exists for, named by the catalogue rather than by a pair list: the
+    // header renders child components with their own labelled buttons too, so the set is found by the
+    // accessible name it should have rather than by counting the buttons on the page.
+    const catalogue = (messages as { groupDetail?: Record<string, string> }).groupDetail ?? {};
+    const expected = [catalogue.shareTitle, catalogue.settingsTitle].filter(Boolean) as string[];
+    expect(expected.length).toBe(2);
 
-    const pairs = buttons.map((button) => ({
-      label: button.getAttribute("aria-label") ?? "",
-      visible: (button.querySelector("span")?.textContent ?? "").trim(),
-    }));
-
-    for (const pair of pairs) {
-      if (!pair.visible) continue;
-      expect(pair.label).toContain(pair.visible);
+    for (const ariaLabel of expected) {
+      const button = container.querySelector(`header button[aria-label="${ariaLabel}"]`);
+      // A missing button is a failure, not a skip: this case must not pass by finding nothing.
+      expect(button).not.toBeNull();
+      const visible = (button?.querySelector("span")?.textContent ?? "").trim();
+      // An empty span is a failure too: an icon-only header button is the #601 defect, so skipping it
+      // would let this case pass on exactly the bug it exists for.
+      expect(visible.length).toBeGreaterThan(0);
+      expect(ariaLabel).toContain(visible);
     }
   });
 });
