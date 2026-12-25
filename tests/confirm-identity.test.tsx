@@ -155,14 +155,6 @@ describe("#486 the settlement confirm names the row it is about to act on", () =
 });
 
 describe("#487 the expense delete confirm names the amount as well as the title", () => {
-  const expense = (id: string, amount: number) => ({
-    id,
-    name: "Dinner",
-    amount,
-    created_at: "2026-12-22T10:00:00Z",
-    paid_by: "u1",
-    profiles: { full_name: "Omar", username: "omar", display_name: "Omar", avatar_url: "" },
-  });
 
   it("tells two expenses with the same title apart by their amount", async () => {
     const { result } = renderHook(() => useGroupExpenses("g1", [], () => {}, "u1", "USD"));

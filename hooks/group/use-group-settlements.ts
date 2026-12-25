@@ -32,8 +32,12 @@ import type { Settlement } from "@/types/group";
 function settlementConfirmValues(settlement: Settlement, currency: string, locale: string) {
   const run = (value: string) => `\u2066${value}\u2069`;
   return {
-    from: run(`@${settlement.from_profile.username}`),
-    to: run(`@${settlement.to_profile.username}`),
+    // The markers are inline on the handle lines rather than applied by `run`, so the #594 sweep can
+    // see the isolation in the source. Behind a helper it cannot: the template it scans reads
+    // `@${...}` with no markers beside it, and the guard would report a handle that is in fact
+    // isolated. Same bytes at runtime, visible to the reader and to the scan.
+    from: `\u2066@${settlement.from_profile.username}\u2069`,
+    to: `\u2066@${settlement.to_profile.username}\u2069`,
     amount: run(formatStoredAmount(settlement.amount, currency, locale)),
   };
 }
