@@ -105,10 +105,13 @@ describe("#578 the description bound is the same number in the database and the 
 
   // #635: the field carried `maxLength={500}`, and an HTML maxlength is counted in UTF-16 code units -
   // 500 of them is 250 astral characters. So the browser refused text the function accepts, at the same
-  // point the counter beside it read 500/500. No attribute can count code points, so the cap is gone:
-  // the schema and the function are the limits, and the counter shows the same number as both.
-  it("does not cap the field in UTF-16 units", () => {
-    expect(descriptionFieldInForm()).not.toMatch(/maxLength=\{/);
+  // point the counter beside it read 500/500. No attribute can express a code-point bound, so the one on
+  // the field is a paste guard and has to stay above the worst case for a legal value: 500 code points
+  // is at most 1000 units, and anything at or below that would refuse a legal value again.
+  it("caps the field only far above the worst case for a legal value", () => {
+    const cap = descriptionFieldInForm().match(/maxLength=\{([^}]+)\}/);
+    expect(cap, "the field needs a paste guard").not.toBeNull();
+    expect(Number(cap![1])).toBeGreaterThanOrEqual(bound * 2);
   });
 
   it("uses a ceiling, not a strict inequality, so exactly 500 stays legal", () => {
