@@ -438,11 +438,14 @@ describe("#655 the description field carries the paste guard", () => {
         expect(cap).toBe(pasteGuard(GROUP_DESCRIPTION_MAX_LENGTH));
     });
 
-    it("still lets the bound itself through, and the counter still counts code points", () => {
+    // #658: the field's value is deliberately not asserted here. jsdom does not enforce `maxlength`, so
+    // that assertion passed with the cap, without it, and with a cap of 500 - it proved the value
+    // reached the field, not that the guard allowed it. The cap's properties are pinned by the cases
+    // above; what this case pins is the counter.
+    it("counts 500 astral code points as 500/500 in the field", () => {
         renderModal({ description: "" });
         const legal = "😀".repeat(500);
         fireEvent.change(field(), { target: { value: legal } });
-        expect(field().value).toBe(legal);
         expect(document.getElementById("group-description-edit-count")?.textContent?.trim()).toBe(
             "500/500"
         );
