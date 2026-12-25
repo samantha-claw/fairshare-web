@@ -60,14 +60,14 @@ export function FriendCard({ friend, onRemove }: FriendCardProps) {
 
       {/* Smooth Blur Overlay */}
       <div className="absolute inset-0 bg-gradient-to-t from-background/95 via-background/50 via-background/20 to-transparent" />
-      <div className="absolute bottom-0 left-0 right-0 h-2/3 bg-gradient-to-t from-background/90 via-background/40 to-transparent backdrop-blur-[1px]" />
+      <div className="absolute bottom-0 inset-x-0 h-2/3 bg-gradient-to-t from-background/90 via-background/40 to-transparent backdrop-blur-[1px]" />
 
       {/* Content */}
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.1, type: "spring", stiffness: 400, damping: 28 }}
-        className="absolute bottom-0 left-0 right-0 p-5 space-y-3"
+        className="absolute bottom-0 inset-x-0 p-5 space-y-3"
       >
         {/* Name and the handle that identifies the account. The check badge and the follower counts
             are gone: `Friend` carries no verification field, and the schema has no follow system at

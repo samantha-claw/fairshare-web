@@ -102,7 +102,7 @@ export function FeaturesSection() {
                 <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-surface-2 text-text-primary group-hover:bg-background transition-colors">
                   <feature.icon className="h-6 w-6" />
                 </div>
-                <Check className="absolute -top-1 -right-1 h-4 w-4 text-text-primary" />
+                <Check className="absolute -top-1 -end-1 h-4 w-4 text-text-primary" />
               </div>
 
               {/* Content */}
@@ -114,7 +114,7 @@ export function FeaturesSection() {
               </p>
 
               {/* Hover arrow */}
-              <div className="absolute bottom-6 right-6 opacity-0 group-hover:opacity-100 transition-opacity">
+              <div className="absolute bottom-6 end-6 opacity-0 group-hover:opacity-100 transition-opacity">
                 <ArrowRight className="h-4 w-4 text-text-tertiary rtl:rotate-180" />
               </div>
             </motion.div>

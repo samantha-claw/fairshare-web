@@ -105,7 +105,7 @@ export function ActivityTab({ allActivities, currency }: ActivityTabProps) {
                     </div>
                   </div>
 
-                  <div className="text-right shrink-0">
+                  <div className="text-end shrink-0">
                     <p
                       className={`text-lg font-bold ${
                         isSettleUp ? "text-positive" : "text-text-primary"

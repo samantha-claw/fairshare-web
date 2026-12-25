@@ -98,14 +98,14 @@ function SearchUserCard({
 
       {/* Smooth Blur Overlay */}
       <div className="absolute inset-0 bg-gradient-to-t from-background/95 via-background/50 via-background/20 to-transparent" />
-      <div className="absolute bottom-0 left-0 right-0 h-2/3 bg-gradient-to-t from-background/90 via-background/40 to-transparent backdrop-blur-[1px]" />
+      <div className="absolute bottom-0 inset-x-0 h-2/3 bg-gradient-to-t from-background/90 via-background/40 to-transparent backdrop-blur-[1px]" />
 
       {/* Content */}
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.1, type: "spring", stiffness: 400, damping: 28 }}
-        className="absolute bottom-0 left-0 right-0 p-5 space-y-3"
+        className="absolute bottom-0 inset-x-0 p-5 space-y-3"
       >
         {/* Name and Icon */}
         <div className="flex items-center gap-2">
@@ -245,7 +245,7 @@ export default function AddFriendsPage() {
           className="mb-8"
         >
           <div className="relative">
-            <Search className="absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-text-secondary" />
+            <Search className="absolute start-4 top-1/2 h-5 w-5 -translate-y-1/2 text-text-secondary" />
             <input
               type="text"
               value={f.searchTerm}
@@ -253,14 +253,14 @@ export default function AddFriendsPage() {
               placeholder={t("placeholder")}
               aria-label={t("searchUsers")}
               autoFocus
-              className="block w-full rounded-2xl border border-border bg-surface py-4 pl-12 pr-12 text-base text-text-primary placeholder:text-text-tertiary transition-all duration-200 focus:border-text-secondary focus:outline-none focus:ring-2 focus:ring-text-secondary"
+              className="block w-full rounded-2xl border border-border bg-surface py-4 ps-12 pe-12 text-base text-text-primary placeholder:text-text-tertiary transition-all duration-200 focus:border-text-secondary focus:outline-none focus:ring-2 focus:ring-text-secondary"
             />
             {hasQuery && (
               <button
                 type="button"
                 onClick={f.clearSearch}
                 aria-label={t("clearSearch")}
-                className="absolute right-4 top-1/2 -translate-y-1/2 rounded-full p-1.5 text-text-secondary transition-colors hover:bg-surface-2 hover:text-text-primary"
+                className="absolute end-4 top-1/2 -translate-y-1/2 rounded-full p-1.5 text-text-secondary transition-colors hover:bg-surface-2 hover:text-text-primary"
               >
                 <X className="h-5 w-5" />
               </button>

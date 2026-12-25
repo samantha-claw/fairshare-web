@@ -50,7 +50,7 @@ export function PricingSection() {
           className="relative rounded-3xl border border-border bg-surface p-8 sm:p-12 shadow-sm"
         >
           {/* Free badge */}
-          <div className="absolute -top-4 left-1/2 -translate-x-1/2">
+          <div className="absolute -top-4 start-1/2 -translate-x-1/2 rtl:translate-x-1/2">
             <div className="inline-flex items-center gap-2 rounded-full bg-text-primary px-4 py-1.5 text-sm font-medium text-surface">
               <Sparkles className="h-4 w-4" />
               {t("badge")}
