@@ -89,6 +89,23 @@ export const profileEditSchema = z.object({
  */
 export const GROUP_NAME_MAX_LENGTH = 80;
 
+/**
+ * #635: the one maximum for a group description, in characters - code points, which is the unit
+ * `char_length` counts in PostgreSQL. `group_description_length` (20261224120000), `create_group` and
+ * `update_group_description` all refuse above this number, so the schema and the create form's counter
+ * read it from here instead of each carrying a 500.
+ */
+export const GROUP_DESCRIPTION_MAX_LENGTH = 500;
+
+/**
+ * #635: counts characters the way the database does - code points - rather than UTF-16 code units.
+ * `"😀".length` is 2 while `char_length('😀')` is 1, so a count built on `.length` reports a limit at
+ * half the length for anything outside the basic plane: 250 emoji read as 500. `[...value]` iterates
+ * code points, which is the number `char_length` returns, so a count shown to the user cannot disagree
+ * with the function that will refuse or accept the save.
+ */
+export const countCharacters = (value: string): number => [...value].length;
+
 export const createGroupSchema = z.object({
   name: z
     .string()
@@ -104,7 +121,16 @@ export const createGroupSchema = z.object({
     ),
   description: z
     .string()
-    .max(500, "Description must be under 500 characters.")
+    // #635: the bound is code points, the same number the CHECK and both functions enforce. Zod 4's
+    // `.max` counts a string in code points (it only uses the UTF-16 count when that count is already
+    // inside the bound, where both measures give the same answer), so this agrees with `char_length`
+    // instead of counting an astral character twice the way `.length` does. That is zod's behaviour
+    // rather than the language's, so tests/group-description-counter.test.tsx pins it: an upgrade that
+    // went back to code units would fail there rather than silently halving the limit.
+    .max(
+      GROUP_DESCRIPTION_MAX_LENGTH,
+      `Description must be under ${GROUP_DESCRIPTION_MAX_LENGTH} characters.`
+    )
     .optional(),
   currency: z
     .string()
