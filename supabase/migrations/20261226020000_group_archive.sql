@@ -33,6 +33,15 @@
 --   4. `leave_group()`. Unchanged, so a member can still leave an archived group. Provisional: allowed,
 --      because the alternative strands people in a group they cannot exit.
 --
+-- WHICH WRITERS ARE NOT GUARDED, named rather than implied. Six functions on main write to `groups`,
+-- `expenses`, `settlements`, `group_members` or `group_invites` without an assertion:
+-- `create_group`, `create_new_group` and `add_creator_to_group_members` (all three create the group
+-- they write to, so there is nothing archived yet), `add_owner_to_group` (a trigger that runs in the
+-- same statement as create_group), `delete_my_account` (anonymises profiles and clears membership,
+-- friendships and notifications - it must work on an archived group, or a person could not leave) and
+-- `leave_group` (same reason, and the fourth provisional decision above). Every other writer is guarded
+-- in its body and backstopped by the trigger.
+--
 -- WHAT STILL WORKS ON AN ARCHIVED GROUP, on purpose: reading everything (group, balances, expenses,
 -- settlements, activity), `leave_group()`, and account deletion. Account deletion does not touch
 -- `expenses` or `settlements` - it anonymises `profiles` and clears `group_members`, `friendships` and
@@ -105,8 +114,12 @@ BEGIN
     RAISE EXCEPTION 'group id is required' USING ERRCODE = '22004';
   END IF;
 
-  -- By id alone, so "not there" and "not yours" answer the same way, and locked so two owners
-  -- confirming at once cannot both log an archive.
+  -- By id alone, and the two refusals are deliberately different: a missing id raises P0255, a group
+  -- that exists and is not the caller's raises 42501. That is an existence oracle in the narrow sense -
+  -- a caller learns whether an id they already hold is a real group - and it is the trade this file
+  -- makes so the owner who mistyped sees "not found" rather than "not yours". (An earlier draft of this
+  -- comment claimed the two answers were the same; they are not, and the comment was wrong.) Locked so
+  -- two owners confirming at once cannot both log an archive.
   SELECT owner_id, archived_at INTO v_owner_id, v_archived
   FROM public.groups WHERE id = _group_id
   FOR UPDATE;

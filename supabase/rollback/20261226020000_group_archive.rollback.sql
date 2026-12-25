@@ -11,7 +11,17 @@
 -- should be a deliberate act, not a routine one.
 --
 -- Order matters: the triggers first (they call assert_group_active), then the functions, then the
--- columns. `group_archived` stays in the enum - PostgreSQL cannot remove a value from an enum type,
+-- columns.
+--
+-- THE FOURTEEN WRITERS ARE HERE BECAUSE OF WHAT CALLS THEM, NOT WHAT THEY ARE. The first version of
+-- this file restored the four readers the migration replaced and dropped `assert_group_active`, and it
+-- applied clean - plpgsql resolves a function reference at execution, not at creation - leaving fourteen
+-- writers that call a function which no longer exists. The first expense, settlement, currency change,
+-- description edit, member add or remove, invite, join or transfer would have raised 42883 on a schema
+-- whose money writers all fail, which is worse than having no rollback at all. A definition capture
+-- tells you what exists; it does not tell you who depends on it. The question before a rollback ships
+-- is "what calls this", and `supabase/tests/group_archive_rollback.sql` now asks it by calling one
+-- writer of each kind after the rollback runs. `group_archived` stays in the enum - PostgreSQL cannot remove a value from an enum type,
 -- and an unused value is harmless; see the companion rollback note.
 
 DROP TRIGGER IF EXISTS trg_expenses_group_archived ON public.expenses;
@@ -383,6 +393,1068 @@ BEGIN
     'groups', v_groups,
     'recent_expenses', v_recent
   );
+END;
+$function$;
+
+-- The fourteen writers, restored verbatim from the same pre-migration capture. They are the callers
+-- of assert_group_active, and without them this rollback leaves the schema broken at execution time.
+CREATE OR REPLACE FUNCTION public.add_expense_custom_split(_group_id uuid, _name text, _amount numeric, _splits jsonb, _split_type text, _paid_by uuid, _category text DEFAULT 'other'::text)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$DECLARE
+  v_expense_id UUID;
+  v_current_user UUID;
+  v_paid_by_is_member BOOLEAN;
+  v_caller_is_member BOOLEAN;
+  v_split_total NUMERIC;
+BEGIN
+  v_current_user := auth.uid();
+
+  IF v_current_user IS NULL THEN
+    RAISE EXCEPTION 'Not authenticated';
+  END IF;
+
+  -- ✅ FIX 1: Verify the CALLER is a group member
+  SELECT EXISTS (
+    SELECT 1 FROM public.group_members
+    WHERE group_id = _group_id AND user_id = v_current_user AND left_at IS NULL
+) INTO v_caller_is_member;
+
+  IF NOT v_caller_is_member THEN
+    RAISE EXCEPTION 'You are not a member of this group';
+  END IF;
+
+  -- ✅ FIX 2: Verify _paid_by is ALSO a group member
+  SELECT EXISTS (
+    SELECT 1 FROM public.group_members
+    WHERE group_id = _group_id AND user_id = _paid_by AND left_at IS NULL
+) INTO v_paid_by_is_member;
+
+  IF NOT v_paid_by_is_member THEN
+    RAISE EXCEPTION 'The payer must be a member of this group';
+  END IF;
+
+  -- ✅ FIX 3: Validate amount is positive
+  IF _amount <= 0 THEN
+    RAISE EXCEPTION 'Expense amount must be positive';
+  END IF;
+
+  -- #35: exact, with no tolerance. The allocator hands whole minor units that sum to the amount,
+  -- so a gap here is a real cent going missing rather than arithmetic noise.
+  SELECT COALESCE(SUM((value->>'amount')::NUMERIC), 0)
+  FROM jsonb_array_elements(_splits)
+  INTO v_split_total;
+
+  IF v_split_total <> _amount THEN
+    RAISE EXCEPTION 'Split amounts must sum to the total expense amount. Got % expected %',
+      v_split_total, _amount;
+  END IF;
+
+
+  -- RFC #1: percentages, when carried, must total exactly 100.00. The 0.5-point allowance the app
+  -- used to apply is gone with the amount tolerance.
+  IF EXISTS (
+    SELECT 1 FROM jsonb_array_elements(_splits) s WHERE s.value ? 'percentage'
+  ) THEN
+    IF (SELECT COALESCE(SUM((value->>'percentage')::NUMERIC), 0)
+        FROM jsonb_array_elements(_splits)) <> 100 THEN
+      RAISE EXCEPTION 'Split percentages must total exactly 100, got %',
+        (SELECT COALESCE(SUM((value->>'percentage')::NUMERIC), 0)
+         FROM jsonb_array_elements(_splits));
+    END IF;
+  END IF;
+
+  -- ✅ FIX 5: Validate all split user_ids are group members
+  IF EXISTS (
+    SELECT 1
+    FROM jsonb_array_elements(_splits) s
+    WHERE NOT EXISTS (
+      SELECT 1 FROM public.group_members gm
+      WHERE gm.group_id = _group_id
+        AND gm.user_id = (s.value->>'user_id')::UUID
+        AND gm.left_at IS NULL
+)
+) THEN
+    RAISE EXCEPTION 'All split recipients must be group members';
+  END IF;
+
+  INSERT INTO public.expenses (group_id, paid_by, created_by, name, amount, split_type, category)
+  VALUES (_group_id, _paid_by, v_current_user, _name, _amount, _split_type::public.split_type, _category::public.expense_category)
+RETURNING id INTO v_expense_id;
+
+  INSERT INTO public.expense_splits (expense_id, user_id, amount, percentage, shares)
+  SELECT v_expense_id,
+         (value->>'user_id')::UUID,
+         (value->>'amount')::NUMERIC,
+         (value->>'percentage')::NUMERIC,
+         (value->>'shares')::INTEGER
+  FROM jsonb_array_elements(_splits);
+
+  RETURN v_expense_id;
+END;$function$;
+
+CREATE OR REPLACE FUNCTION public.edit_expense_custom_split(_expense_id uuid, _name text, _amount numeric, _paid_by uuid, _splits jsonb, _split_type text, _category text DEFAULT 'other'::text)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+DECLARE
+  v_current_user UUID;
+  v_group_id UUID;
+  v_created_by UUID;
+  v_paid_by_is_member BOOLEAN;
+  v_split_total NUMERIC;
+BEGIN
+  v_current_user := auth.uid();
+
+  IF v_current_user IS NULL THEN
+    RAISE EXCEPTION 'Not authenticated';
+  END IF;
+
+  -- Get expense info and verify it exists
+  SELECT e.created_by, e.group_id
+  INTO v_created_by, v_group_id
+  FROM public.expenses e
+  WHERE e.id = _expense_id;
+
+  IF v_group_id IS NULL THEN
+    RAISE EXCEPTION 'Expense not found';
+  END IF;
+
+  -- The caller must still be an active member (#90 review): a departed member could otherwise keep
+  -- editing an expense they created and move everyone else's balances from outside the group.
+  IF NOT EXISTS (
+    SELECT 1 FROM public.group_members
+    WHERE group_id = v_group_id AND user_id = v_current_user AND left_at IS NULL
+  ) THEN
+    RAISE EXCEPTION 'You are no longer a member of this group' USING ERRCODE = '42501';
+  END IF;
+
+  -- Only the creator or the group owner can edit
+  IF v_current_user != v_created_by AND NOT EXISTS (
+    SELECT 1 FROM public.groups
+    WHERE id = v_group_id AND owner_id = v_current_user
+  ) THEN
+    RAISE EXCEPTION 'You do not have permission to edit this expense';
+  END IF;
+
+  -- Verify _paid_by is a group member
+  SELECT EXISTS (
+    SELECT 1 FROM public.group_members
+    WHERE group_id = v_group_id AND user_id = _paid_by AND left_at IS NULL
+) INTO v_paid_by_is_member;
+
+  IF NOT v_paid_by_is_member THEN
+    RAISE EXCEPTION 'The payer must be a member of this group';
+  END IF;
+
+  -- Validate amount is positive
+  IF _amount <= 0 THEN
+    RAISE EXCEPTION 'Expense amount must be positive';
+  END IF;
+
+  -- #35: exact, with no tolerance. See add_expense_custom_split.
+  SELECT COALESCE(SUM((value->>'amount')::NUMERIC), 0)
+  FROM jsonb_array_elements(_splits)
+  INTO v_split_total;
+
+  IF v_split_total <> _amount THEN
+    RAISE EXCEPTION 'Split amounts must sum to the total expense amount. Got % expected %',
+    v_split_total, _amount;
+  END IF;
+
+
+  -- RFC #1: percentages, when carried, must total exactly 100.00. The 0.5-point allowance the app
+  -- used to apply is gone with the amount tolerance.
+  IF EXISTS (
+    SELECT 1 FROM jsonb_array_elements(_splits) s WHERE s.value ? 'percentage'
+  ) THEN
+    IF (SELECT COALESCE(SUM((value->>'percentage')::NUMERIC), 0)
+        FROM jsonb_array_elements(_splits)) <> 100 THEN
+      RAISE EXCEPTION 'Split percentages must total exactly 100, got %',
+        (SELECT COALESCE(SUM((value->>'percentage')::NUMERIC), 0)
+         FROM jsonb_array_elements(_splits));
+    END IF;
+  END IF;
+
+  -- Validate all split user_ids are group members
+  IF EXISTS (
+    SELECT 1
+    FROM jsonb_array_elements(_splits) s
+    WHERE NOT EXISTS (
+      SELECT 1 FROM public.group_members gm
+      WHERE gm.group_id = v_group_id
+      AND gm.user_id = (s.value->>'user_id')::UUID
+      AND gm.left_at IS NULL
+    )
+  ) THEN
+    RAISE EXCEPTION 'All split recipients must be group members';
+  END IF;
+
+  -- All checks passed — apply the update
+  UPDATE public.expenses
+  SET
+    name = _name,
+    amount = _amount,
+    paid_by = _paid_by,
+    split_type = _split_type::public.split_type,
+    category = _category::public.expense_category,
+    updated_at = now()
+  WHERE id = _expense_id;
+
+  DELETE FROM public.expense_splits WHERE expense_id = _expense_id;
+
+  INSERT INTO public.expense_splits (expense_id, user_id, amount, percentage, shares)
+  SELECT
+    _expense_id,
+    (value->>'user_id')::UUID,
+    (value->>'amount')::NUMERIC,
+    (value->>'percentage')::NUMERIC,
+    (value->>'shares')::INTEGER
+  FROM jsonb_array_elements(_splits);
+
+END;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.delete_expense(_expense_id uuid)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+DECLARE
+    v_caller     UUID := auth.uid();
+    v_created_by UUID;
+    v_owner_id   UUID;
+    v_group_id   UUID;
+BEGIN
+    -- #10: without this guard a NULL auth.uid() makes the permission check below NULL, and plpgsql
+    -- treats NULL as false, so the check is skipped entirely.
+    IF v_caller IS NULL THEN
+        RAISE EXCEPTION 'Not authenticated' USING ERRCODE = '42501';
+    END IF;
+
+    -- جلب معلومات المصروف والمجموعة
+    SELECT e.created_by, g.owner_id, e.group_id INTO v_created_by, v_owner_id, v_group_id
+    FROM public.expenses e
+    JOIN public.groups g ON e.group_id = g.id
+    WHERE e.id = _expense_id;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'المصروف غير موجود.' USING ERRCODE = 'P0002';
+    END IF;
+
+    -- #90 review: deleting an expense is a money write, so it needs the same active-membership test
+    -- the other write paths have. Without it a member who left could delete the expense they created
+    -- and erase the debt with it, which is the finding this PR exists to close, reached another way.
+    IF NOT EXISTS (
+        SELECT 1 FROM public.group_members
+        WHERE group_id = v_group_id AND user_id = v_caller AND left_at IS NULL
+    ) THEN
+        RAISE EXCEPTION 'You are no longer a member of this group' USING ERRCODE = '42501';
+    END IF;
+
+    -- التحقق من الصلاحيات
+    -- IS DISTINCT FROM keeps this NULL-safe: a NULL created_by or owner_id must deny, not pass.
+    IF v_caller IS DISTINCT FROM v_created_by AND v_caller IS DISTINCT FROM v_owner_id THEN
+        RAISE EXCEPTION 'ليس لديك صلاحية لحذف هذا المصروف.' USING ERRCODE = '42501';
+    END IF;
+
+    -- حذف التقسيمات أولاً ثم حذف المصروف
+    DELETE FROM public.expense_splits WHERE expense_id = _expense_id;
+    DELETE FROM public.expenses WHERE id = _expense_id;
+END;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.create_settlement(_group_id uuid, _to_user uuid, _amount numeric)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+DECLARE
+  v_uid      uuid := auth.uid();
+  v_currency text;
+  v_net      numeric;
+  v_pending  numeric;
+  v_id       uuid;
+BEGIN
+  IF v_uid IS NULL THEN
+    RAISE EXCEPTION 'Not authenticated' USING ERRCODE = '42501';
+  END IF;
+
+  IF _group_id IS NULL OR _to_user IS NULL OR _amount IS NULL THEN
+    RAISE EXCEPTION 'group, recipient and amount are all required' USING ERRCODE = '22004';
+  END IF;
+
+  IF _to_user = v_uid THEN
+    RAISE EXCEPTION 'You cannot record a settlement to yourself' USING ERRCODE = '22023';
+  END IF;
+
+  IF _amount <= 0 THEN
+    RAISE EXCEPTION 'The amount must be greater than zero' USING ERRCODE = '22023';
+  END IF;
+
+  IF _amount <> round(_amount, 2) THEN
+    RAISE EXCEPTION 'The amount cannot have more than two decimals' USING ERRCODE = '22023';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM public.group_members gm
+    WHERE gm.group_id = _group_id AND gm.user_id = v_uid
+  ) THEN
+    RAISE EXCEPTION 'You are not a member of this group' USING ERRCODE = '22023';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM public.group_members gm
+    WHERE gm.group_id = _group_id AND gm.user_id = _to_user
+  ) THEN
+    RAISE EXCEPTION 'The recipient is not a member of this group' USING ERRCODE = '22023';
+  END IF;
+
+  SELECT gr.currency INTO v_currency FROM public.groups gr WHERE gr.id = _group_id;
+
+  IF v_currency IS NULL THEN
+    RAISE EXCEPTION 'Group not found' USING ERRCODE = '22023';
+  END IF;
+
+  -- Net debt for the caller in the group's currency, recomputed from the ledger.
+  WITH paid AS (
+    SELECT COALESCE(SUM(e.amount), 0) AS total
+    FROM public.expenses e
+    WHERE e.group_id = _group_id AND e.paid_by = v_uid AND e.currency = v_currency
+  ),
+  owed AS (
+    SELECT COALESCE(SUM(es.amount), 0) AS total
+    FROM public.expense_splits es
+    JOIN public.expenses e ON e.id = es.expense_id
+    WHERE e.group_id = _group_id AND es.user_id = v_uid AND e.currency = v_currency
+  ),
+  sent AS (
+    SELECT COALESCE(SUM(s.amount), 0) AS total
+    FROM public.settlements s
+    WHERE s.group_id = _group_id AND s.from_user = v_uid AND s.status = 'completed'
+      AND s.currency = v_currency
+  ),
+  received AS (
+    SELECT COALESCE(SUM(s.amount), 0) AS total
+    FROM public.settlements s
+    WHERE s.group_id = _group_id AND s.to_user = v_uid AND s.status = 'completed'
+      AND s.currency = v_currency
+  )
+  SELECT (SELECT total FROM paid) - (SELECT total FROM owed)
+         + (SELECT total FROM sent) - (SELECT total FROM received)
+    INTO v_net;
+
+  -- A caller who owes nothing has nothing to settle. This is a precondition they cannot satisfy by
+  -- retrying, so it is 22023 rather than the 23514 the app maps to "your balance changed, refresh".
+  IF v_net >= 0 THEN
+    RAISE EXCEPTION 'You do not owe money in this group, so there is nothing to settle'
+      USING ERRCODE = '22023';
+  END IF;
+
+  IF _amount > -v_net THEN
+    RAISE EXCEPTION 'The amount is more than you owe in this group: % %', round(-v_net, 2), v_currency
+      USING ERRCODE = '23514';
+  END IF;
+
+  -- #92: pending requests count against the same debt. Without this a caller can create any number of
+  -- pending settlements for one debt - the per-request check above passes every time - and each one
+  -- notifies the recipient. Approval already refuses the second one, so the ledger was never at risk;
+  -- what this stops is the notification spam and the pile of meaningless rows.
+  --
+  -- The cap is the group-wide pending total rather than a per-recipient one, because `v_net` is the
+  -- caller's group-wide net: capping per recipient would let a caller exceed their debt by spreading
+  -- the same requests across people. Instalments stay legitimate as long as they fit inside the debt.
+  SELECT COALESCE(SUM(s.amount), 0) INTO v_pending
+  FROM public.settlements s
+  WHERE s.group_id = _group_id
+    AND s.from_user = v_uid
+    AND s.status = 'pending'
+    AND s.currency = v_currency;
+
+  IF v_pending + _amount > -v_net THEN
+    RAISE EXCEPTION 'You already have % % pending in this group, so you can request at most % more',
+      round(v_pending, 2), v_currency, round(GREATEST(-v_net - v_pending, 0), 2)
+      USING ERRCODE = 'P0092',
+            DETAIL = format('pending=%s room=%s currency=%s',
+                            round(v_pending, 2),
+                            round(GREATEST(-v_net - v_pending, 0), 2),
+                            v_currency);
+  END IF;
+
+  -- Everything the client used to choose is decided here: sender, creator, status, notes.
+  INSERT INTO public.settlements (group_id, from_user, to_user, amount, currency, notes, status, created_by)
+  VALUES (_group_id, v_uid, _to_user, _amount, v_currency, 'Settle up', 'pending', v_uid)
+  RETURNING id INTO v_id;
+
+  -- The log row the client used to insert. settlement_recorded is written by the insert trigger; this
+  -- one says the request was initiated by the sender.
+  INSERT INTO public.activity_log (group_id, user_id, action, metadata)
+  VALUES (
+    _group_id,
+    v_uid,
+    'settlement_initiated',
+    jsonb_build_object('settlement_id', v_id, 'amount', _amount, 'to_user', _to_user, 'type', 'settlement',
+                        'currency', v_currency)
+  );
+
+  RETURN v_id;
+END;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.respond_to_settlement(p_settlement_id uuid, p_action text)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+DECLARE
+  v_uid        uuid := auth.uid();
+  v_settlement RECORD;
+  v_currency   text;
+  v_net        numeric;
+BEGIN
+  IF v_uid IS NULL THEN
+    RAISE EXCEPTION 'Not authenticated' USING ERRCODE = '42501';
+  END IF;
+
+  IF p_settlement_id IS NULL OR p_action IS NULL THEN
+    RAISE EXCEPTION 'settlement id and action are both required' USING ERRCODE = '22004';
+  END IF;
+
+  IF p_action NOT IN ('approve', 'reject') THEN
+    RAISE EXCEPTION 'Invalid action. Must be "approve" or "reject".' USING ERRCODE = '22023';
+  END IF;
+
+  SELECT * INTO v_settlement
+  FROM public.settlements
+  WHERE id = p_settlement_id AND to_user = v_uid AND status = 'pending'
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Settlement not found, already processed, or you are not the recipient'
+      USING ERRCODE = '23514';
+  END IF;
+
+  IF p_action = 'approve' THEN
+    -- The bucket is the settlement's own currency, not the group's current one: a group that changed
+    -- currency since the settlement was stamped must not have that settlement reinterpreted.
+    v_currency := v_settlement.currency;
+
+    WITH paid AS (
+      SELECT COALESCE(SUM(e.amount), 0) AS total
+      FROM public.expenses e
+      WHERE e.group_id = v_settlement.group_id AND e.paid_by = v_settlement.from_user
+        AND e.currency = v_currency
+    ),
+    owed AS (
+      SELECT COALESCE(SUM(es.amount), 0) AS total
+      FROM public.expense_splits es
+      JOIN public.expenses e ON e.id = es.expense_id
+      WHERE e.group_id = v_settlement.group_id AND es.user_id = v_settlement.from_user
+        AND e.currency = v_currency
+    ),
+    sent AS (
+      SELECT COALESCE(SUM(s.amount), 0) AS total
+      FROM public.settlements s
+      WHERE s.group_id = v_settlement.group_id AND s.from_user = v_settlement.from_user
+        AND s.status = 'completed' AND s.id <> v_settlement.id
+        AND s.currency = v_currency
+    ),
+    received AS (
+      SELECT COALESCE(SUM(s.amount), 0) AS total
+      FROM public.settlements s
+      WHERE s.group_id = v_settlement.group_id AND s.to_user = v_settlement.from_user
+        AND s.status = 'completed'
+        AND s.currency = v_currency
+    )
+    SELECT (SELECT total FROM paid) - (SELECT total FROM owed)
+           + (SELECT total FROM sent) - (SELECT total FROM received)
+      INTO v_net;
+
+    IF v_net >= 0 OR v_settlement.amount > -v_net THEN
+      RAISE EXCEPTION 'The debt behind this settlement changed: % % is no longer owed',
+        round(CASE WHEN v_net < 0 THEN -v_net ELSE 0 END, 2), v_currency
+        USING ERRCODE = '23514';
+    END IF;
+
+    UPDATE public.settlements
+    SET status = 'completed', settled_at = NOW()
+    WHERE id = p_settlement_id;
+
+    INSERT INTO public.activity_log (group_id, user_id, action, metadata)
+    VALUES (
+      v_settlement.group_id,
+      v_uid,
+      'settlement_approved',
+      jsonb_build_object(
+        'settlement_id', p_settlement_id,
+        'amount', v_settlement.amount,
+        'from_user', v_settlement.from_user,
+        'currency', v_settlement.currency
+      )
+    );
+  ELSE
+    UPDATE public.settlements
+    SET status = 'rejected'
+    WHERE id = p_settlement_id;
+
+    INSERT INTO public.activity_log (group_id, user_id, action, metadata)
+    VALUES (
+      v_settlement.group_id,
+      v_uid,
+      'settlement_rejected',
+      jsonb_build_object(
+        'settlement_id', p_settlement_id,
+        'amount', v_settlement.amount,
+        'from_user', v_settlement.from_user,
+        'currency', v_settlement.currency
+      )
+    );
+  END IF;
+END;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.cancel_settlement(_settlement_id uuid)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+DECLARE
+  v_uid        uuid := auth.uid();
+  v_settlement RECORD;
+BEGIN
+  IF v_uid IS NULL THEN
+    RAISE EXCEPTION 'Not authenticated' USING ERRCODE = '42501';
+  END IF;
+
+  IF _settlement_id IS NULL THEN
+    RAISE EXCEPTION 'settlement id is required' USING ERRCODE = '22004';
+  END IF;
+
+  -- By id alone, so the branches below can tell "not yours" from "not there". The row is locked
+  -- before any decision is made, as it was when the filter was in the WHERE clause.
+  SELECT * INTO v_settlement
+  FROM public.settlements
+  WHERE id = _settlement_id
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'There is no settlement to cancel'
+      USING ERRCODE = 'P0253',
+            DETAIL = format('settlement_id=%s', _settlement_id);
+  END IF;
+
+  IF v_settlement.from_user <> v_uid THEN
+    RAISE EXCEPTION 'Settlement not yours to cancel'
+      USING ERRCODE = '23514',
+            DETAIL = format('settlement_id=%s', _settlement_id);
+  END IF;
+
+  IF v_settlement.status <> 'pending' THEN
+    RAISE EXCEPTION 'That settlement is already %', v_settlement.status
+      USING ERRCODE = 'P0253',
+            DETAIL = format('settlement_id=%s status=%s', _settlement_id, v_settlement.status);
+  END IF;
+
+  DELETE FROM public.settlements WHERE id = _settlement_id;
+
+  INSERT INTO public.activity_log (group_id, user_id, action, metadata)
+  VALUES (
+    v_settlement.group_id,
+    v_uid,
+    'settlement_deleted',
+    jsonb_build_object(
+      'settlement_id', _settlement_id,
+      'amount', v_settlement.amount,
+      'to_user', v_settlement.to_user,
+      'type', 'settlement',
+      'currency', v_settlement.currency
+    )
+  );
+END;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.change_group_currency(_group_id uuid, _currency text)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+DECLARE
+  v_uid     uuid := auth.uid();
+  v_code    text := upper(btrim(coalesce(_currency, '')));
+  v_group   RECORD;
+BEGIN
+  IF v_uid IS NULL THEN
+    RAISE EXCEPTION 'Not authenticated' USING ERRCODE = '42501';
+  END IF;
+
+  IF _group_id IS NULL THEN
+    RAISE EXCEPTION 'group id is required' USING ERRCODE = '22004';
+  END IF;
+
+  -- By id alone so "not there" and "not yours" give the same answer: a stranger learns nothing about
+  -- which group ids exist.
+  SELECT id, owner_id, currency INTO v_group
+  FROM public.groups WHERE id = _group_id
+  FOR UPDATE;
+
+  IF NOT FOUND OR v_group.owner_id <> v_uid THEN
+    RAISE EXCEPTION 'Only the group owner can change its currency' USING ERRCODE = '42501';
+  END IF;
+
+  IF v_code = '' THEN
+    RAISE EXCEPTION 'Unsupported currency.';
+  END IF;
+
+  IF v_code = v_group.currency THEN
+    RETURN;  -- nothing to do, and nothing to log
+  END IF;
+
+  -- The guard trigger does the refusing: the allow list and the money check live there so a direct
+  -- UPDATE is held to the same rule. This statement carries the permission, the lock and the record.
+  UPDATE public.groups SET currency = v_code WHERE id = _group_id;
+
+  INSERT INTO public.activity_log (group_id, user_id, action, metadata)
+  VALUES (
+    _group_id,
+    v_uid,
+    'group_updated',
+    jsonb_build_object('field', 'currency', 'from', v_group.currency, 'to', v_code)
+  );
+END;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.update_group_description(_group_id uuid, _description text)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+DECLARE
+  -- The one number, in one place, and it is the same 500 as `create_group`, `createGroupSchema` and
+  -- the `group_description_length` CHECK. Changing it is a four-place change and this is one of them.
+  c_description_max CONSTANT integer := 500;
+  v_uid         uuid := auth.uid();
+  v_description text := nullif(public.ecmascript_trim(_description), '');
+  v_group       RECORD;
+BEGIN
+  IF v_uid IS NULL THEN
+    RAISE EXCEPTION 'Not authenticated' USING ERRCODE = '42501';
+  END IF;
+
+  IF _group_id IS NULL THEN
+    RAISE EXCEPTION 'group id is required' USING ERRCODE = '22004';
+  END IF;
+
+  -- By id alone so "not there" and "not yours" give the same answer, the way `change_group_currency`
+  -- does it. The lock is what makes the `from` value this writes into `activity_log` true under two
+  -- concurrent updates of the same group.
+  SELECT id, owner_id, description INTO v_group
+  FROM public.groups WHERE id = _group_id
+  FOR UPDATE;
+
+  IF NOT FOUND OR v_group.owner_id <> v_uid THEN
+    RAISE EXCEPTION 'Only the group owner can change its description' USING ERRCODE = '42501';
+  END IF;
+
+  IF char_length(v_description) > c_description_max THEN
+    RAISE EXCEPTION 'Group description is too long.'
+      USING ERRCODE = '23514',
+            DETAIL = format('the limit is %s characters, this description is %s',
+                            c_description_max, char_length(v_description)),
+            HINT = 'Trim the description, or clear it by passing an empty value.';
+  END IF;
+
+  -- Nothing to do, and nothing to log: an update that stores what is already there is not a change,
+  -- and a log row for it would make the history read as more activity than there was.
+  IF v_description IS NOT DISTINCT FROM v_group.description THEN
+    RETURN;
+  END IF;
+
+  UPDATE public.groups SET description = v_description WHERE id = _group_id;
+
+  INSERT INTO public.activity_log (group_id, user_id, action, metadata)
+  VALUES (
+    _group_id,
+    v_uid,
+    'group_updated',
+    jsonb_build_object('field', 'description', 'from', v_group.description, 'to', v_description)
+  );
+END;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.add_member_to_group(_group_id uuid, _user_id uuid)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+DECLARE
+    v_caller_id UUID := auth.uid();
+BEGIN
+    -- ── Guard 1: Caller must be authenticated ──
+    IF v_caller_id IS NULL THEN
+        RAISE EXCEPTION 'Authentication required.';
+    END IF;
+
+    -- ── Guard 2: Cannot add yourself ──
+    IF _user_id = v_caller_id THEN
+        RAISE EXCEPTION 'You cannot add yourself to the group.';
+    END IF;
+
+    -- ── Guard 3: Only the group OWNER can add members ──
+    IF NOT EXISTS (
+        SELECT 1 FROM public.groups
+        WHERE id = _group_id
+          AND owner_id = v_caller_id
+    ) THEN
+        RAISE EXCEPTION 'Only the group owner can add members.';
+    END IF;
+
+    -- ── Guard 4: Target user must exist ──
+    IF NOT EXISTS (
+        SELECT 1 FROM public.profiles
+        WHERE id = _user_id
+    ) THEN
+        RAISE EXCEPTION 'User not found.';
+    END IF;
+
+    -- ── Guard 5: Target account must not be deleted (#250) ──
+    -- A departed member may come back; a deleted one may not, whatever row they left behind.
+    PERFORM public.assert_account_not_deleted(_user_id, 'add_member_to_group');
+
+    -- ── Guard 6: Target user must be a FRIEND of the caller ──
+    IF NOT EXISTS (
+        SELECT 1 FROM public.friendships
+        WHERE status = 'accepted'
+          AND (
+            (requester_id = v_caller_id AND receiver_id = _user_id)
+            OR
+            (receiver_id = v_caller_id AND requester_id = _user_id)
+          )
+    ) THEN
+        RAISE EXCEPTION 'You can only add your friends to the group.';
+    END IF;
+
+    -- ── Guard 7: Target must not already be an active member ──
+    IF EXISTS (
+        SELECT 1 FROM public.group_members
+        WHERE group_id = _group_id
+          AND user_id = _user_id
+          AND left_at IS NULL
+    ) THEN
+        RAISE EXCEPTION 'User is already a member of this group.';
+    END IF;
+
+    -- ── All checks passed — add the member, reusing a row they left behind ──
+    UPDATE public.group_members
+    SET left_at = NULL, joined_at = now(), role = 'member'
+    WHERE group_id = _group_id AND user_id = _user_id AND left_at IS NOT NULL;
+
+    IF NOT FOUND THEN
+        INSERT INTO public.group_members (group_id, user_id, role)
+        VALUES (_group_id, _user_id, 'member');
+    END IF;
+END;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.remove_member_from_group(_group_id uuid, _user_id uuid)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+DECLARE
+    v_caller   UUID := auth.uid();
+    v_is_owner BOOLEAN;
+    v_is_self  BOOLEAN;
+BEGIN
+    -- #11: without this, a NULL auth.uid() turns the check below into NULL, which plpgsql treats as
+    -- false, so the check is skipped and the DELETE still runs.
+    IF v_caller IS NULL THEN
+        RAISE EXCEPTION 'Not authenticated' USING ERRCODE = '42501';
+    END IF;
+
+    -- A NULL argument falls through the same way: no row matches, nothing is deleted, and the caller
+    -- is told it worked.
+    IF _group_id IS NULL OR _user_id IS NULL THEN
+        RAISE EXCEPTION 'Invalid member or group id' USING ERRCODE = '22004';
+    END IF;
+
+    -- Both of these are non-null now, so `v_is_owner OR v_is_self` cannot evaluate to NULL.
+    v_is_owner := EXISTS (
+        SELECT 1 FROM public.groups WHERE id = _group_id AND owner_id = v_caller
+    );
+    v_is_self := (_user_id = v_caller);
+
+    -- التأكد من أن الشخص الذي يحذف هو المالك، أو أن العضو يغادر بنفسه
+    IF NOT (v_is_owner OR v_is_self) THEN
+        RAISE EXCEPTION 'ليس لديك صلاحية لحذف هذا العضو.' USING ERRCODE = '42501';
+    END IF;
+
+    -- منع المالك من حذف نفسه (يجب أن ينقل الملكية أو يحذف المجموعة بالكامل)
+    IF EXISTS (SELECT 1 FROM public.groups WHERE id = _group_id AND owner_id = _user_id) THEN
+        RAISE EXCEPTION 'لا يمكن لمالك المجموعة المغادرة. قم بحذف المجموعة بدلاً من ذلك.' USING ERRCODE = '42501';
+    END IF;
+
+    -- Soft removal (#90): the membership row stays with left_at set, so a member who still owes money
+    -- stays in the group's balances and can still settle. Deleting the row is what made the debt vanish.
+    UPDATE public.group_members
+    SET left_at = now()
+    WHERE group_id = _group_id AND user_id = _user_id AND left_at IS NULL;
+END;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.reset_group_invite_token(p_group_id uuid)
+ RETURNS json
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+DECLARE
+  v_uid      uuid := auth.uid();
+  v_owner_id uuid;
+  v_token    uuid := gen_random_uuid();
+  v_expires  timestamptz := now() + interval '7 days';
+BEGIN
+  IF v_uid IS NULL THEN
+    RAISE EXCEPTION 'Not authenticated' USING ERRCODE = '42501';
+  END IF;
+
+  -- FOR UPDATE, not a plain read: the revoke-then-insert below is only one invite per group if two
+  -- callers cannot both pass this line at once. Without the lock, two overlapping mints each see no
+  -- live row to revoke and both insert, leaving two live invites and a token that stays valid for its
+  -- full 7 days after the owner was told it was replaced. Same shape as the transfer in #264.
+  SELECT owner_id INTO v_owner_id FROM public.groups WHERE id = p_group_id FOR UPDATE;
+
+  IF v_owner_id IS NULL THEN
+    RAISE EXCEPTION 'Group not found' USING ERRCODE = '42501';
+  END IF;
+
+  IF v_owner_id <> v_uid THEN
+    RAISE EXCEPTION 'Only the group owner can reset the invite token' USING ERRCODE = '42501';
+  END IF;
+
+  -- One live invite per group: minting replaces whatever was live, so a link handed out earlier dies
+  -- with the mint that follows it.
+  UPDATE public.group_invites
+     SET revoked_at = now()
+   WHERE group_id = p_group_id
+     AND revoked_at IS NULL
+     AND expires_at > now();
+
+  INSERT INTO public.group_invites (group_id, token_hash, created_by, expires_at)
+  VALUES (p_group_id, sha256(convert_to(v_token::text, 'utf8')), v_uid, v_expires);
+
+  RETURN json_build_object('token', v_token::text, 'expires_at', v_expires);
+END;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.revoke_group_invite(p_group_id uuid)
+ RETURNS json
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+DECLARE
+  v_uid      uuid := auth.uid();
+  v_owner_id uuid;
+  v_revoked  integer;
+BEGIN
+  IF v_uid IS NULL THEN
+    RAISE EXCEPTION 'Not authenticated' USING ERRCODE = '42501';
+  END IF;
+
+  -- The same lock as the mint, for the other half of the same race: a revoke that runs beside a mint
+  -- must not report success while the mint's row is still live.
+  SELECT owner_id INTO v_owner_id FROM public.groups WHERE id = p_group_id FOR UPDATE;
+
+  IF v_owner_id IS NULL THEN
+    RAISE EXCEPTION 'Group not found' USING ERRCODE = '42501';
+  END IF;
+
+  IF v_owner_id <> v_uid THEN
+    RAISE EXCEPTION 'Only the group owner can revoke the invite link' USING ERRCODE = '42501';
+  END IF;
+
+  UPDATE public.group_invites
+     SET revoked_at = now()
+   WHERE group_id = p_group_id
+     AND revoked_at IS NULL
+     AND expires_at > now();
+
+  GET DIAGNOSTICS v_revoked = ROW_COUNT;
+
+  RETURN json_build_object('revoked', v_revoked);
+END;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.join_group_securely(p_group_id uuid, p_token uuid)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+BEGIN
+  -- #34: the token is compared by hash against a live invite row. Unknown, expired and revoked all
+  -- give the same sentence, so this cannot be used to tell a stale link from a wrong one.
+  IF NOT EXISTS (
+    SELECT 1 FROM public.group_invites
+    WHERE group_id = p_group_id
+      AND token_hash = sha256(convert_to(p_token::text, 'utf8'))
+      AND revoked_at IS NULL
+      AND expires_at > now()
+  ) THEN
+    RAISE EXCEPTION 'Invalid or expired invite link.';
+  END IF;
+
+  -- #250: a deleted account may hold a valid token until it expires, so the token is not the only
+  -- thing to check. Refused before the membership is touched, and after the token check so an invalid
+  -- link still reports as an invalid link.
+  PERFORM public.assert_account_not_deleted(auth.uid(), 'join_group_securely');
+
+  -- Check not already an active member
+  IF EXISTS (
+    SELECT 1 FROM public.group_members
+    WHERE group_id = p_group_id AND user_id = auth.uid() AND left_at IS NULL
+  ) THEN
+    RAISE EXCEPTION 'You are already a member of this group.';
+  END IF;
+
+  -- Rejoining reuses the row the member left behind rather than inserting a second one: the unique
+  -- (group_id, user_id) constraint stays, and the history of the earlier membership is not lost.
+  UPDATE public.group_members
+  SET left_at = NULL, joined_at = now(), role = 'member'
+  WHERE group_id = p_group_id AND user_id = auth.uid() AND left_at IS NOT NULL;
+
+  IF NOT FOUND THEN
+    INSERT INTO public.group_members (group_id, user_id, role)
+    VALUES (p_group_id, auth.uid(), 'member');
+  END IF;
+END;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.transfer_group_ownership(p_group_id uuid, p_new_owner_id uuid)
+ RETURNS TABLE(group_id uuid, new_owner_id uuid, new_owner_username text, new_owner_display_name text)
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+DECLARE
+  v_caller      uuid := auth.uid();
+  v_old_owner   uuid;
+  v_old_username text;
+  v_old_display  text;
+  v_new_username text;
+  v_new_display  text;
+BEGIN
+  -- 1. Not signed in reads the same as "no such group", so the function is not an existence oracle.
+  IF v_caller IS NULL THEN
+    RAISE EXCEPTION 'NO_SUCH_GROUP' USING ERRCODE = '42501';
+  END IF;
+
+  -- 2. Lock the group row first: two owners confirming at once must not both win.
+  SELECT g.owner_id INTO v_old_owner
+    FROM public.groups g
+   WHERE g.id = p_group_id
+     FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'NO_SUCH_GROUP' USING ERRCODE = '42501',
+      DETAIL = format('{"group_id":"%s"}', p_group_id);
+  END IF;
+
+  IF v_old_owner <> v_caller THEN
+    RAISE EXCEPTION 'NOT_GROUP_OWNER' USING ERRCODE = '42501',
+      DETAIL = format('{"group_id":"%s","caller":"%s"}', p_group_id, v_caller);
+  END IF;
+
+  IF p_new_owner_id = v_caller THEN
+    RAISE EXCEPTION 'CANNOT_TRANSFER_TO_SELF' USING ERRCODE = '23514',
+      DETAIL = format('{"group_id":"%s"}', p_group_id);
+  END IF;
+
+  -- 3. The target's account must not be deleted or anonymised.
+  IF EXISTS (
+    SELECT 1 FROM public.profiles p
+     WHERE p.id = p_new_owner_id AND p.deleted_at IS NOT NULL
+  ) THEN
+    RAISE EXCEPTION 'CANNOT_TRANSFER_TO_DELETED_ACCOUNT' USING ERRCODE = '23514',
+      DETAIL = format('{"group_id":"%s","user_id":"%s"}', p_group_id, p_new_owner_id);
+  END IF;
+
+  -- 4. The target must be an active member right now. Locked, so a departure cannot slip in between
+  --    this check and the write below.
+  PERFORM 1
+     FROM public.group_members gm
+    WHERE gm.group_id = p_group_id
+      AND gm.user_id = p_new_owner_id
+      AND gm.left_at IS NULL
+      FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'CANNOT_TRANSFER_TO_NON_MEMBER' USING ERRCODE = '23514',
+      DETAIL = format('{"group_id":"%s","user_id":"%s"}', p_group_id, p_new_owner_id);
+  END IF;
+
+  SELECT p.username, p.display_name INTO v_new_username, v_new_display
+    FROM public.profiles p
+   WHERE p.id = p_new_owner_id;
+
+  -- The old owner's identity is read here, before the demotion, so the row names both sides without a
+  -- later lookup: once they leave the group their profile may not be readable to the remaining members,
+  -- and a row that only carries an id cannot say "from <name>".
+  SELECT p.username, p.display_name INTO v_old_username, v_old_display
+    FROM public.profiles p
+   WHERE p.id = v_caller;
+
+  -- 5. The transfer itself. All three writes commit or none do.
+  UPDATE public.groups
+     SET owner_id = p_new_owner_id
+   WHERE id = p_group_id;
+
+  -- Qualified through an alias: the OUT parameter names are the function's return columns, and a bare
+  -- `group_id` in here would be ambiguous between the column and the parameter.
+  UPDATE public.group_members gm
+     SET role = 'owner'
+   WHERE gm.group_id = p_group_id
+     AND gm.user_id = p_new_owner_id
+     AND gm.left_at IS NULL;
+
+  -- The old owner becomes an ordinary member at once: that is what releases CANNOT_DELETE_OWNS_GROUPS
+  -- for them, and it keeps the group at exactly one owner.
+  UPDATE public.group_members gm
+     SET role = 'member'
+   WHERE gm.group_id = p_group_id
+     AND gm.user_id = v_caller
+     AND gm.role = 'owner'
+     AND gm.left_at IS NULL;
+
+  -- 6. The record the whole group can see. No notification is written or implied.
+  INSERT INTO public.activity_log (group_id, user_id, action, metadata)
+  VALUES (
+    p_group_id,
+    v_caller,
+    'ownership_transferred',
+    jsonb_build_object(
+      'old_owner_id', v_caller,
+      'old_owner_username', v_old_username,
+      'old_owner_display_name', v_old_display,
+      'new_owner_id', p_new_owner_id,
+      'new_owner_username', v_new_username,
+      'new_owner_display_name', v_new_display
+    )
+  );
+
+  RETURN QUERY SELECT p_group_id, p_new_owner_id, v_new_username, v_new_display;
 END;
 $function$;
 
