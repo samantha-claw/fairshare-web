@@ -109,7 +109,12 @@ html.dark {
   --color-sidebar-logo-text: var(--sidebar-logo-text);
   --color-sidebar-logo-bg: var(--sidebar-logo-bg);
   --font-sans: var(--font-inter), var(--font-arabic), arial, helvetica, sans-serif;
-  --font-mono: var(--font-geist-mono);
+  /* #661: this pointed at `var(--font-geist-mono)`, a font `app/layout.tsx` never loads - Geist Mono
+     appears nowhere else in the tree - so every `font-mono` figure fell back to the browser's default
+     monospace, and the class was true of the name only. Money is the one thing the app prints in mono,
+     so the fallback was what users actually read. This is the platform stack instead: no new font to
+     download, no new dependency, and the same tabular figures everywhere. */
+  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
 }
 
 /* ==========================================

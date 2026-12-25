@@ -65,11 +65,6 @@ export const DIRECTION_ALLOWLIST: Record<string, string> = {
   "app/[locale]/dashboard/groups/[id]/_components/split-selector.tsx:text-right": "text alignment on one side, lines 526, 569, 578; pre-existing, sweep #510",
   // app/[locale]/dashboard/profile/_components/activity-log.tsx (1)
   "app/[locale]/dashboard/profile/_components/activity-log.tsx:left-[15px]": "inset on one side, line 82; pre-existing, sweep #510",
-  // app/[locale]/dashboard/profile/_components/profile-header.tsx (4)
-  "app/[locale]/dashboard/profile/_components/profile-header.tsx:-right-12": "inset on one side, line 83; pre-existing, sweep #510",
-  "app/[locale]/dashboard/profile/_components/profile-header.tsx:left-1/2": "inset on one side, line 85; pre-existing, sweep #510",
-  "app/[locale]/dashboard/profile/_components/profile-header.tsx:left-1/4": "inset on one side, line 84; pre-existing, sweep #510",
-  "app/[locale]/dashboard/profile/_components/profile-header.tsx:right-2": "inset on one side, line 133; pre-existing, sweep #510",
   // app/[locale]/dashboard/profile/_components/share-profile-modal.tsx (2)
   "app/[locale]/dashboard/profile/_components/share-profile-modal.tsx:-right-8": "inset on one side, line 69; pre-existing, sweep #510",
   "app/[locale]/dashboard/profile/_components/share-profile-modal.tsx:left-8": "inset on one side, line 70; pre-existing, sweep #510",

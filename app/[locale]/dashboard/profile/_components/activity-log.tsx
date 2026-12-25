@@ -109,10 +109,14 @@ export function ActivityLog({ activities, isOwnProfile }: ActivityLogProps) {
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <p className="truncate text-sm font-semibold text-text-primary transition-colors group-hover:text-text-primary">
-                        {activity.name}
+                        {/* #660: both strings are user-entered - the expense's name and the group's -
+                            and both sat directly in an RTL paragraph, so a Latin name with a bracket
+                            in it rendered with the bracket at the paragraph's side. #475's defect, on
+                            the rows #475 did not reach. */}
+                        <bdi>{activity.name}</bdi>
                       </p>
                       <p className="mt-0.5 truncate text-xs text-text-tertiary">
-                        {activity.group_name}
+                        <bdi>{activity.group_name}</bdi>
                       </p>
                     </div>
                     <div className="flex flex-col items-end gap-0.5">

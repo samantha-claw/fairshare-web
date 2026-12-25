@@ -56,7 +56,7 @@ vi.mock("@/lib/supabase/client", () => {
 
 import { ToastProvider } from "@/providers/toast-provider";
 import { useProfile } from "@/hooks/use-profile";
-import { ProfileHeader } from "@/app/[locale]/dashboard/profile/_components/profile-header";
+import { ProfileInfoCard } from "@/app/[locale]/dashboard/profile/_components/profile-info-card";
 
 const PROFILE = {
   id: THEM,
@@ -113,7 +113,7 @@ function ProfileSurface() {
   if (!profile.profile) return <p>loading</p>;
 
   return (
-    <ProfileHeader
+    <ProfileInfoCard
       profile={profile.profile}
       isOwnProfile={false}
       friendStatus={profile.friendStatus}
