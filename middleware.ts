@@ -29,6 +29,11 @@ export async function middleware(request: NextRequest) {
     nonce,
     supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL,
     isDev: process.env.NODE_ENV !== "production",
+    // #538: the PDF export compiles WASM in the browser, and the export button renders on the group
+    // page only. The same matcher #460 uses decides it, rather than a second path regex that could
+    // drift from the first. A malformed group path is null here and gets no token, which is right:
+    // it is rewritten to a card with no export button on it.
+    allowWasm: wellFormedGroupPath(request.nextUrl.pathname) !== null,
   });
 
   // On the request first: the intl middleware copies this request's headers into the request it

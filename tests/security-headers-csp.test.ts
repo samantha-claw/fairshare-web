@@ -12,6 +12,7 @@ import {
   generateNonce,
   supabaseOrigins,
 } from "@/lib/security-headers";
+import { wellFormedGroupPath } from "@/lib/group-path";
 import { directiveValue, hasRemoteOrigin, isAllowedBy } from "./fixtures/csp";
 import { httpsHosts } from "./fixtures/source-scan";
 
@@ -215,5 +216,63 @@ describe("#32 every remote origin in the source is allowed by the directive that
     expect([...hosts]).toEqual(
       expect.arrayContaining(["images.unsplash.com", "api.dicebear.com", "fonts.googleapis.com"])
     );
+  });
+});
+
+// #538: the PDF export compiles WASM in the browser, and a production policy with neither
+// `'wasm-unsafe-eval'` nor `'unsafe-eval'` refuses `WebAssembly.instantiate` outright - the button
+// then does nothing a user can see. The fix is the narrow token on the one route that renders the
+// export button. The broad token stays dev-only, and that is the assertion that has to hold even
+// when the narrow one is granted.
+describe("#538 the WASM token is the narrow one, and only where the export runs", () => {
+  it("grants 'wasm-unsafe-eval' only when the caller asks for it", () => {
+    expect(directive(policy(), "script-src")).not.toContain("'wasm-unsafe-eval'");
+    expect(directive(policy({ allowWasm: true }), "script-src")).toContain("'wasm-unsafe-eval'");
+  });
+
+  it("never trades 'unsafe-eval' for it in production", () => {
+    const scriptSrc = directive(policy({ allowWasm: true }), "script-src") ?? "";
+
+    expect(scriptSrc).toContain("'wasm-unsafe-eval'");
+    expect(scriptSrc).not.toContain("'unsafe-eval'");
+  });
+
+  it("keeps development's eval, and adds the narrow token beside it", () => {
+    const scriptSrc = directive(policy({ isDev: true, allowWasm: true }), "script-src") ?? "";
+
+    expect(scriptSrc).toContain("'unsafe-eval'");
+    expect(scriptSrc).toContain("'wasm-unsafe-eval'");
+  });
+
+  it("puts the token in script-src and nowhere else", () => {
+    const source = policy({ allowWasm: true });
+    const carrying = source
+      .split(";")
+      .map((part) => part.trim())
+      .filter((part) => part.includes("'wasm-unsafe-eval'"));
+
+    expect(carrying).toHaveLength(1);
+    expect(carrying[0].startsWith("script-src ")).toBe(true);
+  });
+
+  it("scopes it with the matcher the middleware actually uses", () => {
+    // The predicate, not a copy of it: a group page is the only place the export button renders, and
+    // this is the function that decides it in `middleware.ts`.
+    expect(wellFormedGroupPath("/en/dashboard/groups/0b9c1f2e-1a2b-4c3d-8e9f-0a1b2c3d4e5f")).not.toBeNull();
+    expect(wellFormedGroupPath("/en/dashboard")).toBeNull();
+    expect(wellFormedGroupPath("/ar")).toBeNull();
+    expect(wellFormedGroupPath("/en/dashboard/groups/new")).toBeNull();
+    // A malformed id is rewritten to the not-found card, which carries no export button, so it must
+    // not get the token either.
+    expect(wellFormedGroupPath("/en/dashboard/groups/not-a-uuid")).toBeNull();
+  });
+
+  it("is wired from that predicate in the middleware rather than hardcoded", () => {
+    const middleware = fs.readFileSync(new URL("../middleware.ts", import.meta.url), "utf8");
+
+    expect(middleware).toContain("allowWasm: wellFormedGroupPath(request.nextUrl.pathname) !== null");
+    // The narrow token may not appear in the middleware at all: it belongs to the policy builder, so
+    // there is one place that decides how it is spelled.
+    expect(middleware).not.toContain("'wasm-unsafe-eval'");
   });
 });
