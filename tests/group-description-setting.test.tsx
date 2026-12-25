@@ -19,9 +19,16 @@ const h = vi.hoisted(() => ({
     rpc: vi.fn(),
     /** The value the last `update_group_description` call carried, trimmed the way the function does. */
     lastSaved: "",
+    /** #466's shape: an environment with no Supabase env vars, where constructing the client throws. */
+    clientThrows: false,
 }));
 
-vi.mock("@/lib/supabase/client", () => ({ createClient: () => ({ rpc: h.rpc }) }));
+vi.mock("@/lib/supabase/client", () => ({
+    createClient: () => {
+        if (h.clientThrows) throw new Error("supabase env missing");
+        return { rpc: h.rpc };
+    },
+}));
 vi.mock("@/hooks/use-toast", () => ({
     useToast: () => ({ success: vi.fn(), error: vi.fn(), confirm: vi.fn() }),
 }));
@@ -134,6 +141,7 @@ const saveButton = () => screen.getByRole("button", { name: "Save description" }
 
 beforeEach(() => {
     h.lastSaved = "";
+    h.clientThrows = false;
     h.rpc.mockReset();
     h.rpc.mockImplementation(async (name: string, args?: Record<string, unknown>) => {
         // The currency control in the same modal asks its own question on mount.
@@ -304,6 +312,20 @@ describe("#576 the owner edits the description from the settings modal", () => {
             if (name === "group_currency_locked") return { data: false, error: null };
             throw new Error("client unavailable");
         });
+
+        renderModal({ description: "Old text" });
+        fireEvent.change(field(), { target: { value: "New text" } });
+        fireEvent.click(saveButton());
+
+        const alert = await screen.findByRole("alert");
+        expect(alert.textContent).toBe("The description could not be saved. Try again.");
+    });
+
+    it("turns a client that cannot be constructed into a sentence", async () => {
+        // #466: in an environment without Supabase env vars, `createClient()` throws. That is the
+        // same answer as a refusal we cannot read - a sentence beside the control - not an unhandled
+        // rejection escaping a click handler.
+        h.clientThrows = true;
 
         renderModal({ description: "Old text" });
         fireEvent.change(field(), { target: { value: "New text" } });

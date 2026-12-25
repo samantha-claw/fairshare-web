@@ -20,10 +20,14 @@
 // `group_description_length` CHECK. The form does not pre-empt the bound: the counter says where the
 // text stands and the refusal names the limit, so moving the number is a migration and a catalog
 // string rather than a hunt through three UI files.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { createClient } from "@/lib/supabase/client";
+// The same guard the currency control uses, imported rather than copied: two copies of a cancellation
+// predicate is how one of them drifts, and this repo has already fixed that shape three times
+// (#466, #471, #582).
+import { setUnlessCancelled } from "./currency-setting";
 
 /** `update_group_description`'s bound, as its refusal spells it out. */
 export const DESCRIPTION_MAX_LENGTH = 500;
@@ -61,8 +65,22 @@ export function DescriptionSetting({ groupId, description, onChanged }: Descript
     const [error, setError] = useState<string | null>(null);
     const [saved, setSaved] = useState(false);
 
+    // The save is an await, so it can resolve after the modal has closed - and then a setState here
+    // writes into a torn-down tree, which React 18 makes silent rather than loud (#471: a test that
+    // only asserts "does not throw" proves nothing about this). The flag lives on the component
+    // rather than arriving as an optional parameter, so no call site can opt out by omission, and it
+    // is checked before every post-await write and before the notify (#582).
+    const cancelledRef = useRef(false);
+
     useEffect(() => {
+        // Reset on mount. This effect also re-runs when the page re-reads and hands down a new
+        // description, so without the reset the cleanup's `true` would survive into the next run and
+        // every later save would return early - a worse defect than the one the guard fixes.
+        cancelledRef.current = false;
         setDraft(description ?? "");
+        return () => {
+            cancelledRef.current = true;
+        };
     }, [description]);
 
     const sentenceFor = (message: string | undefined): string => {
@@ -76,6 +94,7 @@ export function DescriptionSetting({ groupId, description, onChanged }: Descript
 
     const handleSave = async () => {
         if (saving) return;
+        const isCancelled = () => cancelledRef.current;
         setSaving(true);
         setError(null);
         setSaved(false);
@@ -92,17 +111,20 @@ export function DescriptionSetting({ groupId, description, onChanged }: Descript
             // A client that cannot be constructed is the same answer as a refusal we cannot read.
             failure = { message: "client unavailable" };
         }
-        setSaving(false);
+        setUnlessCancelled(isCancelled, setSaving, false);
 
         if (failure) {
             // A refusal names one attempt, so it sits beside the control that produced it rather
             // than in a toast that disappears mid-sentence (#473/#485's shape).
-            setError(sentenceFor(failure.message));
+            setUnlessCancelled(isCancelled, setError, sentenceFor(failure.message));
             return;
         }
 
         // A void return is success, including the no-op when the stored value was already this one.
-        setSaved(true);
+        setUnlessCancelled(isCancelled, setSaved, true);
+        // #582: the notify is a call into the page that owns the group row, made on behalf of a
+        // control that may no longer be on screen. It consults the same flag the writes above do.
+        if (isCancelled()) return;
         onChanged?.();
     };
 
