@@ -36,8 +36,10 @@ export function exportGroupExpensesCSV(data: GroupExportData): void {
   ];
 
   // #619: a row is written in the currency it was recorded in - its own code in the Currency column and
-  // its amount read with that currency's exponent. A row without a currency is a row in the group's,
-  // which is what every row is until DB's migration puts the column in the RPC payload.
+  // its amount read with that currency's exponent. A row without a currency is a row in the group's.
+  // Since `20261225010000_group_details_expense_currency` the RPC sends `e.currency` on every row, so
+  // the fallback below is the defensive path for a hand-built object, not a description of the
+  // payload - it used to describe a column the function withheld, and the function no longer does.
   const rowCurrency = (expense: { currency?: string | null }) => expense.currency || currency;
 
   const rows = expenses.map((expense) => {

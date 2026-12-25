@@ -89,9 +89,13 @@ export interface Expense {
   name: string;
   amount: number;
   /**
-   * #619: the currency this row was recorded in. Optional because the RPC does not send it until
-   * DB's migration lands, and because a row without it is a row in the group's currency - the column
-   * defaults to USD and every read here falls back to the group's code.
+   * #619: the currency this row was recorded in. `get_group_details` sends it as of
+   * `20261225010000_group_details_expense_currency`, so every row the RPC returns carries the key,
+   * and `expenses.currency` is `NOT NULL DEFAULT 'USD'`, so the value it carries is a real code
+   * rather than a null. It stays optional and nullable here only because callers construct these
+   * objects by hand without it - the test fixtures in `tests/export-csv-money.test.ts` and
+   * `tests/analysis-tab-money.test.tsx` do exactly that - and every read still falls back to the
+   * group's code for that case. The fallback is a guard, not a description of the payload.
    */
   currency?: string | null;
   created_at: string;
