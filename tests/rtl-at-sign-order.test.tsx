@@ -21,7 +21,7 @@ vi.mock("next-intl", () => ({
 }));
 vi.mock("@/i18n/navigation", () => ({ Link: "a" }));
 
-import { ProfileHeader } from "@/app/[locale]/dashboard/profile/_components/profile-header";
+import { ProfileInfoCard } from "@/app/[locale]/dashboard/profile/_components/profile-info-card";
 import { AddFriendSearch } from "@/app/[locale]/dashboard/friends/_components/add-friend-search";
 
 const PROFILE = {
@@ -66,7 +66,7 @@ describe("#401 the profile header's icon-based @ keeps the icon left of the hand
   function renderHeader() {
     return render(
       <div dir="rtl">
-        <ProfileHeader
+        <ProfileInfoCard
           profile={PROFILE}
           isOwnProfile={false}
           friendStatus="none"

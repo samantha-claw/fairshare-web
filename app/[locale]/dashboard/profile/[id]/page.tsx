@@ -9,10 +9,7 @@ import { useProfile } from "@/hooks/use-profile";
 import { Spinner } from "@/components/ui/spinner";
 import { useTranslations } from "next-intl";
 import { User, QrCode } from "lucide-react";
-import { ProfileHeader } from "../_components/profile-header";
 import { ShareProfileModal } from "../_components/share-profile-modal";
-import { StatsWidgets } from "../_components/stats-widgets";
-import { ActivityLog } from "../_components/activity-log";
 import { ProfileInfoCard } from "../_components/profile-info-card";
 import { QRShareModal } from "@/components/modals/qr/qr-share-modal";
 
@@ -102,16 +99,21 @@ export default function UserProfilePage() {
 
   return (
     <div className="mx-auto max-w-4xl px-4 py-6 sm:px-6">
-      <div className="space-y-6">
-        {/* Header */}
-        <ProfileHeader
+      <div className="mx-auto flex w-full max-w-md flex-col gap-4">
+        {/* #661: one card - who this is, their account fields, and the settings row for the owner.
+            The money cards and the embedded feed are gone; the figures live on the dashboard and the
+            group pages, and activity has its own destination. */}
+        <ProfileInfoCard
           profile={p.profile}
           isOwnProfile={p.isOwnProfile}
           friendStatus={p.friendStatus}
+          friendshipDirection={p.friendshipDirection}
           isProcessing={p.isProcessing}
           onAddFriend={p.handleAddFriend}
           onCancelRequest={p.handleCancelRequest}
+          onAcceptRequest={p.handleAcceptRequest}
           onShareProfile={p.openShareModal}
+          onSaved={p.refetch}
         />
 
         {/* ★ My QR Button (only on own profile) ★ */}
@@ -126,28 +128,6 @@ export default function UserProfilePage() {
             </button>
           </div>
         )}
-
-        {/* Stats */}
-        <StatsWidgets
-          stats={p.stats}
-          groups={p.groups}
-          isOwnProfile={p.isOwnProfile}
-        />
-
-        {/* Info + Activity Grid */}
-        <div className="grid gap-6 lg:grid-cols-5">
-          <div className={p.isOwnProfile ? "lg:col-span-2" : "lg:col-span-5"}>
-            <ProfileInfoCard profile={p.profile} />
-          </div>
-          {p.isOwnProfile && (
-            <div className="lg:col-span-3">
-              <ActivityLog
-                activities={p.activities}
-                isOwnProfile={p.isOwnProfile}
-              />
-            </div>
-          )}
-        </div>
       </div>
 
       {/* Share Modal (existing) */}
