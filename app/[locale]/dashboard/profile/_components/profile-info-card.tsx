@@ -14,6 +14,7 @@ import { validate as zodValidate } from "@/lib/validate";
 import {
   PROFILE_FULL_NAME_MAX_LENGTH,
   PROFILE_USERNAME_MAX_LENGTH,
+  pasteGuard,
   profileEditSchema,
 } from "@/lib/validations";
 import {
@@ -405,11 +406,19 @@ export function ProfileInfoCard({
                         cancelEdit();
                       }
                     }}
-                    maxLength={
+                    // #635/#639: an HTML `maxlength` counts UTF-16 code units while the bound it
+                    // stands for is counted in code points - by `char_length` in the database and by
+                    // zod here. A name of 100 astral characters is 200 units, so a raw
+                    // `PROFILE_FULL_NAME_MAX_LENGTH` cuts a legal name in half at 50. `pasteGuard` is
+                    // the repo's one answer to that mismatch (#642, #655), and both name fields take
+                    // it: the username bound is safe today only because `USERNAME_CHARSET` forbids
+                    // astral characters, and a field that is safe by accident is the one the next
+                    // field copies.
+                    maxLength={pasteGuard(
                       row.key === "username"
                         ? PROFILE_USERNAME_MAX_LENGTH
                         : PROFILE_FULL_NAME_MAX_LENGTH
-                    }
+                    )}
                     dir={row.key === "username" ? "ltr" : undefined}
                     autoCapitalize={row.key === "username" ? "none" : undefined}
                     autoCorrect={row.key === "username" ? "off" : undefined}

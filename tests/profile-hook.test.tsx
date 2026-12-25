@@ -129,111 +129,35 @@ async function profile() {
   return result.current;
 }
 
-describe("useProfile reads balances from the server (#36)", () => {
-  it("calls get_dashboard_data and shows the server's per-group balance", async () => {
-    const p = await profile();
-    expect(h.rpc).toHaveBeenCalledWith("get_dashboard_data");
-    expect(p.groups.map((g) => [g.group_id, g.net_balance])).toEqual([
-      ["g-1", 75],
-      ["g-2", -25],
-    ]);
-  });
-
-  it("derives the totals from those balances, not from a second computation", async () => {
-    const p = await profile();
-    expect(p.stats.balanceTotals.owedToMe).toEqual([{ currency: "USD", minor: 7500 }]);
-    expect(p.stats.balanceTotals.iOwe).toEqual([{ currency: "USD", minor: 2500 }]);
-    expect(p.stats.balanceTotals.net).toEqual([{ currency: "USD", minor: 5000 }]);
-  });
-
-  it("keeps the other-currency bucket out of the balance and out of the totals", async () => {
-    const p = await profile();
-    // 75 + 40 would be the old mixed number; 75 is the USD bucket only.
-    expect(p.groups[0].net_balance).toBe(75);
-    expect(p.stats.balanceTotals.owedToMe).toEqual([{ currency: "USD", minor: 7500 }]);
-  });
-
-  it("never reads expense_splits or settlements, which is what the old arithmetic was built on", async () => {
+// #661 removed the page's money, and with it every read that fed it: the `get_dashboard_data` RPC,
+// the `group_members` count, the unbounded `expenses` sum and the last-ten join. These replace the
+// cases that asserted those reads - the coverage is inverted rather than dropped, so a later change
+// that quietly reintroduces a query has to fail a test rather than pass one.
+describe("#661 useProfile reads nothing the page no longer renders", () => {
+  it("does not call get_dashboard_data", async () => {
     await profile();
-    // Without this the assertion below would be vacuous: the old hook bailed out before reaching the
-    // split queries when it found no membership rows, so only the RPC call proves the new path ran.
-    expect(h.rpc).toHaveBeenCalledWith("get_dashboard_data");
+    expect(h.rpc).not.toHaveBeenCalledWith("get_dashboard_data");
+  });
+
+  it("reads no table for money: no expenses, no group_members", async () => {
+    await profile();
+    expect(h.tablesRead).not.toContain("expenses");
+    expect(h.tablesRead).not.toContain("group_members");
     expect(h.tablesRead).not.toContain("expense_splits");
     expect(h.tablesRead).not.toContain("settlements");
   });
 
-  it("counts active groups with left_at filtered, the use-profile half of #122", async () => {
+  it("returns no groups, activities or stats for a page to render", async () => {
     const p = await profile();
-    expect(h.tablesRead).toContain("group_members");
-    expect(p.stats.totalGroups).toBe(1);
-    // The count is only right because of this filter, so it is asserted on the builder itself: the
-    // stub returns 1 whatever the chain does, which is why this test used to pass without it.
-    expect(h.chainCalls).toContainEqual({
-      table: "group_members",
-      method: "is",
-      args: ["left_at", null],
-    });
+    expect(p).not.toHaveProperty("groups");
+    expect(p).not.toHaveProperty("activities");
+    expect(p).not.toHaveProperty("stats");
   });
 
-  it("surfaces a failed get_dashboard_data instead of rendering an empty profile", async () => {
-    h.rpc.mockResolvedValue({ data: null, error: { message: "boom" } });
+  it("still loads the profile itself", async () => {
     const p = await profile();
-    expect(p.error).toBeTruthy();
-    expect(p.groups).toEqual([]);
-  });
-
-  it("still lists the profile's recent activity from expenses it paid", async () => {
-    await profile();
-    expect(h.tablesRead).toContain("expenses");
-  });
-
-  it("asks the group for its currency and carries it onto the activity row (#112)", async () => {
-    // Without the currency the activity log formatted every row as dollars. The select and the row are
-    // asserted together: a currency in the select that the mapping drops would still read as dollars.
-    h.from.mockImplementation((table: string) => {
-      h.tablesRead.push(table);
-      if (table === "profiles") {
-        return builder(table, {
-          data: {
-            id: ME,
-            username: "kli",
-            full_name: "Kli Mixico",
-            display_name: "Kli",
-            avatar_url: null,
-            bio: null,
-            created_at: "2026-01-01T00:00:00Z",
-            is_public: true,
-          },
-          error: null,
-        });
-      }
-      if (table === "group_members") return builder(table, { count: 1, error: null });
-      if (table === "expenses") {
-        return builder(table, {
-          data: [
-            {
-              id: "e1",
-              name: "Sushi",
-              amount: "1234.00",
-              created_at: "2026-12-10T10:00:00Z",
-              group_id: "g-1",
-              groups: { name: "Tokyo", currency: "JPY" },
-            },
-          ],
-          error: null,
-        });
-      }
-      return builder(table, { data: [], error: null });
-    });
-
-    const p = await profile();
-
-    expect(h.chainCalls).toContainEqual({
-      table: "expenses",
-      method: "select",
-      args: ["id, name, amount, created_at, group_id, groups:group_id(name, currency)"],
-    });
-    expect(p.activities[0]).toMatchObject({ name: "Sushi", amount: 1234, currency: "JPY" });
+    expect(p.profile?.username).toBe("kli");
+    expect(p.loading).toBe(false);
   });
 });
 
