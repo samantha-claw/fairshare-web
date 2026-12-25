@@ -20,7 +20,7 @@ async function signIn(page: Page, locale: "en" | "ar") {
 const rowTexts = (page: Page) =>
   page.evaluate(() =>
     [...document.querySelectorAll('a[href*="/dashboard/groups/"]')]
-      .map((a) => (a.innerText || "").replace(/\n/g, " | ").trim())
+      .map((a) => ((a as HTMLElement).innerText || "").replace(/\n/g, " | ").trim())
       .filter((t) => t.length > 0)
   );
 
