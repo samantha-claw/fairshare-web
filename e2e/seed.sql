@@ -20,3 +20,20 @@ insert into public."activity_log" (id, group_id, user_id, action, metadata, crea
   ('33333333-3333-4333-8333-333333333333', '22222222-2222-4222-8222-222222222222', :'uid'::uuid,
    'ownership_transferred', '{}'::jsonb, now() - interval '26 hours')
 on conflict (id) do nothing;
+
+-- #670: one expense, so the PDF under test renders a real row instead of an empty report. Written
+-- here rather than clicked into existence in the browser: the browser test's subject is the export,
+-- and a report about a group with no expenses would not exercise the renderer's row path.
+-- One transaction: the split-sum invariant is a deferred constraint trigger, so the expense and its
+-- splits have to reach commit together or the expense alone fails the sum check.
+begin;
+insert into public."expenses" (id, group_id, name, amount, currency, paid_by, split_type, category, expense_date, created_by, created_at) values
+  ('55555555-5555-4555-8555-555555555551', '22222222-2222-4222-8222-222222222222', 'Weekly groceries', 1234.00, 'EGP', :'uid'::uuid, 'equal', 'food', current_date - 3, :'uid'::uuid, now() - interval '3 days')
+on conflict (id) do nothing;
+
+-- percentage stays NULL on an 'equal' split: 20261212200000_split_weights_and_exact_sums refuses a
+-- percentage on any split whose parent is not a percentage split.
+insert into public."expense_splits" (id, expense_id, user_id, amount) values
+  ('66666666-6666-4666-8666-666666666661', '55555555-5555-4555-8555-555555555551', :'uid'::uuid, 1234.00)
+on conflict (id) do nothing;
+commit;
