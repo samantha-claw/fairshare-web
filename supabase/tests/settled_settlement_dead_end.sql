@@ -6,10 +6,12 @@
 -- migrations. This file makes it a machine-checked statement, so the ruling on #477 and whoever
 -- implements it both start from behaviour rather than from prose.
 --
--- THIS FILE PINS TODAY'S BEHAVIOUR. It is not a claim that the behaviour is right. If #477's ruling
--- changes the guard's predicate or gives settled settlements a removal path, this file must change
--- with it - deliberately, in the same PR, which is the point: the tripwire makes the change visible
--- instead of silent.
+-- THE RULING LANDED, AND THIS FILE CHANGED WITH IT - which is what the paragraph above asked for.
+-- `20261226020000_group_archive` gives the guard a branch for exactly this case: a group with an
+-- approved or rejected settlement now refuses the delete with P0254 and a HINT naming
+-- `archive_group()`, instead of P0252. The dead end is unchanged as a fact - the group still cannot be
+-- deleted - but it is now a sentence that leads somewhere rather than a wall. Sections 1 and 4 assert
+-- P0254; `supabase/tests/group_archive.sql` is where the archive path itself is pinned.
 --
 -- What it asserts, in order:
 --   1. a group whose only money is one `rejected` settlement cannot be deleted: P0252, with
@@ -160,12 +162,12 @@ DECLARE
 BEGIN
   v_r := pg_temp.as_user(v_u1, format('DELETE FROM public.groups WHERE id = %L', v_g1));
 
-  PERFORM pg_temp.check(v_r LIKE 'P0252|%',
-    'a group holding only a rejected settlement cannot be deleted (' || v_r || ')');
-  PERFORM pg_temp.check(v_r LIKE '%expenses=0%',
-    'and the refusal counts no expenses (' || v_r || ')');
-  PERFORM pg_temp.check(v_r LIKE '%settlements=1%',
-    'and counts the rejected settlement, which is the defect: a settled row still blocks the delete (' || v_r || ')');
+  PERFORM pg_temp.check(v_r LIKE 'P0254|%',
+    'a group holding only a rejected settlement cannot be deleted, and says to archive it (' || v_r || ')');
+  PERFORM pg_temp.check(v_r LIKE '%settled_settlements=1%',
+    'and the refusal names the settled settlement as the reason (' || v_r || ')');
+  PERFORM pg_temp.check(v_r LIKE '%archive_group%',
+    'and the HINT names the RPC that is the way out (' || v_r || ')');
   PERFORM pg_temp.check(EXISTS (SELECT 1 FROM public.groups WHERE id = v_g1),
     'the group survives the refused delete');
 END
@@ -218,10 +220,11 @@ BEGIN
     'the sender cannot cancel a completed settlement (' || v_cancel || ')');
 
   v_delete := pg_temp.as_user(v_u1, format('DELETE FROM public.groups WHERE id = %L', v_g2));
-  PERFORM pg_temp.check(v_delete LIKE 'P0252|%',
-    'the group holding the completed settlement cannot be deleted (' || v_delete || ')');
-  PERFORM pg_temp.check(v_delete LIKE '%expenses=1%' AND v_delete LIKE '%settlements=1%',
-    'and the refusal counts both the expense and the settled settlement (' || v_delete || ')');
+  PERFORM pg_temp.check(v_delete LIKE 'P0254|%',
+    'the group holding the completed settlement cannot be deleted, and says to archive it (' || v_delete || ')');
+  PERFORM pg_temp.check(v_delete LIKE '%expenses=1%' AND v_delete LIKE '%settlements=1%'
+                        AND v_delete LIKE '%settled_settlements=1%',
+    'and the refusal counts the expense, the settlement and the settled one (' || v_delete || ')');
   PERFORM pg_temp.check(EXISTS (SELECT 1 FROM public.settlements WHERE id = v_s2 AND status = 'completed'),
     'the completed settlement is untouched');
 END

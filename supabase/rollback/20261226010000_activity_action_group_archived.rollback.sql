@@ -1,0 +1,10 @@
+-- [DB] Rollback for 20261226010000_activity_action_group_archived.sql.
+--
+-- There is nothing to undo. PostgreSQL cannot remove a value from an enum type, and the value is inert
+-- once `archive_group()` is gone: nothing writes `group_archived` any more, and `activity_log` rows
+-- carrying it - if any were ever written - stay readable, because an unknown action is a label the UI
+-- does not render rather than an error.
+--
+-- The alternative would be recreating `public.activity_action` without the value and rewriting every
+-- row of `activity_log` that uses it. That is a data migration to remove a label, and it is refused
+-- deliberately: the safe direction is to leave the value in place.
