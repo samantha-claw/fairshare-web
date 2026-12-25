@@ -95,7 +95,8 @@
 -- divides into 82 stamped and 94 left.
 --
 -- WHAT THE LABELS PROVE, AND WHAT THEY DO NOT. Each of these six groups has an owner_id that resolves
--- to an auth user and a profile, so account A-E stand one-to-one for six real owners - the labels are a
+-- to an auth user and a profile. There are FIVE owner accounts across the six groups - account B owns
+-- two of them, groups 2 and 4 - and the labels A-E stand one-to-one for those five, which is a
 -- redaction, not a guess. What the data does NOT do is tie any of them to a particular person: no
 -- account on Dev carries the verified phone number we hold, and the one email address we can bind to
 -- the owner belongs to an account that owns no group and appears in none of these counts. So the ask is
