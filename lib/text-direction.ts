@@ -18,14 +18,28 @@ const STRONG_LTR = /[A-Za-z\u00C0-\u024F\u0370-\u03FF\u0400-\u04FF]/;
  * for a paragraph and the wrong one for a truncated name. `[E2E] UI check عربي` starts in Latin and is
  * still an Arabic-containing name: laid out by its first strong character it put its first character at
  * one edge of the header and its cut at the other, and an Arabic reader met the dots before the name.
- * This answers the question the heading actually asks - does this string contain Arabic - so the
- * mixed case is treated the same way in both locales rather than flipping with the page.
+ * This answers the question the heading actually asks - does this string contain Arabic - and it is
+ * half of the mixed test: the run takes the block's direction only when `hasStrongLtr` is also true.
  *
  * Reads the one `STRONG_RTL` range, so the two functions cannot drift apart.
  */
 export function hasStrongRtl(text: string | null | undefined): boolean {
   if (!text) return false;
   return STRONG_RTL.test(text);
+}
+
+/**
+ * Whether `text` holds a strong left-to-right character *anywhere*.
+ *
+ * #659, the other half of the mixed test (LEAD seq 1979). The pair exists because the defect is not
+ * "contains RTL" - it is "contains both". A run in a single script lays out by its own first strong
+ * character and its cut lands where its own reader finishes, which is already correct; only a run
+ * whose two scripts disagree about which end is the end needs the block to decide. Reads the one
+ * `STRONG_LTR` range, the same range `firstStrongDirection` uses, so the two cannot drift apart.
+ */
+export function hasStrongLtr(text: string | null | undefined): boolean {
+  if (!text) return false;
+  return STRONG_LTR.test(text);
 }
 
 /**

@@ -17,28 +17,30 @@
 // the deployed build at 1280: heading 348-954, first character at 354, the ellipsis at 936-954, so
 // the line read "...dots, Arabic, Latin fragment" for anyone entering it from the right.
 //
-// The rule is conditional, not absolute (#659, LEAD seq 1957). A name that contains a strong RTL
-// character anywhere takes the *block's* direction, so a mixed name in the Arabic UI puts its first
-// character at the block's start (measured at 947-954, the right edge) and its cut at the block's
-// inline end (177-195, the left) - the end the line is read towards. A name with no strong RTL
-// character keeps `dir="auto"`, which is the run's own direction.
+// The rule is conditional, and only for a mixed run (#659; LEAD seq 1977, ruling at seq 1979). A run
+// that holds both a strong RTL and a strong LTR character takes the *block's* direction, so a mixed
+// name in the Arabic UI puts its first character at the block's start (measured at 947-954, the right
+// edge) and its cut at the block's inline end (177-195, the left) - the end the line is read towards.
+// Every other run keeps `dir="auto"`, which is already right for a string in one script: its own
+// first strong character matches its content, so the run and the block cannot disagree about which
+// end is which.
 //
-// Neither half alone is right. Always-auto is #597: a Latin-first mixed name resolves to LTR and puts
-// its cut at the right edge in the Arabic UI, in front of the text it follows. Always-block mirrors it:
-// the same mixed name in the English UI takes `rtl` and puts its cut at the left edge, where an
-// English reader starts. The conditional gives each locale the cut its reader finishes at.
+// Neither absolute rule is right, and both were tried. Always-auto is #597: a Latin-first mixed name
+// resolves to LTR and puts its cut at the right edge in the Arabic UI, in front of the text it
+// follows. Always-block mirrors it: the same mixed name in the English UI takes `rtl` and puts its
+// cut at the left edge, where an English reader starts. Both absolute rules also moved cases that were
+// never broken - a pure name in either script - which is why the condition narrowed to mixed.
 //
-// Known and deliberately not worked around: a *pure Latin* name in the Arabic UI holds no strong RTL
-// character, so it takes `auto`, resolves to LTR and puts its cut at the right edge - which is where
-// an Arabic reader starts. That case is in the matrix in tests/group-name-bidi.test.tsx with its
-// measured positions rather than being quietly excluded. LEAD has the question; if the rule changes,
-// this comment changes with it.
+// The pure-Latin name in the Arabic UI is the accepted cost and is not worked around: it holds no
+// strong RTL character, so it takes `auto`, resolves to LTR and puts its cut at the right edge, which
+// is where an Arabic reader starts. Mirroring it is the always-block defect above, so it stays, and it
+// is pinned with its measured positions in the matrix in tests/group-name-bidi.test.tsx.
 //
 // `<bdi>` still isolates the run, so nothing about it leaks into the heading around it.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useLocale } from "next-intl";
 import { directionFor } from "@/lib/direction";
-import { hasStrongRtl } from "@/lib/text-direction";
+import { hasStrongLtr, hasStrongRtl } from "@/lib/text-direction";
 
 /**
  * The widest prefix of `text` that fits `maxWidth` once an ellipsis is appended.
@@ -142,12 +144,13 @@ interface TruncatedRunProps {
 export function TruncatedRun({ text, className }: TruncatedRunProps) {
   const ref = useRef<HTMLHeadingElement>(null);
   const [shown, setShown] = useState(text);
-  // #659, LEAD's rule: the block's direction when the name holds a strong RTL character anywhere,
-  // `auto` when it does not. `directionFor` is the one place a locale becomes a direction (#503), so
-  // the block half cannot drift from the document's own `dir`; the `auto` half leaves the run to
-  // decide for itself, which is right for a name in one script.
+  // #659, LEAD's rule (seq 1979): the block's direction only for a run that mixes scripts, because
+  // that is the only run whose own direction and the block's can disagree about where the cut goes.
+  // `directionFor` is the one place a locale becomes a direction (#503), so the block half cannot
+  // drift from the document's own `dir`; `auto` leaves a single-script run to decide for itself.
   const locale = useLocale();
-  const dir: "rtl" | "ltr" | "auto" = hasStrongRtl(text) ? directionFor(locale) : "auto";
+  const dir: "rtl" | "ltr" | "auto" =
+    hasStrongRtl(text) && hasStrongLtr(text) ? directionFor(locale) : "auto";
 
   useEffect(() => {
     const element = ref.current;

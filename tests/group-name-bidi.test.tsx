@@ -118,7 +118,7 @@ import {
   MEASURER_ATTRIBUTE,
   truncateToWidth,
 } from "@/app/[locale]/dashboard/groups/[id]/_components/truncated-run";
-import { firstStrongDirection, hasStrongRtl } from "@/lib/text-direction";
+import { firstStrongDirection, hasStrongLtr, hasStrongRtl } from "@/lib/text-direction";
 import { SettingsModal } from "@/app/[locale]/dashboard/groups/[id]/_components/settings-modal";
 
 const read = (path: string) => readFileSync(resolve(process.cwd(), path), "utf8");
@@ -600,6 +600,32 @@ describe("#659 hasStrongRtl", () => {
   });
 });
 
+// The second half of the mixed test. Its own cases, including the ones where the two detectors
+// disagree, because "both" is the condition and a detector that answered true too often would put a
+// single-script run on the block's direction - the case that was never broken.
+describe("#659 hasStrongLtr", () => {
+  it.each([
+    ["dinner club", true],
+    ["[E2E] UI check عربي", true],
+    ["عشاء dinner", true],
+    ["ملاحظات", false],
+    ["مجموعة العائلة", false],
+    ["123 456", false],
+    ["", false],
+  ])("%j is %j", (text, expected) => {
+    expect(hasStrongLtr(text)).toBe(expected);
+  });
+
+  it("is true only for the mixed strings, which is what narrows the rule", () => {
+    for (const text of ["[E2E] UI check عربي", "عشاء dinner"]) {
+      expect(hasStrongRtl(text) && hasStrongLtr(text), text).toBe(true);
+    }
+    for (const text of ["[E2E] UI check 23 Dec", "مجموعة العائلة", "123 456"]) {
+      expect(hasStrongRtl(text) && hasStrongLtr(text), text).toBe(false);
+    }
+  });
+});
+
 // #589: the font re-fit adds three paths and only the `fonts.ready` one was guarded. These cover the
 // `loadingdone` path and the unmount path, both through the measuring element the fit now uses.
 describe("#589 the late-font and unmount paths of the re-fit", () => {
@@ -816,26 +842,30 @@ describe("#601 every header button has a name of its own", () => {
   });
 });
 
-// #659: the run's direction is conditional. A name holding a strong RTL character *anywhere* takes the
-// block's direction, so the cut lands at the end the reader of that locale finishes at. A name with no
-// strong RTL character keeps `dir="auto"` and lays out by its own first strong character.
+// #659: the run's direction is conditional, and only for a mixed run (LEAD seq 1979). A name holding
+// both a strong RTL and a strong LTR character takes the block's direction, so the cut lands at the end
+// the reader of that locale finishes at. Every other name keeps `dir="auto"`, which is already right
+// for a string in one script: its own first strong character matches its content, so the run's cut and
+// the block's read order agree without anyone deciding for them.
 //
-// Neither half alone works, and both failures are on the record: always-auto put a mixed name's cut at
-// the Arabic reader's entry point (#597); always-block put the same name's cut at the English reader's
-// entry point. jsdom lays nothing out, so what these hold is the attribute the layout follows; the
-// positions each one produces are measured in a browser and recorded in the PR.
+// Neither absolute rule works, and both failures are on the record: always-auto put a mixed name's cut
+// at the Arabic reader's entry point (#597); always-block put the same name's cut at the English
+// reader's entry point, and moved both pure cases for no reason. jsdom lays nothing out, so what these
+// hold is the attribute the layout follows; the positions each one produces are measured in a browser
+// and recorded in the PR.
 describe("#659 the run's direction is conditional on the text", () => {
   const heading = (container: HTMLElement) => container.querySelector("header h1");
   const dirOf = (container: HTMLElement) =>
     heading(container)?.querySelector("bdi")?.getAttribute("dir");
 
   const NAMES: Array<[string, string, "ar" | "en", string]> = [
-    // No strong RTL character: the run keeps `auto` in both locales.
+    // One script, so `auto` in both locales: the run's own first strong character is the answer, and
+    // it is the same answer the block would have given.
     ["pure Latin", "[E2E] UI check 23 Dec", "en", "auto"],
     ["pure Latin", "[E2E] UI check 23 Dec", "ar", "auto"],
-    // A strong RTL character anywhere: the block's direction, which is the locale's.
-    ["pure Arabic", "مجموعة العائلة", "ar", "rtl"],
-    ["pure Arabic", "مجموعة العائلة", "en", "ltr"],
+    ["pure Arabic", "مجموعة العائلة", "ar", "auto"],
+    ["pure Arabic", "مجموعة العائلة", "en", "auto"],
+    // Both scripts: the block decides, so the cut lands at the end that locale reads towards.
     ["mixed Latin then Arabic", "[E2E] UI check عربي", "ar", "rtl"],
     ["mixed Latin then Arabic", "[E2E] UI check عربي", "en", "ltr"],
   ];
