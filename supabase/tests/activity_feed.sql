@@ -340,4 +340,30 @@ BEGIN
     'and still carries a snapshot for the client to keep');
 END $$;
 
+-- 6. A half-built cursor raises instead of reporting the end of the feed ---------------------------------
+-- This is the call API found: `_before` without `_before_id` used to fall through the row comparison to
+-- NULL, match nothing, and return `{as_of, rows: []}` - indistinguishable from "you have reached the
+-- end". The assertion is that it raises, with a code the app can tell apart from an auth failure.
+DO $$
+DECLARE
+  v_u1 uuid := (SELECT v FROM t_ids WHERE k='u1');
+  v_g1 uuid := (SELECT v FROM t_ids WHERE k='g1');
+  v_r text;
+BEGIN
+  v_r := pg_temp.call_as('authenticated', v_u1,
+    format('SELECT public.activity_feed(%L, %L, NULL, 20, NULL)', v_g1, '2026-12-20 11:02:00+00'));
+  PERFORM pg_temp.check(v_r LIKE '22023|%',
+    'a timestamp without an id raises rather than ending the feed (' || v_r || ')');
+
+  v_r := pg_temp.call_as('authenticated', v_u1,
+    format('SELECT public.activity_feed(%L, NULL, %L, 20, NULL)', v_g1, '14141414-1414-1414-1414-1414141414ff'));
+  PERFORM pg_temp.check(v_r LIKE '22023|%',
+    'an id without a timestamp raises too (' || v_r || ')');
+
+  -- And the well-formed pair still works, so the guard is about the half-built cursor and not cursors.
+  v_r := pg_temp.call_as('authenticated', v_u1,
+    format('SELECT public.activity_feed(%L, %L, %L, 20, NULL)', v_g1, '2026-12-20 11:02:00+00', '14141414-1414-1414-1414-1414141414ff'));
+  PERFORM pg_temp.check(v_r = 'ok', 'a cursor with both halves is accepted (' || v_r || ')');
+END $$;
+
 ROLLBACK;

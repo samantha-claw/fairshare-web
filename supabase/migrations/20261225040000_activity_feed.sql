@@ -47,6 +47,25 @@
 -- explicit membership check below is not the security boundary - it is there so a stranger gets a
 -- sentence instead of a silent empty page.
 
+-- THREE DECISIONS A FUTURE READER IS MOST LIKELY TO UNDO, AND WHY NOT TO.
+--
+--   1. `RETURNS jsonb`, not `RETURNS TABLE`. The caller is `hooks/use-activity-feed.ts`, which casts
+--      `supabase.rpc(...)`'s `data` to `{ as_of, rows }`. A set-returning function comes back as an
+--      array, so `page.rows` would be undefined on every page and the surface would render empty with
+--      no error - a shape mismatch that looks like an empty feed. The snapshot also has to travel with
+--      the rows, and a table return has nowhere to put it.
+--   2. `_group_id` NULL means every group the caller can see, not "no group". `/dashboard/activity` is
+--      the cross-group surface and its adapter passes `groupId ?? null`. Visibility is the RLS
+--      predicate's job (`was_member_of`), so NULL is not a bypass; the explicit check above exists only
+--      so a stranger to a NAMED group gets a sentence instead of an empty page.
+--   3. NO EXPRESSION INDEX ON `(metadata->>'settlement_id')`, AND NO GENERATED COLUMN. LEAD withdrew it
+--      and the reason is worth keeping: such an index would not lead with `group_id`, so it cannot serve
+--      the group-scoped scan this function actually runs, and it would be maintained on every insert for
+--      a query shape nobody issues. What serves the scan is the index that already exists,
+--      `idx_activity_log_group_created (group_id, created_at DESC)`, plus a sort over one group's log.
+--      Revisit only with an EXPLAIN and row-growth evidence, not with an intuition; the numbers behind
+--      the current decision are in the PR.
+
 CREATE OR REPLACE FUNCTION public.activity_feed(
   _group_id  uuid        DEFAULT NULL,
   _before    timestamptz DEFAULT NULL,
@@ -70,6 +89,17 @@ DECLARE
 BEGIN
   IF v_uid IS NULL THEN
     RAISE EXCEPTION 'Not authenticated' USING ERRCODE = '42501';
+  END IF;
+
+  -- Both halves of the keyset or neither. `_before` alone used to fall through the row comparison to
+  -- NULL, which matched nothing and returned an empty page - and an empty page is how this API says
+  -- "that was the last of it". A caller that half-built a cursor would have been told the feed had
+  -- ended. Raising is the only answer that cannot be misread.
+  IF (_before IS NULL) <> (_before_id IS NULL) THEN
+    RAISE EXCEPTION 'activity_feed: the cursor is (_before, _before_id) together or neither'
+      USING ERRCODE = '22023',
+            DETAIL = format('_before=%s _before_id=%s', coalesce(_before::text, 'null'), coalesce(_before_id::text, 'null')),
+            HINT = 'Send both, taken from the last row of the previous page (its created_at and its id), or send neither for the first page.';
   END IF;
 
   IF _group_id IS NOT NULL AND NOT public.was_member_of(_group_id, v_uid) THEN
@@ -108,7 +138,7 @@ BEGIN
     SELECT a.*
     FROM anchored a
     WHERE _before IS NULL
-       OR (_before_id IS NOT NULL AND (a.created_at, a.id) < (_before, _before_id))
+       OR (a.created_at, a.id) < (_before, _before_id)
     ORDER BY a.created_at DESC, a.id DESC
     LIMIT v_limit
   )
