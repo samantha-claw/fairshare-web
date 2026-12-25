@@ -97,7 +97,7 @@ const catalogues: Array<[string, Record<string, unknown>]> = [
 afterEach(cleanup);
 
 describe("#609 the group header's share and settings buttons name themselves with the label they show", () => {
-  it.each(catalogues)("holds for every header button in %s, read out of the DOM", (locale, messages) => {
+  it.each(catalogues)("names the share and settings buttons after the label they show in %s, read out of the DOM", (locale, messages) => {
     const { container } = render(
       <NextIntlClientProvider locale={locale} messages={messages as never}>
         <GroupPage />
