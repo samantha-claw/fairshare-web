@@ -24,8 +24,7 @@
 // edge) and its cut at the block's inline end (354-372, the left), which is the end the line is read
 // towards. `<bdi>` still isolates the run, so nothing about it leaks into the heading around it.
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { useLocale } from "next-intl";
-import { directionFor } from "@/lib/direction";
+import { hasStrongRtl } from "@/lib/text-direction";
 
 /**
  * The widest prefix of `text` that fits `maxWidth` once an ellipsis is appended.
@@ -129,9 +128,15 @@ interface TruncatedRunProps {
 export function TruncatedRun({ text, className }: TruncatedRunProps) {
   const ref = useRef<HTMLHeadingElement>(null);
   const [shown, setShown] = useState(text);
-  // #597: the block's direction, not the run's. `directionFor` is the one place a locale becomes a
-  // direction (#503), so this cannot drift from the document's own `dir`.
-  const dir = directionFor(useLocale());
+  // #597/#659: the run's direction comes from the text, not from the page. A name that contains a
+  // strong RTL character anywhere is laid out right-to-left in *both* locales - the mixed case is the
+  // one that was broken, and `dir="auto"` answered it from the first strong character, which for
+  // `[E2E] UI check عربي` is Latin. A name with no RTL character in it is laid out left-to-right.
+  //
+  // This is what LEAD's conditional rule asks for: contains-anywhere, not first-strong, and no locale
+  // input at all. The consequence, measured rather than assumed: a mixed name in the English UI now
+  // lays out RTL too, which is the same string read the same way in both locales.
+  const dir = hasStrongRtl(text) ? "rtl" : "ltr";
 
   useEffect(() => {
     const element = ref.current;

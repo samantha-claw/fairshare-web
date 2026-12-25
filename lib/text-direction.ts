@@ -12,6 +12,23 @@ const STRONG_RTL = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/;
 const STRONG_LTR = /[A-Za-z\u00C0-\u024F\u0370-\u03FF\u0400-\u04FF]/;
 
 /**
+ * Whether `text` holds a strong right-to-left character *anywhere*, not only as its first strong one.
+ *
+ * #659: `firstStrongDirection` answers "which way does this run start", which is the right question
+ * for a paragraph and the wrong one for a truncated name. `[E2E] UI check عربي` starts in Latin and is
+ * still an Arabic-containing name: laid out by its first strong character it put its first character at
+ * one edge of the header and its cut at the other, and an Arabic reader met the dots before the name.
+ * This answers the question the heading actually asks - does this string contain Arabic - so the
+ * mixed case is treated the same way in both locales rather than flipping with the page.
+ *
+ * Reads the one `STRONG_RTL` range, so the two functions cannot drift apart.
+ */
+export function hasStrongRtl(text: string | null | undefined): boolean {
+  if (!text) return false;
+  return STRONG_RTL.test(text);
+}
+
+/**
  * The direction a block should take from `text`, or `null` when it holds no strong character and so
  * has no opinion - a description of "2026" should inherit the page rather than force a direction.
  */

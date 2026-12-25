@@ -118,7 +118,7 @@ import {
   MEASURER_ATTRIBUTE,
   truncateToWidth,
 } from "@/app/[locale]/dashboard/groups/[id]/_components/truncated-run";
-import { firstStrongDirection } from "@/lib/text-direction";
+import { firstStrongDirection, hasStrongRtl } from "@/lib/text-direction";
 import { SettingsModal } from "@/app/[locale]/dashboard/groups/[id]/_components/settings-modal";
 
 const read = (path: string) => readFileSync(resolve(process.cwd(), path), "utf8");
@@ -580,6 +580,26 @@ describe("#593 firstStrongDirection", () => {
   });
 });
 
+describe("#659 hasStrongRtl", () => {
+  it.each([
+    ["ملاحظات", true],
+    ["[E2E] UI check عربي", true],
+    ["عشاء dinner", true],
+    ["dinner club", false],
+    ["[E2E] UI check 23 Dec", false],
+    ["123 456", false],
+    ["", false],
+  ])("%j is %j", (text, expected) => {
+    expect(hasStrongRtl(text)).toBe(expected);
+  });
+
+  it("differs from firstStrongDirection exactly where the mixed case lives", () => {
+    // The one string that made #597 visible: first strong is Latin, and it still contains Arabic.
+    expect(firstStrongDirection("[E2E] UI check عربي")).toBe("ltr");
+    expect(hasStrongRtl("[E2E] UI check عربي")).toBe(true);
+  });
+});
+
 // #589: the font re-fit adds three paths and only the `fonts.ready` one was guarded. These cover the
 // `loadingdone` path and the unmount path, both through the measuring element the fit now uses.
 describe("#589 the late-font and unmount paths of the re-fit", () => {
@@ -796,23 +816,36 @@ describe("#601 every header button has a name of its own", () => {
   });
 });
 
-// #597: the run takes the block's direction rather than its own. jsdom lays nothing out, so what these
-// hold is the attribute that decides the layout; the glyph order it produces is measured in a browser
-// and recorded in the PR.
-describe("#597 the run is laid out in the block's direction", () => {
+// #597/#659: the run's direction comes from the text, not from the page. A name containing a strong
+// RTL character anywhere is laid out right-to-left in both locales; a name with none is laid out
+// left-to-right. The mixed name is the one that was broken: `dir="auto"` answered it from its first
+// strong character, which for `[E2E] UI check عربي` is Latin, so its cut landed at the end an Arabic
+// reader starts from.
+//
+// jsdom lays nothing out, so what these hold is the attribute that decides the layout, for the three
+// shapes of name in both locales. The glyph order each one produces is measured in a browser and
+// recorded in the PR.
+describe("#659 the run's direction comes from the text, in both locales", () => {
   const heading = (container: HTMLElement) => container.querySelector("header h1");
+  const dirOf = (container: HTMLElement) =>
+    heading(container)?.querySelector("bdi")?.getAttribute("dir");
 
-  it("marks the run right-to-left in the Arabic UI", () => {
-    h.locale = "ar";
-    const { container } = render(<GroupPage />);
-    expect(heading(container)?.querySelector("bdi")?.getAttribute("dir")).toBe("rtl");
-  });
+  const NAMES: Array<[string, string, "rtl" | "ltr"]> = [
+    ["pure Latin", "[E2E] UI check 23 Dec", "ltr"],
+    ["pure Arabic", "مجموعة العائلة", "rtl"],
+    ["mixed Latin then Arabic", "[E2E] UI check عربي", "rtl"],
+  ];
 
-  it("marks the run left-to-right in the English UI", () => {
-    h.locale = "en";
-    const { container } = render(<GroupPage />);
-    expect(heading(container)?.querySelector("bdi")?.getAttribute("dir")).toBe("ltr");
-  });
+  for (const [label, name, expected] of NAMES) {
+    for (const locale of ["ar", "en"] as const) {
+      it(`lays out a ${label} name ${expected} in the ${locale} UI`, () => {
+        h.name = name;
+        h.locale = locale;
+        const { container } = render(<GroupPage />);
+        expect(dirOf(container)).toBe(expected);
+      });
+    }
+  }
 
   it("does not put the direction on the heading itself", () => {
     h.locale = "ar";
