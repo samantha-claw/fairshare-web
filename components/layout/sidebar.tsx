@@ -39,7 +39,7 @@ export function Sidebar({ displayName, onSignOut, isMobile = false }: SidebarPro
       className={
         isMobile
           ? "flex h-full w-full flex-col bg-sidebar-bg px-4 py-6"
-          : "hidden md:flex w-60 flex-shrink-0 flex-col justify-between rounded-2xl px-4 py-6 bg-sidebar-bg border border-sidebar-border"
+          : "hidden md:flex w-60 flex-shrink-0 flex-col justify-between rounded-2xl px-4 py-6 bg-sidebar-bg border border-sidebar-border md:h-full md:min-h-0 md:overflow-y-auto"
       }
     >
       {/* ── Logo ── */}

@@ -26,6 +26,8 @@ vi.mock("@/i18n/navigation", () => {
 
 vi.mock("next-intl", () => ({
   useTranslations: () => (key: string) => key,
+  // #402: the hook reads the active locale to build the share link, so the mock has to provide it.
+  useLocale: () => "en",
 }));
 
 vi.mock("@/hooks/use-toast", () => ({

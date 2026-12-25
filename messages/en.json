@@ -116,6 +116,7 @@
     "top5ByAmount": "Top 5 by amount",
     "noDataYet": "No Data Yet",
     "noDataDesc": "Add some expenses to see spending analysis and insights.",
+    "otherCurrenciesExcluded": "Expenses in other currencies ({currencies}) are not included in these figures.",
     "analysisTitle": "Analysis",
     "hourlyBreakdown": "Hourly breakdown",
     "dailyBreakdown": "Daily breakdown",
@@ -534,6 +535,12 @@
     "currencyLocked": "The currency cannot change while this group holds any expenses or settlements. Delete them all and it opens again.",
     "currencyHelp": "Every expense and settlement in this group is recorded in this currency.",
     "currencyTitle": "Change currency",
+    "descriptionSave": "Save description",
+    "descriptionSaving": "Saving…",
+    "descriptionSaved": "Description saved.",
+    "descriptionError": "The description could not be saved. Try again.",
+    "descriptionTooLong": "The description is too long. The limit is {max} characters.",
+    "descriptionOwnerOnly": "Only the group owner can change the description.",
     "deleteWarning": "Deleting this group permanently removes the group, its expenses, settlements, and member data. This action cannot be undone. A group that still holds expenses or settlements cannot be deleted. You can delete its expenses. A settlement can only be cancelled by the member who sent it, while it is still pending, so one sent by someone else has to be cancelled by them. A completed or rejected settlement cannot be removed, so a group that has one cannot be deleted.",
     "typeToConfirm": "Type \"{name}\" to confirm:",
     "deleting": "Deleting\u2026",
@@ -586,7 +593,9 @@
     "ownershipTransferred": "{from} transferred ownership of the group to {to}",
     "expenseAddedNamed": "Added \"{name}\" for {amount}",
     "expenseDeletedNamed": "Deleted \"{name}\" ({amount})",
-    "currencyChanged": "Currency changed from {from} to {to}"
+    "currencyChanged": "Currency changed from {from} to {to}",
+    "descriptionChanged": "The group description was updated",
+    "descriptionCleared": "The group description was cleared"
   },
   "groupTabs": {
     "overview": "Overview",
@@ -938,6 +947,7 @@
     "myBalance": "My Balance",
     "yourNetPosition": "Your net position",
     "skippedNotice": "{count, plural, one {# expense could not be read exactly and is not included in this total} other {# expenses could not be read exactly and are not included in this total}}",
+    "alsoRecorded": "Also recorded in other currencies, not included above: {amounts}",
     "whoOwesWhom": "Who Owes Whom",
     "noBalances": "No balances yet. Add an expense to see balances.",
     "groupBalances": {

@@ -51,13 +51,29 @@ vi.mock("@/hooks/use-profile-edit", async (importOriginal) => {
 });
 
 import ProfileEditPage from "@/app/[locale]/dashboard/profile/edit/page";
+import {
+  PROFILE_BIO_MAX_LENGTH,
+  PROFILE_DISPLAY_NAME_MAX_LENGTH,
+  PROFILE_FULL_NAME_MAX_LENGTH,
+  PROFILE_USERNAME_MAX_LENGTH,
+  pasteGuard,
+} from "@/lib/validations";
+import { USERNAME_CHARSET } from "@/lib/username-availability";
 
-/** The four fields the page caps, and the number each one's counter already printed. */
+/**
+ * The four fields the page caps, and the attribute each one now carries.
+ *
+ * #643: the three that take astral text carry `pasteGuard(bound)` rather than the bound, because an
+ * HTML maxlength is counted in UTF-16 code units and the bound is code points - at 50 the display name
+ * refused 25 emoji. The username keeps the bound: `USERNAME_CHARSET` admits only `a-z0-9_`, so units and
+ * code points are the same number there and a wider cap would only let someone type past a limit the
+ * field can already express. The case below asserts that exemption rather than trusting it.
+ */
 const CAPPED = [
-  ["display_name", "50"],
-  ["username", "30"],
-  ["full_name", "100"],
-  ["bio", "250"],
+  ["display_name", String(pasteGuard(PROFILE_DISPLAY_NAME_MAX_LENGTH))],
+  ["username", String(PROFILE_USERNAME_MAX_LENGTH)],
+  ["full_name", String(pasteGuard(PROFILE_FULL_NAME_MAX_LENGTH))],
+  ["bio", String(pasteGuard(PROFILE_BIO_MAX_LENGTH))],
 ] as const;
 
 afterEach(cleanup);
@@ -78,4 +94,17 @@ describe("#550 every capped field carries the cap on the element", () => {
       }
     });
   }
+});
+
+describe("#643 the username field is exempt because its charset cannot hold an astral character", () => {
+  it("rejects anything outside a-z0-9_, so units and code points are the same number", () => {
+    // This is the reason the username keeps `maxLength={30}` while the other three fields take a guard:
+    // the mismatch needs a character outside the basic plane to bite, and no username can contain one.
+    expect(USERNAME_CHARSET.test("😀")).toBe(false);
+    expect(USERNAME_CHARSET.test("mu_salah")).toBe(true);
+    expect(USERNAME_CHARSET.test("👍🏽")).toBe(false);
+    for (const value of ["😀", "👨‍👩‍👧‍👦", "🇪🇬"]) {
+      expect(value.length, "the fixture has to be astral for this to prove anything").toBeGreaterThan([...value].length);
+    }
+  });
 });

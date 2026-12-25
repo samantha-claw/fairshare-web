@@ -119,8 +119,13 @@ export function DashboardShell({ children }: DashboardShellProps) {
 
   return (
     <div className="min-h-screen bg-surface text-text-primary flex antialiased transition-colors duration-200">
-      {/* ── Desktop Sidebar ── */}
-      <div className="hidden md:flex md:flex-shrink-0 p-3">
+      {/* ── Desktop Sidebar ──
+          The sidebar is a column of the screen, not of the page: it is pinned to the top and given a
+          viewport height so it ends at the fold while the document keeps scrolling under it. Without
+          the height the flex row stretched it to the whole page, so a long dashboard pushed the
+          sign-out and language controls far below the fold. `md:` only - the mobile overlay below
+          already sizes itself against `inset-y-0`. */}
+      <div className="hidden md:flex md:flex-shrink-0 p-3 md:sticky md:top-0 md:h-screen">
         <Sidebar
           displayName={profile.display_name}
           avatarUrl={profile.avatar_url}
