@@ -152,9 +152,10 @@ describe("#297 no counter carries a warning colour", () => {
     // The page renders its skeleton until the session effect resolves.
     await act(async () => { await Promise.resolve(); });
 
-    // Push both fields past their maximum. A keyboard cannot do this - `maxLength` stops the keystroke -
-    // which is why the warning colour these counters used to carry could never fire. Setting the value
-    // directly is the only way to reach the state it was written for, and it is where a re-added
+    // Push both fields past their maximum. The name field's `maxLength` stops the keystroke, so a
+    // keyboard cannot get there; the description field has carried no cap since #635, where the UTF-16
+    // `maxLength` was removed for refusing text the function accepts. Setting both values directly is
+    // the way to reach the state the old warning colour was written for, and it is where a re-added
     // conditional would show up.
     const [nameInput, descriptionInput] = [...container.querySelectorAll("input[type=text], textarea")] as
       | HTMLInputElement[]

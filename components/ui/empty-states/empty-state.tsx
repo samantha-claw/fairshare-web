@@ -188,13 +188,6 @@ export function EmptyState({
           </motion.div>
         )}
 
-        {/* ── Agent Split watermark ── */}
-        <motion.p
-          variants={item}
-          className="mt-8 text-[10px] font-bold uppercase tracking-widest text-text-tertiary"
-        >
-          — Agent Split was here —
-        </motion.p>
       </div>
     </motion.div>
   );
