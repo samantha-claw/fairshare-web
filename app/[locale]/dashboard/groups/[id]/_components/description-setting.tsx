@@ -31,7 +31,7 @@ import { createClient } from "@/lib/supabase/client";
 // predicate is how one of them drifts, and this repo has already fixed that shape three times
 // (#466, #471, #582).
 import { setUnlessCancelled } from "./currency-setting";
-import { GROUP_DESCRIPTION_MAX_LENGTH, countCharacters } from "@/lib/validations";
+import { GROUP_DESCRIPTION_MAX_LENGTH, countCharacters, pasteGuard } from "@/lib/validations";
 
 /**
  * The function's own sentences, matched as text because its SQLSTATE is shared with other CHECKs.
@@ -167,6 +167,15 @@ export function DescriptionSetting({ groupId, description, onChanged }: Descript
                 }}
                 placeholder={tGroups("descriptionPlaceholder")}
                 rows={3}
+                // #655: the same guard the create form carries, at the same value - `pasteGuard` of the
+                // shared bound, not a literal and not a second copy of the multiple.
+                //
+                // The cap and the counter are in different units on purpose. `maxlength` is counted in
+                // UTF-16 units, the counter and the function count code points, and a code point is at
+                // most two units - so 500 code points is at most 1000 units, and a cap at 4000 cannot
+                // refuse a legal description. What it stops is the absurd paste: without it the field
+                // accepts a string of any length and the refusal only arrives at save time.
+                maxLength={pasteGuard(GROUP_DESCRIPTION_MAX_LENGTH)}
                 disabled={saving}
                 aria-describedby="group-description-edit-help group-description-edit-count"
                 className="block w-full resize-none rounded-lg border border-border bg-surface p-2.5 text-sm text-text-primary placeholder:text-text-tertiary focus:border-text-primary focus:outline-none focus:ring-1 focus:ring-text-primary disabled:cursor-not-allowed disabled:opacity-60"
