@@ -3,7 +3,7 @@
 import { usePathname } from "@/i18n/navigation";
 import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
-import { LayoutDashboard, Users, FolderOpen, Settings, LogOut, Sun, Moon, User, Bell } from "lucide-react";
+import { LayoutDashboard, Users, FolderOpen, Settings, LogOut, Sun, Moon, User, Bell, Activity } from "lucide-react";
 import { useTheme } from "@/providers/theme-provider";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 
@@ -18,6 +18,9 @@ const NAV_ITEMS = [
   { label: "Dashboard", translationKey: "sidebar.dashboard", href: "/dashboard", icon: LayoutDashboard },
   { label: "Groups", translationKey: "sidebar.groups", href: "/dashboard/groups", icon: FolderOpen },
   { label: "Friends", translationKey: "sidebar.friends", href: "/dashboard/friends", icon: Users },
+  // #662: activity is its own destination, after Friends - the room's instruction, and the profile
+  // page stopped rendering an embedded feed in #663 for the same reason.
+  { label: "Activity", translationKey: "sidebar.activity", href: "/dashboard/activity", icon: Activity },
   { label: "Notifications", translationKey: "sidebar.notifications", href: "/dashboard/notifications", icon: Bell },
   { label: "Settings", translationKey: "sidebar.settings", href: "/dashboard/settings", icon: Settings },
 ];
@@ -39,7 +42,7 @@ export function Sidebar({ displayName, onSignOut, isMobile = false }: SidebarPro
       className={
         isMobile
           ? "flex h-full w-full flex-col bg-sidebar-bg px-4 py-6"
-          : "hidden md:flex w-60 flex-shrink-0 flex-col justify-between rounded-2xl px-4 py-6 bg-sidebar-bg border border-sidebar-border"
+          : "hidden md:flex w-60 flex-shrink-0 flex-col justify-between rounded-2xl px-4 py-6 bg-sidebar-bg border border-sidebar-border md:h-full md:min-h-0 md:overflow-y-auto"
       }
     >
       {/* ── Logo ── */}
@@ -91,7 +94,10 @@ export function Sidebar({ displayName, onSignOut, isMobile = false }: SidebarPro
         </Link>
 
         {/* Language Switcher */}
-        <LanguageSwitcher className="flex w-full items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-sidebar-text hover:bg-sidebar-hover hover:text-sidebar-active transition-colors" />
+        {/* #525: the switcher's own locale colour is a `dark:` variant, which the cascade puts after every
+            plain utility - so a plain `text-sidebar-text` here loses to it in dark mode while winning in
+            light, and the item changed colour with the theme. The sidebar owns this colour, so it says so. */}
+        <LanguageSwitcher className="flex w-full items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-sidebar-text! hover:bg-sidebar-hover hover:text-sidebar-active! transition-colors" />
 
         {/* Theme toggle */}
         <button

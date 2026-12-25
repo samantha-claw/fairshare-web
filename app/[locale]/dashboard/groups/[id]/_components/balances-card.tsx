@@ -238,7 +238,11 @@ export function BalancesCard({
                           <div className="flex flex-col items-end">
                             <span
                               className={`inline-flex items-center gap-1 text-sm font-bold tabular-nums ${
-                                isPositive ? "text-emerald-700 dark:text-emerald-400" : "text-red-600"
+                                // #462: the negative leg had no dark counterpart, so it was chosen for a
+                                // white surface and landed on the dark one at 3.57:1. The token is the
+                                // app's negative-text pair (#B91C1C / #F87171, 6.47:1 and 6.16:1) and is
+                                // what the label directly under this amount already uses.
+                                isPositive ? "text-emerald-700 dark:text-emerald-400" : "text-text-danger"
                               }`}
                             >
                               {isPositive ? (

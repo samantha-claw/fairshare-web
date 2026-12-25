@@ -36,8 +36,17 @@ function sourceFiles(dir: string, found: string[] = []): string[] {
   return found;
 }
 
-// Every directory that can hold a component rendering under both locales.
-const sources: Source[] = ["app", "components"]
+// Every directory that can hold a class string: the components themselves, and the hooks, helpers and
+// types that build one for them. The list is walked rather than enumerated, so a file added anywhere
+// under these five roots is in scope on the day it lands - a hand-picked file list is how the original
+// defect survived a sweep. `scripts/`, `e2e/` and the test tree are out: they do not render.
+//
+// WHAT THIS READER CANNOT SEE, stated so the scope is not mistaken for completeness: it reads class
+// strings in a JSX `className`/`class` attribute and in a call to `cn`/`clsx`/`classNames`/`cx`/
+// `twMerge`/`cva`. A class built elsewhere and passed in as a bare constant - `const cls = "ml-2"` -
+// is invisible to it, which is one of the reasons the rendered capture in #528's checklist exists and
+// this check is not offered as a substitute for it.
+const sources: Source[] = ["app", "components", "hooks", "lib", "types"]
   .flatMap((dir) => sourceFiles(dir))
   .map((path) => ({ path, text: readFileSync(join(root, path), "utf8") }));
 
@@ -83,6 +92,42 @@ describe("#502 no component class names a physical side", () => {
     ).toEqual([]);
   });
 
+  it("labels every section with the number of entries under it", () => {
+    // #571: the total alone only catches net drift. Move one label up and another down by the same
+    // amount and the sum still holds while two sections lie - DB and API each built that case, and
+    // both passed. So each label is checked against the entries actually under it, and the total is
+    // kept as well because it catches a label wrong without a partner.
+    const source = readFileSync(join(root, "tests/fixtures/direction-utilities-allowlist.ts"), "utf8");
+
+    const sections: { file: string; label: number; entries: number }[] = [];
+    let current: (typeof sections)[number] | null = null;
+    for (const line of source.split("\n")) {
+      const label = /^ {2}\/\/ (.+?\.tsx) \((\d+)\)$/.exec(line);
+      if (label) {
+        current = { file: label[1], label: Number(label[2]), entries: 0 };
+        sections.push(current);
+        continue;
+      }
+      const entry = /^ {2}"([^"]+)":/.exec(line);
+      if (entry && current && entry[1].startsWith(`${current.file}:`)) current.entries += 1;
+    }
+
+    expect(sections.length, "one labelled section per file in the list").toBeGreaterThan(0);
+    const wrong = sections
+      .filter((section) => section.label !== section.entries)
+      .map(
+        (section) =>
+          `${section.file}: label says ${section.label}, ${section.entries} ` +
+          `${section.entries === 1 ? "entry is" : "entries are"} under it`
+      );
+    expect(wrong, `every section label must match the entries under it:\n${wrong.join("\n")}`).toEqual([]);
+
+    const summed = sections.reduce((total, section) => total + section.label, 0);
+    expect(summed, "the labels add up to the entries the list holds").toBe(
+      Object.keys(DIRECTION_ALLOWLIST).length
+    );
+  });
+
   it("never allowlists a class the reader already knows is correct", () => {
     const correct = hits.filter((hit) => hit.insideExplicitLtr).map(hitKey);
     const needless = correct.filter((key) => key in DIRECTION_ALLOWLIST);
@@ -115,9 +160,38 @@ describe("#502 the reader reads classes, not substrings", () => {
   it("does not match a longer utility that merely starts with one", () => {
     const found = scan(
       "components/probe.tsx",
-      `export const A = () => <div className="rounded-lg rounded-tl-md border-ring text-balance" />;`
+      `export const A = () => <div className="rounded-lg rounded-t-md border-ring text-balance" />;`
     );
     expect(found).toEqual([]);
+  });
+
+  // #529: the corner radii name a side the same way the edges do. `rounded-t`/`rounded-b` are not sides,
+  // and the logical forms are what a fixed corner looks like, so neither may be caught.
+  it("matches the four physical corner radii and nothing that merely starts like one", () => {
+    const found = scan(
+      "components/probe.tsx",
+      `export const A = () => (
+        <div className="rounded-tl-lg rounded-tr-md rounded-bl rounded-br-sm rounded-t rounded-b rounded-lg rounded-s rounded-e rounded-ss-lg rounded-se-lg rounded-es-lg rounded-ee-lg" />
+      );`
+    );
+    expect(found.map((hit) => hit.token).sort()).toEqual(
+      ["rounded-bl", "rounded-br-sm", "rounded-tl-lg", "rounded-tr-md"].sort()
+    );
+  });
+
+  // #631: the stroke on one side is the same defect as the radius one property over, and it was in the
+  // allowlist rather than in the reader's tests, so nothing proved the reader could name it. These are
+  // the spellings the four QR brackets used and the ones the fix replaced.
+  it("names a border on one side in both spellings and leaves the logical pair silent", () => {
+    const found = scan(
+      "components/probe.tsx",
+      `export const A = () => (
+        <div className="border-l-[3px] border-r-[3px] border-l border-r-2 border-s-[3px] border-e-[3px] border-t-[3px] border-b-[3px] border-indigo-400 border-ring" />
+      );`
+    );
+    expect(found.map((hit) => hit.token).sort()).toEqual(
+      ["border-l", "border-l-[3px]", "border-r-2", "border-r-[3px]"].sort()
+    );
   });
 
   it("does not match a class name embedded in another word, or a comment", () => {
@@ -161,5 +235,58 @@ describe("#502 the reader reads classes, not substrings", () => {
     expect(physicalDirectionUtility("text-start")).toBeNull();
     expect(physicalDirectionUtility("pl-10")).toBe("padding or margin on one side");
     expect(physicalDirectionUtility("right-1/2")).toBe("inset on one side");
+    expect(physicalDirectionUtility("rounded-tl-lg")).toBe("corner rounding on one side");
+    expect(physicalDirectionUtility("rounded-br")).toBe("corner rounding on one side");
+    expect(physicalDirectionUtility("rounded-t")).toBeNull();
+    expect(physicalDirectionUtility("rounded-b")).toBeNull();
+    expect(physicalDirectionUtility("rounded-s")).toBeNull();
+    expect(physicalDirectionUtility("rounded-e")).toBeNull();
+    expect(physicalDirectionUtility("rounded-ss-lg")).toBeNull();
+  });
+});
+
+// #631: the bracket's stroke side and its inset side are the same side. Both are logical now, so this
+// reads the two together instead of asserting a string: `start-0` is the inline start and the stroke
+// that wraps its outside is `border-s`, in either direction. A bracket left on a physical `border-l`
+// renders correctly in English and inside-out in Arabic, which is exactly the shape that got through
+// the first sweep, so the pair is what is checked rather than the utility on its own.
+describe("#631 each QR scan-frame bracket strokes the side it is inset to", () => {
+  const file = "components/modals/qr/qr-scanner-modal.tsx";
+
+  it("pairs the inset side with the stroke side on all four brackets", () => {
+    const brackets = readFileSync(join(root, file), "utf8")
+      .split("\n")
+      .map((text, index) => ({ line: index + 1, text }))
+      .filter(({ text }) => {
+        const cls = text.trim();
+        return (
+          cls.includes("absolute") &&
+          /\b(?:start|end)-0\b/.test(cls) &&
+          /\b(?:top|bottom)-0\b/.test(cls) &&
+          /\bh-8 w-8\b/.test(cls)
+        );
+      });
+    expect(brackets, "the four brackets of the scan frame").toHaveLength(4);
+    const wrong = brackets
+      .filter(({ text }) => {
+        const expected = text.includes("start-0") ? "border-s-" : "border-e-";
+        return text.match(/\bborder-[se]-/)?.[0] !== expected;
+      })
+      .map(({ line, text }) => `${file}:${line} ${text.trim().slice(0, 96)}`);
+    expect(wrong).toEqual([]);
+  });
+
+  it("would catch the bracket that started this, so the pairing is not a tautology", () => {
+    const brackets = [
+      'className="absolute start-0 top-0 h-8 w-8 rounded-ss-lg border-s-[3px] border-t-[3px]"',
+      'className="absolute end-0 top-0 h-8 w-8 rounded-se-lg border-r-[3px] border-t-[3px]"',
+    ].map((text, index) => ({ line: index + 1, text }));
+    const wrong = brackets
+      .filter(({ text }) => {
+        const expected = text.includes("start-0") ? "border-s-" : "border-e-";
+        return text.match(/\bborder-[se]-/)?.[0] !== expected;
+      })
+      .map(({ line }) => `${file}:${line}`);
+    expect(wrong).toEqual([`${file}:2`]);
   });
 });

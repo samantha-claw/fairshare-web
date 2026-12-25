@@ -68,7 +68,21 @@ self.addEventListener("fetch", (event) => {
     } catch {
       const cache = await caches.open(CACHE);
       const chosen = locale ?? (await lastLocale(cache)) ?? "en";
-      return (await cache.match(OFFLINE[chosen])) ?? Response.error();
+      const cached = await cache.match(OFFLINE[chosen]);
+      if (!cached) return Response.error();
+      // #179 — the cached document is a fallback, not the thing that was asked for, so it must not
+      // answer with the cache's own 200: online the same path is a real 404, and a tool, a crawler
+      // or a monitoring probe reads the status rather than the page. 503 is what a worker uses for a
+      // navigation it cannot serve, and the body is still the offline document for that locale.
+      // The stored headers come with it, because next.config.mjs sets the security headers on
+      // `/(.*)` and the cached copy is where the offline path gets them; only the encoding ones are
+      // dropped, since the body is handed over decoded, and the type is stated rather than inherited.
+      const headers = {};
+      cached.headers.forEach((value, name) => {
+        if (name !== "content-encoding" && name !== "content-length") headers[name] = value;
+      });
+      headers["content-type"] = "text/html; charset=utf-8";
+      return new Response(await cached.text(), { status: 503, headers });
     }
   })());
 });

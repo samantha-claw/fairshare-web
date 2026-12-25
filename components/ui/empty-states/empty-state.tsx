@@ -125,7 +125,7 @@ export function EmptyState({
       {/* ── Outer Card ── */}
       <div className="relative overflow-hidden rounded-2xl border-2 border-dashed border-border bg-surface/70 px-6 py-10 text-center backdrop-blur-sm sm:px-10 sm:py-14">
         {/* Subtle gradient glow */}
-        <div className="pointer-events-none absolute -top-24 left-1/2 -z-10 h-64 w-64 -translate-x-1/2 rounded-full bg-indigo-100/60 blur-3xl" />
+        <div className="pointer-events-none absolute -top-24 start-1/2 -z-10 h-64 w-64 -translate-x-1/2 rtl:translate-x-1/2 rounded-full bg-indigo-100/60 blur-3xl" />
 
         {/* ── Illustration / Animation ── */}
         <motion.div
@@ -188,13 +188,6 @@ export function EmptyState({
           </motion.div>
         )}
 
-        {/* ── Agent Split watermark ── */}
-        <motion.p
-          variants={item}
-          className="mt-8 text-[10px] font-bold uppercase tracking-widest text-text-tertiary"
-        >
-          — Agent Split was here —
-        </motion.p>
       </div>
     </motion.div>
   );

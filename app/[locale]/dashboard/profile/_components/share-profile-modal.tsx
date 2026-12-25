@@ -29,22 +29,50 @@ export function ShareProfileModal({
   username,
 }: ShareProfileModalProps) {
   const [copied, setCopied] = useState(false);
+  // #562: the failure line. Shown for the same span as the confirmation, and cleared when the next
+  // attempt starts, so the card never says two things at once.
+  const [copyFailed, setCopyFailed] = useState(false);
   const t = useTranslations("shareProfileModal");
 
+  // #562: the button says Copied only when the copy actually happened. It used to be set on both
+  // paths, so a refused clipboard write and a failed fallback both reported success.
+  function confirmCopied() {
+    setCopyFailed(false);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2500);
+  }
+
+  function reportCopyFailed() {
+    setCopied(false);
+    setCopyFailed(true);
+    setTimeout(() => setCopyFailed(false), 2500);
+  }
+
   async function handleCopy() {
-    try {
-      await navigator.clipboard.writeText(profileUrl);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2500);
-    } catch {
-      const textarea = document.createElement("textarea");
-      textarea.value = profileUrl;
-      document.body.appendChild(textarea);
-      textarea.select();
-      document.execCommand("copy");
-      document.body.removeChild(textarea);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2500);
+    setCopyFailed(false);
+    // The Clipboard API is absent entirely on an insecure origin, which is not a hypothetical state:
+    // the write is skipped and the textarea path is the only route.
+    if (navigator.clipboard?.writeText) {
+      try {
+        await navigator.clipboard.writeText(profileUrl);
+        confirmCopied();
+        return;
+      } catch {
+        // Refused: fall through to the textarea path rather than reporting success.
+      }
+    }
+
+    const textarea = document.createElement("textarea");
+    textarea.value = profileUrl;
+    document.body.appendChild(textarea);
+    textarea.select();
+    // `execCommand` returns false when it fails, and that boolean is the only signal it gives.
+    const copiedByFallback = document.execCommand("copy");
+    document.body.removeChild(textarea);
+    if (copiedByFallback) {
+      confirmCopied();
+    } else {
+      reportCopyFailed();
     }
   }
 
@@ -66,12 +94,15 @@ export function ShareProfileModal({
     <Modal isOpen={isOpen} onClose={onClose} title={t("title")} maxWidth="sm">
       {/* Header Gradient */}
       <div className="relative bg-gradient-to-br from-indigo-600 via-purple-600 to-indigo-800 px-6 pb-8 pt-6">
-        <div className="absolute -right-8 -top-8 h-32 w-32 rounded-full bg-surface/10 blur-xl" />
-        <div className="absolute -bottom-6 left-8 h-20 w-20 rounded-full bg-purple-400/20 blur-lg" />
+        <div className="absolute -end-8 -top-8 h-32 w-32 rounded-full bg-surface/10 blur-xl" />
+        <div className="absolute -bottom-6 start-8 h-20 w-20 rounded-full bg-purple-400/20 blur-lg" />
 
         <button
           onClick={onClose}
-          className="absolute right-4 top-4 rounded-xl bg-surface/15 p-1.5 text-white/80 backdrop-blur-sm transition-colors hover:bg-surface/25 hover:text-white"
+          // #564: `end-4`, not `right-4`. The header row starts at the inline-start edge, which is the
+          // right in Arabic, so a physically-right close button lands on the brand mark. The qr share
+          // modal already does this and does not collide.
+          className="absolute end-4 top-4 rounded-xl bg-surface/15 p-1.5 text-white/80 backdrop-blur-sm transition-colors hover:bg-surface/25 hover:text-white"
         >
           <X className="h-4 w-4" />
         </button>
@@ -145,6 +176,19 @@ export function ShareProfileModal({
               </button>
             )}
         </div>
+
+        {/* #562: a polite live region, mounted at rest and filled on failure, so the line is
+            announced rather than only seen. Empty it takes no space, which keeps the resting card
+            exactly as it was. */}
+        <p
+          role="status"
+          aria-live="polite"
+          className={
+            copyFailed ? "mt-3 text-center text-xs font-medium text-text-secondary" : ""
+          }
+        >
+          {copyFailed ? t("copyFailed") : null}
+        </p>
       </div>
     </Modal>
   );

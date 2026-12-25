@@ -1,9 +1,9 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslations, useLocale } from "next-intl";
 import { formatMoney, toMinorUnitsOrNull } from "@/lib/money";
-import { motion, useSpring, useTransform, animate } from "framer-motion";
+import { motion, useReducedMotion, animate } from "framer-motion";
 import {
   Wallet,
   TrendingUp,
@@ -23,6 +23,12 @@ interface OverviewTabProps {
   totalGroupExpensesMinor: number;
   /** How many expenses the total had to leave out because they could not be read exactly. */
   totalGroupExpensesSkipped: number;
+  /**
+   * #615: expenses recorded in a currency other than the group's, each already summed in its own minor
+   * units. They are listed beside the total, never added to it - the group's currency is the figure
+   * that leads, and a second currency is a second figure rather than a conversion.
+   */
+  totalGroupExpensesByCurrency: { currency: string; minor: number }[];
   myNetBalance: number;
   balances: CurrencyBalance[] | null;
   currency: string;
@@ -57,20 +63,49 @@ function AnimatedBalanceCard({
   locale,
 }: AnimatedBalanceCardProps) {
   const t = useTranslations("overviewTab");
-  const springValue = useSpring(0, { damping: 100, stiffness: 100 });
-  // #112: the animation runs on minor units and the integer is formatted, so the frame-by-frame
-  // value never becomes a float major amount the formatter has to round.
-  const displayValue = useTransform(springValue, (latest) => {
-    return formatMoney(Math.round(latest), currency, locale);
-  });
+  const target = Math.abs(amountMinor ?? 0);
+
+  // #616: the first painted value is the amount itself.
+  //
+  // This card used to start at zero and animate up, with a `useSpring` whose settle took about eight
+  // seconds on the deployed build however short the animation's own duration was. For those eight
+  // seconds the DOM held numbers that were never a real total, so a fast reader, a screen reader and
+  // any capture inside that window read one. The state starts at the amount, so there is nothing to
+  // climb from on mount.
+  const [shownMinor, setShownMinor] = useState(target);
+  const settledAt = useRef(target);
+  const reducedMotion = useReducedMotion();
 
   useEffect(() => {
-    const controls = animate(springValue, Math.abs(amountMinor ?? 0), {
-      duration: 2,
+    const from = settledAt.current;
+    settledAt.current = target;
+
+    // Mount, a change that does not move the value, and a person who asked for less motion all land
+    // on the final amount with no frames at all.
+    if (reducedMotion || from === target) {
+      setShownMinor(target);
+      return;
+    }
+
+    // #616: a change after mount may animate, but it is a short tween between two real values, and
+    // every value it passes through lies between them - never a third number on its way somewhere.
+    const controls = animate(from, target, {
+      duration: 0.3,
       ease: "easeOut",
+      onUpdate: (latest: number) => setShownMinor(Math.round(latest)),
+      onComplete: () => setShownMinor(target),
     });
     return () => controls.stop();
-  }, [amountMinor, springValue]);
+  }, [target, reducedMotion]);
+
+  // #616: with reduced motion the amount is rendered from the prop during the same pass, so the
+  // change is on screen in the render that carries it rather than one effect behind it. No frame runs
+  // on either path.
+  const displayMinor = reducedMotion ? target : shownMinor;
+
+  // #112: the animation runs on minor units and the integer is formatted, so no frame's value
+  // becomes a float major amount the formatter has to round.
+  const displayValue = formatMoney(displayMinor, currency, locale);
 
   const getAccentClasses = () => {
     if (accentColor === "positive") {
@@ -193,6 +228,7 @@ function AnimatedBalanceCard({
 export function OverviewTab({
   totalGroupExpensesMinor,
   totalGroupExpensesSkipped,
+  totalGroupExpensesByCurrency,
   myNetBalance,
   balances,
   currency,
@@ -258,6 +294,25 @@ export function OverviewTab({
 
       {/* #112 review: the total leaves out any expense it could not read exactly, so the screen says
           so instead of showing a figure that reads as the whole group's. */}
+      {/* #615: a group can hold rows in more than one currency - `expenses.currency` is per row, and a
+          group whose currency changed keeps its old rows. They are summed in their own minor units and
+          listed here rather than added to the total above, because adding them is only right when the
+          two currencies share an exponent and never right when they do not. No conversion: this app has
+          no rate to convert with, and inventing one would make the figure a guess. */}
+      {totalGroupExpensesByCurrency.length > 0 && (
+        <p className="text-xs text-text-tertiary">
+          {t("alsoRecorded", {
+            amounts: totalGroupExpensesByCurrency
+              .map(({ currency: rowCurrency, minor }) =>
+                // Each amount is an LTR run inside an RTL sentence, so it carries its own isolate, the
+                // way every other amount interpolated into a sentence does.
+                "\u2068" + formatMoney(minor, rowCurrency, locale) + "\u2069"
+              )
+              .join(" \u00b7 "),
+          })}
+        </p>
+      )}
+
       {totalGroupExpensesSkipped > 0 && (
         <p className="text-xs text-text-tertiary">
           {t("skippedNotice", { count: totalGroupExpensesSkipped })}

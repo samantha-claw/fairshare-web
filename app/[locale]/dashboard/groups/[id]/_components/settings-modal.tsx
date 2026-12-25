@@ -1,12 +1,27 @@
 "use client";
 
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { Spinner } from "@/components/ui/spinner";
 import { formatStoredAmount } from "@/lib/money";
+import { useToast } from "@/hooks/use-toast";
 import { useTranslations, useLocale } from "next-intl";
 import type { Group, Member } from "@/types/group";
 import { CurrencySetting } from "./currency-setting";
+import { DescriptionSetting } from "./description-setting";
+
+/**
+ * #478 part 2: the row `transfer_group_ownership` returns for the new owner. Part 1's hook passes it
+ * through untouched, so the confirmation below can name the person the database actually made the
+ * owner rather than the one that was selected - the two differ when the list on screen is stale.
+ */
+export interface TransferOwnershipRow {
+  group_id: string;
+  new_owner_id: string;
+  new_owner_username: string;
+  new_owner_display_name: string | null;
+}
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -24,10 +39,20 @@ interface SettingsModalProps {
   leavingGroup: boolean;
   /** #485: the sentence the last leave attempt was refused with, shown beside the button. */
   leaveError?: string | null;
+  /** #478: the transfer is in flight; the picker and both of its buttons are disabled while it runs. */
+  transferring: boolean;
+  /** #478: the sentence the last transfer attempt was refused with, shown beside the control. */
+  transferError?: string | null;
+  /** #478: part 1's action. Resolves to the new owner's row, or null when the function refused. */
+  onTransferOwnership: (newOwnerId: string) => Promise<TransferOwnershipRow | null>;
   onDeleteGroup: () => void;
   onLeaveGroup: () => void;
+  /** #478: after a transfer this person is no longer the owner, so the page re-reads the group. */
+  onTransferred?: () => void;
   /** #472: the currency change is saved here but owned by the page, which is what re-reads the group. */
   onCurrencyChanged?: () => void;
+  /** #576: same shape for the description, which the group header renders from the page's row. */
+  onDescriptionChanged?: () => void;
 }
 
 export function SettingsModal({
@@ -44,18 +69,92 @@ export function SettingsModal({
   deleteError,
   leavingGroup,
   leaveError,
+  transferring,
+  transferError,
+  onTransferOwnership,
   onDeleteGroup,
   onLeaveGroup,
+  onTransferred,
   onCurrencyChanged,
+  onDescriptionChanged,
 }: SettingsModalProps) {
   const t = useTranslations("groupSettings");
   const tGroups = useTranslations("groups");
   const tCommon = useTranslations("common");
   const locale = useLocale();
+  const toast = useToast();
+
+  // #478: the picker's selection, whether the confirm sentence is showing, and whether the refusal on
+  // screen still describes the selection. A refusal names one attempt - "you already own this group"
+  // is about the person who was picked when it was raised - so changing the pick clears it rather than
+  // leaving a sentence beside a control it is no longer about.
+  const [transferTargetId, setTransferTargetId] = useState("");
+  const [confirmingTransfer, setConfirmingTransfer] = useState(false);
+  const [transferErrorCleared, setTransferErrorCleared] = useState(false);
+
+  // The RPC refuses CANNOT_TRANSFER_TO_SELF, and the picker cannot offer the owner in the first place.
+  // Both are kept: the refusal still has its sentence and its test for a list that arrives stale, and
+  // the picker simply does not ask the server a question it can answer itself.
+  const transferCandidates = members.filter((member) => member.id !== group.owner_id);
+  const transferTarget =
+    transferCandidates.find((member) => member.id === transferTargetId) ?? null;
+  // The same order the members tab uses: display name, then full name, then the handle.
+  const memberLabel = (member: Member) => member.display_name || member.full_name || member.username;
+  // #478: the option text carries the handle, and an `<option>` holds text only - no `<bdi>` is legal
+  // inside it - so the handle is isolated with U+2066 (LRI) / U+2069 (PDI) instead. LRI rather than
+  // FSI: a handle is left-to-right by definition and has no first strong character to resolve from,
+  // which is the opposite of the display name beside it.
+  //
+  // Nothing else protects this. `tests/rtl-handle-bdi.test.ts` scans for a literal `@{`, and this line
+  // reads `@${member.username}`, so the repo-wide guard does not see this site at all - it accepts the
+  // isolate shape in catalogue strings for the same reason, but it does not reach here. What holds the
+  // behaviour is the assertion in tests/settings-transfer-ownership.test.tsx that the rendered option
+  // text contains the isolate. Do not delete it because a guard appears to cover this.
+  //
+  // #602/#606: one formatter names a person everywhere on this surface - the picker's options, the
+  // confirm sentence and the success toast. They used to differ: the handle where a member is chosen,
+  // only the name where the choice is committed, and only the name again in the sentence that reports
+  // it afterwards. A display name is neither unique nor immutable, so all three could name the wrong
+  // member, and the last two are the ones nobody can undo. One function is what stops them drifting.
+  //
+  // A row can arrive with a handle and no display name; the handle is then the whole label, in the
+  // same shape the picker gives a member with no display name, rather than a name invented for it. A
+  // row with neither (not a shape the function returns) yields an empty label rather than a guess.
+  const personLabel = (name: string | null | undefined, username: string | null | undefined) => {
+    const shown = name || username;
+    if (!shown) return "";
+    return username ? `${shown} (\u2066@${username}\u2069)` : shown;
+  };
+  const memberChoiceLabel = (member: Member) => personLabel(memberLabel(member), member.username);
 
   const handleClose = () => {
     onDeleteConfirmTextChange("");
+    setTransferTargetId("");
+    setConfirmingTransfer(false);
+    setTransferErrorCleared(false);
     onClose();
+  };
+
+  const handleConfirmTransfer = async () => {
+    if (!transferTarget) return;
+    setTransferErrorCleared(false);
+    const row = await onTransferOwnership(transferTarget.id);
+    setConfirmingTransfer(false);
+    // A refusal is already a sentence in `transferError`, beside the control it refused; there is
+    // nothing to add here and the modal stays open so it can be read.
+    if (!row) return;
+
+    // Named from the row, not from the selection: this sentence reports what the database did, and the
+    // row is why it exists. The label is the same one the picker offered and the confirm named, so the
+    // person cannot be called one thing when the choice is made and another when it is reported.
+    const newOwner = personLabel(row.new_owner_display_name, row.new_owner_username);
+    // #473/#485 kept refusals out of toasts because the control that produced them is still on screen.
+    // A success is the other case: the modal closes, so the control is gone and a sentence beside it
+    // would close with it. The toast is what is left, and it is the same shape the account deletion
+    // uses before it leaves the page.
+    toast.success(t("transferDone", { name: `\u2068${newOwner}\u2069` }));
+    onTransferred?.();
+    handleClose();
   };
 
   return (
@@ -90,7 +189,13 @@ export function SettingsModal({
         {/* Group Info */}
         <div className="mb-6 rounded-lg border border-border bg-surface-2 p-4">
           <p className="text-sm text-text-secondary">{tGroups("groupNameLabel")}</p>
-          <p className="text-lg font-semibold text-text-primary">{group.name}</p>
+          {/* #537: the same name as the group header, and the same defect - a name whose bracket sits at
+              the start of a Latin run has that bracket resolved to the far end of the run by the RTL
+              paragraph around it, so `[E2E] UI check` read `UI check [E2E]`. `<bdi>` isolates the run
+              and nothing else; the paragraph keeps its own direction. */}
+          <p className="text-lg font-semibold text-text-primary">
+            <bdi>{group.name}</bdi>
+          </p>
           {!isOwner ? (
             <p className="mt-1 text-xs text-text-tertiary">
               {t("currencyReadOnly", { code: group.currency })}
@@ -104,8 +209,135 @@ export function SettingsModal({
           </p>
         </div>
 
+        {/* #576: the description is the group's own text, so its control sits beside the read-only
+            name it belongs to rather than below the currency. Owner-only: #628 decided the rule and
+            the function refuses everyone else, so offering the control to a member would offer an
+            action that cannot succeed. */}
+        {isOwner ? (
+          <DescriptionSetting
+            groupId={group.id}
+            description={group.description ?? null}
+            onChanged={onDescriptionChanged}
+          />
+        ) : null}
+
         {isOwner ? (
           <CurrencySetting groupId={group.id} currency={group.currency} onChanged={onCurrencyChanged} />
+        ) : null}
+
+        {/* #478: the owner's way out of a group that cannot be deleted - the guard's own hint - so it
+            sits above the Danger Zone rather than inside it. The picker is built from the `members`
+            prop the page already holds; nothing here reads the database. */}
+        {isOwner ? (
+          <div className="mb-6 rounded-xl border border-border bg-surface-2 p-5">
+            <div className="mb-3 flex items-center gap-2">
+              <svg
+                className="h-5 w-5 text-text-secondary"
+                fill="none"
+                viewBox="0 0 24 24"
+                strokeWidth={1.5}
+                stroke="currentColor"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M7.5 21L3 16.5m0 0L7.5 12M3 16.5h13.5m0-13.5L21 7.5m0 0L16.5 12M21 7.5H7.5"
+                />
+              </svg>
+              <h4 className="text-sm font-bold text-text-primary">{t("transferTitle")}</h4>
+            </div>
+            <p className="mb-4 text-xs text-text-secondary">{t("transferHelp")}</p>
+
+            {transferCandidates.length === 0 ? (
+              <p className="text-xs text-text-secondary">{t("transferNoCandidates")}</p>
+            ) : (
+              <>
+                <label
+                  htmlFor="group-transfer-owner"
+                  className="mb-2 block text-xs font-medium text-text-secondary"
+                >
+                  {t("transferPickLabel")}
+                </label>
+                <select
+                  id="group-transfer-owner"
+                  value={transferTargetId}
+                  onChange={(event) => {
+                    setTransferTargetId(event.target.value);
+                    setConfirmingTransfer(false);
+                    setTransferErrorCleared(true);
+                  }}
+                  disabled={transferring}
+                  className="mb-3 w-full rounded-lg border border-border bg-surface p-2.5 text-sm text-text-primary focus:border-text-secondary focus:outline-none focus:ring-1 focus:ring-text-secondary disabled:opacity-60"
+                >
+                  <option value="">{t("transferPickPlaceholder")}</option>
+                  {transferCandidates.map((member) => (
+                    <option key={member.id} value={member.id}>
+                      {memberChoiceLabel(member)}
+                    </option>
+                  ))}
+                </select>
+
+                {/* #478: the refusal sits beside the control that produced it, the shape #473 and #485
+                    gave the delete and leave refusals - not a toast that disappears mid-sentence. */}
+                {transferError && !transferErrorCleared ? (
+                  <p
+                    role="alert"
+                    className="mb-3 rounded-lg border border-negative/40 bg-negative-bg px-3 py-2 text-xs text-text-danger"
+                  >
+                    {transferError}
+                  </p>
+                ) : null}
+
+                {confirmingTransfer && transferTarget ? (
+                  <div className="rounded-lg border border-border bg-surface px-3 py-2.5">
+                    <p className="mb-3 text-xs text-text-secondary">
+                      {/* #475: the name is a run inside a sentence, not an element of its own, so it
+                          takes FSI/PDI (U+2068/U+2069) rather than `<bdi>`. LRI would force a Latin
+                          name left-to-right and an Arabic one too, moving the wrong one's punctuation.
+                          #602: the outer isolate starts on the display name and closes after the whole
+                          label, and the handle keeps its own LRI/PDI nested inside - isolates nest, so
+                          the handle stays left-to-right while the name still resolves by its own first
+                          strong character. */}
+                      {t("transferConfirm", {
+                        name: `\u2068${memberChoiceLabel(transferTarget)}\u2069`,
+                      })}
+                    </p>
+                    <div className="flex gap-2">
+                      <Button
+                        variant="danger"
+                        size="sm"
+                        onClick={handleConfirmTransfer}
+                        disabled={transferring}
+                        loading={transferring}
+                        className="flex-1"
+                      >
+                        {transferring ? t("transferring") : t("transferConfirmButton")}
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setConfirmingTransfer(false)}
+                        disabled={transferring}
+                        className="flex-1"
+                      >
+                        {t("transferCancel")}
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <Button
+                    variant="secondary"
+                    onClick={() => setConfirmingTransfer(true)}
+                    disabled={transferring || !transferTarget}
+                    loading={transferring}
+                    className="w-full"
+                  >
+                    {t("transferAction")}
+                  </Button>
+                )}
+              </>
+            )}
+          </div>
         ) : null}
 
         {isOwner ? (
@@ -130,14 +362,24 @@ export function SettingsModal({
               {t("deleteWarning")}
             </p>
             <label htmlFor="group-delete-confirm" className="mb-2 block text-xs font-medium text-text-secondary">
-              {t("typeToConfirm", { name: group.name })}
+              {/* #475: the same name in the same RTL paragraph, but this one is interpolated into a
+                  sentence rather than sitting in an element of its own, so there is no element to put
+                  an attribute on. U+2068 (FSI) / U+2069 (PDI) isolate the name as one run and let it
+                  resolve by its own first strong character - the job `<bdi>` does in JSX, and why it
+                  is FSI and not LRI (U+2066): LRI forces left-to-right, which fixes a Latin name and
+                  forces an Arabic one, moving its bracket to the wrong end. Without either, the
+                  bracket moves. They are invisible in a diff and are the fix, not stray bytes. */}
+              {t("typeToConfirm", { name: `\u2068${group.name}\u2069` })}
             </label>
+            {/* #537: the placeholder is an attribute value, not an element, so it takes the isolate
+                characters rather than `<bdi>` - the same FSI/PDI pair as the label above, for the same
+                reason. Without them the field's own prompt reads `UI check 23 Dec [E2E]`. */}
             <input
               id="group-delete-confirm"
               type="text"
               value={deleteConfirmText}
               onChange={(e) => onDeleteConfirmTextChange(e.target.value)}
-              placeholder={group.name}
+              placeholder={`\u2068${group.name}\u2069`}
               className="mb-3 w-full rounded-lg border border-border bg-surface p-2.5 text-sm text-text-primary placeholder:text-text-tertiary focus:border-negative focus:outline-none focus:ring-1 focus:ring-negative"
             />
             {deleteError ? (

@@ -300,11 +300,21 @@ describe("#41 group creation goes through create_group", () => {
       join(process.cwd(), "app/[locale]/dashboard/groups/new/page.tsx"),
       "utf8"
     );
-    // One number, three readers: the schema, the field and the counter. A literal in any of them can
-    // drift again, and the counter is where it shows - "80/100" on a field that refuses the 81st key.
-    expect(page).toContain("maxLength={GROUP_NAME_MAX_LENGTH}");
-    expect(page).toContain("{g.name.length}/{GROUP_NAME_MAX_LENGTH}");
-    expect(page).toContain("g.name.length > GROUP_NAME_MAX_LENGTH");
+    // One number, two readers now: the schema and the field, and the counter still prints that same
+    // constant. A literal in any of them can drift again, and the counter is where it shows - "80/100"
+    // on a field that refuses the 81st key.
+    //
+    // There used to be a third reader, `g.name.length > GROUP_NAME_MAX_LENGTH` - the counter's warning
+    // comparison. #297 removed it: it could never be true from the keyboard under a `maxLength`, and
+    // the form's danger colour already means "this field is in error". The counter still reads the
+    // constant, which is what this assertion is here to protect.
+    // #639: the field's cap is a paste guard derived from the constant rather than the constant itself,
+    // because an HTML maxlength counts UTF-16 units and the bound is code points; the counter still
+    // prints the constant, and counts with `countCharacters` so it prints code points like the schema.
+    expect(page).toContain("maxLength={pasteGuard(GROUP_NAME_MAX_LENGTH)}");
+    // #649: the counter measures the trimmed name, like the schema's `.trim()` and the function's
+    // `btrim`, so a trailing space does not read as over the limit.
+    expect(page).toContain("{countCharacters(g.name.trim())}/{GROUP_NAME_MAX_LENGTH}");
     expect(page).not.toContain("maxLength={100}");
     expect(page).not.toContain("/100");
   });

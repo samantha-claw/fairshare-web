@@ -5,7 +5,7 @@
 
 import { getCategoryInfo } from "@/types/group";
 import { fromMinorUnits, toMinorUnitsOrNull } from "@/lib/money";
-import { sumMinorAmounts } from "@/lib/analysis-money";
+import { sumMinorAmountsByCurrency } from "@/lib/analysis-money";
 import {
   type GroupExportData,
   sanitizeFileName,
@@ -35,6 +35,13 @@ export function exportGroupExpensesCSV(data: GroupExportData): void {
     "Currency",
   ];
 
+  // #619: a row is written in the currency it was recorded in - its own code in the Currency column and
+  // its amount read with that currency's exponent. A row without a currency is a row in the group's.
+  // Since `20261225010000_group_details_expense_currency` the RPC sends `e.currency` on every row, so
+  // the fallback below is the defensive path for a hand-built object, not a description of the
+  // payload - it used to describe a column the function withheld, and the function no longer does.
+  const rowCurrency = (expense: { currency?: string | null }) => expense.currency || currency;
+
   const rows = expenses.map((expense) => {
     const category = getCategoryInfo(expense.category);
     const paidByMember = members.find((m) => m.id === expense.paid_by);
@@ -48,25 +55,39 @@ export function exportGroupExpensesCSV(data: GroupExportData): void {
       escapeCSVField(expense.name || "Untitled"),
       `${category.emoji} ${data.categoryLabel ? data.categoryLabel(category.value) : category.value}`,
       escapeCSVField(paidByName),
-      csvMoney(expense.amount, currency),
-      currency,
+      csvMoney(expense.amount, rowCurrency(expense)),
+      rowCurrency(expense),
     ];
   });
 
   // #112: the total is summed in minor units, so a group of many amounts cannot drift and the digits
   // come from the currency rather than a hardcoded two.
-  const { totalMinor } = sumMinorAmounts(
-    expenses.map((e) => e.amount),
-    currency
-  );
-  rows.push([
-    "",
-    `TOTAL (${expenses.length} expenses)`,
-    "",
-    "",
-    fromMinorUnits(totalMinor, currency),
-    currency,
-  ]);
+  //
+  // #619: one TOTAL per currency, because a single figure across currencies is only right when they
+  // share an exponent and never right when they do not. The group's own currency comes first, the
+  // others follow in code order, so the line a reader looks for is in the same place every time. A
+  // single-currency group, which is almost all of them, gets exactly the one row it got before.
+  const { byCurrency } = sumMinorAmountsByCurrency(expenses, currency);
+  const ordered = [
+    ...byCurrency.filter((bucket) => bucket.currency === currency),
+    ...byCurrency.filter((bucket) => bucket.currency !== currency),
+  ];
+  const counts = new Map<string, number>();
+  for (const expense of expenses) {
+    const code = rowCurrency(expense);
+    counts.set(code, (counts.get(code) ?? 0) + 1);
+  }
+  for (const bucket of ordered) {
+    const count = counts.get(bucket.currency) ?? 0;
+    rows.push([
+      "",
+      `TOTAL (${count} ${count === 1 ? "expense" : "expenses"})`,
+      "",
+      "",
+      fromMinorUnits(bucket.minor, bucket.currency),
+      bucket.currency,
+    ]);
+  }
 
   const csv = [headers.join(","), ...rows.map((r) => r.join(","))].join("\n");
   const BOM = "\uFEFF"; // UTF-8 BOM for Excel compatibility

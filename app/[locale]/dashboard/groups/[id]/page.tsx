@@ -29,6 +29,8 @@ import {
 
 // ── Tab Components ─────────────────────────────────
 import { OverviewTab } from "./_components/overview-tab";
+import { TruncatedRun } from "./_components/truncated-run";
+import { firstStrongDirection } from "@/lib/text-direction";
 import { SettleTab } from "./_components/settle-tab";
 import { AnalysisTab } from "./_components/analysis-tab";
 import { MembersTab } from "./_components/members-tab";
@@ -179,13 +181,50 @@ export default function GroupDetailsPage() {
       <header className="sticky top-0 z-40 border-b border-border bg-surface px-4 py-4">
         <div className="mx-auto flex max-w-4xl items-center justify-between gap-4">
           <div className="min-w-0 flex-1">
-            <h1 className="truncate text-xl font-bold text-text-primary">
-              {data.group.name}
-            </h1>
+            {/* #475: a Latin group name inside the Arabic UI is one run dropped into an RTL
+                paragraph, so a bracket in it - a neutral character - takes the paragraph's direction
+                and lands at the other end of the name (`[E2E] UI check` reads `UI check [E2E`).
+                `<bdi>` isolates the run and nothing else. `dir="auto"` on the heading would fix the
+                bracket too, but it also gives the whole heading the name's direction, which moves a
+                Latin name to the left edge of an RTL layout - a layout change the defect does not
+                ask for. The confirm sentence in the settings modal cannot use either: it is an
+                interpolated string, not an element, so it uses the isolate characters instead. */}
+            {/* #587: the cut is made against the run's direction rather than the paragraph's, so a
+                Latin name keeps its beginning and the ellipsis follows its last visible character.
+                `dir="auto"` would do it too and was declined in #475: it moves a Latin name to the
+                left edge of the RTL layout. */}
+            {/* #590: `overflow-hidden` and no `text-overflow`, so the component's cut is the only
+                ellipsis that can appear. With `truncate`, a cut a pixel wider than the box let the
+                browser draw its own marker at the block's inline end - the wrong end in an RTL
+                heading - which is the defect this component exists to remove. */}
+            <TruncatedRun
+              text={data.group.name}
+              className="overflow-hidden whitespace-nowrap text-xl font-bold text-text-primary"
+            />
             <p className="text-sm text-text-secondary">
               {data.members.length} {data.members.length !== 1 ? t('common.members') : t('common.member')} ·{" "}
               {currency}
             </p>
+            {/* #474: the description the create form asks for was written to the database and rendered
+                nowhere, so the field went nowhere. It lives here rather than in a tab because the
+                header is the only surface on screen for every tab, and a description is orientation
+                for someone who has just opened the group. Two lines, then the clamp: the header shares
+                this band with the balance summary, and a long description must not push it down.
+                `<bdi>` for the same reason the name has it - this is a user-authored run, so a Latin
+                description carrying a bracket would reorder inside the Arabic page's RTL paragraph
+                (#475). Nothing renders when the group has none: `create_group` stores NULL rather
+                than an empty string, so the guard is a truthiness check and needs no trim. */}
+            {/* #593: the direction is computed from the description's own first strong character
+                rather than left to `dir="auto"`, which cannot see through the `<bdi>` below and falls
+                back to LTR - which put every native Arabic description left-aligned. */}
+            {data.group.description && (
+              <p
+                className="mt-1 line-clamp-2 break-words text-sm text-text-secondary"
+                dir={firstStrongDirection(data.group.description) ?? undefined}
+              >
+                <bdi>{data.group.description}</bdi>
+              </p>
+            )}
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
@@ -209,6 +248,10 @@ export default function GroupDetailsPage() {
               onClick={() => setIsShareModalOpen(true)}
               className="flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-2 text-sm font-medium text-text-primary transition-all hover:bg-surface-2"
               title={t('groupDetail.shareTitle')}
+              // #601: the label below is hidden by a breakpoint, so below sm this button is an icon
+              // with nothing to name it. `title` is not an accessible name on touch and is not the
+              // name every assistive technology exposes, so the name is set explicitly.
+              aria-label={t('groupDetail.shareTitle')}
             >
               <QrCode className="h-4 w-4" />
               <span className="hidden sm:inline">{t('groupDetail.share')}</span>
@@ -217,6 +260,8 @@ export default function GroupDetailsPage() {
               onClick={() => settingsCtl.setIsSettingsModalOpen(true)}
               className="flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-2 text-sm font-medium text-text-secondary transition-all hover:bg-surface-2"
               title={t('groupDetail.settingsTitle')}
+              // #601: the only route to group settings on a phone, so it has to have a name there.
+              aria-label={t('groupDetail.settingsTitle')}
             >
               <Settings className="h-4 w-4" />
               <span className="hidden sm:inline">{t('groupDetail.settings')}</span>
@@ -256,6 +301,7 @@ export default function GroupDetailsPage() {
             <OverviewTab
               totalGroupExpensesMinor={data.totalGroupExpensesMinor}
               totalGroupExpensesSkipped={data.totalGroupExpensesSkipped}
+              totalGroupExpensesByCurrency={data.totalGroupExpensesByCurrency}
               myNetBalance={data.myNetBalance}
               balances={data.currencyBalances}
               currency={currency}
@@ -394,9 +440,14 @@ export default function GroupDetailsPage() {
         deleteError={settingsCtl.deleteError}
         leavingGroup={settingsCtl.leavingGroup}
         leaveError={settingsCtl.leaveError}
+        transferring={settingsCtl.transferring}
+        transferError={settingsCtl.transferError}
+        onTransferOwnership={settingsCtl.handleTransferOwnership}
+        onTransferred={data.refetch}
         onDeleteGroup={settingsCtl.handleDeleteGroup}
         onLeaveGroup={settingsCtl.handleLeaveGroup}
         onCurrencyChanged={data.refetch}
+        onDescriptionChanged={data.refetch}
       />
 
       <QRShareModal

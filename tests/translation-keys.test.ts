@@ -52,7 +52,6 @@ const missing = missingKeys(catalogues, scan.calls);
 // than by line, so an unrelated edit above it does not move the entry and hide a new offender.
 const KNOWN_MISSING: Record<string, string> = {
   "components/ui/expense-filters.tsx:expensesTab.clearSearch": "#491",
-  "hooks/use-profile.ts:toasts.notifications.requestNoLongerPending": "#492",
 };
 
 const allowlisted = (call: TranslationCall) => `${call.file}:${describeKey(call)}` in KNOWN_MISSING;
@@ -83,19 +82,34 @@ describe("#494 every translation key the code asks for exists in both catalogues
   });
 
   it("reports the keys it could not resolve instead of passing them", () => {
-    // Not an assertion that there are none - there are 21 at this commit, built from values the code
+    // Not an assertion that there are none - there are 22 at this commit, built from values the code
     // computes. The count is pinned so a new dynamic key is a visible change rather than a quiet one,
     // and every entry is printed below so the hole has a size and a shape instead of a number.
     //
     // It was 20 before this file walked `lib/`: `lib/page-metadata.ts` binds
     // `await getTranslations({ locale, namespace: "meta" })` and calls `t(key)` with a parameter, so
     // it was outside the walk and invisible rather than listed.
+    //
+    // 22 -> 27 with #662's activity page, five computed keys, all of them maps rather than keys built
+    // at runtime for the sake of it: `ACTION_LABELS`, `STEP_LABELS` and `TAG_LABELS` in
+    // `activity-row.tsx` are literal catalogue keys indexed by an action or a category, `key as
+    // "justNow"` is the relative-time helper handing its own key to `t`, and `filter.${option}` is the
+    // four-segment strip. Every one of them is covered by `tests/activity-page.test.tsx`, which renders
+    // the page and reads the sentences back, so the indirection is tested even though this scan cannot
+    // resolve it - the same trade the #478 entry below records.
+    //
+    // 21 -> 22 with #478 part 1: `hooks/group/use-group-settings.ts` maps
+    // `transfer_group_ownership`'s raised message to a `groupSettings` key
+    // (`tSettings(transferRefusalKey(transferFailure.message))`). The key is computed on purpose -
+    // the RPC raises five refusals on two SQLSTATEs, so the code cannot tell them apart and the
+    // message has to - and `tests/group-transfer-refusals.test.tsx` pins all five plus the generic
+    // fallback, so the indirection is tested even though this scan cannot resolve it.
     console.log(
       ["#494 keys not resolvable statically:"]
         .concat(scan.skipped.map(({ file, line, reason }) => `  ${file}:${line} ${reason}`))
         .join("\n")
     );
-    expect(scan.skipped.length).toBe(21);
+    expect(scan.skipped.length).toBe(27);
     expect(scan.skipped.every(({ reason }) => reason.length > 0)).toBe(true);
   });
 });

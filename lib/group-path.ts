@@ -34,6 +34,28 @@ export type MalformedGroupPath = { locale: Locale; id: string };
  * too, because no group exists for that id to have a subpage. A choice, not an oversight - if the
  * app ever serves a public path under a group id, this rule has to learn the difference.
  */
+export type WellFormedGroupPath = { locale: Locale; id: string };
+
+/**
+ * The group path, when its id could name a group: `<locale>/dashboard/groups/<uuid>`.
+ *
+ * Middleware uses this to mark the request, not to decide anything. Whether the group exists is the
+ * layout's read - it has the user's session and this file does not - so the mark only tells the
+ * not-found boundary which card to render when that read comes back empty. Null for `new` and for
+ * every non-UUID id, which `malformedGroupPath` already owns.
+ */
+export function wellFormedGroupPath(pathname: string): WellFormedGroupPath | null {
+  const parts = pathname.split("/").filter(Boolean);
+  if (parts.length < 4) return null;
+  const locale = LOCALES.find((candidate) => candidate === parts[0]);
+  if (!locale) return null;
+  if (parts[1] !== "dashboard" || parts[2] !== "groups") return null;
+  const id = parts[3];
+  if (id === "new") return null;
+  if (!isGroupIdShaped(id)) return null;
+  return { locale, id };
+}
+
 export function malformedGroupPath(pathname: string): MalformedGroupPath | null {
   const parts = pathname.split("/").filter(Boolean);
   if (parts.length < 4) return null;

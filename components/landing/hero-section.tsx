@@ -105,7 +105,7 @@ export function HeroSection() {
                 aria-label={menuState ? tLanding("nav.closeMenu") : tLanding("nav.openMenu")}
                 aria-expanded={menuState}
                 aria-controls="mobile-menu"
-                className="relative z-20 -m-2.5 -mr-4 block cursor-pointer p-2.5 lg:hidden"
+                className="relative z-20 -m-2.5 -me-4 block cursor-pointer p-2.5 lg:hidden"
               >
                 <Menu className="m-auto size-6 duration-200 group-data-[state=active]:rotate-180 group-data-[state=active]:scale-0 group-data-[state=active]:opacity-0" />
                 <X className="absolute inset-0 m-auto size-6 -rotate-180 scale-0 opacity-0 duration-200 group-data-[state=active]:rotate-0 group-data-[state=active]:scale-100 group-data-[state=active]:opacity-100" />
@@ -198,7 +198,7 @@ export function HeroSection() {
           {/* Background gradient */}
           <div className="absolute inset-0 -z-10">
             <div className="absolute inset-0 bg-gradient-to-b from-background via-background to-surface" />
-            <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[800px] h-[600px] rounded-full bg-border/30 blur-3xl" />
+            <div className="absolute top-0 start-1/2 -translate-x-1/2 rtl:translate-x-1/2 w-[800px] h-[600px] rounded-full bg-border/30 blur-3xl" />
           </div>
 
           <div className="mx-auto max-w-6xl w-full">

@@ -255,7 +255,7 @@ export function ExpenseModal({
                 <label className="mb-1 block text-sm font-medium text-text-primary">
                   {t("category")}
                   {category === null && (
-                    <span className="ml-1.5 text-xs font-normal text-negative">
+                    <span className="ms-1.5 text-xs font-normal text-negative">
                       ({t("required")})
                     </span>
                   )}
@@ -289,7 +289,7 @@ export function ExpenseModal({
                     id="expense-paid-by"
                     value={paidBy}
                     onChange={(e) => onPaidByChange(e.target.value)}
-                    className="w-full appearance-none rounded-xl border border-border bg-surface px-3 py-2.5 pr-10 text-sm text-text-primary focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                    className="w-full appearance-none rounded-xl border border-border bg-surface px-3 py-2.5 pe-10 text-sm text-text-primary focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
                   >
                     {members.map((member) => (
                       <option key={member.id} value={member.id}>
@@ -303,7 +303,7 @@ export function ExpenseModal({
                     ))}
                   </select>
                   {/* Custom dropdown chevron */}
-                  <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-3">
+                  <div className="pointer-events-none absolute inset-y-0 end-0 flex items-center pe-3">
                     <svg
                       className="h-4 w-4 text-text-tertiary"
                       fill="none"

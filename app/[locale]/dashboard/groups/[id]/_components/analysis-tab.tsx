@@ -203,7 +203,7 @@ function StatCard({
     >
       {/* Background glow */}
       <div
-        className="absolute -right-4 -top-4 h-20 w-20 rounded-full opacity-10 blur-xl transition-opacity duration-500 group-hover:opacity-20"
+        className="absolute -end-4 -top-4 h-20 w-20 rounded-full opacity-10 blur-xl transition-opacity duration-500 group-hover:opacity-20"
         style={{ backgroundColor: color }}
       />
 
@@ -298,18 +298,33 @@ export function AnalysisTab({
   const [timeRange, setTimeRange] = useState<TimeRange>("week");
 
   // ── Filtered Expenses by Time Range ──
+  //
+  // #619: every figure on this screen is one currency's. A row recorded in another currency is not
+  // added to it - adding two currencies is only right when they share an exponent and never right
+  // when they do not - so those rows are excluded here, once, rather than at eleven call sites. The
+  // notice below the header says they exist; nothing on the screen pretends to have converted them.
   const filteredExpenses = useMemo(() => {
-    if (timeRange === "all") return expenses;
+    const inRange =
+      timeRange === "all"
+        ? expenses
+        : (() => {
+            const days = TIME_RANGES.find((r) => r.value === timeRange)?.days ?? 30;
+            const cutoff = new Date();
+            cutoff.setDate(cutoff.getDate() - days);
+            return expenses.filter((e) => new Date(e.created_at) >= cutoff);
+          })();
 
-    const days =
-      TIME_RANGES.find((r) => r.value === timeRange)?.days ?? 30;
-    const cutoff = new Date();
-    cutoff.setDate(cutoff.getDate() - days);
+    return inRange.filter((e) => !e.currency || e.currency === currency);
+  }, [expenses, timeRange, currency]);
 
-    return expenses.filter(
-      (e) => new Date(e.created_at) >= cutoff
-    );
-  }, [expenses, timeRange]);
+  // The currencies this screen left out, so the notice can name them rather than say "some rows".
+  const excludedCurrencies = useMemo(() => {
+    const codes = new Set<string>();
+    for (const e of expenses) {
+      if (e.currency && e.currency !== currency) codes.add(e.currency);
+    }
+    return [...codes].sort();
+  }, [expenses, currency]);
 
   // ── Summary Stats ──
   const stats = useMemo(() => {
@@ -628,6 +643,17 @@ export function AnalysisTab({
         <TimeRangeFilter value={timeRange} onChange={setTimeRange} ranges={TIME_RANGES_LOCAL} label={t("timeRangeLabel")} />
       </motion.div>
 
+      {/* #619: the figures below are the group currency's only, and this says which currencies are
+          therefore missing from them. The codes are LTR runs inside an RTL sentence, so each carries
+          its own isolate, the way every other interpolated run on this screen does. */}
+      {excludedCurrencies.length > 0 && (
+        <p className="text-xs text-text-tertiary">
+          {t("otherCurrenciesExcluded", {
+            currencies: excludedCurrencies.map((code) => `\u2068${code}\u2069`).join(" \u00b7 "),
+          })}
+        </p>
+      )}
+
       {/* ── Stats Row ── */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard
@@ -730,7 +756,7 @@ export function AnalysisTab({
                       style={{ backgroundColor: c.color }}
                     />
                     <span className="text-text-secondary">{c.label}</span>
-                    <span className="ml-1 font-medium text-text-primary">
+                    <span className="ms-1 font-medium text-text-primary">
                       {formatMoney(c.value, currency, locale)}
                     </span>
                   </motion.div>
@@ -809,7 +835,7 @@ export function AnalysisTab({
             <div className="space-y-4">
               {topSpenders.map((s, i) => (
                 <div key={s.id} className="flex items-center gap-3">
-                  <span className="w-5 text-right text-xs font-medium text-text-tertiary">
+                  <span className="w-5 text-end text-xs font-medium text-text-tertiary">
                     {i + 1}
                   </span>
                   <div className="min-w-0 flex-1">
