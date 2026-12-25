@@ -816,36 +816,49 @@ describe("#601 every header button has a name of its own", () => {
   });
 });
 
-// #597/#659: the run's direction comes from the text, not from the page. A name containing a strong
-// RTL character anywhere is laid out right-to-left in both locales; a name with none is laid out
-// left-to-right. The mixed name is the one that was broken: `dir="auto"` answered it from its first
-// strong character, which for `[E2E] UI check عربي` is Latin, so its cut landed at the end an Arabic
-// reader starts from.
+// #659: the run's direction is conditional. A name holding a strong RTL character *anywhere* takes the
+// block's direction, so the cut lands at the end the reader of that locale finishes at. A name with no
+// strong RTL character keeps `dir="auto"` and lays out by its own first strong character.
 //
-// jsdom lays nothing out, so what these hold is the attribute that decides the layout, for the three
-// shapes of name in both locales. The glyph order each one produces is measured in a browser and
-// recorded in the PR.
-describe("#659 the run's direction comes from the text, in both locales", () => {
+// Neither half alone works, and both failures are on the record: always-auto put a mixed name's cut at
+// the Arabic reader's entry point (#597); always-block put the same name's cut at the English reader's
+// entry point. jsdom lays nothing out, so what these hold is the attribute the layout follows; the
+// positions each one produces are measured in a browser and recorded in the PR.
+describe("#659 the run's direction is conditional on the text", () => {
   const heading = (container: HTMLElement) => container.querySelector("header h1");
   const dirOf = (container: HTMLElement) =>
     heading(container)?.querySelector("bdi")?.getAttribute("dir");
 
-  const NAMES: Array<[string, string, "rtl" | "ltr"]> = [
-    ["pure Latin", "[E2E] UI check 23 Dec", "ltr"],
-    ["pure Arabic", "مجموعة العائلة", "rtl"],
-    ["mixed Latin then Arabic", "[E2E] UI check عربي", "rtl"],
+  const NAMES: Array<[string, string, "ar" | "en", string]> = [
+    // No strong RTL character: the run keeps `auto` in both locales.
+    ["pure Latin", "[E2E] UI check 23 Dec", "en", "auto"],
+    ["pure Latin", "[E2E] UI check 23 Dec", "ar", "auto"],
+    // A strong RTL character anywhere: the block's direction, which is the locale's.
+    ["pure Arabic", "مجموعة العائلة", "ar", "rtl"],
+    ["pure Arabic", "مجموعة العائلة", "en", "ltr"],
+    ["mixed Latin then Arabic", "[E2E] UI check عربي", "ar", "rtl"],
+    ["mixed Latin then Arabic", "[E2E] UI check عربي", "en", "ltr"],
   ];
 
-  for (const [label, name, expected] of NAMES) {
-    for (const locale of ["ar", "en"] as const) {
-      it(`lays out a ${label} name ${expected} in the ${locale} UI`, () => {
-        h.name = name;
-        h.locale = locale;
-        const { container } = render(<GroupPage />);
-        expect(dirOf(container)).toBe(expected);
-      });
-    }
+  for (const [label, name, locale, expected] of NAMES) {
+    it(`gives a ${label} name dir="${expected}" in the ${locale} UI`, () => {
+      h.name = name;
+      h.locale = locale;
+      const { container } = render(<GroupPage />);
+      expect(dirOf(container)).toBe(expected);
+    });
   }
+
+  // The case the rule does not cover, encoded rather than left to be discovered in review: a name with
+  // no strong RTL character takes `auto`, so in the Arabic UI it resolves LTR and its cut lands at the
+  // right edge - where an Arabic reader starts. The attribute is pinned here; the positions it produces
+  // are in the PR's browser measurement. If LEAD changes the rule, this case changes with it.
+  it("gives a long pure-Latin name in the Arabic UI dir=\"auto\", the case the rule leaves open", () => {
+    h.name = "A very long group name written entirely in Latin letters";
+    h.locale = "ar";
+    const { container } = render(<GroupPage />);
+    expect(dirOf(container)).toBe("auto");
+  });
 
   it("does not put the direction on the heading itself", () => {
     h.locale = "ar";

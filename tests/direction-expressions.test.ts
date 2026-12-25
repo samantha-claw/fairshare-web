@@ -48,14 +48,7 @@ const hits = scanDirectionExpressions(sources);
 // A direction decision that is still correct today and cannot be fixed in the same change. Keyed
 // `file:line` rather than by expression text, so the entry points at the place a reader can open.
 // It is a ratchet: an entry that stops matching fails, so it cannot outlive its reason.
-const KNOWN_DIRECTION_EXPRESSIONS: Record<string, string> = {
-  // #659: a decision about the text, not about the locale. `hasStrongRtl(text)` asks whether the name
-  // contains a strong RTL character anywhere, and the run's direction follows the name rather than the
-  // page - so `directionFor(locale)` is the wrong tool here by design, not by oversight. The pair is
-  // the same two literals `directionFor` returns, which is why the reader sees it as one of its own.
-  "app/[locale]/dashboard/groups/[id]/_components/truncated-run.tsx:139":
-    "#659: the run's direction comes from the text, not the locale",
-};
+const KNOWN_DIRECTION_EXPRESSIONS: Record<string, string> = {};
 
 const allowlisted = (hit: DirectionExpression) => expressionKey(hit) in KNOWN_DIRECTION_EXPRESSIONS;
 

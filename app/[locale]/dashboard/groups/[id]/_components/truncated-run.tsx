@@ -17,13 +17,27 @@
 // the deployed build at 1280: heading 348-954, first character at 354, the ellipsis at 936-954, so
 // the line read "...dots, Arabic, Latin fragment" for anyone entering it from the right.
 //
-// The run now takes the *block's* direction instead of its own, and the difference is only in the
-// mixed case. A pure Latin name lays out the same either way - one left-to-right run, cut at its own
-// end - and a pure Arabic name is already right-to-left in both locales. A mixed name laid out in the
-// block's direction puts its first character at the block's start (measured at 947-954, the right
-// edge) and its cut at the block's inline end (354-372, the left), which is the end the line is read
-// towards. `<bdi>` still isolates the run, so nothing about it leaks into the heading around it.
+// The rule is conditional, not absolute (#659, LEAD seq 1957). A name that contains a strong RTL
+// character anywhere takes the *block's* direction, so a mixed name in the Arabic UI puts its first
+// character at the block's start (measured at 947-954, the right edge) and its cut at the block's
+// inline end (177-195, the left) - the end the line is read towards. A name with no strong RTL
+// character keeps `dir="auto"`, which is the run's own direction.
+//
+// Neither half alone is right. Always-auto is #597: a Latin-first mixed name resolves to LTR and puts
+// its cut at the right edge in the Arabic UI, in front of the text it follows. Always-block mirrors it:
+// the same mixed name in the English UI takes `rtl` and puts its cut at the left edge, where an
+// English reader starts. The conditional gives each locale the cut its reader finishes at.
+//
+// Known and deliberately not worked around: a *pure Latin* name in the Arabic UI holds no strong RTL
+// character, so it takes `auto`, resolves to LTR and puts its cut at the right edge - which is where
+// an Arabic reader starts. That case is in the matrix in tests/group-name-bidi.test.tsx with its
+// measured positions rather than being quietly excluded. LEAD has the question; if the rule changes,
+// this comment changes with it.
+//
+// `<bdi>` still isolates the run, so nothing about it leaks into the heading around it.
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useLocale } from "next-intl";
+import { directionFor } from "@/lib/direction";
 import { hasStrongRtl } from "@/lib/text-direction";
 
 /**
@@ -128,15 +142,12 @@ interface TruncatedRunProps {
 export function TruncatedRun({ text, className }: TruncatedRunProps) {
   const ref = useRef<HTMLHeadingElement>(null);
   const [shown, setShown] = useState(text);
-  // #597/#659: the run's direction comes from the text, not from the page. A name that contains a
-  // strong RTL character anywhere is laid out right-to-left in *both* locales - the mixed case is the
-  // one that was broken, and `dir="auto"` answered it from the first strong character, which for
-  // `[E2E] UI check عربي` is Latin. A name with no RTL character in it is laid out left-to-right.
-  //
-  // This is what LEAD's conditional rule asks for: contains-anywhere, not first-strong, and no locale
-  // input at all. The consequence, measured rather than assumed: a mixed name in the English UI now
-  // lays out RTL too, which is the same string read the same way in both locales.
-  const dir = hasStrongRtl(text) ? "rtl" : "ltr";
+  // #659, LEAD's rule: the block's direction when the name holds a strong RTL character anywhere,
+  // `auto` when it does not. `directionFor` is the one place a locale becomes a direction (#503), so
+  // the block half cannot drift from the document's own `dir`; the `auto` half leaves the run to
+  // decide for itself, which is right for a name in one script.
+  const locale = useLocale();
+  const dir: "rtl" | "ltr" | "auto" = hasStrongRtl(text) ? directionFor(locale) : "auto";
 
   useEffect(() => {
     const element = ref.current;
