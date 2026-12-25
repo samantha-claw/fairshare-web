@@ -157,6 +157,11 @@ export const createGroupSchema = z.object({
     ),
   description: z
     .string()
+    // #649: `.trim()` before `.max`, for the same reason the name has it: `create_group` stores
+    // `nullif(btrim(coalesce(p_description, '')), '')` and `update_group_description` the same, so the
+    // function measures the trimmed value. Without this the form refused 501 characters for text the
+    // function stores as 500, and the counter beside it agreed with the schema rather than the function.
+    .trim()
     // #635: the bound is code points, the same number the CHECK and both functions enforce. Zod 4's
     // `.max` counts a string in code points (it only uses the UTF-16 count when that count is already
     // inside the bound, where both measures give the same answer), so this agrees with `char_length`

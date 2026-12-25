@@ -120,6 +120,17 @@ export function GroupActivityFeed({
       if (field(row.metadata, "field") === "currency" && from && to) {
         return t("currencyChanged", { from, to });
       }
+
+      // #576: the description edit writes the same action with `field: 'description'`, and without
+      // this branch the row falls through to "The group was updated" - true, and indistinguishable
+      // from any other group edit, which is the one thing an activity log exists to prevent.
+      if (field(row.metadata, "field") === "description") {
+        // `to` is NULL when the description was cleared: the function stores
+        // `nullif(btrim(coalesce(_description, '')), '')`, so a removal is a real update and reads as
+        // one. A row that said "updated" would leave the group looking like it still had a
+        // description.
+        return field(row.metadata, "to") ? t("descriptionChanged") : t("descriptionCleared");
+      }
     }
 
     if (row.action === "ownership_transferred") {

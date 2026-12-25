@@ -384,7 +384,12 @@ export default function CreateGroupPage() {
     <div className="min-h-screen bg-surface-2">
       <div className="mx-auto max-w-2xl px-4 py-6 sm:px-6 sm:py-8">
         {/* ── Main Form Card ───────────────────────── */}
-        <div className="relative overflow-hidden rounded-3xl border border-border bg-surface shadow-sm">
+        {/* #648: `overflow-clip`, not `overflow-hidden`. Both clip the decorative circles, but
+            `hidden` leaves the card a scroll container - scrollWidth 702 against clientWidth 622 at
+            1280 - so the browser scrolls it into view when a field inside gets focus and the card
+            slides 80px sideways. `clip` clips without creating a scroll container, which is the whole
+            difference here; the circles and the rounded corners look the same. */}
+        <div className="relative overflow-clip rounded-3xl border border-border bg-surface shadow-sm">
           <div className="absolute -end-20 -top-20 h-56 w-56 rounded-full bg-gradient-to-br from-surface-2/50 to-border/30 blur-3xl" />
           <div className="absolute -bottom-16 -start-16 h-40 w-40 rounded-full bg-gradient-to-tr from-surface-2/30 to-border/20 blur-2xl" />
 
@@ -440,7 +445,11 @@ export default function CreateGroupPage() {
                       sits beside a hint that is already tertiary, so this is the token the element uses
                       wherever it appears. */}
                   <span className="text-[10px] font-medium text-text-tertiary">
-                    {countCharacters(g.name)}/{GROUP_NAME_MAX_LENGTH}
+                    {/* #649: the count is of the trimmed value, because that is what `createGroupSchema`
+                        measures (`.trim()` runs before `.max`) and what `create_group` stores
+                        (`btrim`). Counting the raw state made three trailing spaces read `83/80` on a
+                        name the schema accepts. */}
+                    {countCharacters(g.name.trim())}/{GROUP_NAME_MAX_LENGTH}
                   </span>
                 </label>
                 <div className="relative">
@@ -500,7 +509,10 @@ export default function CreateGroupPage() {
                   {/* #297: same as the name counter above - no warning colour, for the same reason.
                       #553: and tertiary, for the same reason as well. */}
                   <span className="text-[10px] font-medium text-text-tertiary">
-                    {countCharacters(g.description)}/{GROUP_DESCRIPTION_MAX_LENGTH}
+                    {/* #649: trimmed, like the name counter and like the function, which stores
+                        `nullif(btrim(...), '')`. Counting the raw value made 500 characters plus a
+                        trailing space read `501/500` while the schema - now trimming too - accepts it. */}
+                    {countCharacters(g.description.trim())}/{GROUP_DESCRIPTION_MAX_LENGTH}
                   </span>
                 </label>
                 <div className="relative">
