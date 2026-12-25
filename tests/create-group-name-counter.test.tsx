@@ -33,7 +33,7 @@ vi.mock("@/lib/supabase/client", () => {
 });
 
 import CreateGroupPage from "@/app/[locale]/dashboard/groups/new/page";
-import { GROUP_NAME_MAX_LENGTH } from "@/lib/validations";
+import { GROUP_NAME_MAX_LENGTH, countCharacters, createGroupSchema, pasteGuard } from "@/lib/validations";
 
 function counter(container: HTMLElement): HTMLElement | undefined {
   return Array.from(container.querySelectorAll("span")).find((span) =>
@@ -57,7 +57,9 @@ describe("#41 the name field and its counter agree", () => {
   it("starts at zero and advertises the limit the field enforces", async () => {
     const container = await renderPage();
 
-    expect(nameInput(container).getAttribute("maxLength")).toBe(String(GROUP_NAME_MAX_LENGTH));
+    // #639: the cap is a paste guard, not the constant - an HTML maxlength counts UTF-16 units while the
+    // bound is code points, so a cap at the constant refuses astral names at half the stated length.
+    expect(nameInput(container).getAttribute("maxLength")).toBe(String(pasteGuard(GROUP_NAME_MAX_LENGTH)));
     expect(counter(container)?.textContent?.trim()).toBe(`0/${GROUP_NAME_MAX_LENGTH}`);
   });
 
@@ -95,5 +97,48 @@ describe("#41 the name field and its counter agree", () => {
     // #553: tertiary, the token the same counter uses on the profile page.
     expect(span?.className).toContain("text-text-tertiary");
     expect(span?.className).not.toContain("text-text-danger");
+  });
+});
+
+describe("#639 the name counter counts characters, not UTF-16 units", () => {
+  it("shows 40 for 40 emoji, where it used to show 80", async () => {
+    const container = await renderPage();
+    const value = "😀".repeat(40);
+    expect(value.length, "the fixture has to be 80 UTF-16 units for this to prove anything").toBe(80);
+    fireEvent.change(nameInput(container), { target: { value } });
+    expect(counter(container)?.textContent?.trim()).toBe(`40/${GROUP_NAME_MAX_LENGTH}`);
+  });
+
+  it("counts a family emoji by code point", async () => {
+    const container = await renderPage();
+    const value = "👨‍👩‍👧‍👦".repeat(11);
+    expect(value.length, "11 family sequences are 77 code points and 121 units").toBe(121);
+    fireEvent.change(nameInput(container), { target: { value } });
+    expect(counter(container)?.textContent?.trim()).toBe(`77/${GROUP_NAME_MAX_LENGTH}`);
+  });
+
+  it("holds the worst legal name whole, and caps the field only far above it", async () => {
+    const container = await renderPage();
+    const field = nameInput(container);
+    const cap = Number(field.getAttribute("maxLength"));
+    // 80 code points of astral text is the worst legal name: 160 UTF-16 units. A cap at or below that
+    // refuses a legal value, which is what `maxLength={GROUP_NAME_MAX_LENGTH}` did at 40 emoji.
+    const worst = "😀".repeat(GROUP_NAME_MAX_LENGTH);
+    expect(worst.length).toBe(160);
+    expect(cap, "a cap at or below the worst case refuses a legal name").toBeGreaterThan(worst.length);
+    expect(cap).toBe(pasteGuard(GROUP_NAME_MAX_LENGTH));
+
+    fireEvent.change(field, { target: { value: worst } });
+    expect(countCharacters(field.value), "the field holds all 80 code points").toBe(GROUP_NAME_MAX_LENGTH);
+    expect(counter(container)?.textContent?.trim()).toBe(`${GROUP_NAME_MAX_LENGTH}/${GROUP_NAME_MAX_LENGTH}`);
+
+    // The schema is the bound and counts the same thing the counter does: the worst legal name passes,
+    // one more code point does not.
+    expect(createGroupSchema.safeParse({ name: worst, description: "" }).success).toBe(true);
+    const refused = createGroupSchema.safeParse({ name: worst + "😀", description: "" });
+    expect(refused.success).toBe(false);
+    if (!refused.success) {
+      expect(refused.error.issues[0].message).toBe(`Group name must be under ${GROUP_NAME_MAX_LENGTH} characters.`);
+    }
   });
 });

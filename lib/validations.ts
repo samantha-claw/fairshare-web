@@ -106,6 +106,18 @@ export const GROUP_DESCRIPTION_MAX_LENGTH = 500;
  */
 export const countCharacters = (value: string): number => [...value].length;
 
+/**
+ * #639: the UTF-16 cap to put on an input whose real bound is `maxCharacters` code points.
+ *
+ * An HTML `maxLength` is counted in UTF-16 code units and a code point is one or two of them, so a cap
+ * of `maxCharacters` refuses astral text at half the stated length - which is what both group fields did
+ * before #635 and #639. `maxCharacters * 2` is the smallest cap that cannot refuse a legal value; this
+ * leaves four times that, so text someone is still writing past the bound is not cut mid-thought while a
+ * runaway paste is still bounded. The number is deliberately not the bound: the schema and the function
+ * are the bound, and both count code points.
+ */
+export const pasteGuard = (maxCharacters: number): number => maxCharacters * 8;
+
 export const createGroupSchema = z.object({
   name: z
     .string()
