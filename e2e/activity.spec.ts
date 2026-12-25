@@ -7,12 +7,24 @@ const EMAIL = process.env.E2E_EMAIL ?? "e2e@fairshare.test";
 const PASSWORD = process.env.SEED_PASSWORD ?? "";
 
 async function signIn(page: Page, locale: "en" | "ar" = "en") {
-  await page.goto(`/${locale}/login?next=/${locale}/dashboard/activity`);
+  await page.goto(`/${locale}/login`);
   await page.fill("#email", EMAIL);
   await page.fill("#password", PASSWORD);
   await page.click('button[type="submit"]');
-  // Wait on the pathname, not a glob: `?next=/en/dashboard/activity` ends with the same text, so a
-  // glob would match a failed sign-in that never left the login page.
+
+  // Wait on the pathname, not a glob: a glob matches `?next=/en/dashboard/activity` inside the login
+  // URL itself, so a failed sign-in would satisfy it. On a timeout, put the page's own words in the
+  // error - the login form renders the reason it refused, and a bare timeout hides it.
+  try {
+    await page.waitForFunction(() => !window.location.pathname.endsWith("/login"), undefined, {
+      timeout: 45_000,
+    });
+  } catch {
+    const text = await page.evaluate(() => document.body.innerText);
+    throw new Error(`sign-in did not leave the login page. The page said: ${text}`);
+  }
+
+  await page.goto(`/${locale}/dashboard/activity`);
   await page.waitForFunction(
     (path) => window.location.pathname === path,
     `/${locale}/dashboard/activity`,
