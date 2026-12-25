@@ -71,22 +71,32 @@
 -- Expected state after the apply, for the check against the record on #3: settlement-action rows with a
 -- currency 0 -> 82, without one 176 -> 94.
 --
--- THE OWNERS, AND THE SPLIT OF ALL THREE NUMBERS, because the ask goes to these people and a total with
--- an unmeasured split is not something to put in front of them. Five distinct owner accounts across six
--- groups; the columns are exact / unrecoverable / no `settlement_id`:
+-- THE OWNERS, AND THE SPLIT, MEASURED PER GROUP. Six groups, five owner accounts. The three buckets sum
+-- to the total, and the 118 addressable is the first two together - an earlier version of this comment
+-- wrote "46 = 34 + 12 + 23", which adds to 69, and "118 = 82 + 36 + 58", which adds to 176. Both are
+-- corrected here, because arithmetic that does not add up is the fastest way to make a reader distrust
+-- the parts that are right. Columns: exact + unrecoverable + no `settlement_id` = total.
 --
---   wadabdalla            46 = 34 + 12 + 23
---   mustafa "Home test"   28 = 14 + 14 + 13
---   home                  18 = 18 +  0 +  9
---   mustafa "hi"          12 =  8 +  4 +  6
---   simon_1               12 =  6 +  6 +  6
---   ahmed20                2 =  2 +  0 +  1
---   ------------------------------------------
---   five accounts        118 = 82 + 36 + 58
+--   group                  owner          exact  gone  no id  total
+--   سفلة جيبوبهم مقدودة      wadabdalla        34    12     23     69
+--   Home test              mustafa           14    14     13     41
+--   متبقي ايجار             home              18     0      9     27
+--   hi                     mustafa            8     4      6     18
+--   بف                     simon_1            6     6      6     18
+--   كسم الزعفران            ahmed20            2     0      1      3
+--   ------------------------------------------------------------------
+--   five accounts                            82    36     58    176
 --
--- By account rather than by group: wadabdalla 46, mustafa 40 across two groups, home 18, simon_1 12,
--- ahmed20 2. Every row in the list sits in a group owned by one of these five, so no row belongs to an
--- owner who is not being asked.
+-- So 118 addressable (82 + 36), 58 not, 176 in total - which is the same 176 the paragraph above
+-- divides into 82 stamped and 94 left.
+--
+-- WHAT THE HANDLES PROVE, AND WHAT THEY DO NOT. Each of these six groups has an owner_id that resolves
+-- to an auth user and a profile, and the handle shown here is that profile's username - so the labels
+-- are the accounts' own handles and not guesses. What the data does NOT do is tie any of them to a
+-- particular person: no account on Dev carries the verified phone number we hold, and the one email
+-- address we can bind to the owner belongs to an account that owns no group and appears in none of
+-- these counts. So the ask is not "these are your rows"; it is one approval for a write to Dev's rows,
+-- from the person who owns the environment, and this file does not claim more than that.
 --
 -- ONE DEFECT NOTICED, NOT FIXED HERE. `20261217184500_cap_pending_settlements.sql` ends
 -- `create_settlement` with `$function$` and no semicolon; psql executes a statement at end of file, which
