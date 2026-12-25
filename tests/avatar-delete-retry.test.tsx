@@ -173,7 +173,7 @@ describe("#238 a refused avatar delete is retried, not forgotten", () => {
     // above documents that `saving` can flip before React flushes the rest of the state - and the
     // total also depended on the first two saves having made exactly one call each. The settled state
     // is the real assertion: the path is still pending and the failure message is still on screen.
-    const beforeThirdSave = h.remove.mock.calls.length;
+    const callsBeforeThirdSave = h.remove.mock.calls.length;
     await view.result.current.handleSave(save);
     await waitFor(() => expect(view.result.current.saving).toBe(false));
     await waitFor(() =>
@@ -182,7 +182,14 @@ describe("#238 a refused avatar delete is retried, not forgotten", () => {
     await waitFor(() =>
       expect(view.result.current.pendingAvatarRemoval).toBe(`${ME}/profile_image`)
     );
-    expect(h.remove.mock.calls.length).toBe(beforeThirdSave);
+    // #585: the count is not the invariant. removeOwnAvatarObject has three callers - the mount
+    // retry, this hook's retry, and the save's own removal of the object the profile just stopped
+    // pointing at - so the total can move for a removal that is correct, and it did once in CI
+    // (expected 3 to be 2) without anything about the retry changing. What must not happen is
+    // another attempt at the path that has already failed twice, so that is what is asserted.
+    const thirdSaveCalls = h.remove.mock.calls.slice(callsBeforeThirdSave);
+    const pathsAttemptedOnThirdSave = thirdSaveCalls.flatMap((call) => call[0] as string[]);
+    expect(pathsAttemptedOnThirdSave).not.toContain(`${ME}/profile_image`);
     expect(window.localStorage.getItem(PENDING_KEY)).toBe(`${ME}/profile_image`);
     expect(view.result.current.saveSuccess).toBe(false);
   });
