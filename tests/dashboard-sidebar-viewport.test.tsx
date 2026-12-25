@@ -44,7 +44,7 @@ const VIEWPORT_HEIGHT = /(^|\s)(md:)?(h-screen|h-dvh|h-svh|h-\[100dvh\]|h-\[100s
 
 function asideClass(isMobile: boolean): string {
   const { container, unmount } = render(
-    <Sidebar displayName="Mu" onSignOut={() => {}} isMobile={isMobile} />
+    <Sidebar displayName="Mu" avatarUrl="" onSignOut={() => {}} isMobile={isMobile} />
   );
   const aside = container.querySelector("aside");
   const className = aside?.getAttribute("class") ?? "";
