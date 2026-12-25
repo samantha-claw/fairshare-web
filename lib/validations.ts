@@ -54,27 +54,51 @@ export const forgotPasswordSchema = z.object({
 });
 
 // ── Profile ───────────────────────────────────────────────────
+
+/**
+ * #643: the four profile bounds, in characters - code points, which is the unit `char_length` counts.
+ * `profiles_display_name_len`, `profiles_full_name_len`, `profiles_bio_len` and `username_length` carry
+ * the same numbers, so the schema, the counters and the fields read them from here rather than each
+ * carrying a literal.
+ */
+export const PROFILE_DISPLAY_NAME_MAX_LENGTH = 50;
+export const PROFILE_USERNAME_MAX_LENGTH = 30;
+export const PROFILE_FULL_NAME_MAX_LENGTH = 100;
+export const PROFILE_BIO_MAX_LENGTH = 250;
+
 export const profileEditSchema = z.object({
   display_name: z
     .string()
     .trim()
     .min(2, "Display name must be at least 2 characters.")
-    .max(50, "Display name must be under 50 characters."),
+    .max(
+      PROFILE_DISPLAY_NAME_MAX_LENGTH,
+      `Display name must be under ${PROFILE_DISPLAY_NAME_MAX_LENGTH} characters.`
+    ),
   username: z.preprocess(
     (val) => (typeof val === "string" ? val.toLowerCase().trim() : val),
     z
       .string()
       .min(3, "Username must be at least 3 characters.")
-      .max(30, "Username must be under 30 characters.")
+      .max(
+        PROFILE_USERNAME_MAX_LENGTH,
+        `Username must be under ${PROFILE_USERNAME_MAX_LENGTH} characters.`
+      )
       .regex(USERNAME_CHARSET, "Username can only contain lowercase letters, numbers, and underscores.")
   ),
   full_name: z
     .string()
-    .max(100, "Full name must be under 100 characters.")
+    .max(
+      PROFILE_FULL_NAME_MAX_LENGTH,
+      `Full name must be under ${PROFILE_FULL_NAME_MAX_LENGTH} characters.`
+    )
     .optional(),
   bio: z
     .string()
-    .max(250, "Bio must be under 250 characters.")
+    .max(
+      PROFILE_BIO_MAX_LENGTH,
+      `Bio must be under ${PROFILE_BIO_MAX_LENGTH} characters.`
+    )
     .optional(),
   avatar_url: z.string().optional(),
 });
@@ -88,6 +112,35 @@ export const profileEditSchema = z.object({
  * their own.
  */
 export const GROUP_NAME_MAX_LENGTH = 80;
+
+/**
+ * #635: the one maximum for a group description, in characters - code points, which is the unit
+ * `char_length` counts in PostgreSQL. `group_description_length` (20261224120000), `create_group` and
+ * `update_group_description` all refuse above this number, so the schema and the create form's counter
+ * read it from here instead of each carrying a 500.
+ */
+export const GROUP_DESCRIPTION_MAX_LENGTH = 500;
+
+/**
+ * #635: counts characters the way the database does - code points - rather than UTF-16 code units.
+ * `"😀".length` is 2 while `char_length('😀')` is 1, so a count built on `.length` reports a limit at
+ * half the length for anything outside the basic plane: 250 emoji read as 500. `[...value]` iterates
+ * code points, which is the number `char_length` returns, so a count shown to the user cannot disagree
+ * with the function that will refuse or accept the save.
+ */
+export const countCharacters = (value: string): number => [...value].length;
+
+/**
+ * #639: the UTF-16 cap to put on an input whose real bound is `maxCharacters` code points.
+ *
+ * An HTML `maxLength` is counted in UTF-16 code units and a code point is one or two of them, so a cap
+ * of `maxCharacters` refuses astral text at half the stated length - which is what both group fields did
+ * before #635 and #639. `maxCharacters * 2` is the smallest cap that cannot refuse a legal value; this
+ * leaves four times that, so text someone is still writing past the bound is not cut mid-thought while a
+ * runaway paste is still bounded. The number is deliberately not the bound: the schema and the function
+ * are the bound, and both count code points.
+ */
+export const pasteGuard = (maxCharacters: number): number => maxCharacters * 8;
 
 export const createGroupSchema = z.object({
   name: z
@@ -104,7 +157,21 @@ export const createGroupSchema = z.object({
     ),
   description: z
     .string()
-    .max(500, "Description must be under 500 characters.")
+    // #649: `.trim()` before `.max`, for the same reason the name has it: `create_group` stores
+    // `nullif(btrim(coalesce(p_description, '')), '')` and `update_group_description` the same, so the
+    // function measures the trimmed value. Without this the form refused 501 characters for text the
+    // function stores as 500, and the counter beside it agreed with the schema rather than the function.
+    .trim()
+    // #635: the bound is code points, the same number the CHECK and both functions enforce. Zod 4's
+    // `.max` counts a string in code points (it only uses the UTF-16 count when that count is already
+    // inside the bound, where both measures give the same answer), so this agrees with `char_length`
+    // instead of counting an astral character twice the way `.length` does. That is zod's behaviour
+    // rather than the language's, so tests/group-description-counter.test.tsx pins it: an upgrade that
+    // went back to code units would fail there rather than silently halving the limit.
+    .max(
+      GROUP_DESCRIPTION_MAX_LENGTH,
+      `Description must be under ${GROUP_DESCRIPTION_MAX_LENGTH} characters.`
+    )
     .optional(),
   currency: z
     .string()
@@ -132,7 +199,13 @@ export const groupSettingsSchema = z.object({
     .max(GROUP_NAME_MAX_LENGTH, `Group name must be under ${GROUP_NAME_MAX_LENGTH} characters.`),
   description: z
     .string()
-    .max(500, "Description must be under 500 characters.")
+    // #643: the last literal 500 in this file. Nothing consumes this schema's description today, so
+    // folding it onto the constant is a one-line change with no behaviour behind it - and it is one
+    // fewer number to drift when #633's rename form starts reading it.
+    .max(
+      GROUP_DESCRIPTION_MAX_LENGTH,
+      `Description must be under ${GROUP_DESCRIPTION_MAX_LENGTH} characters.`
+    )
     .optional(),
   currency: z
     .string()

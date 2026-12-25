@@ -298,18 +298,33 @@ export function AnalysisTab({
   const [timeRange, setTimeRange] = useState<TimeRange>("week");
 
   // ── Filtered Expenses by Time Range ──
+  //
+  // #619: every figure on this screen is one currency's. A row recorded in another currency is not
+  // added to it - adding two currencies is only right when they share an exponent and never right
+  // when they do not - so those rows are excluded here, once, rather than at eleven call sites. The
+  // notice below the header says they exist; nothing on the screen pretends to have converted them.
   const filteredExpenses = useMemo(() => {
-    if (timeRange === "all") return expenses;
+    const inRange =
+      timeRange === "all"
+        ? expenses
+        : (() => {
+            const days = TIME_RANGES.find((r) => r.value === timeRange)?.days ?? 30;
+            const cutoff = new Date();
+            cutoff.setDate(cutoff.getDate() - days);
+            return expenses.filter((e) => new Date(e.created_at) >= cutoff);
+          })();
 
-    const days =
-      TIME_RANGES.find((r) => r.value === timeRange)?.days ?? 30;
-    const cutoff = new Date();
-    cutoff.setDate(cutoff.getDate() - days);
+    return inRange.filter((e) => !e.currency || e.currency === currency);
+  }, [expenses, timeRange, currency]);
 
-    return expenses.filter(
-      (e) => new Date(e.created_at) >= cutoff
-    );
-  }, [expenses, timeRange]);
+  // The currencies this screen left out, so the notice can name them rather than say "some rows".
+  const excludedCurrencies = useMemo(() => {
+    const codes = new Set<string>();
+    for (const e of expenses) {
+      if (e.currency && e.currency !== currency) codes.add(e.currency);
+    }
+    return [...codes].sort();
+  }, [expenses, currency]);
 
   // ── Summary Stats ──
   const stats = useMemo(() => {
@@ -627,6 +642,17 @@ export function AnalysisTab({
         </div>
         <TimeRangeFilter value={timeRange} onChange={setTimeRange} ranges={TIME_RANGES_LOCAL} label={t("timeRangeLabel")} />
       </motion.div>
+
+      {/* #619: the figures below are the group currency's only, and this says which currencies are
+          therefore missing from them. The codes are LTR runs inside an RTL sentence, so each carries
+          its own isolate, the way every other interpolated run on this screen does. */}
+      {excludedCurrencies.length > 0 && (
+        <p className="text-xs text-text-tertiary">
+          {t("otherCurrenciesExcluded", {
+            currencies: excludedCurrencies.map((code) => `\u2068${code}\u2069`).join(" \u00b7 "),
+          })}
+        </p>
+      )}
 
       {/* ── Stats Row ── */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">

@@ -9,6 +9,8 @@ import {
   USERNAME_TAKEN,
   AVATAR_CANNOT_CONVERT,
   AVATAR_DELETE_FAILED,
+  AVATAR_INVALID_TYPE,
+  AVATAR_TOO_LARGE,
   PROFILE_LOAD_FAILED,
   PROFILE_UPDATE_FAILED,
 } from "@/hooks/use-profile-edit";
@@ -18,6 +20,14 @@ import { AVATAR_ACCEPT } from "@/lib/avatar-file";
 import { createClient } from "@/lib/supabase/client";
 import { useUsernameAvailability } from "@/hooks/use-username-availability";
 import { USERNAME_PATTERN } from "@/lib/username-availability";
+import {
+  PROFILE_BIO_MAX_LENGTH,
+  PROFILE_DISPLAY_NAME_MAX_LENGTH,
+  PROFILE_FULL_NAME_MAX_LENGTH,
+  PROFILE_USERNAME_MAX_LENGTH,
+  countCharacters,
+  pasteGuard,
+} from "@/lib/validations";
 import { generateCandidates } from "@/hooks/use-auth";
 import {
   User,
@@ -50,7 +60,17 @@ interface InputFieldProps {
   error?: string;
   hint?: string;
   required?: boolean;
+  /** The bound, in code points: what the counter prints and what the schema enforces. */
   maxLength?: number;
+  /** The `maxlength` attribute, when it has to differ from the bound. See the comment on the input. */
+  cap?: number;
+  /**
+   * #649: what the counter counts. `profileEditSchema` trims `display_name` and `username` before it
+   * measures them against the bound, and leaves `full_name` and `bio` untrimmed, so a counter that
+   * always counts the raw value prints room the schema then refuses. Required rather than defaulted:
+   * a default would be wrong for half the fields and the next field would inherit it silently.
+   */
+  countUnit: "raw" | "trimmed";
   type?: "text" | "url";
   disabled?: boolean;
 }
@@ -70,9 +90,15 @@ function InputField({
   hint,
   required = false,
   maxLength,
+  cap,
+  countUnit,
   type = "text",
   disabled = false,
 }: InputFieldProps) {
+  // #643: the guard is the default and the username is the documented exception - an exception that is
+  // visible at its call site rather than a default that is silently wrong for the next astral field.
+  const fieldCap = maxLength === undefined ? undefined : (cap ?? pasteGuard(maxLength));
+
   return (
     <div>
       <label htmlFor={fieldName} className="mb-2 flex items-center justify-between">
@@ -86,7 +112,7 @@ function InputField({
             // could never fire, and a danger colour here would show the error signal with nothing wrong.
             className="text-[10px] font-medium text-text-tertiary"
           >
-            {value.length}/{maxLength}
+            {countCharacters(countUnit === "trimmed" ? value.trim() : value)}/{maxLength}
           </span>
         )}
       </label>
@@ -108,7 +134,14 @@ function InputField({
           // #550: the counter was the only reader of `maxLength` - the field itself never carried it, so
           // the browser let a user type past the cap the counter printed and the save-time schema
           // enforced. Forwarding it closes the keyboard route; the schema check stays for the rest.
-          maxLength={maxLength}
+          //
+          // #643: what is forwarded is `cap`, and `cap` defaults to `pasteGuard(bound)`, because an
+          // HTML maxlength is counted in UTF-16 code units while the bound is code points - at 50 the
+          // field refused 25 emoji and the counter read 50/50 there. The guard is the default so that a
+          // field taking astral text gets the safe cap by doing nothing; the username is the one field
+          // that opts out, explicitly, because its charset is ASCII-only and the guard would have
+          // nothing to protect.
+          maxLength={fieldCap}
           disabled={disabled}
           aria-invalid={error ? "true" : undefined}
           aria-describedby={error ? `${fieldName}-error` : undefined}
@@ -147,6 +180,8 @@ function TextAreaField({
   error,
   hint,
   maxLength,
+  cap,
+  countUnit,
 }: {
   fieldName: string;
   label: string;
@@ -157,7 +192,12 @@ function TextAreaField({
   error?: string;
   hint?: string;
   maxLength?: number;
+  cap?: number;
+  /** #649: see `InputFieldProps.countUnit` - the same bound, measured the way the schema measures it. */
+  countUnit: "raw" | "trimmed";
 }) {
+  const fieldCap = maxLength === undefined ? undefined : (cap ?? pasteGuard(maxLength));
+
   return (
     <div>
       <label htmlFor={fieldName} className="mb-2 flex items-center justify-between">
@@ -170,7 +210,7 @@ function TextAreaField({
             // could never fire, and a danger colour here would show the error signal with nothing wrong.
             className="text-[10px] font-medium text-text-tertiary"
           >
-            {value.length}/{maxLength}
+            {countCharacters(countUnit === "trimmed" ? value.trim() : value)}/{maxLength}
           </span>
         )}
       </label>
@@ -189,7 +229,8 @@ function TextAreaField({
           onChange={(e) => onChange(e.target.value)}
           placeholder={placeholder}
           // #550: same as the input above - the prop reached the counter and never the element.
-          maxLength={maxLength}
+          // #643: and the same rule, including the guard default: 250 units is 125 emoji, not 250.
+          maxLength={fieldCap}
           rows={3}
           aria-invalid={error ? "true" : undefined}
           aria-describedby={error ? `${fieldName}-error` : undefined}
@@ -372,11 +413,18 @@ export default function EditProfilePage() {
           {e.errors.avatar_url && (
             <p className="mt-2 flex items-center gap-1 text-xs font-medium text-rose-600 dark:text-rose-400">
               <AlertCircle className="h-3 w-3" />
+              {/* #415: every message the picker can produce is a code, so every one of them gets
+                  its sentence from the catalogue. The raw fallback stays for a string we did not
+                  write, which is the same shape the general banner uses. */}
               {e.errors.avatar_url === AVATAR_DELETE_FAILED
                 ? t("avatarDeleteFailed")
                 : e.errors.avatar_url === AVATAR_CANNOT_CONVERT
                   ? t("avatarCannotConvert")
-                  : e.errors.avatar_url}
+                  : e.errors.avatar_url === AVATAR_INVALID_TYPE
+                    ? t("avatarInvalidType")
+                    : e.errors.avatar_url === AVATAR_TOO_LARGE
+                      ? t("avatarTooLarge")
+                      : e.errors.avatar_url}
             </p>
           )}
         </div>
@@ -422,7 +470,10 @@ export default function EditProfilePage() {
               error={e.errors.display_name}
               hint={t("displayNameHint")}
               required
-              maxLength={50}
+              maxLength={PROFILE_DISPLAY_NAME_MAX_LENGTH}
+              // #649: the schema trims before it measures, so the counter does too - 50 characters
+              // followed by spaces reads 50/50 and saves, instead of 53/50 on a value that is legal.
+              countUnit="trimmed"
             />
 
             {/* Username */}
@@ -445,7 +496,16 @@ export default function EditProfilePage() {
               }
               hint={t("usernameHint")}
               required
-              maxLength={30}
+              maxLength={PROFILE_USERNAME_MAX_LENGTH}
+              // #643: the one field that opts out of the paste guard. The username alphabet is
+              // lowercase letters, digits and underscores - `USERNAME_CHARSET` is built from the one
+              // string, and the database's `username_charset_ok` matches the same shape - so no astral
+              // character can reach this field, units equal code points, and the guard would protect
+              // against nothing. The bound is the honest cap here.
+              cap={PROFILE_USERNAME_MAX_LENGTH}
+              // #649: `username` is trimmed by the schema's preprocess before `.max`, so the counter
+              // counts the trimmed value as well.
+              countUnit="trimmed"
             />
 
             {usernameCheck.status === "checking" && (
@@ -506,7 +566,10 @@ export default function EditProfilePage() {
               onChange={(v) => e.updateField("full_name", v)}
               placeholder={t("fullNamePlaceholder")}
               error={e.errors.full_name}
-              maxLength={100}
+              maxLength={PROFILE_FULL_NAME_MAX_LENGTH}
+              // #649: `full_name` has no `.trim()` in the schema, so the bound applies to the raw
+              // value and the counter has to count the raw value.
+              countUnit="raw"
             />
 
             {/* Bio */}
@@ -519,7 +582,9 @@ export default function EditProfilePage() {
               placeholder={t("bioPlaceholder")}
               error={e.errors.bio}
               hint={t("bioHint")}
-              maxLength={250}
+              maxLength={PROFILE_BIO_MAX_LENGTH}
+              // #649: as with `full_name`, the schema does not trim `bio`, so the counter must not.
+              countUnit="raw"
             />
           </div>
 

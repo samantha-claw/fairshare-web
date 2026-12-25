@@ -96,7 +96,13 @@ export function ExpenseFilters({ expenses, currentUserId, onFilteredChange }: Ex
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder={t("searchExpenses")}
-            className="w-full rounded-xl border border-border bg-surface ps-9 pe-3 py-2.5 text-sm text-text-primary placeholder:text-text-tertiary focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            // #573: the inline-end padding follows the control, because the control only exists while
+            // there is a query. A fixed value is wrong either way round: 12px lets a long query run
+            // under the clear button, and a static 32px would indent an empty field for a control that
+            // is not there. The control is 14px wide inset 12px, so 32px leaves it 6px of daylight.
+            className={`w-full rounded-xl border border-border bg-surface ps-9 ${
+              searchQuery ? "pe-8" : "pe-3"
+            } py-2.5 text-sm text-text-primary placeholder:text-text-tertiary focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500`}
           />
           {searchQuery && (
             <button

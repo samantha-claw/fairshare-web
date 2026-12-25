@@ -76,6 +76,9 @@ export function ExportButton({ data, className = "" }: ExportButtonProps) {
         onClick={() => setIsOpen(!isOpen)}
         disabled={exportingPDF}
         className={`flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-2 text-sm font-medium text-text-primary transition-all hover:bg-surface-2 disabled:opacity-60 ${className}`}
+        // #601: the visible label is hidden by a breakpoint on the group header, so the button is an
+        // icon with no name below sm. `title` is not an accessible name on touch.
+        aria-label={t("download")}
         title={t("download")}
         aria-expanded={isOpen}
         aria-haspopup="true"

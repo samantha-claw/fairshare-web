@@ -13,6 +13,8 @@ const h = vi.hoisted(() => ({
   rows: [] as ActivityLogRow[],
   error: null as null | { message?: string },
   calls: [] as { method: string; args: unknown[] }[],
+  /** The catalog the feed reads. Both locales are real files, so a key missing from either fails. */
+  locale: "en" as "en" | "ar",
 }));
 
 vi.mock("next-intl", async () => {
@@ -20,10 +22,15 @@ vi.mock("next-intl", async () => {
     string,
     Record<string, string>
   >;
+  const arabic = (await import("../messages/ar.json")).default as unknown as Record<
+    string,
+    Record<string, string>
+  >;
   return {
-    useLocale: () => "en",
+    useLocale: () => h.locale,
     useTranslations: (namespace?: string) => {
-      const table = namespace ? messages[namespace] : messages;
+      const catalog = h.locale === "ar" ? arabic : messages;
+      const table = namespace ? catalog[namespace] : catalog;
       return (key: string, values?: Record<string, string>) => {
         const raw = table?.[key];
         // A missing key is a bug in the catalog, not a rendering detail.
@@ -91,6 +98,7 @@ beforeEach(() => {
   h.rows = [];
   h.error = null;
   h.calls.length = 0;
+  h.locale = "en";
 });
 
 afterEach(cleanup);
@@ -177,6 +185,39 @@ describe("#265 the group activity list renders what the row says", () => {
 
     expect(container.textContent).toContain("Currency changed from USD to EGP");
     expect(container.textContent).not.toContain("The group was updated");
+  });
+
+  // #576's UI half: the function writes `group_updated` with `field: 'description'`, and without its
+  // own branch the row falls through to "The group was updated" - true, but indistinguishable from
+  // any other group edit, which is the one thing an activity log exists to prevent.
+  it("gives a description change its own sentence", () => {
+    const { container } = renderFeed([
+      row("group_updated", { field: "description", from: "Old text", to: "New text" }),
+    ]);
+
+    expect(container.textContent).toContain("The group description was updated");
+    expect(container.textContent).not.toContain("The group was updated");
+  });
+
+  it("says the description was cleared when the row records a removal", () => {
+    // Clearing stores NULL, so the row's `to` is JSON null. A row that said "updated" would read as
+    // if the group still had a description.
+    const { container } = renderFeed([
+      row("group_updated", { field: "description", from: "Old text", to: null }),
+    ]);
+
+    expect(container.textContent).toContain("The group description was cleared");
+  });
+
+  it("says a description change in Arabic too", () => {
+    // The branch reads the catalog, not a literal: the Arabic UI must not fall back to the English
+    // sentence the way the currency row did before #446.
+    h.locale = "ar";
+    const { container } = renderFeed([
+      row("group_updated", { field: "description", from: "نص قديم", to: "نص جديد" }),
+    ]);
+
+    expect(container.textContent).toContain("حُدِّث وصف المجموعة");
   });
 
   it("keeps the plain label when the row is missing the name or the amount", () => {

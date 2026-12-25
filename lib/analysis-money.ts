@@ -86,3 +86,39 @@ export function sumByKey<Row extends { amount: number | string }, Key>(
   }
   return totals;
 }
+
+/**
+ * #615: one total per currency, from rows that each carry their own.
+ *
+ * `expenses.currency` is per row and defaults to USD, so a group whose currency changed after it had
+ * expenses holds rows in more than one currency. Reading every row with the group's currency was
+ * wrong in two different ways: a JPY row read with two decimals counted a hundred times its value,
+ * and a EUR row in a USD group was simply added to the dollars because both have two of them.
+ *
+ * A row with no currency falls back to the group's, which is the column's own default and the only
+ * reading that does not invent a currency for it. A row whose amount cannot be read exactly is
+ * counted in `skipped`, as everywhere else on this screen.
+ */
+export type CurrencyMinorTotal = { currency: string; minor: number };
+
+export function sumMinorAmountsByCurrency(
+  rows: readonly { amount: number | string | null | undefined; currency?: string | null }[],
+  fallbackCurrency: string
+): { byCurrency: CurrencyMinorTotal[]; skipped: number } {
+  const totals = new Map<string, number>();
+  let skipped = 0;
+  for (const row of rows) {
+    const currency = (row.currency || fallbackCurrency).toUpperCase();
+    const minor = readMinor(row.amount, currency);
+    if (minor === null) {
+      skipped += 1;
+      continue;
+    }
+    totals.set(currency, (totals.get(currency) ?? 0) + minor);
+  }
+  // Sorted by code, so the list a screen renders does not depend on the order the rows arrived in.
+  const byCurrency = [...totals.entries()]
+    .map(([currency, minor]) => ({ currency, minor }))
+    .sort((a, b) => a.currency.localeCompare(b.currency));
+  return { byCurrency, skipped };
+}
