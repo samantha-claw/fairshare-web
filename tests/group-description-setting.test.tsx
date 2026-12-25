@@ -411,3 +411,40 @@ describe("#633 the description counter counts characters against the shared boun
         expect(source).not.toContain("draft.length}");
     });
 });
+
+// #655: the field had no `maxlength`, so a paste of any size sat in it until the save was refused.
+// The cap is `pasteGuard` of the shared bound - the same value the create form carries - and the two
+// numbers it must satisfy are that it can never refuse a legal description, and that it is derived
+// rather than a second literal that can drift.
+describe("#655 the description field carries the paste guard", () => {
+    it("caps the field at pasteGuard of the shared bound", async () => {
+        const { pasteGuard, GROUP_DESCRIPTION_MAX_LENGTH } = await import("@/lib/validations");
+        renderModal({ description: "" });
+        expect(field().getAttribute("maxlength")).toBe(
+            String(pasteGuard(GROUP_DESCRIPTION_MAX_LENGTH))
+        );
+    });
+
+    it("cannot refuse a legal description: the worst case in units is under the cap", async () => {
+        const { pasteGuard, GROUP_DESCRIPTION_MAX_LENGTH } = await import("@/lib/validations");
+        renderModal({ description: "" });
+        const cap = Number(field().getAttribute("maxlength"));
+        // A code point is at most two UTF-16 units, so 500 code points is at most 1000 units. The cap
+        // has to clear that or it refuses text the function accepts - which is the defect #643 fixed
+        // on the create form by deriving the number instead of writing 500.
+        const worstLegalValue = "😀".repeat(GROUP_DESCRIPTION_MAX_LENGTH);
+        expect(worstLegalValue.length).toBe(GROUP_DESCRIPTION_MAX_LENGTH * 2);
+        expect(cap).toBeGreaterThan(worstLegalValue.length);
+        expect(cap).toBe(pasteGuard(GROUP_DESCRIPTION_MAX_LENGTH));
+    });
+
+    it("still lets the bound itself through, and the counter still counts code points", () => {
+        renderModal({ description: "" });
+        const legal = "😀".repeat(500);
+        fireEvent.change(field(), { target: { value: legal } });
+        expect(field().value).toBe(legal);
+        expect(document.getElementById("group-description-edit-count")?.textContent?.trim()).toBe(
+            "500/500"
+        );
+    });
+});
