@@ -87,6 +87,10 @@ function InputField({
   type = "text",
   disabled = false,
 }: InputFieldProps) {
+  // #643: the guard is the default and the username is the documented exception - an exception that is
+  // visible at its call site rather than a default that is silently wrong for the next astral field.
+  const fieldCap = maxLength === undefined ? undefined : (cap ?? pasteGuard(maxLength));
+
   return (
     <div>
       <label htmlFor={fieldName} className="mb-2 flex items-center justify-between">
@@ -123,13 +127,13 @@ function InputField({
           // the browser let a user type past the cap the counter printed and the save-time schema
           // enforced. Forwarding it closes the keyboard route; the schema check stays for the rest.
           //
-          // #643: what is forwarded is `cap` when the caller gives one, because an HTML maxlength is
-          // counted in UTF-16 code units while the bound is code points - at 50 the field refused 25
-          // emoji and the counter read 50/50 there. `cap` is `pasteGuard(bound)`, far above the worst
-          // case for a legal value. The username field passes none on purpose: its charset is
-          // ASCII-only, so units and code points are the same number there and the bound is the honest
-          // cap.
-          maxLength={cap ?? maxLength}
+          // #643: what is forwarded is `cap`, and `cap` defaults to `pasteGuard(bound)`, because an
+          // HTML maxlength is counted in UTF-16 code units while the bound is code points - at 50 the
+          // field refused 25 emoji and the counter read 50/50 there. The guard is the default so that a
+          // field taking astral text gets the safe cap by doing nothing; the username is the one field
+          // that opts out, explicitly, because its charset is ASCII-only and the guard would have
+          // nothing to protect.
+          maxLength={fieldCap}
           disabled={disabled}
           aria-invalid={error ? "true" : undefined}
           aria-describedby={error ? `${fieldName}-error` : undefined}
@@ -181,6 +185,8 @@ function TextAreaField({
   maxLength?: number;
   cap?: number;
 }) {
+  const fieldCap = maxLength === undefined ? undefined : (cap ?? pasteGuard(maxLength));
+
   return (
     <div>
       <label htmlFor={fieldName} className="mb-2 flex items-center justify-between">
@@ -212,8 +218,8 @@ function TextAreaField({
           onChange={(e) => onChange(e.target.value)}
           placeholder={placeholder}
           // #550: same as the input above - the prop reached the counter and never the element.
-          // #643: and the same `cap` rule, for the same reason: 250 units is 125 emoji, not 250.
-          maxLength={cap ?? maxLength}
+          // #643: and the same rule, including the guard default: 250 units is 125 emoji, not 250.
+          maxLength={fieldCap}
           rows={3}
           aria-invalid={error ? "true" : undefined}
           aria-describedby={error ? `${fieldName}-error` : undefined}
@@ -454,7 +460,6 @@ export default function EditProfilePage() {
               hint={t("displayNameHint")}
               required
               maxLength={PROFILE_DISPLAY_NAME_MAX_LENGTH}
-              cap={pasteGuard(PROFILE_DISPLAY_NAME_MAX_LENGTH)}
             />
 
             {/* Username */}
@@ -478,6 +483,12 @@ export default function EditProfilePage() {
               hint={t("usernameHint")}
               required
               maxLength={PROFILE_USERNAME_MAX_LENGTH}
+              // #643: the one field that opts out of the paste guard. The username alphabet is
+              // lowercase letters, digits and underscores - `USERNAME_CHARSET` is built from the one
+              // string, and the database's `username_charset_ok` matches the same shape - so no astral
+              // character can reach this field, units equal code points, and the guard would protect
+              // against nothing. The bound is the honest cap here.
+              cap={PROFILE_USERNAME_MAX_LENGTH}
             />
 
             {usernameCheck.status === "checking" && (
@@ -539,7 +550,6 @@ export default function EditProfilePage() {
               placeholder={t("fullNamePlaceholder")}
               error={e.errors.full_name}
               maxLength={PROFILE_FULL_NAME_MAX_LENGTH}
-              cap={pasteGuard(PROFILE_FULL_NAME_MAX_LENGTH)}
             />
 
             {/* Bio */}
@@ -553,7 +563,6 @@ export default function EditProfilePage() {
               error={e.errors.bio}
               hint={t("bioHint")}
               maxLength={PROFILE_BIO_MAX_LENGTH}
-              cap={pasteGuard(PROFILE_BIO_MAX_LENGTH)}
             />
           </div>
 
