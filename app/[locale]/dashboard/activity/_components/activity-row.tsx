@@ -148,7 +148,7 @@ export function ActivityRow({ row, now }: ActivityRowProps) {
 
       <span className="min-w-0 flex-1">
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="min-w-0 text-sm font-medium text-text-primary">
+          <span className="min-w-0 break-words text-sm font-medium text-text-primary">
             <bdi>{title}</bdi>
           </span>
           <span className="shrink-0 rounded-md bg-surface-2 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-text-tertiary">
