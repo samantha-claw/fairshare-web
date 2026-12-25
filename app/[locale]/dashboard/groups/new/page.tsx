@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { useCreateGroup } from "@/hooks/use-create-group";
 import { createGroupErrorLabel } from "@/lib/groups/create-group-error";
 import type { Currency } from "@/lib/currencies";
-import { GROUP_NAME_MAX_LENGTH, GROUP_DESCRIPTION_MAX_LENGTH, countCharacters } from "@/lib/validations";
+import { GROUP_NAME_MAX_LENGTH, GROUP_DESCRIPTION_MAX_LENGTH, countCharacters, pasteGuard } from "@/lib/validations";
 import { Spinner } from "@/components/ui/spinner";
 import { Avatar } from "@/components/ui/avatar";
 import {
@@ -440,7 +440,7 @@ export default function CreateGroupPage() {
                       sits beside a hint that is already tertiary, so this is the token the element uses
                       wherever it appears. */}
                   <span className="text-[10px] font-medium text-text-tertiary">
-                    {g.name.length}/{GROUP_NAME_MAX_LENGTH}
+                    {countCharacters(g.name)}/{GROUP_NAME_MAX_LENGTH}
                   </span>
                 </label>
                 <div className="relative">
@@ -457,7 +457,13 @@ export default function CreateGroupPage() {
                     value={g.name}
                     onChange={(ev) => g.setName(ev.target.value)}
                     placeholder={t('groups.groupNamePlaceholder')}
-                    maxLength={GROUP_NAME_MAX_LENGTH}
+                    // #639: a paste guard, not the bound. HTML counts `maxLength` in UTF-16 code units
+                    // while the bound is code points, so this number has to stay far above the worst
+                    // case for a legal name - 80 code points is at most 160 units - and it must never
+                    // be tightened toward the constant: at 80 the field refused the 41st emoji, which
+                    // is the defect this field was changed to remove. The schema and `create_group` are
+                    // the bound and both count code points.
+                    maxLength={pasteGuard(GROUP_NAME_MAX_LENGTH)}
                     disabled={g.saving}
                     aria-invalid={g.errors.name ? true : undefined}
                     aria-describedby={g.errors.name ? "group-name-error" : undefined}
