@@ -23,12 +23,13 @@ describe("#181 the two dates on the Arabic profile screen", () => {
     expect(saudi).not.toBe(plain);
   });
 
-  it("formats both dates on that screen with the same locale", () => {
-    const header = read("app/[locale]/dashboard/profile/_components/profile-header.tsx");
+  it("formats the join date with the same locale the rest of the screen uses", () => {
+    // #661: the identity header and the info card are one component now, so there is one date on the
+    // screen and one formatting call. The assertion is the same one it always was: the locale, not a
+    // hard-coded ar-SA.
     const card = read("app/[locale]/dashboard/profile/_components/profile-info-card.tsx");
 
-    expect(header).not.toContain("ar-SA");
-    expect(header).toContain("toLocaleDateString(locale,");
+    expect(card).not.toContain("ar-SA");
     expect(card).toContain("toLocaleDateString(locale,");
   });
 

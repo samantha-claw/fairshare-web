@@ -109,7 +109,15 @@ html.dark {
   --color-sidebar-logo-text: var(--sidebar-logo-text);
   --color-sidebar-logo-bg: var(--sidebar-logo-bg);
   --font-sans: var(--font-inter), var(--font-arabic), arial, helvetica, sans-serif;
-  --font-mono: var(--font-geist-mono);
+  /* #661: this pointed at `var(--font-geist-mono)`, a font `app/layout.tsx` never loads - the name
+     appears nowhere else in the tree. A custom property holding an undefined font family is invalid
+     at computed-value time, so `font-family` fell back to *inherited*, not to monospace: every
+     `font-mono` figure in the app has been painting in the inherited proportional stack (Inter, then
+     the Arabic face), and the class was true of the name only. Money is the one thing the app prints
+     in mono, so this moves every money figure in the app from a proportional face to a real
+     monospace. That is user-visible and deliberate. The platform stack: no new font to download, no
+     new dependency, tabular figures everywhere. */
+  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
 }
 
 /* ==========================================

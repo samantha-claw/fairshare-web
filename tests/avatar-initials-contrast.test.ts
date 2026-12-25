@@ -1,38 +1,38 @@
 // @vitest-environment node
-// #399: the profile avatar's disc keeps a pale gradient in both themes, so its initials cannot use a
-// theme token. `text-text-primary` measured 1.07:1 in dark (near-white on a pale blue disc) and looked
-// broken rather than dim. The initials now use a fixed ink from the disc's own family.
+// #399 protected the initials of an avatar whose disc kept a *fixed* pale gradient: a fixed background
+// needs a fixed ink, because `text-text-primary` flips with the theme and measured 1.07:1 on a pale
+// blue disc in dark mode.
 //
-// The guard is the rule, not the one value: whatever class is there must be a fixed colour and must
-// clear 4.5:1 against both gradient stops.
+// #661 removed that disc. The avatar is now `bg-surface-2` with `text-text-primary`, which is a token
+// pair: both sides move with the theme, so the question is not "is the ink fixed" but "does the pair
+// still clear 4.5:1 in both themes". This keeps the guard and changes the rule it enforces, rather
+// than deleting the guard along with the disc it was written for.
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const ROOT = process.cwd();
 const SOURCE = readFileSync(
-  join(ROOT, "app/[locale]/dashboard/profile/_components/profile-header.tsx"),
+  join(ROOT, "app/[locale]/dashboard/profile/_components/profile-info-card.tsx"),
   "utf8"
 );
 
-/** The avatar's disc, as the class string it is written with. */
+/** The avatar disc's class string, as written. */
 function avatarClass(): string {
-  const match = SOURCE.match(/className="[^"]*from-blue-100[^"]*"/);
-  if (!match) throw new Error("avatar disc not found in profile-header.tsx");
+  const match = SOURCE.match(/className="[^"]*rounded-full bg-surface-2[^"]*"/);
+  if (!match) throw new Error("avatar disc not found in profile-info-card.tsx");
   return match[0];
 }
 
-/** Tailwind's own values for the inks this file is allowed to use. */
-const INKS: Record<string, string> = {
-  "indigo-950": "#1E1B4B",
-  "indigo-900": "#312E81",
-  "indigo-800": "#3730A3",
-  "slate-900": "#0F172A",
-  "black": "#000000",
-};
+/** The token values the class names resolve to, read from the stylesheet rather than guessed. */
+const CSS = readFileSync(join(ROOT, "app/[locale]/globals.css"), "utf8");
 
-/** The two stops of `from-blue-100 to-indigo-100`, which do not change with the theme. */
-const STOPS = { "blue-100": "#DBEAFE", "indigo-100": "#E0E7FF" };
+function token(name: string, dark = false): string {
+  const scope = dark ? CSS.slice(CSS.indexOf("html.dark {")) : CSS.slice(0, CSS.indexOf("html.dark {"));
+  const match = scope.match(new RegExp(`--${name}:\\s*(#[0-9A-Fa-f]{6})`));
+  if (!match) throw new Error(`token --${name} (dark=${dark}) not found in globals.css`);
+  return match[1];
+}
 
 function rgb(hex: string): [number, number, number] {
   const h = hex.replace("#", "");
@@ -52,22 +52,23 @@ function contrast(a: string, b: string): number {
   return (hi + 0.05) / (lo + 0.05);
 }
 
-describe("#399 the avatar's initials are a fixed ink that clears 4.5:1 on their own disc", () => {
-  it("does not use a theme token for the initials", () => {
-    // `text-text-primary`, `text-text-secondary` and `text-text-tertiary` all flip with the theme; the
-    // background under them does not.
-    expect(avatarClass()).not.toMatch(/text-text-/);
+describe("#661 the avatar's initials are a token pair that clears 4.5:1 in both themes", () => {
+  it("puts the initials on the neutral surface in the theme's own ink", () => {
+    const cls = avatarClass();
+    expect(cls, "the disc is the app's neutral surface").toContain("bg-surface-2");
+    expect(cls, "and the ink is the theme's primary text").toContain("text-text-primary");
+    // No fixed palette on the disc any more: that was the decoration #661 removed.
+    expect(cls).not.toMatch(/from-(blue|indigo)-/);
+    expect(cls).not.toMatch(/bg-gradient/);
   });
 
-  it("clears 4.5:1 against both gradient stops", () => {
-    const classes = avatarClass();
-    const ink = Object.keys(INKS).find((name) => new RegExp(`text-${name}(\\s|"|$)`).test(classes));
-    expect(ink, `no known fixed ink in: ${classes}`).toBeTruthy();
+  it("clears 4.5:1 in the light theme", () => {
+    const ratio = contrast(token("text-primary"), token("surface-2"));
+    expect(ratio, `text-primary on surface-2 (light) measured ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(4.5);
+  });
 
-    const hex = INKS[ink as string];
-    for (const [name, stop] of Object.entries(STOPS)) {
-      const ratio = contrast(hex, stop);
-      expect(ratio, `${hex} on ${name} (${stop})`).toBeGreaterThanOrEqual(4.5);
-    }
+  it("clears 4.5:1 in the dark theme", () => {
+    const ratio = contrast(token("text-primary", true), token("surface-2", true));
+    expect(ratio, `text-primary on surface-2 (dark) measured ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(4.5);
   });
 });
