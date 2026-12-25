@@ -6,46 +6,70 @@
 // that the two agree, and #605 is what happens when they do not: the Arabic visible label carried the
 // definite article and the Arabic name did not, so the visible form was not inside the name.
 //
-// This reads the catalogues rather than the rendered page. The component tests mock next-intl, so a
-// rendered assertion would compare a key to itself; what this cannot see is a call site that pairs a
-// different key than the pair listed here, which stays a review question.
+// #609: the pairs are derived from the catalogue rather than written out here. A hand-written list
+// stops covering the surface the moment someone adds a labelled control, and the list looks complete
+// while it is not. The derivation is the convention the catalogues already follow - a control's
+// visible label is `<name>` and its accessible name is `<name>Title` - so a new pair is covered by
+// existing, and a `*Title` key with no visible sibling is reported instead of quietly passing.
+//
+// What this still cannot see, and the reason #609 is not closed by it: the guard compares catalogue
+// values, so a call site that pairs a *different* key than its own label passes. Proving the rendered
+// button would need a test that renders the page inside a real `NextIntlClientProvider` with the
+// catalogue, rather than the mocked `next-intl` the component tests use. The derived pairs make that
+// assertion easier to write and make this list impossible to forget; they do not replace it.
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
-const catalogue = (locale: string) =>
+const catalogue = (locale: string): Record<string, unknown> =>
   JSON.parse(readFileSync(resolve(process.cwd(), `messages/${locale}.json`), "utf8")).groupDetail;
 
-// [visible label key, accessible name key], both under groupDetail.
-//
-// The export button is deliberately absent: its visible text and its accessible name are the same
-// key, so a pair for it would assert that a string contains itself and could never fail. Its real
-// assertion is the in-flight case below, where the visible text changes to `generating` while the
-// name stays `download`.
-const PAIRS: Array<[string, string]> = [
-  ["share", "shareTitle"],
-  ["settings", "settingsTitle"],
-];
+const isString = (value: unknown): value is string => typeof value === "string";
 
-const pick = (node: Record<string, unknown>, path: string): unknown =>
-  path.split(".").reduce<unknown>((acc, key) => (acc as Record<string, unknown> | undefined)?.[key], node);
+/**
+ * Every control whose accessible name is a `*Title` key beside its visible label.
+ *
+ * Derived, not listed: for each string key `k` with a sibling `${k}Title`, the pair is `[k, kTitle]`.
+ * Sorted so a failure names the same pair in the same order on every run.
+ */
+const pairs = (cat: Record<string, unknown>): Array<[string, string]> =>
+  Object.keys(cat)
+    .filter((key) => isString(cat[key]) && isString(cat[`${key}Title`]))
+    .sort()
+    .map((key) => [key, `${key}Title`]);
+
+/** `*Title` keys whose visible label is not a sibling, which is the shape #605 started as. */
+const orphanTitles = (cat: Record<string, unknown>): string[] =>
+  Object.keys(cat)
+    .filter((key) => key.endsWith("Title") && isString(cat[key]))
+    .filter((key) => !isString(cat[key.slice(0, -"Title".length)]))
+    .sort();
 
 describe("#605 every header button's visible label is inside its accessible name", () => {
   for (const locale of ["en", "ar"]) {
-    it(`holds in ${locale}`, () => {
+    it(`holds in ${locale}, for every pair the catalogue defines`, () => {
       const cat = catalogue(locale);
+      const derived = pairs(cat);
 
-      for (const [visibleKey, nameKey] of PAIRS) {
-        const visible = pick(cat, visibleKey);
-        const name = pick(cat, nameKey);
+      // A rename that broke the convention would empty this list, and an empty list passes every
+      // assertion inside the loop. The count is the guard on the guard.
+      expect(derived.length, `${locale}: no visible/name pairs found under groupDetail`).toBeGreaterThanOrEqual(2);
 
-        expect(typeof visible, `${visibleKey} is missing from ${locale}`).toBe("string");
-        expect(typeof name, `${nameKey} is missing from ${locale}`).toBe("string");
+      for (const [visibleKey, nameKey] of derived) {
+        const visible = cat[visibleKey] as string;
+        const name = cat[nameKey] as string;
+
         expect(
           name,
-          `${locale}: the visible label "${visible}" is not inside the accessible name "${name}"`,
+          `${locale}: the visible label "${visible}" (${visibleKey}) is not inside the accessible name "${name}" (${nameKey})`,
         ).toContain(visible);
       }
+    });
+
+    it(`has a visible label for every accessible name in ${locale}`, () => {
+      // A `*Title` with no sibling is a control named from one key and labelled from nowhere the
+      // convention can see - the shape #605 was, before anyone compared the two strings.
+      expect(orphanTitles(catalogue(locale)), `${locale}: names with no visible label beside them`).toEqual([]);
     });
   }
 

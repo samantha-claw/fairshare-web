@@ -22,6 +22,8 @@ const at = (path: string): unknown =>
   path.split(".").reduce<unknown>((node, key) => (node && typeof node === "object" ? (node as Record<string, unknown>)[key] : undefined), catalogue);
 
 vi.mock("next-intl", () => ({
+  // #402: the profile hook reads the active locale to build the share link.
+  useLocale: () => "en",
   useTranslations: (namespace?: string) => (key: string, values?: Record<string, unknown>) => {
     const path = namespace ? `${namespace}.${key}` : key;
     const found = at(path);

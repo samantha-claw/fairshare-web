@@ -716,6 +716,25 @@ describe("#595 the fit measures outside React and costs a logarithmic number of 
   });
 });
 
+// #611: the heading is `whitespace-nowrap`, which collapses a run of spaces to one. The measurer laid
+// out with `white-space: pre`, which keeps every space, so it reported a wider run than the page would
+// render and a name with a doubled space was cut early - 4.44px per extra space at 16px Arial,
+// measured in Chromium. jsdom has no layout, so what this pins is the property the measurer is given;
+// the pixels are measured in a browser.
+describe("#611 the measurer collapses spaces the way the heading does", () => {
+  it("lays the measurer out with nowrap, not pre", () => {
+    const layout = installMeasureLayout({ clientWidth: 598, perChar: () => 10 });
+    try {
+      render(<GroupPage />);
+      const measurer = document.querySelector(`[${MEASURER_ATTRIBUTE}]`) as HTMLElement | null;
+
+      expect(measurer?.style.whiteSpace).toBe("nowrap");
+    } finally {
+      layout.restore();
+    }
+  });
+});
+
 // #612: the measurer used to sit at `left: -9999px`. Off to the left is outside the document's
 // scrollable area in an LTR page, but in an RTL one it adds that distance to
 // `documentElement.scrollWidth`: the deployed measurement found the Arabic page 11279 wide against a

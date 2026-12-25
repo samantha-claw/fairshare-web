@@ -11,6 +11,7 @@ const h = vi.hoisted(() => ({
   rpc: vi.fn(),
   from: vi.fn(),
   replace: vi.fn(),
+  locale: "en" as string,
   tablesRead: [] as string[],
   chainCalls: [] as { table: string; method: string; args: unknown[] }[],
 }));
@@ -23,6 +24,9 @@ vi.mock("@/i18n/navigation", () => {
 
 vi.mock("next-intl", () => ({
   useTranslations: () => (key: string) => key,
+  // #402: the share link is built from the active locale, so the locale has to be switchable here
+  // rather than fixed at import time.
+  useLocale: () => h.locale,
 }));
 
 vi.mock("@/hooks/use-toast", () => ({
@@ -114,7 +118,10 @@ beforeEach(() => {
   });
 });
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  h.locale = "en";
+});
 
 async function profile() {
   const { result } = renderHook(() => useProfile());
@@ -227,5 +234,34 @@ describe("useProfile reads balances from the server (#36)", () => {
       args: ["id, name, amount, created_at, group_id, groups:group_id(name, currency)"],
     });
     expect(p.activities[0]).toMatchObject({ name: "Sushi", amount: 1234, currency: "JPY" });
+  });
+});
+
+// #402: the share link was built as `${origin}/dashboard/profile/<id>`, which is not a route in this
+// app - the middleware redirects it to the default locale. An Arabic user's copied link, Web Share
+// payload and QR code therefore opened in English. Nothing threw and the page resolved, which is why
+// it survived: the share was silently localised wrong rather than broken.
+describe("#402 the profile share link carries the active locale", () => {
+  it("prefixes the link with the Arabic locale on an Arabic session", async () => {
+    h.locale = "ar";
+    const p = await profile();
+
+    expect(p.profileUrl).toBe(`${window.location.origin}/ar/dashboard/profile/${ME}`);
+  });
+
+  it("prefixes the link with the English locale on an English session", async () => {
+    h.locale = "en";
+    const p = await profile();
+
+    expect(p.profileUrl).toBe(`${window.location.origin}/en/dashboard/profile/${ME}`);
+  });
+
+  it("never builds a link without a locale segment", async () => {
+    h.locale = "ar";
+    const p = await profile();
+
+    // The old shape exactly: origin, then /dashboard/profile/. A regex rather than a prefix test, so
+    // it fails on any origin and names the defect rather than the host.
+    expect(p.profileUrl).not.toMatch(/^https?:\/\/[^/]+\/dashboard\/profile\//);
   });
 });
