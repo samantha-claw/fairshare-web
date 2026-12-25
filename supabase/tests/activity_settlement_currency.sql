@@ -108,6 +108,7 @@ DECLARE
   v_g1 uuid := (SELECT v FROM t_ids WHERE k='g1');
   v_s1 uuid;   -- the approved request
   v_s2 uuid;   -- the cancelled one
+  v_s3 uuid;   -- the rejected one
   v_r  text;
 BEGIN
   v_r := pg_temp.call_as('authenticated', v_u2, format('SELECT public.create_settlement(%L, %L, 10.00)', v_g1, v_u1));
@@ -126,6 +127,19 @@ BEGIN
   PERFORM pg_temp.check(v_r = 'ok', 'u1 approves it (' || v_r || ')');
   PERFORM pg_temp.check(pg_temp.event_currency(v_g1, 'settlement_approved', v_s1) = 'EGP',
     'settlement_approved carries it');
+
+  -- A third request, refused by the recipient: the reject branch is a separate `jsonb_build_object`,
+  -- so it is asserted on its own rather than assumed to match the approve branch next to it.
+  v_r := pg_temp.call_as('authenticated', v_u2, format('SELECT public.create_settlement(%L, %L, 5.00)', v_g1, v_u1));
+  PERFORM pg_temp.check(v_r = 'ok', 'u2 opens a third request (' || v_r || ')');
+  SELECT id INTO v_s3 FROM public.settlements
+  WHERE group_id = v_g1 AND from_user = v_u2 AND status = 'pending'
+  ORDER BY created_at DESC LIMIT 1;
+
+  v_r := pg_temp.call_as('authenticated', v_u1, format('SELECT public.respond_to_settlement(%L, %L)', v_s3, 'reject'));
+  PERFORM pg_temp.check(v_r = 'ok', 'u1 rejects it (' || v_r || ')');
+  PERFORM pg_temp.check(pg_temp.event_currency(v_g1, 'settlement_rejected', v_s3) = 'EGP',
+    'settlement_rejected carries it, from its own branch');
 
   -- A second request, cancelled by its sender: the row is gone, so metadata is the only survivor.
   v_r := pg_temp.call_as('authenticated', v_u2, format('SELECT public.create_settlement(%L, %L, 10.00)', v_g1, v_u1));

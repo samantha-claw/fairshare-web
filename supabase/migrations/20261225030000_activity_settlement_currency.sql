@@ -37,13 +37,29 @@
 -- ACLS ARE UNCHANGED. `CREATE OR REPLACE FUNCTION` keeps the existing owner and grants, so no REVOKE or
 -- GRANT is restated here; the four functions keep exactly the permissions they had.
 --
--- BACKFILL. Existing rows are filled from their settlement where the settlement still exists - an exact
--- value, not a guess. Rows whose settlement is gone cannot be recovered from any column: at the time of
--- writing, Dev holds 13 `settlement_deleted` rows plus the events of the settlements they deleted. Those
--- are LEFT WITHOUT a currency rather than stamped with the group's present one, because that stamp is
--- the relabelling this migration exists to stop and a wrong code is worse than a missing one. The app
--- treats a missing currency as "not recorded" for those rows; it is a bounded, countable set that can
--- only shrink.
+-- BACKFILL, MEASURED ON DEV. 176 settlement-action rows exist and none carries a currency. The backfill
+-- can address 118 of them, the ones with a `settlement_id`:
+--
+--   * 82 point at a settlement that still exists and are filled from it - an exact value, not a guess;
+--   * 36 point at a settlement that no longer exists (18 `settlement_recorded`, 13
+--     `settlement_deleted`, 2 `settlement_rejected`, 2 `settlement_approved`, 1 `settlement_initiated`)
+--     and cannot be recovered from any column.
+--
+-- The other 58 are `settlement_initiated` rows with no `settlement_id` at all: `authenticated` holds
+-- INSERT on `activity_log` (see `20261211210000_grant_matrix`), and the app wrote these itself before
+-- `create_settlement` took the write over. Their metadata is `{"type", "amount", "to_user"}` and nothing
+-- joins them to a settlement.
+--
+-- So 82 rows gain a currency and 94 keep none. Those 94 are LEFT WITHOUT one rather than stamped with
+-- the group's present currency, because that stamp is the relabelling this migration exists to stop and
+-- a wrong code is worse than a missing one. The app says "not recorded" for them; it is a bounded,
+-- countable set that can only shrink.
+--
+-- Expected state after the apply, for the check against the record on #3: settlement-action rows with a
+-- currency 0 -> 82, without one 176 -> 94. Every one of the 82 sits in a group owned by an account with
+-- real activity (the six groups below), which is why the apply needs Mustafa's word and not this file's:
+--  wadabdalla (46 rows, 34 exact), mustafa "Home test" (28, 14), home (18, 18), mustafa "hi" (12, 8),
+--  simon_1 (12, 6), ahmed20 (2, 2).
 --
 -- ONE DEFECT NOTICED, NOT FIXED HERE. `20261217184500_cap_pending_settlements.sql` ends
 -- `create_settlement` with `$function$` and no semicolon; psql executes a statement at end of file, which
