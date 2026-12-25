@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { readFileSync, statSync } from "node:fs";
+import { copyFileSync, mkdirSync, readFileSync, statSync } from "node:fs";
 
 // #670 / #538: the group page's PDF export on a production build. Two claims, both asserted:
 //   1. the download produces a PDF with bytes in it - not that a button was clicked;
@@ -69,7 +69,15 @@ test("the group PDF downloads, and the console has zero CSP violations", async (
     /content security policy|refused to (load|execute|connect|apply|create)/i.test(m)
   );
 
+  // Keep the file: the artifact upload covers test-results/, so the report itself leaves the runner
+  // and the layout can be looked at instead of inferred from a byte count.
+  if (path) {
+    mkdirSync("test-results", { recursive: true });
+    copyFileSync(path, "test-results/group-report.pdf");
+  }
+
   console.log(`DOWNLOAD name=${download.suggestedFilename()} bytes=${bytes} magic=${JSON.stringify(magic)}`);
+  for (const m of messages) console.log(`CONSOLE ${m}`);
   console.log(`CSP_VIOLATIONS=${events.length + consoleViolations.length}`);
   for (const v of events) console.log(`VIOLATION event ${v}`);
   for (const v of consoleViolations) console.log(`VIOLATION console ${v}`);
