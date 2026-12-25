@@ -24,7 +24,10 @@ const NAME = "[E2E] UI check 23 Dec";
 vi.mock("next-intl", () => ({
   useTranslations: () => (key: string, values?: Record<string, string>) =>
     values ? `${key}:${Object.values(values).join(",")}` : key,
-  useLocale: () => "ar",
+  // #597: the direction the component lays the run out in comes from the locale, so a case has to be
+  // able to render the same header in either one. Defaults to Arabic, which is what every other case
+  // here was written against.
+  useLocale: () => h.locale ?? "ar",
   useFormatter: () => ({ number: (n: number) => String(n) }),
 }));
 vi.mock("next/navigation", () => ({
@@ -42,7 +45,7 @@ vi.mock("@/lib/supabase/client", () => ({
 
 // The page's own data layer, replaced with one group whose name carries a bracket. Every field the
 // page reads is present, so the header renders for the same reason it renders in the app.
-const h = vi.hoisted(() => ({ description: undefined as string | null | undefined, name: undefined as string | undefined }));
+const h = vi.hoisted(() => ({ description: undefined as string | null | undefined, name: undefined as string | undefined, locale: undefined as string | undefined }));
 // #478 part 2: the settings modal now reads the toast provider for its success sentence, and these
 // cases render it without one. Mocked rather than wrapped, the same way the other modal harnesses do.
 vi.mock("@/hooks/use-toast", () => ({
@@ -150,6 +153,7 @@ afterEach(() => {
   // Every case that sets a name or a description resets it, so the mock's group does not leak.
   h.name = undefined;
   h.description = undefined;
+  h.locale = undefined;
 });
 
 describe("#475 a group name keeps its own direction inside the Arabic UI", () => {
@@ -789,5 +793,40 @@ describe("#601 every header button has a name of its own", () => {
       expect(name, `button with title "${title}" carries no aria-label at all`).toBeTruthy();
       expect(name?.trim(), `button with title "${title}" carries a blank aria-label`).not.toBe("");
     }
+  });
+});
+
+// #597: the run takes the block's direction rather than its own. jsdom lays nothing out, so what these
+// hold is the attribute that decides the layout; the glyph order it produces is measured in a browser
+// and recorded in the PR.
+describe("#597 the run is laid out in the block's direction", () => {
+  const heading = (container: HTMLElement) => container.querySelector("header h1");
+
+  it("marks the run right-to-left in the Arabic UI", () => {
+    h.locale = "ar";
+    const { container } = render(<GroupPage />);
+    expect(heading(container)?.querySelector("bdi")?.getAttribute("dir")).toBe("rtl");
+  });
+
+  it("marks the run left-to-right in the English UI", () => {
+    h.locale = "en";
+    const { container } = render(<GroupPage />);
+    expect(heading(container)?.querySelector("bdi")?.getAttribute("dir")).toBe("ltr");
+  });
+
+  it("does not put the direction on the heading itself", () => {
+    h.locale = "ar";
+    const { container } = render(<GroupPage />);
+    // #475: a `dir` on the heading moves a Latin name to the edge of the layout. The fix belongs to
+    // the run, and the heading keeps the paragraph's direction.
+    expect(heading(container)?.getAttribute("dir")).toBeNull();
+  });
+
+  it("still isolates the run, which is what #475 bought", () => {
+    h.locale = "ar";
+    const { container } = render(<GroupPage />);
+    const bdi = heading(container)?.querySelector("bdi");
+    expect(bdi?.tagName.toLowerCase()).toBe("bdi");
+    expect(bdi?.textContent).toBe(NAME);
   });
 });

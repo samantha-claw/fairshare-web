@@ -9,7 +9,23 @@
 // heading the run's direction, which moves a Latin name to the left edge of the RTL layout. So the
 // placement stays as it is and the cut is made here instead, against the run's own direction: the
 // head of the string survives and the ellipsis lands after the last visible character.
+//
+// #597: that is right for a run in one script and wrong for a mixed one. `<bdi>` defaults to
+// `dir="auto"`, so a name that starts in Latin is laid out left-to-right inside a right-to-left line:
+// the name's first character lands at the far left of the header and the cut - which is at the
+// string's logical end - lands at the far right, which is where an Arabic reader starts. Measured on
+// the deployed build at 1280: heading 348-954, first character at 354, the ellipsis at 936-954, so
+// the line read "...dots, Arabic, Latin fragment" for anyone entering it from the right.
+//
+// The run now takes the *block's* direction instead of its own, and the difference is only in the
+// mixed case. A pure Latin name lays out the same either way - one left-to-right run, cut at its own
+// end - and a pure Arabic name is already right-to-left in both locales. A mixed name laid out in the
+// block's direction puts its first character at the block's start (measured at 947-954, the right
+// edge) and its cut at the block's inline end (354-372, the left), which is the end the line is read
+// towards. `<bdi>` still isolates the run, so nothing about it leaks into the heading around it.
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useLocale } from "next-intl";
+import { directionFor } from "@/lib/direction";
 
 /**
  * The widest prefix of `text` that fits `maxWidth` once an ellipsis is appended.
@@ -113,6 +129,9 @@ interface TruncatedRunProps {
 export function TruncatedRun({ text, className }: TruncatedRunProps) {
   const ref = useRef<HTMLHeadingElement>(null);
   const [shown, setShown] = useState(text);
+  // #597: the block's direction, not the run's. `directionFor` is the one place a locale becomes a
+  // direction (#503), so this cannot drift from the document's own `dir`.
+  const dir = directionFor(useLocale());
 
   useEffect(() => {
     const element = ref.current;
@@ -181,7 +200,9 @@ export function TruncatedRun({ text, className }: TruncatedRunProps) {
 
   return (
     <h1 ref={ref} className={className}>
-      <bdi>{shown}</bdi>
+      {/* #597: `dir` on the run, not on the heading - the heading keeps the paragraph's direction, so
+          the name still sits at the block's start rather than being pushed to the other edge. */}
+      <bdi dir={dir}>{shown}</bdi>
     </h1>
   );
 }
