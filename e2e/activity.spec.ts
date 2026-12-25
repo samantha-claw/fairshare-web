@@ -36,6 +36,12 @@ test("a real session renders the feed, with the collapsed settlement and a day b
   await page.setViewportSize({ width: 390, height: 844 });
   await signIn(page);
 
+  // The page paints its header before the first page of rows arrives, so reading straight after
+  // navigation catches "Loading activity...". Wait for that to clear, then read: whatever replaces
+  // it - rows or the failure copy - is what the assertions below judge.
+  await page.waitForFunction(() => !document.body.innerText.includes("Loading activity"), undefined, {
+    timeout: 45_000,
+  });
   const text = await page.evaluate(() => document.body.innerText);
   expect(text).toContain("Activity");
   // the collapsed settlement carries its step and its time, not a bare age
