@@ -206,6 +206,10 @@ describe("#662 the page", () => {
     expect(titleSpan).toBeTruthy();
     expect(titleSpan?.className).not.toContain("truncate");
     expect(titleSpan?.className).toContain("min-w-0");
+    // `break-words` is what keeps a title with no break opportunity inside the row: without it a long
+    // token paints past the row and off the page rather than wrapping. The class is the whole guard -
+    // drop it and nothing else here fails.
+    expect(titleSpan?.className).toContain("break-words");
 
     // The tag stays in the row, on the wrapping line, rather than being dropped at narrow widths.
     const tag = screen.getByText("activity.tag.settlement");
