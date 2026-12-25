@@ -440,7 +440,11 @@ export default function CreateGroupPage() {
                       sits beside a hint that is already tertiary, so this is the token the element uses
                       wherever it appears. */}
                   <span className="text-[10px] font-medium text-text-tertiary">
-                    {countCharacters(g.name)}/{GROUP_NAME_MAX_LENGTH}
+                    {/* #649: the count is of the trimmed value, because that is what `createGroupSchema`
+                        measures (`.trim()` runs before `.max`) and what `create_group` stores
+                        (`btrim`). Counting the raw state made three trailing spaces read `83/80` on a
+                        name the schema accepts. */}
+                    {countCharacters(g.name.trim())}/{GROUP_NAME_MAX_LENGTH}
                   </span>
                 </label>
                 <div className="relative">
@@ -500,7 +504,10 @@ export default function CreateGroupPage() {
                   {/* #297: same as the name counter above - no warning colour, for the same reason.
                       #553: and tertiary, for the same reason as well. */}
                   <span className="text-[10px] font-medium text-text-tertiary">
-                    {countCharacters(g.description)}/{GROUP_DESCRIPTION_MAX_LENGTH}
+                    {/* #649: trimmed, like the name counter and like the function, which stores
+                        `nullif(btrim(...), '')`. Counting the raw value made 500 characters plus a
+                        trailing space read `501/500` while the schema - now trimming too - accepts it. */}
+                    {countCharacters(g.description.trim())}/{GROUP_DESCRIPTION_MAX_LENGTH}
                   </span>
                 </label>
                 <div className="relative">

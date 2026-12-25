@@ -142,3 +142,25 @@ describe("#639 the name counter counts characters, not UTF-16 units", () => {
     }
   });
 });
+
+describe("#649 the name counter measures the trimmed value, like the schema and the function", () => {
+  it("reads 80 for 80 characters plus trailing spaces", async () => {
+    const container = await renderPage();
+    // `.trim()` runs before `.max` in createGroupSchema and `create_group` stores `btrim(p_name)`, so
+    // the trailing spaces are not part of the value either of them measures. The counter used to read
+    // them: 80 characters and three spaces showed 83/80 on a name that saves fine.
+    const value = "a".repeat(80) + "   ";
+    expect(countCharacters(value)).toBe(83);
+    fireEvent.change(nameInput(container), { target: { value } });
+    expect(counter(container)?.textContent?.trim()).toBe(`${GROUP_NAME_MAX_LENGTH}/${GROUP_NAME_MAX_LENGTH}`);
+    expect(createGroupSchema.safeParse({ name: value, description: "" }).success).toBe(true);
+  });
+
+  it("still reads 81 for 81 characters that are not spaces", async () => {
+    const container = await renderPage();
+    const value = "a".repeat(81);
+    fireEvent.change(nameInput(container), { target: { value } });
+    expect(counter(container)?.textContent?.trim()).toBe(`81/${GROUP_NAME_MAX_LENGTH}`);
+    expect(createGroupSchema.safeParse({ name: value, description: "" }).success).toBe(false);
+  });
+});

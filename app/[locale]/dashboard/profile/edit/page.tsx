@@ -64,6 +64,13 @@ interface InputFieldProps {
   maxLength?: number;
   /** The `maxlength` attribute, when it has to differ from the bound. See the comment on the input. */
   cap?: number;
+  /**
+   * #649: what the counter counts. `profileEditSchema` trims `display_name` and `username` before it
+   * measures them against the bound, and leaves `full_name` and `bio` untrimmed, so a counter that
+   * always counts the raw value prints room the schema then refuses. Required rather than defaulted:
+   * a default would be wrong for half the fields and the next field would inherit it silently.
+   */
+  countUnit: "raw" | "trimmed";
   type?: "text" | "url";
   disabled?: boolean;
 }
@@ -84,6 +91,7 @@ function InputField({
   required = false,
   maxLength,
   cap,
+  countUnit,
   type = "text",
   disabled = false,
 }: InputFieldProps) {
@@ -104,7 +112,7 @@ function InputField({
             // could never fire, and a danger colour here would show the error signal with nothing wrong.
             className="text-[10px] font-medium text-text-tertiary"
           >
-            {countCharacters(value)}/{maxLength}
+            {countCharacters(countUnit === "trimmed" ? value.trim() : value)}/{maxLength}
           </span>
         )}
       </label>
@@ -173,6 +181,7 @@ function TextAreaField({
   hint,
   maxLength,
   cap,
+  countUnit,
 }: {
   fieldName: string;
   label: string;
@@ -184,6 +193,8 @@ function TextAreaField({
   hint?: string;
   maxLength?: number;
   cap?: number;
+  /** #649: see `InputFieldProps.countUnit` - the same bound, measured the way the schema measures it. */
+  countUnit: "raw" | "trimmed";
 }) {
   const fieldCap = maxLength === undefined ? undefined : (cap ?? pasteGuard(maxLength));
 
@@ -199,7 +210,7 @@ function TextAreaField({
             // could never fire, and a danger colour here would show the error signal with nothing wrong.
             className="text-[10px] font-medium text-text-tertiary"
           >
-            {countCharacters(value)}/{maxLength}
+            {countCharacters(countUnit === "trimmed" ? value.trim() : value)}/{maxLength}
           </span>
         )}
       </label>
@@ -460,6 +471,9 @@ export default function EditProfilePage() {
               hint={t("displayNameHint")}
               required
               maxLength={PROFILE_DISPLAY_NAME_MAX_LENGTH}
+              // #649: the schema trims before it measures, so the counter does too - 50 characters
+              // followed by spaces reads 50/50 and saves, instead of 53/50 on a value that is legal.
+              countUnit="trimmed"
             />
 
             {/* Username */}
@@ -489,6 +503,9 @@ export default function EditProfilePage() {
               // character can reach this field, units equal code points, and the guard would protect
               // against nothing. The bound is the honest cap here.
               cap={PROFILE_USERNAME_MAX_LENGTH}
+              // #649: `username` is trimmed by the schema's preprocess before `.max`, so the counter
+              // counts the trimmed value as well.
+              countUnit="trimmed"
             />
 
             {usernameCheck.status === "checking" && (
@@ -550,6 +567,9 @@ export default function EditProfilePage() {
               placeholder={t("fullNamePlaceholder")}
               error={e.errors.full_name}
               maxLength={PROFILE_FULL_NAME_MAX_LENGTH}
+              // #649: `full_name` has no `.trim()` in the schema, so the bound applies to the raw
+              // value and the counter has to count the raw value.
+              countUnit="raw"
             />
 
             {/* Bio */}
@@ -563,6 +583,8 @@ export default function EditProfilePage() {
               error={e.errors.bio}
               hint={t("bioHint")}
               maxLength={PROFILE_BIO_MAX_LENGTH}
+              // #649: as with `full_name`, the schema does not trim `bio`, so the counter must not.
+              countUnit="raw"
             />
           </div>
 
