@@ -1,0 +1,84 @@
+import { test, expect, type Page } from "@playwright/test";
+
+// The two cases the deployed account could not provide, asserted on the seeded stack:
+//   1. a settlement's two steps collapse into ONE row that carries the latest step and its time;
+//   2. a second page exists, and it does not repeat a row from the first.
+const EMAIL = process.env.E2E_EMAIL ?? "e2e@fairshare.test";
+const PASSWORD = process.env.SEED_PASSWORD ?? "";
+const TABS = { en: "Settlements", ar: "التسويات" } as const;
+
+async function signIn(page: Page, locale: "en" | "ar") {
+  await page.goto(`/${locale}/login`);
+  await page.fill("#email", EMAIL);
+  await page.fill("#password", PASSWORD);
+  await page.click('button[type="submit"]');
+  await page.waitForFunction(() => !window.location.pathname.endsWith("/login"), undefined, {
+    timeout: 45_000,
+  });
+}
+
+const rowTexts = (page: Page) =>
+  page.evaluate(() =>
+    [...document.querySelectorAll('a[href*="/dashboard/groups/"]')]
+      .map((a) => (a.innerText || "").replace(/\n/g, " | ").trim())
+      .filter((t) => t.length > 0)
+  );
+
+for (const locale of ["en", "ar"] as const) {
+  test(`${locale}: the settlement's two steps are one row, with its step and its time`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await signIn(page, locale);
+    await page.goto(`/${locale}/dashboard/activity`);
+    await page.waitForFunction(() => !document.body.innerText.includes("Loading"), undefined, {
+      timeout: 30_000,
+    });
+
+    await page.evaluate((label) => {
+      const tab = [...document.querySelectorAll('[role="tab"]')].find(
+        (t) => (t.textContent || "").trim() === label
+      );
+      (tab as HTMLElement | undefined)?.click();
+    }, TABS[locale]);
+    await page.waitForTimeout(1500);
+
+    const rows = await rowTexts(page);
+    // The seed holds exactly one settlement, recorded then initiated. Two rows here means the collapse
+    // failed; zero means the filter lost it.
+    expect(rows).toHaveLength(1);
+    // The step and the time travel together: a separator between them, and a relative time after it.
+    expect(rows[0]).toMatch(/·/);
+    expect(rows[0]).toMatch(/\d/);
+    // Western digits in both locales (LEAD's #181 ruling).
+    expect(rows[0]).not.toMatch(/[\u0660-\u0669]/);
+  });
+
+  test(`${locale}: page two exists and repeats nothing from page one`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await signIn(page, locale);
+    await page.goto(`/${locale}/dashboard/activity`);
+    await page.waitForFunction(() => !document.body.innerText.includes("Loading"), undefined, {
+      timeout: 30_000,
+    });
+
+    const first = await rowTexts(page);
+    expect(first.length).toBe(20);
+
+    const clicked = await page.evaluate(() => {
+      const btn = [...document.querySelectorAll("button")].find((b) =>
+        /more|المزيد/i.test(b.textContent || "")
+      );
+      btn?.click();
+      return Boolean(btn);
+    });
+    expect(clicked).toBe(true);
+    await page.waitForTimeout(2500);
+
+    const all = await rowTexts(page);
+    // 3 seeded activity rows + 2 settlement steps collapsed to 1 + 25 paging rows = 29 rows over two pages.
+    expect(all.length).toBeGreaterThan(20);
+    const counts = new Map<string, number>();
+    for (const row of all) counts.set(row, (counts.get(row) ?? 0) + 1);
+    const repeated = [...counts.entries()].filter(([, n]) => n > 1);
+    expect(repeated).toEqual([]);
+  });
+}
