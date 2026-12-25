@@ -526,7 +526,7 @@ export default function CreateGroupPage() {
                     // characters, which is the defect this field was changed to remove. The schema and
                     // the function are the bound and both count code points; this only stops an
                     // unbounded paste sitting in the field until save.
-                    maxLength={4000}
+                    maxLength={pasteGuard(GROUP_DESCRIPTION_MAX_LENGTH)}
 
                     disabled={g.saving}
                     aria-invalid={g.errors.description ? true : undefined}
