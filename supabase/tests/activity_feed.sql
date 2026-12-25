@@ -27,6 +27,7 @@ INSERT INTO t_ids VALUES
   ('u1', '14141414-1414-1414-1414-141414141401'),  -- owns g1, member of g2
   ('u2', '14141414-1414-1414-1414-141414141402'),  -- member of g1, pays a settlement to u1
   ('u3', '14141414-1414-1414-1414-141414141403'),  -- owns g2 and g3, member of neither g1
+  ('u4', '14141414-1414-1414-1414-141414141404'),  -- left g1; their history stays in its log
   ('g1', '14141414-1414-1414-1414-1414141414aa'),
   ('g2', '14141414-1414-1414-1414-1414141414bb'),
   ('g3', '14141414-1414-1414-1414-1414141414cc'),  -- u3's alone; u1 must never see it
@@ -38,19 +39,21 @@ DELETE FROM public.expense_splits WHERE expense_id = (SELECT v FROM t_ids WHERE 
 DELETE FROM public.expenses WHERE id = (SELECT v FROM t_ids WHERE k='e1');
 DELETE FROM public.group_members WHERE group_id IN (SELECT v FROM t_ids WHERE k IN ('g1','g2','g3'));
 DELETE FROM public.groups WHERE id IN (SELECT v FROM t_ids WHERE k IN ('g1','g2','g3'));
-DELETE FROM public.profiles WHERE id IN (SELECT v FROM t_ids WHERE k IN ('u1','u2','u3'));
-DELETE FROM auth.users WHERE id IN (SELECT v FROM t_ids WHERE k IN ('u1','u2','u3'));
+DELETE FROM public.profiles WHERE id IN (SELECT v FROM t_ids WHERE k IN ('u1','u2','u3','u4'));
+DELETE FROM auth.users WHERE id IN (SELECT v FROM t_ids WHERE k IN ('u1','u2','u3','u4'));
 
 INSERT INTO auth.users (id, email, raw_user_meta_data)
 VALUES ((SELECT v FROM t_ids WHERE k='u1'), 'af1@example.test', '{"username":"feed_u1"}'),
        ((SELECT v FROM t_ids WHERE k='u2'), 'af2@example.test', '{"username":"feed_u2"}'),
-       ((SELECT v FROM t_ids WHERE k='u3'), 'af3@example.test', '{"username":"feed_u3"}')
+       ((SELECT v FROM t_ids WHERE k='u3'), 'af3@example.test', '{"username":"feed_u3"}'),
+       ((SELECT v FROM t_ids WHERE k='u4'), 'af4@example.test', '{"username":"feed_u4"}')
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO public.profiles (id, username, display_name)
 VALUES ((SELECT v FROM t_ids WHERE k='u1'), 'feed_u1', 'Feed U1'),
        ((SELECT v FROM t_ids WHERE k='u2'), 'feed_u2', 'Feed U2'),
-       ((SELECT v FROM t_ids WHERE k='u3'), 'feed_u3', 'Feed U3')
+       ((SELECT v FROM t_ids WHERE k='u3'), 'feed_u3', 'Feed U3'),
+       ((SELECT v FROM t_ids WHERE k='u4'), 'feed_u4', 'Feed U4')
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO public.groups (id, name, owner_id, currency)
@@ -364,6 +367,51 @@ BEGIN
   v_r := pg_temp.call_as('authenticated', v_u1,
     format('SELECT public.activity_feed(%L, %L, %L, 20, NULL)', v_g1, '2026-12-20 11:02:00+00', '14141414-1414-1414-1414-1414141414ff'));
   PERFORM pg_temp.check(v_r = 'ok', 'a cursor with both halves is accepted (' || v_r || ')');
+END $$;
+
+-- 7. A former member's historical rows still resolve their group's name ------------------------------
+-- The failure this guards: the group name is a LEFT JOIN onto `groups`, and `groups_select` is
+-- `owner_id = auth.uid() OR was_member_of(id, auth.uid())`. If that ever narrowed to active membership,
+-- or the join were gated on it, the join would return NULL for a member who left and every one of their
+-- historical rows would render with a blank group - no error, just a missing line. So the fixture is a
+-- member who has left, reading a log they are still allowed to read.
+DO $$
+DECLARE
+  v_u4 uuid := (SELECT v FROM t_ids WHERE k='u4');
+  v_g1 uuid := (SELECT v FROM t_ids WHERE k='g1');
+  v_f  jsonb;
+BEGIN
+  INSERT INTO public.group_members (group_id, user_id, role, joined_at, left_at)
+  VALUES (v_g1, v_u4, 'member', '2026-12-01 00:00:00+00', '2026-12-15 00:00:00+00')
+  ON CONFLICT DO NOTHING;
+
+  INSERT INTO public.activity_log (group_id, user_id, action, metadata, created_at)
+  VALUES (v_g1, v_u4, 'member_added',
+          jsonb_build_object('member_id', v_u4, 'member_username', 'feed_u4'),
+          '2026-12-01 00:00:00+00'::timestamptz);
+
+  PERFORM pg_temp.check(
+    EXISTS (SELECT 1 FROM public.group_members
+             WHERE group_id = v_g1 AND user_id = v_u4 AND left_at IS NOT NULL),
+    'the fixture member has left the group');
+
+  v_f := pg_temp.feed(v_u4, v_g1, NULL, NULL, 50, NULL);
+  PERFORM pg_temp.check(pg_temp.row_count(v_f) >= 1,
+    'a former member still reads the group''s log (got ' || pg_temp.row_count(v_f) || ' rows)');
+  PERFORM pg_temp.check(
+    (SELECT bool_and(coalesce(r->>'group_name', '') <> '') FROM jsonb_array_elements(v_f->'rows') r),
+    'and every row still resolves its group name - a null here is the blank-group bug');
+  PERFORM pg_temp.check(
+    (SELECT bool_and(r->>'group_name' = 'Feed one') FROM jsonb_array_elements(v_f->'rows') r),
+    'the name is the group''s, not an empty string from a join that found no row');
+
+  -- The cross-group read, which is the surface the page actually calls, and where a former member's
+  -- groups have to appear alongside their current ones.
+  v_f := pg_temp.feed(v_u4, NULL, NULL, NULL, 50, NULL);
+  PERFORM pg_temp.check(
+    (SELECT bool_and(coalesce(r->>'group_name', '') <> '') FROM jsonb_array_elements(v_f->'rows') r)
+      AND pg_temp.row_count(v_f) >= 1,
+    'the cross-group read names the group too');
 END $$;
 
 ROLLBACK;
