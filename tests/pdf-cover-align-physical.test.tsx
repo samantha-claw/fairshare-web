@@ -37,6 +37,12 @@ const MARK = COVER.markWidth;
 function normalize(buffer: Buffer): string {
   return buffer
     .toString("latin1")
+    // #634: react-pdf writes each date as its own indirect object - a standalone `(D:20261225045428Z)`
+    // that the information dictionary only references as `/CreationDate 12 0 R` - so the two rules
+    // below, which expect the date inline after its key, never matched and the timestamp was compared
+    // as bytes. This case failed on a change that touched nothing near a PDF, by one second.
+    // Normalising the date object itself covers every date the file carries, wherever it is referenced.
+    .replace(/\(D:\d{14}[^)]*\)/g, "(D:FIXED)")
     .replace(/\/CreationDate \(D:[^)]*\)/g, "/CreationDate (D:FIXED)")
     .replace(/\/ModDate \(D:[^)]*\)/g, "/ModDate (D:FIXED)")
     .replace(/\/ID \[<[0-9a-fA-F]+> ?<[0-9a-fA-F]+>\]/g, "/ID [<FIXED><FIXED>]");
