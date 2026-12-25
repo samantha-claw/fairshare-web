@@ -513,11 +513,14 @@ export default function CreateGroupPage() {
                     onChange={(ev) => g.setDescription(ev.target.value)}
                     placeholder={t('groups.descriptionPlaceholder')}
                     rows={3}
-                    // #635: deliberately no `maxLength`. HTML counts it in UTF-16 code units, so 500
-                    // there stopped the field at 250 astral characters - half the length the function
-                    // accepts - and the counter beside it read 500/500 at the same point. The schema
-                    // and the function are the enforcement points and both count code points, which is
-                    // the number the counter above shows.
+                    // #635: a paste guard, not the bound. HTML counts `maxLength` in UTF-16 code
+                    // units while the bound is code points, so this number has to stay far above the
+                    // worst case for a legal value - 500 code points is at most 1000 units - and it
+                    // must never be tightened toward 500: at 500 the attribute refused 250 astral
+                    // characters, which is the defect this field was changed to remove. The schema and
+                    // the function are the bound and both count code points; this only stops an
+                    // unbounded paste sitting in the field until save.
+                    maxLength={4000}
 
                     disabled={g.saving}
                     aria-invalid={g.errors.description ? true : undefined}
