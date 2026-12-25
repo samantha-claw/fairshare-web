@@ -2,8 +2,9 @@
 // #609: the catalogue half of this class is guarded by tests/label-in-name.test.ts, which compares
 // two catalogue strings and never reads a component - so a call site that renders one key as the
 // visible label while naming the button from another stays green there. This is the other half: the
-// page is rendered inside a real NextIntlClientProvider with the real catalogues, and each header
-// button's visible label is read out of the DOM and checked against its own aria-label.
+// page is rendered inside a real NextIntlClientProvider with the real catalogues, and the two
+// header buttons this class is about are found by their catalogue names and each one's visible label
+// is read out of the DOM and checked against its own aria-label.
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -95,8 +96,8 @@ const catalogues: Array<[string, Record<string, unknown>]> = [
 
 afterEach(cleanup);
 
-describe("#609 each header button's visible label is inside its accessible name", () => {
-  it.each(catalogues)("holds for every header button in %s, read out of the DOM", (locale, messages) => {
+describe("#609 the group header's share and settings buttons name themselves with the label they show", () => {
+  it.each(catalogues)("names the share and settings buttons after the label they show in %s, read out of the DOM", (locale, messages) => {
     const { container } = render(
       <NextIntlClientProvider locale={locale} messages={messages as never}>
         <GroupPage />

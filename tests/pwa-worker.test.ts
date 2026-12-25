@@ -92,6 +92,36 @@ it("uses English for a pathless offline launch when no locale was ever seen", as
   expect(await (await respondWith.mock.lastCall?.[0])?.text()).toBe("EN");
 });
 
+it("answers the offline fallback with 503 and the cached body, not the cache's own 200", async () => {
+  const { events, cache, fetch } = setup({ "/pwa/offline-en.html": "EN", "/pwa/offline-ar.html": "AR" });
+  const respondWith = vi.fn<(value: Promise<Response>) => void>();
+  const navigate = (path: string) => events.get("fetch")?.({ request: { url: `${origin}${path}`, method: "GET", mode: "navigate" }, respondWith });
+
+  // A cached document as the real cache holds it: the security headers next.config.mjs sets on
+  // `/(.*)` travel with the static file, and a body handed back decoded must not claim to be encoded.
+  cache.match.mockImplementationOnce(async () => new Response("EN", {
+    headers: { "content-type": "text/plain", "x-content-type-options": "nosniff", "content-encoding": "gzip" },
+  }));
+  fetch.mockRejectedValueOnce(new TypeError("Offline"));
+  navigate("/en/does-not-exist");
+  const fallback = await respondWith.mock.lastCall?.[0];
+
+  // #179: the user is offline and the path does not exist, so the page must not claim the request
+  // succeeded. Same cached document, honest status, a type the browser can render.
+  expect(fallback?.status).toBe(503);
+  expect(fallback?.headers.get("content-type")).toBe("text/html; charset=utf-8");
+  expect(fallback?.headers.get("x-content-type-options")).toBe("nosniff");
+  expect(fallback?.headers.get("content-encoding")).toBeNull();
+  expect(await fallback?.text()).toBe("EN");
+
+  // A worker with nothing cached still fails the navigation rather than answering 503 with nothing.
+  const bare = setup();
+  bare.fetch.mockRejectedValueOnce(new TypeError("Offline"));
+  const bareRespondWith = vi.fn<(value: Promise<Response>) => void>();
+  bare.events.get("fetch")?.({ request: { url: `${origin}/en/does-not-exist`, method: "GET", mode: "navigate" }, respondWith: bareRespondWith });
+  expect((await bareRespondWith.mock.lastCall?.[0])?.type).toBe("error");
+});
+
 it("declares an installable start path, both icon sizes and a maskable icon", () => {
   const manifest = JSON.parse(get("../public/manifest.json"));
   expect(manifest).toMatchObject({
