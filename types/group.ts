@@ -88,6 +88,12 @@ export interface Expense {
   id: string;
   name: string;
   amount: number;
+  /**
+   * #619: the currency this row was recorded in. Optional because the RPC does not send it until
+   * DB's migration lands, and because a row without it is a row in the group's currency - the column
+   * defaults to USD and every read here falls back to the group's code.
+   */
+  currency?: string | null;
   created_at: string;
   paid_by: string;
   category?: ExpenseCategory;

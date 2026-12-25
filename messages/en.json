@@ -116,6 +116,7 @@
     "top5ByAmount": "Top 5 by amount",
     "noDataYet": "No Data Yet",
     "noDataDesc": "Add some expenses to see spending analysis and insights.",
+    "otherCurrenciesExcluded": "Expenses in other currencies ({currencies}) are not included in these figures.",
     "analysisTitle": "Analysis",
     "hourlyBreakdown": "Hourly breakdown",
     "dailyBreakdown": "Daily breakdown",
