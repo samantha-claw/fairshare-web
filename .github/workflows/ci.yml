@@ -3,6 +3,7 @@ name: CI
 on:
   push:
     branches: [main]
+  workflow_dispatch:
   pull_request:
     branches: [main]
 
@@ -223,3 +224,12 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - name: Seed, serve and drive the login form
         run: ./e2e/run.sh
+      - name: Keep the captures and the readings
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rendered-leg-captures
+          path: |
+            test-results/captures
+            test-results/**/readings.json
+          if-no-files-found: warn
