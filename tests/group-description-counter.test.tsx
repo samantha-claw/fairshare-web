@@ -166,3 +166,21 @@ describe("#635 the counter and the schema agree about every fixture", () => {
     expect(countCharacters(FAMILY.repeat(100))).toBe(700);
   });
 });
+
+describe("#649 the description counter measures the trimmed value", () => {
+  it("reads 500 for 500 characters plus a trailing space, and the schema accepts it", async () => {
+    const { field, counter } = await renderForm();
+    const value = "x".repeat(500) + " ";
+    expect(countCharacters(value), "the raw value is over the bound").toBe(501);
+    fireEvent.change(field, { target: { value } });
+    expect(counter.textContent?.trim()).toBe(`500/${GROUP_DESCRIPTION_MAX_LENGTH}`);
+    // The point of the issue: the function stores `nullif(btrim(...), '')`, which is 500 here, so the
+    // form refusing it was refusing text the database would have kept.
+    expect(accepts(value), "the schema must accept what the function stores").toBe(true);
+  });
+
+  it("still refuses 501 characters that are not spaces", () => {
+    expect(accepts("x".repeat(501))).toBe(false);
+    expect(countCharacters("x".repeat(501))).toBe(501);
+  });
+});

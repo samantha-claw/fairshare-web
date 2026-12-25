@@ -71,13 +71,13 @@ function descriptionFieldInForm(): string {
 }
 
 /** The counter above the description field: what it counts with, and the constant it counts to. */
-function descriptionCounterInForm(): { counts: string; bound: string } {
+function descriptionCounterInForm(): { counts: string; bound: string; trimmed: boolean } {
   const source = readFileSync(CREATE_FORM, "utf8");
   const counter = source.match(
-    /\{([A-Za-z_][A-Za-z0-9_]*)\(g\.description\)\}\/\{([A-Za-z_][A-Za-z0-9_]*)\}/
+    /\{([A-Za-z_][A-Za-z0-9_]*)\(g\.description(\.trim\(\))?\)\}\/\{([A-Za-z_][A-Za-z0-9_]*)\}/
   );
   if (!counter) throw new Error("no description counter found in the create form");
-  return { counts: counter[1], bound: counter[2] };
+  return { counts: counter[1], bound: counter[3], trimmed: Boolean(counter[2]) };
 }
 
 const bound = 500;
@@ -100,6 +100,8 @@ describe("#578 the description bound is the same number in the database and the 
     // shows is the number the function will accept or refuse. It read `.length` before, which is UTF-16
     // units, and reported the limit at half the length for anything outside the basic plane.
     expect(counter.counts).toBe("countCharacters");
+    // #649: the counter measures the trimmed value, like `char_length` on the `btrim`ed column.
+    expect(counter.trimmed, "the description counter counts the untrimmed value again").toBe(true);
     expect(migrationCode).toContain(`char_length(description) <= ${bound}`);
   });
 

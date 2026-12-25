@@ -312,7 +312,9 @@ describe("#41 group creation goes through create_group", () => {
     // because an HTML maxlength counts UTF-16 units and the bound is code points; the counter still
     // prints the constant, and counts with `countCharacters` so it prints code points like the schema.
     expect(page).toContain("maxLength={pasteGuard(GROUP_NAME_MAX_LENGTH)}");
-    expect(page).toContain("{countCharacters(g.name)}/{GROUP_NAME_MAX_LENGTH}");
+    // #649: the counter measures the trimmed name, like the schema's `.trim()` and the function's
+    // `btrim`, so a trailing space does not read as over the limit.
+    expect(page).toContain("{countCharacters(g.name.trim())}/{GROUP_NAME_MAX_LENGTH}");
     expect(page).not.toContain("maxLength={100}");
     expect(page).not.toContain("/100");
   });
