@@ -308,8 +308,13 @@ describe("#41 group creation goes through create_group", () => {
     // comparison. #297 removed it: it could never be true from the keyboard under a `maxLength`, and
     // the form's danger colour already means "this field is in error". The counter still reads the
     // constant, which is what this assertion is here to protect.
-    expect(page).toContain("maxLength={GROUP_NAME_MAX_LENGTH}");
-    expect(page).toContain("{g.name.length}/{GROUP_NAME_MAX_LENGTH}");
+    // #639: the field's cap is a paste guard derived from the constant rather than the constant itself,
+    // because an HTML maxlength counts UTF-16 units and the bound is code points; the counter still
+    // prints the constant, and counts with `countCharacters` so it prints code points like the schema.
+    expect(page).toContain("maxLength={pasteGuard(GROUP_NAME_MAX_LENGTH)}");
+    // #649: the counter measures the trimmed name, like the schema's `.trim()` and the function's
+    // `btrim`, so a trailing space does not read as over the limit.
+    expect(page).toContain("{countCharacters(g.name.trim())}/{GROUP_NAME_MAX_LENGTH}");
     expect(page).not.toContain("maxLength={100}");
     expect(page).not.toContain("/100");
   });

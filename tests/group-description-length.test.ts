@@ -43,20 +43,41 @@ const code = (sql: string) =>
 
 const migrationCode = code(migration);
 
-function descriptionMaxInSchema(): number {
+/** A numeric constant exported from lib/validations.ts. */
+function exportedConstant(name: string): number {
+  const source = readFileSync(VALIDATIONS, "utf8");
+  const found = source.match(new RegExp(`export const ${name}\\s*=\\s*(\\d+)`));
+  if (!found) throw new Error(`no ${name} exported from lib/validations.ts`);
+  return Number(found[1]);
+}
+
+function descriptionBoundInSchema(): number {
   const source = readFileSync(VALIDATIONS, "utf8");
   const schema = source.match(/export const createGroupSchema = z\.object\(\{([\s\S]*?)\n\}\);/);
   if (!schema) throw new Error("createGroupSchema not found in lib/validations.ts");
-  const bound = schema[1].match(/description:\s*z\s*\.string\(\)\s*\.max\((\d+)/);
+  // #635: the bound is a named constant now, so accept either form and resolve a name through the file.
+  const bound = schema[1].match(/description:\s*z\s*\.string\(\)[\s\S]*?\.max\(\s*([A-Za-z_][A-Za-z0-9_]*|\d+)/);
   if (!bound) throw new Error("no description bound found in createGroupSchema");
-  return Number(bound[1]);
+  return /^\d+$/.test(bound[1]) ? Number(bound[1]) : exportedConstant(bound[1]);
 }
 
-function descriptionMaxLengthInForm(): number {
+/** The description textarea's own source, from its id to its closing tag. */
+function descriptionFieldInForm(): string {
   const source = readFileSync(CREATE_FORM, "utf8");
-  const field = source.match(/id="group-description"[\s\S]{0,800}?maxLength=\{(\d+)\}/);
-  if (!field) throw new Error("no maxLength found on the group-description textarea");
-  return Number(field[1]);
+  const start = source.indexOf('id="group-description"');
+  if (start < 0) throw new Error("no #group-description field in the create form");
+  const end = source.indexOf("</textarea>", start);
+  return source.slice(start, end < 0 ? source.length : end);
+}
+
+/** The counter above the description field: what it counts with, and the constant it counts to. */
+function descriptionCounterInForm(): { counts: string; bound: string; trimmed: boolean } {
+  const source = readFileSync(CREATE_FORM, "utf8");
+  const counter = source.match(
+    /\{([A-Za-z_][A-Za-z0-9_]*)\(g\.description(\.trim\(\))?\)\}\/\{([A-Za-z_][A-Za-z0-9_]*)\}/
+  );
+  if (!counter) throw new Error("no description counter found in the create form");
+  return { counts: counter[1], bound: counter[3], trimmed: Boolean(counter[2]) };
 }
 
 const bound = 500;
@@ -64,14 +85,37 @@ const bound = 500;
 describe("#578 the description bound is the same number in the database and the app", () => {
   it("finds all three places, so a silent extraction failure cannot pass", () => {
     expect(migrationCode.length).toBeGreaterThan(0);
-    expect(descriptionMaxInSchema()).toBeGreaterThan(0);
-    expect(descriptionMaxLengthInForm()).toBeGreaterThan(0);
+    expect(descriptionBoundInSchema()).toBeGreaterThan(0);
+    expect(descriptionCounterInForm().bound).toBe("GROUP_DESCRIPTION_MAX_LENGTH");
   });
 
-  it("holds the schema, the form and the constraint equal", () => {
-    expect(descriptionMaxInSchema(), `${VALIDATIONS} and the constraint disagree`).toBe(bound);
-    expect(descriptionMaxLengthInForm(), `${CREATE_FORM} and the constraint disagree`).toBe(bound);
+  it("holds the schema, the counter and the constraint equal", () => {
+    expect(descriptionBoundInSchema(), `${VALIDATIONS} and the constraint disagree`).toBe(bound);
+    expect(
+      exportedConstant("GROUP_DESCRIPTION_MAX_LENGTH"),
+      `${VALIDATIONS} and the constraint disagree`
+    ).toBe(bound);
+    const counter = descriptionCounterInForm();
+    // #635: the counter counts characters the way `char_length` does - code points - so the number it
+    // shows is the number the function will accept or refuse. It read `.length` before, which is UTF-16
+    // units, and reported the limit at half the length for anything outside the basic plane.
+    expect(counter.counts).toBe("countCharacters");
+    // #649: the counter measures the trimmed value, like `char_length` on the `btrim`ed column.
+    expect(counter.trimmed, "the description counter counts the untrimmed value again").toBe(true);
     expect(migrationCode).toContain(`char_length(description) <= ${bound}`);
+  });
+
+  // #635: the field carried `maxLength={500}`, and an HTML maxlength is counted in UTF-16 code units -
+  // 500 of them is 250 astral characters. So the browser refused text the function accepts, at the same
+  // point the counter beside it read 500/500. No attribute can express a code-point bound, so the one on
+  // the field is a paste guard and has to stay above the worst case for a legal value: 500 code points
+  // is at most 1000 units, and anything at or below that would refuse a legal value again.
+  it("caps the field with the guard derived from the constant, not a literal", () => {
+    const cap = descriptionFieldInForm().match(/maxLength=\{([^}]+)\}/);
+    expect(cap, "the field needs a paste guard").not.toBeNull();
+    // #643 follow-up: the number is derived, so it cannot drift away from the bound the way a second
+    // literal could. `tests/paste-guard.test.ts` holds the guard itself above the worst case.
+    expect(cap![1]).toBe("pasteGuard(GROUP_DESCRIPTION_MAX_LENGTH)");
   });
 
   it("uses a ceiling, not a strict inequality, so exactly 500 stays legal", () => {

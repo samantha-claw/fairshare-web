@@ -9,6 +9,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useTranslations, useLocale } from "next-intl";
 import type { Group, Member } from "@/types/group";
 import { CurrencySetting } from "./currency-setting";
+import { DescriptionSetting } from "./description-setting";
 
 /**
  * #478 part 2: the row `transfer_group_ownership` returns for the new owner. Part 1's hook passes it
@@ -50,6 +51,8 @@ interface SettingsModalProps {
   onTransferred?: () => void;
   /** #472: the currency change is saved here but owned by the page, which is what re-reads the group. */
   onCurrencyChanged?: () => void;
+  /** #576: same shape for the description, which the group header renders from the page's row. */
+  onDescriptionChanged?: () => void;
 }
 
 export function SettingsModal({
@@ -73,6 +76,7 @@ export function SettingsModal({
   onLeaveGroup,
   onTransferred,
   onCurrencyChanged,
+  onDescriptionChanged,
 }: SettingsModalProps) {
   const t = useTranslations("groupSettings");
   const tGroups = useTranslations("groups");
@@ -194,6 +198,18 @@ export function SettingsModal({
             })}
           </p>
         </div>
+
+        {/* #576: the description is the group's own text, so its control sits beside the read-only
+            name it belongs to rather than below the currency. Owner-only: #628 decided the rule and
+            the function refuses everyone else, so offering the control to a member would offer an
+            action that cannot succeed. */}
+        {isOwner ? (
+          <DescriptionSetting
+            groupId={group.id}
+            description={group.description ?? null}
+            onChanged={onDescriptionChanged}
+          />
+        ) : null}
 
         {isOwner ? (
           <CurrencySetting groupId={group.id} currency={group.currency} onChanged={onCurrencyChanged} />
