@@ -183,6 +183,51 @@ describe("#662 page two carries page one's snapshot", () => {
   });
 });
 
+describe("#662 the cursor advances from the page it just received", () => {
+  it("takes page three's cursor from page two's last row, and shows every row once", async () => {
+    // Nothing above makes a third call, so advancing from page two's *first* row instead of its last
+    // stays green with two pages. In production that returns the rows between those two rows a second
+    // time - duplicates with no error. This is the assertion that closes that hole (#669).
+    const asOf = "2026-12-25T12:00:00+00:00";
+    const page1 = { as_of: asOf, rows: rows(ACTIVITY_PAGE_SIZE, "p1") };
+    const page2 = {
+      as_of: asOf,
+      rows: rows(ACTIVITY_PAGE_SIZE, "p2", Date.parse("2026-12-24T09:00:00Z")),
+    };
+    const page3 = { as_of: asOf, rows: rows(3, "p3", Date.parse("2026-12-23T09:00:00Z")) };
+    rpc
+      .mockResolvedValueOnce({ data: page1, error: null })
+      .mockResolvedValueOnce({ data: page2, error: null })
+      .mockResolvedValueOnce({ data: page3, error: null });
+
+    const { result } = renderHook(() => useActivityFeed());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    await act(async () => {
+      await result.current.loadMore();
+    });
+    await waitFor(() => expect(result.current.rows).toHaveLength(ACTIVITY_PAGE_SIZE * 2));
+    await act(async () => {
+      await result.current.loadMore();
+    });
+    await waitFor(() => expect(result.current.rows).toHaveLength(ACTIVITY_PAGE_SIZE * 2 + 3));
+
+    const thirdArgs = rpc.mock.calls[2][1] as Record<string, unknown>;
+    const lastOfPageTwo = page2.rows[page2.rows.length - 1];
+    const firstOfPageTwo = page2.rows[0];
+
+    expect(thirdArgs._before).toBe(lastOfPageTwo.created_at);
+    expect(thirdArgs._before_id).toBe(lastOfPageTwo.id);
+    // Stated as an inequality too: the first row of page two is the value the regression would send,
+    // and it must not be what page three is asked for.
+    expect(thirdArgs._before_id).not.toBe(firstOfPageTwo.id);
+    expect(thirdArgs._as_of).toBe(asOf);
+
+    const ids = result.current.rows.map((r) => r.id);
+    expect(ids).toHaveLength(ACTIVITY_PAGE_SIZE * 2 + 3);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+});
+
 describe("#662 the retry button re-asks", () => {
   it("recovers the feed when the first attempt failed", async () => {
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
