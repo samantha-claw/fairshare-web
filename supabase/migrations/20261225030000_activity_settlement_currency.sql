@@ -45,10 +45,23 @@
 --     `settlement_deleted`, 2 `settlement_rejected`, 2 `settlement_approved`, 1 `settlement_initiated`)
 --     and cannot be recovered from any column.
 --
--- The other 58 are `settlement_initiated` rows with no `settlement_id` at all: `authenticated` holds
--- INSERT on `activity_log` (see `20261211210000_grant_matrix`), and the app wrote these itself before
--- `create_settlement` took the write over. Their metadata is `{"type", "amount", "to_user"}` and nothing
--- joins them to a settlement.
+-- The other 58 are `settlement_initiated` rows with no `settlement_id` at all, and where they came from
+-- is a correction worth recording because the first version of this comment got it wrong:
+--
+--   * `authenticated` does NOT hold INSERT on `activity_log`. `20261211210000_grant_matrix` lists it
+--     under "Deliberately NOT granted", with the reason that the client's two inserts moved into the
+--     RPCs in #28, and the only grant added since is SELECT (`20261212330000`). A browser cannot write
+--     this table today.
+--   * No writer in this tree produces their shape. Every `settlement_initiated` insert in
+--     `supabase/migrations/` builds `jsonb_build_object('settlement_id', ...)`; these rows carry
+--     `{"type", "amount", "to_user"}` and nothing else.
+--   * They are dated 2026-02-21 to 2026-11-22, all of them before this repository's first migration
+--     (`20261210202000`).
+--
+-- So they were written by a path that predates this repo and is not in it - most likely the client
+-- inserting directly, under a grant that has since been revoked - and nothing here can reconstruct
+-- their settlement. They are left alone, and the app renders them without an amount because they carry
+-- no currency either.
 --
 -- So 82 rows gain a currency and 94 keep none. Those 94 are LEFT WITHOUT one rather than stamped with
 -- the group's present currency, because that stamp is the relabelling this migration exists to stop and
@@ -56,10 +69,24 @@
 -- countable set that can only shrink.
 --
 -- Expected state after the apply, for the check against the record on #3: settlement-action rows with a
--- currency 0 -> 82, without one 176 -> 94. Every one of the 82 sits in a group owned by an account with
--- real activity (the six groups below), which is why the apply needs Mustafa's word and not this file's:
---  wadabdalla (46 rows, 34 exact), mustafa "Home test" (28, 14), home (18, 18), mustafa "hi" (12, 8),
---  simon_1 (12, 6), ahmed20 (2, 2).
+-- currency 0 -> 82, without one 176 -> 94.
+--
+-- THE OWNERS, AND THE SPLIT OF ALL THREE NUMBERS, because the ask goes to these people and a total with
+-- an unmeasured split is not something to put in front of them. Five distinct owner accounts across six
+-- groups; the columns are exact / unrecoverable / no `settlement_id`:
+--
+--   wadabdalla            46 = 34 + 12 + 23
+--   mustafa "Home test"   28 = 14 + 14 + 13
+--   home                  18 = 18 +  0 +  9
+--   mustafa "hi"          12 =  8 +  4 +  6
+--   simon_1               12 =  6 +  6 +  6
+--   ahmed20                2 =  2 +  0 +  1
+--   ------------------------------------------
+--   five accounts        118 = 82 + 36 + 58
+--
+-- By account rather than by group: wadabdalla 46, mustafa 40 across two groups, home 18, simon_1 12,
+-- ahmed20 2. Every row in the list sits in a group owned by one of these five, so no row belongs to an
+-- owner who is not being asked.
 --
 -- ONE DEFECT NOTICED, NOT FIXED HERE. `20261217184500_cap_pending_settlements.sql` ends
 -- `create_settlement` with `$function$` and no semicolon; psql executes a statement at end of file, which
