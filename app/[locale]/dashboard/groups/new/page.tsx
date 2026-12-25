@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { useCreateGroup } from "@/hooks/use-create-group";
 import { createGroupErrorLabel } from "@/lib/groups/create-group-error";
 import type { Currency } from "@/lib/currencies";
-import { GROUP_NAME_MAX_LENGTH } from "@/lib/validations";
+import { GROUP_NAME_MAX_LENGTH, GROUP_DESCRIPTION_MAX_LENGTH, countCharacters } from "@/lib/validations";
 import { Spinner } from "@/components/ui/spinner";
 import { Avatar } from "@/components/ui/avatar";
 import {
@@ -494,7 +494,7 @@ export default function CreateGroupPage() {
                   {/* #297: same as the name counter above - no warning colour, for the same reason.
                       #553: and tertiary, for the same reason as well. */}
                   <span className="text-[10px] font-medium text-text-tertiary">
-                    {g.description.length}/500
+                    {countCharacters(g.description)}/{GROUP_DESCRIPTION_MAX_LENGTH}
                   </span>
                 </label>
                 <div className="relative">
@@ -513,7 +513,12 @@ export default function CreateGroupPage() {
                     onChange={(ev) => g.setDescription(ev.target.value)}
                     placeholder={t('groups.descriptionPlaceholder')}
                     rows={3}
-                    maxLength={500}
+                    // #635: deliberately no `maxLength`. HTML counts it in UTF-16 code units, so 500
+                    // there stopped the field at 250 astral characters - half the length the function
+                    // accepts - and the counter beside it read 500/500 at the same point. The schema
+                    // and the function are the enforcement points and both count code points, which is
+                    // the number the counter above shows.
+
                     disabled={g.saving}
                     aria-invalid={g.errors.description ? true : undefined}
                     aria-describedby={
