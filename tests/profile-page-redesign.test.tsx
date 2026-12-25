@@ -28,6 +28,11 @@ vi.mock("@/i18n/navigation", () => ({
 }));
 
 import { ProfileInfoCard } from "@/app/[locale]/dashboard/profile/_components/profile-info-card";
+import {
+  PROFILE_FULL_NAME_MAX_LENGTH,
+  PROFILE_USERNAME_MAX_LENGTH,
+  pasteGuard,
+} from "@/lib/validations";
 
 afterEach(cleanup);
 
@@ -171,13 +176,44 @@ describe("#661 only the owner, and only the two fields, can be edited here", () 
     expect(container.querySelectorAll("dl dd").length).toBe(4);
   });
 
-  it("pins the username input to ltr and both inputs to the schema's limits", () => {
+  it("pins the username input to ltr", () => {
     const { container } = render(<ProfileInfoCard profile={PROFILE} isOwnProfile />);
     const pencils = screen.getAllByRole("button", { name: /profile\.editField/ });
     fireEvent.click(pencils[1]);
     const input = container.querySelector("dl input") as HTMLInputElement;
     expect(input.getAttribute("dir")).toBe("ltr");
-    expect(input.getAttribute("maxlength")).toBe("30");
+  });
+
+  // #635/#639/#642: an HTML `maxlength` counts UTF-16 code units while the bound it stands for is
+  // counted in code points - `char_length` in the database, zod here. A name of 100 astral characters
+  // is 200 units, so a raw `PROFILE_FULL_NAME_MAX_LENGTH` cut a legal name in half at 50. Both name
+  // fields take `pasteGuard` of their bound, the same helper the group name and description take.
+  it("caps both name fields at pasteGuard of their bound, above the worst legal case", () => {
+    const { container } = render(<ProfileInfoCard profile={PROFILE} isOwnProfile />);
+    const pencils = screen.getAllByRole("button", { name: /profile\.editField/ });
+
+    fireEvent.click(pencils[0]);
+    const fullName = container.querySelector("dl input") as HTMLInputElement;
+    expect(fullName.getAttribute("maxlength")).toBe(String(pasteGuard(PROFILE_FULL_NAME_MAX_LENGTH)));
+    // The worst legal case is the bound in code points, each of which may cost two units.
+    expect(Number(fullName.getAttribute("maxlength"))).toBeGreaterThanOrEqual(
+      2 * PROFILE_FULL_NAME_MAX_LENGTH
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "common.cancel" }));
+    fireEvent.click(pencils[1]);
+    const username = container.querySelector("dl input") as HTMLInputElement;
+    expect(username.getAttribute("maxlength")).toBe(String(pasteGuard(PROFILE_USERNAME_MAX_LENGTH)));
+    expect(Number(username.getAttribute("maxlength"))).toBeGreaterThanOrEqual(
+      2 * PROFILE_USERNAME_MAX_LENGTH
+    );
+  });
+
+  // The mutation this exists for: swapping `pasteGuard(PROFILE_FULL_NAME_MAX_LENGTH)` for a literal
+  // `100` leaves the 50-character cut exactly where it was, and before this case no test noticed.
+  it("takes the cap from the shared guard rather than a number of its own", () => {
+    expect(CARD_SOURCE).toMatch(/maxLength=\{pasteGuard\(/);
+    expect(CARD_SOURCE).not.toMatch(/maxLength=\{PROFILE_(FULL_NAME|USERNAME)_MAX_LENGTH\}/);
   });
 });
 
