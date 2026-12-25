@@ -188,6 +188,33 @@ describe("#662 the page", () => {
     expect(bdis).toContain("[AUDIT] Flat");
   });
 
+  it("never ellipsizes a row's title: the type tag wraps under it instead", () => {
+    // A structural guard, not a layout one. jsdom has no layout engine, so this holds the shape the
+    // 390-wide English capture showed breaking - a `truncate` on the title span - and nothing about how
+    // the wrap actually measures in a browser. The pixels are the browser captures.
+    feedState.rows = [
+      row({
+        action: "settlement_approved",
+        settlement_id: "s1",
+        metadata: { amount: 5000, currency: "USD" },
+      }),
+    ];
+    const { container } = render(<ActivityPage />);
+
+    const title = screen.getByText("activity.action.settlementApproved");
+    const titleSpan = title.closest("span");
+    expect(titleSpan).toBeTruthy();
+    expect(titleSpan?.className).not.toContain("truncate");
+    expect(titleSpan?.className).toContain("min-w-0");
+
+    // The tag stays in the row, on the wrapping line, rather than being dropped at narrow widths.
+    const tag = screen.getByText("activity.tag.settlement");
+    const titleLine = titleSpan?.parentElement;
+    expect(titleLine?.className).toContain("flex-wrap");
+    expect(titleLine?.contains(tag)).toBe(true);
+    expect(container.textContent).toContain("activity.tag.settlement");
+  });
+
   it("shows a collapsed settlement's step beside its time", () => {
     feedState.rows = [
       row({

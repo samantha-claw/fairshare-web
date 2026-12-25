@@ -110,6 +110,14 @@ const TAG_LABELS = {
  * carries its latest step's timestamp, and a bare "3 days ago" on a settlement approved this morning
  * would be a lie. Every user-entered string is isolated in a `<bdi>` (#660): the expense name and the
  * group name both reach the layout that way.
+ *
+ * The title is the one thing a reader scans for, so it never ellipsizes. The title line wraps instead:
+ * when the title needs the width, the type tag drops to the line below it rather than the title losing
+ * characters to a "…". This showed up only in English at 390 - "Settlement approved" truncated to
+ * "Settlement ap…" while Arabic at the same width and English at 1280 both fit - because the tag and
+ * the right-edge time together take more of the row in English. Dropping the tag at narrow widths
+ * would have hidden information the tag exists to carry; wrapping keeps all of it at every width and
+ * needs no per-locale special case.
  */
 export function ActivityRow({ row, now }: ActivityRowProps) {
   const t = useTranslations("activity");
@@ -139,8 +147,8 @@ export function ActivityRow({ row, now }: ActivityRowProps) {
       </span>
 
       <span className="min-w-0 flex-1">
-        <span className="flex items-center gap-2">
-          <span className="min-w-0 truncate text-sm font-medium text-text-primary">
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="min-w-0 text-sm font-medium text-text-primary">
             <bdi>{title}</bdi>
           </span>
           <span className="shrink-0 rounded-md bg-surface-2 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-text-tertiary">
