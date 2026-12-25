@@ -66,6 +66,16 @@ export type ContentSecurityPolicyOptions = {
   supabaseUrl?: string | null;
   /** Development adds what HMR needs: eval, and a websocket back to the dev server. */
   isDev?: boolean;
+  /**
+   * #538: emit `'wasm-unsafe-eval'` for this response.
+   *
+   * The PDF export compiles WASM in the browser, and a production policy without this token refuses
+   * `WebAssembly.instantiate` outright, so the button does nothing a user can see. It is set for the
+   * one route that renders the export button rather than app-wide: the token is a relaxation, and a
+   * relaxation belongs on the smallest surface that needs it. It is deliberately not
+   * `'unsafe-eval'`, which would also permit evaluating JavaScript strings.
+   */
+  allowWasm?: boolean;
 };
 
 type SupabaseOrigins = { http: string | null; ws: string | null };
@@ -113,6 +123,7 @@ export function buildContentSecurityPolicy({
   nonce,
   supabaseUrl,
   isDev = false,
+  allowWasm = false,
 }: ContentSecurityPolicyOptions): string {
   const supabase = supabaseOrigins(supabaseUrl);
 
@@ -124,7 +135,13 @@ export function buildContentSecurityPolicy({
     ["form-action", ["'self'"]],
     [
       "script-src",
-      ["'self'", `'nonce-${nonce}'`, ...(isDev ? ["'unsafe-eval'"] : [])],
+      [
+        "'self'",
+        `'nonce-${nonce}'`,
+        ...(isDev ? ["'unsafe-eval'"] : []),
+        // #538: the narrow WASM token, never the broad one. `'unsafe-eval'` stays dev-only.
+        ...(allowWasm ? ["'wasm-unsafe-eval'"] : []),
+      ],
     ],
     ["style-src", ["'self'", "'unsafe-inline'", ...REMOTE_STYLE_ORIGINS]],
     ["font-src", ["'self'", "data:", ...REMOTE_FONT_ORIGINS]],
