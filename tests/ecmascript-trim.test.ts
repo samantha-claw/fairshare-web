@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const migration = readFileSync(
-  join(process.cwd(), "supabase/migrations/20261225030000_ecmascript_trim.sql"),
+  join(process.cwd(), "supabase/migrations/20261225050000_ecmascript_trim.sql"),
   "utf8"
 );
 
