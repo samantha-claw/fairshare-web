@@ -203,7 +203,7 @@ function StatCard({
     >
       {/* Background glow */}
       <div
-        className="absolute -right-4 -top-4 h-20 w-20 rounded-full opacity-10 blur-xl transition-opacity duration-500 group-hover:opacity-20"
+        className="absolute -end-4 -top-4 h-20 w-20 rounded-full opacity-10 blur-xl transition-opacity duration-500 group-hover:opacity-20"
         style={{ backgroundColor: color }}
       />
 
@@ -756,7 +756,7 @@ export function AnalysisTab({
                       style={{ backgroundColor: c.color }}
                     />
                     <span className="text-text-secondary">{c.label}</span>
-                    <span className="ml-1 font-medium text-text-primary">
+                    <span className="ms-1 font-medium text-text-primary">
                       {formatMoney(c.value, currency, locale)}
                     </span>
                   </motion.div>
@@ -835,7 +835,7 @@ export function AnalysisTab({
             <div className="space-y-4">
               {topSpenders.map((s, i) => (
                 <div key={s.id} className="flex items-center gap-3">
-                  <span className="w-5 text-right text-xs font-medium text-text-tertiary">
+                  <span className="w-5 text-end text-xs font-medium text-text-tertiary">
                     {i + 1}
                   </span>
                   <div className="min-w-0 flex-1">

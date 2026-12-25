@@ -271,7 +271,7 @@ export function NotificationSettings() {
             <motion.span
               layout
               className={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow-md ${
-                subscribed ? "right-0.5" : "left-0.5"
+                subscribed ? "end-0.5" : "start-0.5"
               }`}
             />
           )}

@@ -75,11 +75,18 @@ export function RecentActivityFeed({ expenses }: RecentActivityFeedProps) {
           <Zap className="h-4 w-4 text-text-primary" />
         </div>
         <h3 className="text-sm font-bold text-text-primary">{t("title")}</h3>
+        {/* #662: the widget shows the latest few; the whole log is its own page. */}
+        <Link
+          href="/dashboard/activity"
+          className="ms-auto text-xs font-medium text-text-secondary transition-colors hover:text-text-primary"
+        >
+          {tCommon("viewAll")}
+        </Link>
       </div>
 
       <div className="relative space-y-1">
         {/* Timeline Line */}
-        <div className="absolute bottom-0 left-[15px] top-0 w-px bg-gradient-to-b from-gray-200 via-gray-100 to-transparent" />
+        <div className="absolute bottom-0 start-[15px] top-0 w-px bg-gradient-to-b from-gray-200 via-gray-100 to-transparent" />
 
         {expenses.map((expense, index) => {
           const dotColor = DOT_COLORS[index % DOT_COLORS.length];

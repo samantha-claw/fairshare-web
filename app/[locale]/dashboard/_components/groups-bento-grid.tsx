@@ -113,7 +113,7 @@ function GlassGroupCard({ group, status, isOwner }: GlassGroupCardProps) {
           <div className="absolute inset-0 bg-gradient-to-t from-background/80 to-transparent opacity-60 transition-opacity duration-300 group-hover:opacity-40" />
           
           {/* Tags/Badges */}
-          <div className="absolute bottom-3 left-3 flex gap-2">
+          <div className="absolute bottom-3 start-3 flex gap-2">
             {tags.map((tag, index) => (
               <span
                 key={index}

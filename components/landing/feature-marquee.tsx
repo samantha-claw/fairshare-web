@@ -37,8 +37,8 @@ export function FeatureMarquee() {
         </InfiniteSlider>
 
         {/* Edge fades */}
-        <div className="pointer-events-none absolute inset-y-0 left-0 w-24 bg-gradient-to-r from-surface to-transparent" />
-        <div className="pointer-events-none absolute inset-y-0 right-0 w-24 bg-gradient-to-l from-surface to-transparent" />
+        <div className="pointer-events-none absolute inset-y-0 start-0 w-24 bg-gradient-to-r from-surface to-transparent rtl:bg-gradient-to-l" />
+        <div className="pointer-events-none absolute inset-y-0 end-0 w-24 bg-gradient-to-l from-surface to-transparent rtl:bg-gradient-to-r" />
         <ProgressiveBlur direction="left" className="opacity-50" />
         <ProgressiveBlur direction="right" className="opacity-50" />
       </div>

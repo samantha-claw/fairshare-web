@@ -105,7 +105,7 @@ export function ExportButton({ data, className = "" }: ExportButtonProps) {
           <button
             role="menuitem"
             onClick={handlePDF}
-            className="flex w-full items-center gap-3 px-4 py-3 text-left text-sm text-text-primary transition-colors hover:bg-indigo-50 dark:hover:bg-indigo-950/30"
+            className="flex w-full items-center gap-3 px-4 py-3 text-start text-sm text-text-primary transition-colors hover:bg-indigo-50 dark:hover:bg-indigo-950/30"
           >
             <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-100 text-indigo-600 dark:bg-indigo-900/50 dark:text-indigo-400">
               <FileText className="h-4 w-4" />
@@ -119,7 +119,7 @@ export function ExportButton({ data, className = "" }: ExportButtonProps) {
           <button
             role="menuitem"
             onClick={handleExpensesCSV}
-            className="flex w-full items-center gap-3 px-4 py-3 text-left text-sm text-text-primary transition-colors hover:bg-indigo-50 dark:hover:bg-indigo-950/30"
+            className="flex w-full items-center gap-3 px-4 py-3 text-start text-sm text-text-primary transition-colors hover:bg-indigo-50 dark:hover:bg-indigo-950/30"
           >
             <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-100 text-emerald-600 dark:bg-emerald-900/50 dark:text-emerald-400">
               <FileSpreadsheet className="h-4 w-4" />
@@ -133,7 +133,7 @@ export function ExportButton({ data, className = "" }: ExportButtonProps) {
           <button
             role="menuitem"
             onClick={handleBalancesCSV}
-            className="flex w-full items-center gap-3 px-4 py-3 text-left text-sm text-text-primary transition-colors hover:bg-indigo-50 dark:hover:bg-indigo-950/30"
+            className="flex w-full items-center gap-3 px-4 py-3 text-start text-sm text-text-primary transition-colors hover:bg-indigo-50 dark:hover:bg-indigo-950/30"
           >
             <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-100 text-amber-600 dark:bg-amber-900/50 dark:text-amber-400">
               <FileSpreadsheet className="h-4 w-4" />
