@@ -57,9 +57,9 @@ export function FAQSection() {
                 onClick={() => setOpenIndex(openIndex === index ? null : index)}
                 aria-expanded={openIndex === index}
                 aria-controls={`faq-panel-${index}`}
-                className="w-full flex items-center justify-between p-6 text-left"
+                className="w-full flex items-center justify-between p-6 text-start"
               >
-                <span className="font-medium text-text-primary pr-4">
+                <span className="font-medium text-text-primary pe-4">
                   {faq.question}
                 </span>
                 <ChevronDown

@@ -101,7 +101,7 @@ export function Modal({
           aria-modal="true"
           aria-label={title}
           tabIndex={-1}
-          className={`relative w-full ${MAX_WIDTH_MAP[maxWidth]} transform rounded-t-2xl sm:rounded-2xl bg-surface text-left shadow-2xl outline-none sm:my-8 max-h-[100dvh] sm:max-h-[90vh]`}
+          className={`relative w-full ${MAX_WIDTH_MAP[maxWidth]} transform rounded-t-2xl sm:rounded-2xl bg-surface text-start shadow-2xl outline-none sm:my-8 max-h-[100dvh] sm:max-h-[90vh]`}
         style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
         >
           {children}

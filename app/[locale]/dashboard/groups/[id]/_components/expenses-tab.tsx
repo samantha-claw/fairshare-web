@@ -60,7 +60,7 @@ function ExpenseAvatarGroup({ items, maxVisible = 4, size = "sm" }: AvatarGroupP
                 initial={{ opacity: 0, y: 8, scale: 0.95 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: 8, scale: 0.95 }}
-                className="absolute -top-10 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-lg bg-surface border border-border px-3 py-1.5 text-xs font-medium text-text-primary shadow-lg z-50"
+                className="absolute -top-10 start-1/2 -translate-x-1/2 rtl:translate-x-1/2 whitespace-nowrap rounded-lg bg-surface border border-border px-3 py-1.5 text-xs font-medium text-text-primary shadow-lg z-50"
               >
                 {item.name}
               </motion.div>
@@ -295,7 +295,7 @@ export function ExpensesTab({
               </div>
 
               {/* Amount */}
-              <div className="text-right shrink-0">
+              <div className="text-end shrink-0">
                 <p className="text-lg font-bold text-text-primary">
                   {formatStoredAmount(exp.amount, currency, locale)}
                 </p>

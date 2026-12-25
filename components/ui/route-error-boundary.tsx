@@ -39,7 +39,7 @@ export function RouteErrorBoundary({
             the screen can do nothing with it. What they get instead is the digest, which is the one
             piece that lets support find the matching server log. */}
         {isDev && (
-          <details className="mt-4 w-full rounded-xl bg-red-50 p-4 text-left border border-red-200" open>
+          <details className="mt-4 w-full rounded-xl bg-red-50 p-4 text-start border border-red-200" open>
             <summary className="cursor-pointer text-sm font-bold text-red-700 outline-none">
               🚨 {t("errorDetails")}
             </summary>

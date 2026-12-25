@@ -66,7 +66,7 @@ function AnimatedBalanceCard({
     >
       {/* Subtle gradient bg */}
       <div
-        className={`absolute -right-12 -top-12 h-32 w-32 rounded-full blur-3xl opacity-30 ${
+        className={`absolute -end-12 -top-12 h-32 w-32 rounded-full blur-3xl opacity-30 ${
           isOwe ? "bg-negative" : "bg-positive"
         }`}
       />
@@ -315,7 +315,7 @@ function DashboardCategoryChart({
                 />
                 <CategoryIcon category={c.name} className="h-3 w-3" />
                 <span className="text-text-secondary truncate">{c.label}</span>
-                <span className="ml-auto font-medium text-text-primary tabular-nums">
+                <span className="ms-auto font-medium text-text-primary tabular-nums">
                   {pct}%
                 </span>
               </div>
@@ -446,7 +446,7 @@ export function RecentActivityList({
                   <span>{relativeTime}</span>
                 </div>
               </div>
-              <div className="text-right shrink-0">
+              <div className="text-end shrink-0">
                 <p className="text-sm font-semibold tabular-nums text-text-primary">
                   {formatStoredAmount(exp.amount, expCurrency, locale)}
                 </p>
@@ -639,7 +639,7 @@ function DashboardEmptyState() {
           <motion.div
             animate={{ scale: [1, 1.15, 1], opacity: [0.6, 0.9, 0.6] }}
             transition={{ duration: 2, repeat: Infinity }}
-            className="absolute -top-1 -right-1 flex h-6 w-6 items-center justify-center rounded-full bg-amber-400 shadow-lg"
+            className="absolute -top-1 -end-1 flex h-6 w-6 items-center justify-center rounded-full bg-amber-400 shadow-lg"
           >
             <span className="text-xs">✨</span>
           </motion.div>

@@ -9,9 +9,9 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
         <div className="absolute inset-0 bg-gradient-to-br from-surface via-background to-surface-2" />
         
         {/* Decorative circles */}
-        <div className="absolute -left-32 -top-32 h-[500px] w-[500px] rounded-full bg-surface-2/50 blur-[120px]" />
-        <div className="absolute -right-20 top-1/4 h-[400px] w-[400px] rounded-full bg-surface-2/30 blur-[100px]" />
-        <div className="absolute bottom-0 left-1/3 h-[450px] w-[450px] rounded-full bg-surface-2/40 blur-[110px]" />
+        <div className="absolute -start-32 -top-32 h-[500px] w-[500px] rounded-full bg-surface-2/50 blur-[120px]" />
+        <div className="absolute -end-20 top-1/4 h-[400px] w-[400px] rounded-full bg-surface-2/30 blur-[100px]" />
+        <div className="absolute bottom-0 start-1/3 h-[450px] w-[450px] rounded-full bg-surface-2/40 blur-[110px]" />
         
         {/* Subtle grid overlay */}
         <div
