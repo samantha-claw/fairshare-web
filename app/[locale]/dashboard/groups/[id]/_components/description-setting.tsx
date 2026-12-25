@@ -1,0 +1,167 @@
+"use client";
+
+// #576: the app half of the description edit. The database half shipped as #628:
+// `public.update_group_description(_group_id uuid, _description text)` is SECURITY DEFINER,
+// owner-only, and normalises with `nullif(btrim(coalesce(_description, '')), '')` - the same
+// expression `create_group` uses - so clearing the field stores NULL.
+//
+// THREE PROPERTIES OF THAT FUNCTION SHAPE THIS FORM, and each one is a way the form could lie:
+//
+// 1. It returns void. The client reports that as `data: null` with no error, so "nothing came back"
+//    is success, not failure. Reading the empty result as an error would refuse a save that landed.
+// 2. The no-op path looks the same from here. A value equal to the stored one returns before writing
+//    anything and writes no activity row, which is also `data: null` with no error - a successful
+//    save of the value the group already has.
+// 3. Its refusals are matched by message, not by code. 23514 is the generic CHECK-violation code on
+//    this database and `group_name_length` raises it too, so matching the code would report an
+//    unrelated failure as "description too long". The sentences are the only reliable thing to match.
+//
+// The 500 is the function's `c_description_max`, `createGroupSchema`'s `.max(500)` and the
+// `group_description_length` CHECK. The form does not pre-empt the bound: the counter says where the
+// text stands and the refusal names the limit, so moving the number is a migration and a catalog
+// string rather than a hunt through three UI files.
+import { useEffect, useState } from "react";
+import { useTranslations } from "next-intl";
+import { Button } from "@/components/ui/button";
+import { createClient } from "@/lib/supabase/client";
+
+/** `update_group_description`'s bound, as its refusal spells it out. */
+export const DESCRIPTION_MAX_LENGTH = 500;
+
+/**
+ * The function's own sentences, matched as text because its SQLSTATE is shared with other CHECKs.
+ * Lower-cased here and lower-cased again before the comparison, so a message that arrives with a
+ * different first letter still reads as the refusal it is.
+ */
+const TOO_LONG_MESSAGE = "group description is too long";
+const OWNER_ONLY_MESSAGE = "only the group owner can change its description";
+
+interface DescriptionSettingProps {
+    groupId: string;
+    /** The stored description, or null when the group has none. The page owns this row. */
+    description: string | null;
+    /**
+     * Called once the function has accepted the value, so the page re-reads the group. The page is
+     * what renders the description in the group header (#474), and it is a client component, so only
+     * its own refetch updates what is on screen (#472's shape).
+     */
+    onChanged?: () => void;
+}
+
+export function DescriptionSetting({ groupId, description, onChanged }: DescriptionSettingProps) {
+    const t = useTranslations("groupSettings");
+    // #576: the label, hint and placeholder are the create form's words. A second English sentence
+    // for the same field is how the two surfaces start describing the same column differently.
+    const tGroups = useTranslations("groups");
+    // The page's copy is the truth. After a save it re-reads, and the re-read carries what the
+    // function kept - trimmed, or empty when cleared - so the field follows it rather than holding
+    // on to the raw text that was typed.
+    const [draft, setDraft] = useState(description ?? "");
+    const [saving, setSaving] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+    const [saved, setSaved] = useState(false);
+
+    useEffect(() => {
+        setDraft(description ?? "");
+    }, [description]);
+
+    const sentenceFor = (message: string | undefined): string => {
+        const text = (message ?? "").toLowerCase();
+        if (text.includes(TOO_LONG_MESSAGE)) {
+            return t("descriptionTooLong", { max: DESCRIPTION_MAX_LENGTH });
+        }
+        if (text.includes(OWNER_ONLY_MESSAGE)) return t("descriptionOwnerOnly");
+        return t("descriptionError");
+    };
+
+    const handleSave = async () => {
+        if (saving) return;
+        setSaving(true);
+        setError(null);
+        setSaved(false);
+
+        let failure: { message?: string } | null = null;
+        try {
+            const supabase = createClient();
+            const { error: saveError } = await supabase.rpc("update_group_description", {
+                _group_id: groupId,
+                _description: draft,
+            });
+            failure = saveError ?? null;
+        } catch {
+            // A client that cannot be constructed is the same answer as a refusal we cannot read.
+            failure = { message: "client unavailable" };
+        }
+        setSaving(false);
+
+        if (failure) {
+            // A refusal names one attempt, so it sits beside the control that produced it rather
+            // than in a toast that disappears mid-sentence (#473/#485's shape).
+            setError(sentenceFor(failure.message));
+            return;
+        }
+
+        // A void return is success, including the no-op when the stored value was already this one.
+        setSaved(true);
+        onChanged?.();
+    };
+
+    return (
+        <div className="mb-6 rounded-xl border border-border bg-surface-2 p-5">
+            <div className="mb-1 flex items-center justify-between gap-2">
+                <label
+                    htmlFor="group-description-edit"
+                    className="text-sm font-bold text-text-primary"
+                >
+                    {tGroups("descriptionLabel")}
+                </label>
+                {/* #576: the count is described-by the field rather than inside its label, so the
+                    field's accessible name stays "Description" instead of "Description 12/500". */}
+                <span
+                    id="group-description-edit-count"
+                    className="text-[10px] font-medium text-text-tertiary"
+                >
+                    {draft.length}/{DESCRIPTION_MAX_LENGTH}
+                </span>
+            </div>
+            <p id="group-description-edit-help" className="mb-3 text-xs text-text-secondary">
+                {tGroups("descriptionHint")}
+            </p>
+            <textarea
+                id="group-description-edit"
+                value={draft}
+                onChange={(event) => {
+                    setDraft(event.target.value);
+                    // Editing starts a new attempt: the sentence on screen described the last one.
+                    setError(null);
+                    setSaved(false);
+                }}
+                placeholder={tGroups("descriptionPlaceholder")}
+                rows={3}
+                disabled={saving}
+                aria-describedby="group-description-edit-help group-description-edit-count"
+                className="block w-full resize-none rounded-lg border border-border bg-surface p-2.5 text-sm text-text-primary placeholder:text-text-tertiary focus:border-text-primary focus:outline-none focus:ring-1 focus:ring-text-primary disabled:cursor-not-allowed disabled:opacity-60"
+            />
+            <Button
+                variant="primary"
+                size="sm"
+                className="mt-3 w-full"
+                onClick={() => void handleSave()}
+                loading={saving}
+                disabled={saving}
+            >
+                {saving ? t("descriptionSaving") : t("descriptionSave")}
+            </Button>
+            {error ? (
+                <p role="alert" className="mt-2 text-xs font-medium text-negative">
+                    {error}
+                </p>
+            ) : null}
+            {!error && saved ? (
+                <p role="status" className="mt-2 text-xs font-medium text-text-secondary">
+                    {t("descriptionSaved")}
+                </p>
+            ) : null}
+        </div>
+    );
+}

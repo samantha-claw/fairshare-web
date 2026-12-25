@@ -447,6 +447,7 @@ export default function GroupDetailsPage() {
         onDeleteGroup={settingsCtl.handleDeleteGroup}
         onLeaveGroup={settingsCtl.handleLeaveGroup}
         onCurrencyChanged={data.refetch}
+        onDescriptionChanged={data.refetch}
       />
 
       <QRShareModal
