@@ -94,13 +94,13 @@
 -- So 118 addressable (82 + 36), 58 not, 176 in total - which is the same 176 the paragraph above
 -- divides into 82 stamped and 94 left.
 --
--- WHAT THE HANDLES PROVE, AND WHAT THEY DO NOT. Each of these six groups has an owner_id that resolves
--- to an auth user and a profile, and the handle shown here is that profile's username - so the labels
--- are the accounts' own handles and not guesses. What the data does NOT do is tie any of them to a
--- particular person: no account on Dev carries the verified phone number we hold, and the one email
--- address we can bind to the owner belongs to an account that owns no group and appears in none of
--- these counts. So the ask is not "these are your rows"; it is one approval for a write to Dev's rows,
--- from the person who owns the environment, and this file does not claim more than that.
+-- WHAT THE LABELS PROVE, AND WHAT THEY DO NOT. Each of these six groups has an owner_id that resolves
+-- to an auth user and a profile, so account A-E stand one-to-one for six real owners - the labels are a
+-- redaction, not a guess. What the data does NOT do is tie any of them to a particular person: no
+-- account on Dev carries the verified phone number we hold, and the one email address we can bind to
+-- the owner belongs to an account that owns no group and appears in none of these counts. So the ask is
+-- not "these are your rows"; it is one approval for a write to Dev's rows, from the person who owns the
+-- environment, and this file does not claim more than that.
 --
 -- ONE DEFECT NOTICED, NOT FIXED HERE. `20261217184500_cap_pending_settlements.sql` ends
 -- `create_settlement` with `$function$` and no semicolon; psql executes a statement at end of file, which
