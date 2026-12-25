@@ -54,27 +54,51 @@ export const forgotPasswordSchema = z.object({
 });
 
 // ── Profile ───────────────────────────────────────────────────
+
+/**
+ * #643: the four profile bounds, in characters - code points, which is the unit `char_length` counts.
+ * `profiles_display_name_len`, `profiles_full_name_len`, `profiles_bio_len` and `username_length` carry
+ * the same numbers, so the schema, the counters and the fields read them from here rather than each
+ * carrying a literal.
+ */
+export const PROFILE_DISPLAY_NAME_MAX_LENGTH = 50;
+export const PROFILE_USERNAME_MAX_LENGTH = 30;
+export const PROFILE_FULL_NAME_MAX_LENGTH = 100;
+export const PROFILE_BIO_MAX_LENGTH = 250;
+
 export const profileEditSchema = z.object({
   display_name: z
     .string()
     .trim()
     .min(2, "Display name must be at least 2 characters.")
-    .max(50, "Display name must be under 50 characters."),
+    .max(
+      PROFILE_DISPLAY_NAME_MAX_LENGTH,
+      `Display name must be under ${PROFILE_DISPLAY_NAME_MAX_LENGTH} characters.`
+    ),
   username: z.preprocess(
     (val) => (typeof val === "string" ? val.toLowerCase().trim() : val),
     z
       .string()
       .min(3, "Username must be at least 3 characters.")
-      .max(30, "Username must be under 30 characters.")
+      .max(
+        PROFILE_USERNAME_MAX_LENGTH,
+        `Username must be under ${PROFILE_USERNAME_MAX_LENGTH} characters.`
+      )
       .regex(USERNAME_CHARSET, "Username can only contain lowercase letters, numbers, and underscores.")
   ),
   full_name: z
     .string()
-    .max(100, "Full name must be under 100 characters.")
+    .max(
+      PROFILE_FULL_NAME_MAX_LENGTH,
+      `Full name must be under ${PROFILE_FULL_NAME_MAX_LENGTH} characters.`
+    )
     .optional(),
   bio: z
     .string()
-    .max(250, "Bio must be under 250 characters.")
+    .max(
+      PROFILE_BIO_MAX_LENGTH,
+      `Bio must be under ${PROFILE_BIO_MAX_LENGTH} characters.`
+    )
     .optional(),
   avatar_url: z.string().optional(),
 });
@@ -170,7 +194,13 @@ export const groupSettingsSchema = z.object({
     .max(GROUP_NAME_MAX_LENGTH, `Group name must be under ${GROUP_NAME_MAX_LENGTH} characters.`),
   description: z
     .string()
-    .max(500, "Description must be under 500 characters.")
+    // #643: the last literal 500 in this file. Nothing consumes this schema's description today, so
+    // folding it onto the constant is a one-line change with no behaviour behind it - and it is one
+    // fewer number to drift when #633's rename form starts reading it.
+    .max(
+      GROUP_DESCRIPTION_MAX_LENGTH,
+      `Description must be under ${GROUP_DESCRIPTION_MAX_LENGTH} characters.`
+    )
     .optional(),
   currency: z
     .string()

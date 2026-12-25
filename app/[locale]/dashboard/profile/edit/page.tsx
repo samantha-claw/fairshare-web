@@ -20,6 +20,14 @@ import { AVATAR_ACCEPT } from "@/lib/avatar-file";
 import { createClient } from "@/lib/supabase/client";
 import { useUsernameAvailability } from "@/hooks/use-username-availability";
 import { USERNAME_PATTERN } from "@/lib/username-availability";
+import {
+  PROFILE_BIO_MAX_LENGTH,
+  PROFILE_DISPLAY_NAME_MAX_LENGTH,
+  PROFILE_FULL_NAME_MAX_LENGTH,
+  PROFILE_USERNAME_MAX_LENGTH,
+  countCharacters,
+  pasteGuard,
+} from "@/lib/validations";
 import { generateCandidates } from "@/hooks/use-auth";
 import {
   User,
@@ -52,7 +60,10 @@ interface InputFieldProps {
   error?: string;
   hint?: string;
   required?: boolean;
+  /** The bound, in code points: what the counter prints and what the schema enforces. */
   maxLength?: number;
+  /** The `maxlength` attribute, when it has to differ from the bound. See the comment on the input. */
+  cap?: number;
   type?: "text" | "url";
   disabled?: boolean;
 }
@@ -72,6 +83,7 @@ function InputField({
   hint,
   required = false,
   maxLength,
+  cap,
   type = "text",
   disabled = false,
 }: InputFieldProps) {
@@ -88,7 +100,7 @@ function InputField({
             // could never fire, and a danger colour here would show the error signal with nothing wrong.
             className="text-[10px] font-medium text-text-tertiary"
           >
-            {value.length}/{maxLength}
+            {countCharacters(value)}/{maxLength}
           </span>
         )}
       </label>
@@ -110,7 +122,14 @@ function InputField({
           // #550: the counter was the only reader of `maxLength` - the field itself never carried it, so
           // the browser let a user type past the cap the counter printed and the save-time schema
           // enforced. Forwarding it closes the keyboard route; the schema check stays for the rest.
-          maxLength={maxLength}
+          //
+          // #643: what is forwarded is `cap` when the caller gives one, because an HTML maxlength is
+          // counted in UTF-16 code units while the bound is code points - at 50 the field refused 25
+          // emoji and the counter read 50/50 there. `cap` is `pasteGuard(bound)`, far above the worst
+          // case for a legal value. The username field passes none on purpose: its charset is
+          // ASCII-only, so units and code points are the same number there and the bound is the honest
+          // cap.
+          maxLength={cap ?? maxLength}
           disabled={disabled}
           aria-invalid={error ? "true" : undefined}
           aria-describedby={error ? `${fieldName}-error` : undefined}
@@ -149,6 +168,7 @@ function TextAreaField({
   error,
   hint,
   maxLength,
+  cap,
 }: {
   fieldName: string;
   label: string;
@@ -159,6 +179,7 @@ function TextAreaField({
   error?: string;
   hint?: string;
   maxLength?: number;
+  cap?: number;
 }) {
   return (
     <div>
@@ -172,7 +193,7 @@ function TextAreaField({
             // could never fire, and a danger colour here would show the error signal with nothing wrong.
             className="text-[10px] font-medium text-text-tertiary"
           >
-            {value.length}/{maxLength}
+            {countCharacters(value)}/{maxLength}
           </span>
         )}
       </label>
@@ -191,7 +212,8 @@ function TextAreaField({
           onChange={(e) => onChange(e.target.value)}
           placeholder={placeholder}
           // #550: same as the input above - the prop reached the counter and never the element.
-          maxLength={maxLength}
+          // #643: and the same `cap` rule, for the same reason: 250 units is 125 emoji, not 250.
+          maxLength={cap ?? maxLength}
           rows={3}
           aria-invalid={error ? "true" : undefined}
           aria-describedby={error ? `${fieldName}-error` : undefined}
@@ -431,7 +453,8 @@ export default function EditProfilePage() {
               error={e.errors.display_name}
               hint={t("displayNameHint")}
               required
-              maxLength={50}
+              maxLength={PROFILE_DISPLAY_NAME_MAX_LENGTH}
+              cap={pasteGuard(PROFILE_DISPLAY_NAME_MAX_LENGTH)}
             />
 
             {/* Username */}
@@ -454,7 +477,7 @@ export default function EditProfilePage() {
               }
               hint={t("usernameHint")}
               required
-              maxLength={30}
+              maxLength={PROFILE_USERNAME_MAX_LENGTH}
             />
 
             {usernameCheck.status === "checking" && (
@@ -515,7 +538,8 @@ export default function EditProfilePage() {
               onChange={(v) => e.updateField("full_name", v)}
               placeholder={t("fullNamePlaceholder")}
               error={e.errors.full_name}
-              maxLength={100}
+              maxLength={PROFILE_FULL_NAME_MAX_LENGTH}
+              cap={pasteGuard(PROFILE_FULL_NAME_MAX_LENGTH)}
             />
 
             {/* Bio */}
@@ -528,7 +552,8 @@ export default function EditProfilePage() {
               placeholder={t("bioPlaceholder")}
               error={e.errors.bio}
               hint={t("bioHint")}
-              maxLength={250}
+              maxLength={PROFILE_BIO_MAX_LENGTH}
+              cap={pasteGuard(PROFILE_BIO_MAX_LENGTH)}
             />
           </div>
 
