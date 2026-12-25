@@ -32,16 +32,39 @@ async function signIn(page: Page, locale: "en" | "ar" = "en") {
   );
 }
 
+// The two terminal states the page can reach, in both locales: rows rendered, or the page's own
+// failure copy. Waiting for either is a statement about the page, not about the data - and it is the
+// only wait that cannot return early, because the loading state is not one of the two.
+const ROW = 'a[href*="/dashboard/groups/"]';
+const TERMINAL = [
+  "Activity could not be loaded.",
+  "تعذّر تحميل النشاط.",
+  "No activity yet",
+  "لا نشاط بعد",
+];
+
+async function waitForFeedOutcome(page: Page) {
+  try {
+    await page.waitForFunction(
+      ({ row, terminal }) =>
+        document.querySelectorAll(row).length > 0 ||
+        terminal.some((copy) => document.body.innerText.includes(copy)),
+      { row: ROW, terminal: TERMINAL },
+      { timeout: 45_000 }
+    );
+  } catch {
+    const text = await page.evaluate(() => document.body.innerText);
+    throw new Error(
+      `the feed never reached rows or a failure state within 45s. The page said: ${text}`
+    );
+  }
+}
+
 test("a real session renders the feed, with the collapsed settlement and a day boundary", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await signIn(page);
 
-  // The page paints its header before the first page of rows arrives, so reading straight after
-  // navigation catches "Loading activity...". Wait for that to clear, then read: whatever replaces
-  // it - rows or the failure copy - is what the assertions below judge.
-  await page.waitForFunction(() => !document.body.innerText.includes("Loading activity"), undefined, {
-    timeout: 45_000,
-  });
+  await waitForFeedOutcome(page);
   const text = await page.evaluate(() => document.body.innerText);
   expect(text).toContain("Activity");
   // the collapsed settlement carries its step and its time, not a bare age
@@ -67,6 +90,7 @@ test("a 45-character unbroken title does not push the page wide", async ({ page 
 test("Arabic is RTL and prints Western digits", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await signIn(page, "ar");
+  await waitForFeedOutcome(page);
   expect(await page.evaluate(() => document.documentElement.dir)).toBe("rtl");
   const text = await page.evaluate(() => document.body.innerText);
   expect(text).not.toMatch(/[\u0660-\u0669]/);
