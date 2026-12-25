@@ -21,6 +21,10 @@ async function signIn(page: Page, locale: "en" | "ar") {
 const rowTexts = (page: Page) =>
   page.evaluate(() =>
     [...document.querySelectorAll('a[href*="/dashboard/groups/"]')]
+      // A row links to one group by id; the bottom nav's "New" link points at /dashboard/groups/new
+      // and is not a row. Without this the count is always one too high and the settlement filter
+      // reports a phantom third row.
+      .filter((a) => /\/dashboard\/groups\/[0-9a-f-]{36}$/.test(a.getAttribute("href") || ""))
       .map((a) => ((a as HTMLElement).innerText || "").replace(/\n/g, " | ").trim())
       .filter((t) => t.length > 0)
   );
@@ -47,14 +51,17 @@ for (const locale of ["en", "ar"] as const) {
     await page.waitForTimeout(800);
 
     const rows = await rowTexts(page);
-    // The seed holds exactly one settlement, recorded then initiated. Two rows here means the collapse
-    // failed; zero means the filter lost it.
-    expect(rows).toHaveLength(1);
+    // The seeded settlement took two steps (recorded, then initiated) under one settlement_id. It must
+    // come back as exactly ONE row: two means the collapse failed, zero means the filter lost it. The
+    // tab may hold other settlements from the base seed, so this counts the seeded group's rows, not
+    // the tab's.
+    const seeded = rows.filter((r) => r.includes("Settlement group"));
+    expect(seeded).toHaveLength(1);
     // The step and the time travel together: a separator between them, and a relative time after it.
-    expect(rows[0]).toMatch(/·/);
-    expect(rows[0]).toMatch(/\d/);
+    expect(seeded[0]).toMatch(/·/);
+    expect(seeded[0]).toMatch(/\d/);
     // Western digits in both locales (LEAD's #181 ruling).
-    expect(rows[0]).not.toMatch(/[\u0660-\u0669]/);
+    expect(seeded[0]).not.toMatch(/[\u0660-\u0669]/);
   });
 
   test(`${locale}: page two exists and repeats nothing from page one`, async ({ page }) => {
