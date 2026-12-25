@@ -5,7 +5,7 @@
 // ==========================================
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import type { ActivityFeedRow } from "@/lib/activity/feed";
+import { parseFeedPage, type ActivityFeedPage, type ActivityFeedRow } from "@/lib/activity/feed";
 
 // ==========================================
 // 🧩 TYPES
@@ -26,12 +26,6 @@ interface ActivityCursor {
   as_of: string;
   created_at: string;
   id: string;
-}
-
-/** What `activity_feed(...)` is expected to return. */
-interface ActivityFeedResponse {
-  as_of: string;
-  rows: ActivityFeedRow[];
 }
 
 // ==========================================
@@ -58,7 +52,7 @@ export function useActivityFeed(groupId?: string) {
   const asOfRef = useRef<string | null>(null);
 
   const request = useCallback(
-    async (before: { created_at: string; id: string } | null, asOf: string | null) => {
+    async (before: { created_at: string; id: string } | null, asOf: string | null): Promise<ActivityFeedPage> => {
       const { data, error } = await supabase.rpc("activity_feed", {
         _group_id: groupId ?? null,
         _before: before?.created_at ?? null,
@@ -67,7 +61,7 @@ export function useActivityFeed(groupId?: string) {
         _as_of: asOf,
       });
       if (error) throw error;
-      return (data ?? null) as ActivityFeedResponse | null;
+      return parseFeedPage(data);
     },
     [supabase, groupId]
   );
@@ -77,13 +71,13 @@ export function useActivityFeed(groupId?: string) {
     setFailed(false);
     try {
       const page = await request(null, null);
-      const pageRows = page?.rows ?? [];
-      asOfRef.current = page?.as_of ?? null;
+      const pageRows = page.rows;
+      asOfRef.current = page.as_of;
       setRows(pageRows);
       setExhausted(pageRows.length < ACTIVITY_PAGE_SIZE);
       const last = pageRows[pageRows.length - 1];
       setCursor(
-        last && page?.as_of ? { as_of: page.as_of, created_at: last.created_at, id: last.id } : null
+        last && page.as_of ? { as_of: page.as_of, created_at: last.created_at, id: last.id } : null
       );
     } catch (err) {
       console.error("Failed to load activity:", err);
@@ -102,7 +96,7 @@ export function useActivityFeed(groupId?: string) {
         { created_at: cursor.created_at, id: cursor.id },
         asOfRef.current ?? cursor.as_of
       );
-      const pageRows = page?.rows ?? [];
+      const pageRows = page.rows;
       setRows((prev) => [...prev, ...pageRows]);
       setExhausted(pageRows.length < ACTIVITY_PAGE_SIZE);
       const last = pageRows[pageRows.length - 1];

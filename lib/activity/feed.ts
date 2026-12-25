@@ -157,3 +157,38 @@ export function relativeTime(
   if (days < 7) return t("daysAgo", { days });
   return new Intl.DateTimeFormat("en-GB", { month: "short", day: "numeric" }).format(then);
 }
+
+/** One page of `activity_feed`, after its envelope has been checked. */
+export interface ActivityFeedPage {
+  as_of: string | null;
+  rows: ActivityFeedRow[];
+}
+
+/**
+ * DB's `activity_feed` returns `jsonb` - `{ as_of, rows }` - and this checks that shape rather than
+ * casting to it.
+ *
+ * The failure it exists for: a `RETURNS TABLE` function arrives from `supabase.rpc()` as an **array**,
+ * and `array.rows` is `undefined`. Cast, and the page renders its empty state on a broken response -
+ * no error, no rows, a screenshot that looks like a correct page with nothing in it. So an array
+ * throws, a payload with no `rows` throws, and both land in the hook's `failed` path where the page
+ * says so out loud.
+ */
+export function parseFeedPage(data: unknown): ActivityFeedPage {
+  if (Array.isArray(data)) {
+    throw new Error(
+      "activity_feed returned an array; it must return the { as_of, rows } jsonb envelope"
+    );
+  }
+  if (typeof data !== "object" || data === null) {
+    throw new Error("activity_feed returned no envelope");
+  }
+  const { as_of, rows } = data as { as_of?: unknown; rows?: unknown };
+  if (!Array.isArray(rows)) {
+    throw new Error("activity_feed envelope has no rows array");
+  }
+  return {
+    as_of: typeof as_of === "string" ? as_of : null,
+    rows: rows as ActivityFeedRow[],
+  };
+}
