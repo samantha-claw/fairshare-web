@@ -368,3 +368,46 @@ describe("#576 the owner edits the description from the settings modal", () => {
         await waitFor(() => expect(field().value).toBe("Padded text"));
     });
 });
+
+// #633: the counter was the second copy of the description bound in the app - its own
+// `DESCRIPTION_MAX_LENGTH = 500`, counted with `draft.length`. `draft.length` is UTF-16 units while
+// `char_length` counts code points, so 300 emoji read as 600/500 on a field the function accepts at
+// 300. These hold the counter to the number the function will accept or refuse, and pin the bound to
+// the constant the create form already uses rather than a local one.
+describe("#633 the description counter counts characters against the shared bound", () => {
+    const counter = () =>
+        document.getElementById("group-description-edit-count")?.textContent?.trim();
+
+    it("counts 300 emoji as 300, not 600", () => {
+        renderModal({ description: "" });
+        fireEvent.change(field(), { target: { value: "😀".repeat(300) } });
+        expect(counter()).toBe("300/500");
+    });
+
+    it("counts a description with trailing spaces as the function stores it", () => {
+        renderModal({ description: "" });
+        fireEvent.change(field(), { target: { value: "x".repeat(500) + "   " } });
+        // `update_group_description` stores `nullif(btrim(...), '')`, so the trailing spaces are not
+        // part of what the column holds and must not be part of what the counter measures.
+        expect(counter()).toBe("500/500");
+    });
+
+    it("still reads over the bound when the trimmed value is over it", () => {
+        renderModal({ description: "" });
+        fireEvent.change(field(), { target: { value: "x".repeat(501) } });
+        expect(counter()).toBe("501/500");
+    });
+
+    it("has no local copy of the bound and counts with countCharacters", async () => {
+        const { readFileSync } = await import("node:fs");
+        const source = readFileSync(
+            "app/[locale]/dashboard/groups/[id]/_components/description-setting.tsx",
+            "utf8"
+        );
+        expect(source, "a second copy of the bound is what #633 removed").not.toContain(
+            "DESCRIPTION_MAX_LENGTH = "
+        );
+        expect(source).toContain("countCharacters(draft.trim())");
+        expect(source).not.toContain("draft.length}");
+    });
+});

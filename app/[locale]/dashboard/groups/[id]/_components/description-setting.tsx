@@ -16,10 +16,13 @@
 //    this database and `group_name_length` raises it too, so matching the code would report an
 //    unrelated failure as "description too long". The sentences are the only reliable thing to match.
 //
-// The 500 is the function's `c_description_max`, `createGroupSchema`'s `.max(500)` and the
-// `group_description_length` CHECK. The form does not pre-empt the bound: the counter says where the
-// text stands and the refusal names the limit, so moving the number is a migration and a catalog
-// string rather than a hunt through three UI files.
+// The bound is `GROUP_DESCRIPTION_MAX_LENGTH` in `lib/validations.ts`, which reads the same number as
+// the function's `c_description_max`, `createGroupSchema`'s `.max(...)` and the
+// `group_description_length` CHECK. #633 rebased onto #635/#643/#651: this file declared its own
+// local copy of that number and counted `draft.length`, so it was a second copy of a bound the create
+// form had already centralised, counted in UTF-16 units - 300 emoji read as 600/500 on a field the
+// function accepts at 300. The form does not pre-empt the bound: the counter says where the text
+// stands and the refusal names the limit.
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
@@ -28,9 +31,7 @@ import { createClient } from "@/lib/supabase/client";
 // predicate is how one of them drifts, and this repo has already fixed that shape three times
 // (#466, #471, #582).
 import { setUnlessCancelled } from "./currency-setting";
-
-/** `update_group_description`'s bound, as its refusal spells it out. */
-export const DESCRIPTION_MAX_LENGTH = 500;
+import { GROUP_DESCRIPTION_MAX_LENGTH, countCharacters } from "@/lib/validations";
 
 /**
  * The function's own sentences, matched as text because its SQLSTATE is shared with other CHECKs.
@@ -86,7 +87,7 @@ export function DescriptionSetting({ groupId, description, onChanged }: Descript
     const sentenceFor = (message: string | undefined): string => {
         const text = (message ?? "").toLowerCase();
         if (text.includes(TOO_LONG_MESSAGE)) {
-            return t("descriptionTooLong", { max: DESCRIPTION_MAX_LENGTH });
+            return t("descriptionTooLong", { max: GROUP_DESCRIPTION_MAX_LENGTH });
         }
         if (text.includes(OWNER_ONLY_MESSAGE)) return t("descriptionOwnerOnly");
         return t("descriptionError");
@@ -138,12 +139,18 @@ export function DescriptionSetting({ groupId, description, onChanged }: Descript
                     {tGroups("descriptionLabel")}
                 </label>
                 {/* #576: the count is described-by the field rather than inside its label, so the
-                    field's accessible name stays "Description" instead of "Description 12/500". */}
+                    field's accessible name stays "Description" instead of "Description 12/500".
+
+                    #633: counted with `countCharacters`, the way `char_length` counts, so the number
+                    shown is the number the function will accept or refuse - `draft.length` reported
+                    the limit at half the length for anything outside the basic plane. The value is
+                    trimmed first because the function stores `nullif(btrim(...), '')`: 500 characters
+                    followed by a space is 500 characters as far as this column is concerned. */}
                 <span
                     id="group-description-edit-count"
                     className="text-[10px] font-medium text-text-tertiary"
                 >
-                    {draft.length}/{DESCRIPTION_MAX_LENGTH}
+                    {countCharacters(draft.trim())}/{GROUP_DESCRIPTION_MAX_LENGTH}
                 </span>
             </div>
             <p id="group-description-edit-help" className="mb-3 text-xs text-text-secondary">
