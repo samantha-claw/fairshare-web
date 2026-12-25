@@ -111,12 +111,21 @@ export function SettingsModal({
   // behaviour is the assertion in tests/settings-transfer-ownership.test.tsx that the rendered option
   // text contains the isolate. Do not delete it because a guard appears to cover this.
   //
-  // #602: the picker and the confirm sentence read the same label. They used to differ - the handle
-  // where a member is chosen, only the name where the choice is committed - and a display name is not
-  // unique, so two members called the same thing produced the same irreversible sentence. One function
-  // is what stops the two drifting apart again.
-  const memberChoiceLabel = (member: Member) =>
-    `${memberLabel(member)} (\u2066@${member.username}\u2069)`;
+  // #602/#606: one formatter names a person everywhere on this surface - the picker's options, the
+  // confirm sentence and the success toast. They used to differ: the handle where a member is chosen,
+  // only the name where the choice is committed, and only the name again in the sentence that reports
+  // it afterwards. A display name is neither unique nor immutable, so all three could name the wrong
+  // member, and the last two are the ones nobody can undo. One function is what stops them drifting.
+  //
+  // A row can arrive with a handle and no display name; the handle is then the whole label, in the
+  // same shape the picker gives a member with no display name, rather than a name invented for it. A
+  // row with neither (not a shape the function returns) yields an empty label rather than a guess.
+  const personLabel = (name: string | null | undefined, username: string | null | undefined) => {
+    const shown = name || username;
+    if (!shown) return "";
+    return username ? `${shown} (\u2066@${username}\u2069)` : shown;
+  };
+  const memberChoiceLabel = (member: Member) => personLabel(memberLabel(member), member.username);
 
   const handleClose = () => {
     onDeleteConfirmTextChange("");
@@ -135,9 +144,10 @@ export function SettingsModal({
     // nothing to add here and the modal stays open so it can be read.
     if (!row) return;
 
-    // Named from the row, not from the selection: this sentence reports what the database did. The
-    // display name is nullable in this schema and is not invented - the handle is the fallback.
-    const newOwner = row.new_owner_display_name || row.new_owner_username;
+    // Named from the row, not from the selection: this sentence reports what the database did, and the
+    // row is why it exists. The label is the same one the picker offered and the confirm named, so the
+    // person cannot be called one thing when the choice is made and another when it is reported.
+    const newOwner = personLabel(row.new_owner_display_name, row.new_owner_username);
     // #473/#485 kept refusals out of toasts because the control that produced them is still on screen.
     // A success is the other case: the modal closes, so the control is gone and a sentence beside it
     // would close with it. The toast is what is left, and it is the same shape the account deletion
