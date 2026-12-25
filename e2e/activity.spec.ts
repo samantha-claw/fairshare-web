@@ -11,7 +11,13 @@ async function signIn(page: Page, locale: "en" | "ar" = "en") {
   await page.fill("#email", EMAIL);
   await page.fill("#password", PASSWORD);
   await page.click('button[type="submit"]');
-  await page.waitForURL(`**/${locale}/dashboard/activity`, { timeout: 45_000 });
+  // Wait on the pathname, not a glob: `?next=/en/dashboard/activity` ends with the same text, so a
+  // glob would match a failed sign-in that never left the login page.
+  await page.waitForFunction(
+    (path) => window.location.pathname === path,
+    `/${locale}/dashboard/activity`,
+    { timeout: 45_000 }
+  );
 }
 
 test("a real session renders the feed, with the collapsed settlement and a day boundary", async ({ page }) => {
