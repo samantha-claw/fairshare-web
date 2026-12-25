@@ -193,3 +193,33 @@ jobs:
           else
             echo "::error title=Migrations did not run::The database never started, so no migration and no SQL test ran. This is infrastructure, not a migration - re-run the same head; no code change is needed. See #287."
           fi
+
+  # #662: the activity page on a real session, against the local stack. A separate job on purpose -
+  # if the E2E slowed down or flaked the Migrations and Test jobs, someone would disable it and it
+  # would keep reading as green in people's heads. It seeds one user with a password generated inside
+  # the job and drives the app's own login form, so the auth path is exercised, not injected around.
+  e2e:
+    name: E2E
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+      - run: npm ci
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - name: Start the local stack
+        run: |
+          for attempt in 1 2 3; do
+            if supabase start; then break; fi
+            echo "::warning::supabase start failed (attempt $attempt of 3); stopping any partial stack"
+            supabase stop --no-backup >/dev/null 2>&1 || true
+            sleep 10
+          done
+          supabase db reset --no-seed
+      - run: npx playwright install --with-deps chromium
+      - name: Seed, serve and drive the login form
+        run: ./e2e/run.sh
