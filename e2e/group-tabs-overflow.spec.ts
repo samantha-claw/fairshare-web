@@ -25,20 +25,33 @@ const GROUP_HREF = /\/dashboard\/groups\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-
 
 async function openFirstGroup(page: Page, locale: "en" | "ar" = "en") {
   await page.goto(`/${locale}/dashboard`);
-  await page.waitForSelector('a[href*="/dashboard/groups/"]', { timeout: 45_000 });
-  const links = page.locator('a[href*="/dashboard/groups/"]');
-  const count = await links.count();
-  for (let index = 0; index < count; index += 1) {
-    const href = await links.nth(index).getAttribute("href");
-    if (href && GROUP_HREF.test(href)) {
-      await page.goto(href);
-      await expect(page.locator('[role="tablist"]'), `the group page did not mount: ${href}`).toBeVisible({
-        timeout: 45_000,
-      });
-      return href;
-    }
+  // The hrefs, not a visible element: at 390px the sidebar is `hidden md:flex`, so the first link matching
+  // `/dashboard/groups/` is the sidebar's archived entry and it is not visible - waiting for it to be
+  // visible timed out on the first run of this case.
+  await page.waitForFunction(
+    () =>
+      [...document.querySelectorAll('a[href*="/dashboard/groups/"]')].some((anchor) =>
+        /\/dashboard\/groups\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:[/?#]|$)/.test(
+          anchor.getAttribute("href") ?? ""
+        )
+      ),
+    undefined,
+    { timeout: 45_000 }
+  );
+  const hrefs = await page.evaluate(() =>
+    [...document.querySelectorAll<HTMLAnchorElement>('a[href*="/dashboard/groups/"]')].map(
+      (anchor) => anchor.getAttribute("href") ?? ""
+    )
+  );
+  const href = hrefs.find((candidate) => GROUP_HREF.test(candidate));
+  if (href === undefined) {
+    throw new Error("no group link with an id shape on the dashboard, so there is no group page to measure");
   }
-  throw new Error("no group link with an id shape on the dashboard, so there is no group page to measure");
+  await page.goto(href);
+  await expect(page.locator('[role="tablist"]'), `the group page did not mount: ${href}`).toBeVisible({
+    timeout: 45_000,
+  });
+  return href;
 }
 
 // Both locales, because the acceptance is "labels stay visible in EN and AR" and Arabic labels are not
