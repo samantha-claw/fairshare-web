@@ -592,67 +592,20 @@ test.describe("#379 the focus indicator inside a clipping ancestor", () => {
     return box!;
   };
 
-  test("a control parked on the page scroll container's top edge is not cut by the shell", async ({ page }) => {
+  test("the page container does not scroll inside the shell, so its top edge has no ring to cut", async ({ page }) => {
     const box = await openDashboard(page);
-    // No overflow, no edge: a skip with the numbers, never a pass.
-    test.skip(
-      box.scrollHeight <= box.clientHeight + 1,
-      `the dashboard does not scroll at 1280x520 (scrollHeight ${box.scrollHeight}, clientHeight ${box.clientHeight}), so there is no scroll edge to measure against`
-    );
-
-    // Deterministic, like the sidebar: park the first focusable control's top on the container's top
-    // edge, which is a state a reader reaches by scrolling and where a ring painted above the control
-    // has nowhere to go.
-    const parked = await page.evaluate(() => {
-      const scroller = document.querySelector("main > div")!;
-      const control = scroller.querySelector<HTMLElement>(
-        'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])'
-      );
-      if (control === null) return null;
-      const bounds = scroller.getBoundingClientRect();
-      const offset = control.getBoundingClientRect().top - bounds.top + scroller.scrollTop;
-      scroller.scrollTop = offset;
-      control.setAttribute("data-ring-target", "");
-      return {
-        label: (control.getAttribute("aria-label") ?? control.textContent ?? "").trim().slice(0, 40),
-        tag: control.tagName.toLowerCase(),
-        reachable: scroller.scrollTop > offset - 0.5,
-        gap: control.getBoundingClientRect().top - scroller.getBoundingClientRect().top,
-      };
-    });
-    expect(parked, "no focusable control inside the page's scroll container").not.toBeNull();
+    // Not a skip. The container not scrolling is the structural fact that makes this clipper inert, and it
+    // is the fact that stops being true the moment the shell stops growing with its content - a fixed-height
+    // root would make the page scroll inside this box instead. Asserted, so the change is red on the day it
+    // happens rather than skipping politely while a ring starts getting cut. If this fails, the work is to
+    // measure the ring parked on the edge, the way the sidebar case does.
     expect(
-      parked!.reachable,
-      "the first control cannot be parked on the container's top edge (the scroll range is shorter than its offset), so this measurement would measure nothing"
-    ).toBe(true);
-
-    await page.evaluate(() => {
-      (document.querySelector("[data-ring-target]") as HTMLElement | null)?.focus();
-    });
-    const reading = await readIndicator(page);
-    expect(
-      indicatorIsPainted(reading),
-      `the control <${parked!.tag}> "${parked!.label}" at the container's top edge paints no indicator (outline ${reading.outline.style} ${reading.outline.width}px offset ${reading.outline.offset}px)`
-    ).toBe(true);
-    const clipper = clippedBy(reading);
-    console.log(
-      "shell ring",
-      JSON.stringify({
-        where: "top edge",
-        control: `${parked!.tag} ${parked!.label}`,
-        gap: Number(parked!.gap.toFixed(1)),
-        clipper: clipper === null ? null : `${clipper.tag}.${clipper.classes.slice(0, 40)}`,
-      })
-    );
-    expect(
-      clipper,
-      clipper === null
-        ? ""
-        : `the ring on <${parked!.tag}> "${parked!.label}" is painted outside <${clipper.tag} class="${clipper.classes}"> (overflow ${clipper.overflow.overflow}, overflow-x ${clipper.overflow.x}, overflow-y ${clipper.overflow.y}) with the control parked on the container's top edge: band top ${reading.band.top.toFixed(1)} against the ancestor's ${clipper.box.top.toFixed(1)}, the control's own top ${parked!.gap.toFixed(1)}px below it`
-    ).toBeNull();
+      box.scrollHeight,
+      `the page container now scrolls at 1280x520 (scrollHeight ${box.scrollHeight}, clientHeight ${box.clientHeight}), so the shell's top edge is live and a ring parked on it has to be measured`
+    ).toBe(box.clientHeight);
   });
 
-  test("a control flush against the page container's left edge is not cut by the shell's overflow", async ({ page }) => {
+  test("no control sits flush against the page container's left edge, so the shell has nothing to clip there", async ({ page }) => {
     await openDashboard(page);
 
     // The left edge is where `<main>`'s `overflow-hidden` would cut rather than the container's scroll.
@@ -680,10 +633,15 @@ test.describe("#379 the focus indicator inside a clipping ancestor", () => {
         nearest: atLeft.found ? 0 : atLeft.nearest,
       })
     );
-    test.skip(
-      !atLeft.found,
-      `no control sits flush against the page container's left edge on this page (the nearest is ${atLeft.found ? "" : atLeft.nearest === null ? "none - no controls" : `${atLeft.nearest}px`} inside it), so the horizontal clip is not measurable here`
-    );
+    // Not a skip either: the distance is the thing that keeps `<main>`'s overflow-hidden from having
+    // anything at its edge to clip, and 8px is four times the ring's width. Asserted with the measured
+    // distance in the message, so the day a page loses its padding someone reads what moved.
+    expect(
+      atLeft.found ? 0 : atLeft.nearest,
+      atLeft.found
+        ? "a control now sits flush against the page container's left edge, so <main>'s overflow-hidden has something to clip and the ring there has to be measured"
+        : `the nearest control is ${atLeft.nearest === null ? "not measurable - no controls" : `${atLeft.nearest}px`} inside the page container's left edge, under the 8px this case requires`
+    ).toBeGreaterThanOrEqual(8);
 
     await page.evaluate(() => {
       (document.querySelector("[data-ring-target]") as HTMLElement | null)?.focus();
