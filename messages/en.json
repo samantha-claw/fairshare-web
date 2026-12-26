@@ -560,6 +560,7 @@
     "archiveFailedNotFound": "This group no longer exists.",
     "archiveFailed": "The group could not be archived. Try again.",
     "archiveWarning": "Archiving keeps this group's expenses and settlements readable and deletes nothing. It cannot be undone - there is no way to restore an archived group. The group becomes read-only, and its members no longer see it among their active groups.",
+    "typeToArchive": "Type \"{name}\" to archive:",
     "typeToConfirm": "Type \"{name}\" to confirm:",
     "deleting": "Deleting\u2026",
     "deletePermanently": "Delete Group Permanently",

@@ -427,6 +427,10 @@ export function SettingsModal({
                 cannot reach the irreversible state without having read that it is irreversible. */}
             {confirmingArchive ? (
               <div className="mt-2 rounded-xl border border-negative/40 bg-negative/5 p-3">
+                {/* The heading is the control's own label rather than a second string: the same words
+                    name the action and head its confirm, so there is one phrase to translate and one
+                    place it can drift from. */}
+                <h4 className="mb-2 text-sm font-bold text-text-primary">{t("archiveGroup")}</h4>
                 <p className="mb-3 text-xs text-text-secondary">{t("archiveWarning")}</p>
                 <label
                   htmlFor="group-archive-confirm"
@@ -435,7 +439,7 @@ export function SettingsModal({
                   {/* #475: the name is interpolated into a sentence, so it is isolated with
                       U+2068 (FSI) / U+2069 (PDI) rather than `<bdi>`, for the reason the delete
                       label above gives. */}
-                  {t("typeToConfirm", { name: `\u2068${group.name}\u2069` })}
+                  {t("typeToArchive", { name: `\u2068${group.name}\u2069` })}
                 </label>
                 <input
                   id="group-archive-confirm"
