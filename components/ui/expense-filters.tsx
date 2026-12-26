@@ -198,7 +198,7 @@ export function ExpenseFilters({ expenses, currentUserId, onFilteredChange }: Ex
               {hasActiveFilters && (
                 <button
                   onClick={clearAll}
-                  className="ml-auto rounded-lg bg-negative/10 px-2.5 py-1.5 text-xs font-medium text-negative hover:bg-negative/20 transition-colors"
+                  className="ms-auto rounded-lg bg-negative/10 px-2.5 py-1.5 text-xs font-medium text-negative hover:bg-negative/20 transition-colors"
                 >
                   {tCommon("clearAll")}
                 </button>

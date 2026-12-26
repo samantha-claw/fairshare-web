@@ -102,14 +102,14 @@ export const AddFriendSearch = forwardRef<AddFriendSearchHandle, AddFriendSearch
         {/* Search Input */}
         <div className="relative px-5 py-4">
           <div className="relative">
-            <Search className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-text-secondary" />
+            <Search className="absolute start-4 top-1/2 h-4 w-4 -translate-y-1/2 text-text-secondary" />
             <input
               ref={inputRef}
               type="text"
               value={searchTerm}
               onChange={(e) => onSearchTermChange(e.target.value)}
               placeholder={t("placeholder")}
-              className="block w-full rounded-xl border border-border bg-surface py-3 pl-11 pr-11 text-sm text-text-primary placeholder-muted-foreground transition-all duration-200 focus:border-text-secondary focus:outline-none focus:ring-2 focus:ring-text-secondary"
+              className="block w-full rounded-xl border border-border bg-surface py-3 ps-11 pe-11 text-sm text-text-primary placeholder-muted-foreground transition-all duration-200 focus:border-text-secondary focus:outline-none focus:ring-2 focus:ring-text-secondary"
             />
             {hasQuery && (
               <button
@@ -118,7 +118,7 @@ export const AddFriendSearch = forwardRef<AddFriendSearchHandle, AddFriendSearch
                   onClearSearch();
                   inputRef.current?.focus({ preventScroll: true });
                 }}
-                className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-1 text-text-secondary transition-colors hover:bg-surface-2 hover:text-text-primary"
+                className="absolute end-3 top-1/2 -translate-y-1/2 rounded-full p-1 text-text-secondary transition-colors hover:bg-surface-2 hover:text-text-primary"
               >
                 <X className="h-4 w-4" />
               </button>

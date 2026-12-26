@@ -9,11 +9,39 @@ import { settlementSchema } from "@/lib/validations";
 import { parseAmountForCurrency } from "@/lib/amount-input";
 import { formatStoredAmount } from "@/lib/money";
 import { parseSettlementCapDetail } from "@/lib/settlement-cap";
+import type { Settlement } from "@/types/group";
 
 /**
  * Manages the settle-up modal and all settlement actions
  * (initiate, approve, reject, delete).
  */
+/**
+ * The three parts of a settlement that identify one row: who pays, who is paid, and how much in the
+ * group's currency.
+ *
+ * #486: a group with two pending settlements is ordinary, and rejecting or cancelling the wrong one
+ * either marks the wrong row rejected or deletes it outright - so the confirm has to name the row
+ * rather than say "this settlement".
+ *
+ * Each part is wrapped in U+2066 / U+2069, the control characters that `<bdi dir="ltr">` stands for in
+ * JSX, because a confirm title is a plain string. Without them `@omar` renders as `omar@` in Arabic
+ * and the currency symbol moves to the other side of the digits - the defect #497 fixed for a handle,
+ * measured in a browser for this sentence. The characters are invisible in a diff; they are the fix,
+ * not stray bytes, and removing them puts the Arabic sentence back to unreadable.
+ */
+function settlementConfirmValues(settlement: Settlement, currency: string, locale: string) {
+  const run = (value: string) => `\u2066${value}\u2069`;
+  return {
+    // The markers are inline on the handle lines rather than applied by `run`, so the #594 sweep can
+    // see the isolation in the source. Behind a helper it cannot: the template it scans reads
+    // `@${...}` with no markers beside it, and the guard would report a handle that is in fact
+    // isolated. Same bytes at runtime, visible to the reader and to the scan.
+    from: `\u2066@${settlement.from_profile.username}\u2069`,
+    to: `\u2066@${settlement.to_profile.username}\u2069`,
+    amount: run(formatStoredAmount(settlement.amount, currency, locale)),
+  };
+}
+
 export function useGroupSettlements(
   groupId: string,
   currentUser: string | null,
@@ -175,11 +203,11 @@ export function useGroupSettlements(
   );
 
   const handleRejectSettlement = useCallback(
-    async (settlementId: string) => {
+    async (settlement: Settlement) => {
       if (!currentUser) return;
 
       const confirmed = await toast.confirm(
-        tc("rejectSettlementTitle"),
+        tc("rejectSettlementTitle", settlementConfirmValues(settlement, currency, locale)),
         {
           confirmLabel: tc("reject"),
           cancelLabel: tc("cancel")
@@ -187,11 +215,11 @@ export function useGroupSettlements(
       );
       if (!confirmed) return;
 
-      setProcessingSettlementId(settlementId);
+      setProcessingSettlementId(settlement.id);
       try {
         const { error: rpcError } = await supabase.rpc(
           "respond_to_settlement",
-          { p_settlement_id: settlementId, p_action: "reject" }
+          { p_settlement_id: settlement.id, p_action: "reject" }
         );
         if (rpcError) {
           toast.error(rpcError.message);
@@ -204,15 +232,15 @@ export function useGroupSettlements(
         setProcessingSettlementId(null);
       }
     },
-    [currentUser, supabase, refetch, toast, tc]
+    [currentUser, supabase, refetch, toast, tc, currency, locale]
   );
 
   const handleDeleteSettlement = useCallback(
-    async (settlementId: string) => {
+    async (settlement: Settlement) => {
       if (!currentUser) return;
 
       const confirmed = await toast.confirm(
-        tc("cancelSettlementTitle"),
+        tc("cancelSettlementTitle", settlementConfirmValues(settlement, currency, locale)),
         {
           confirmLabel: tc("cancelRequest"),
           cancelLabel: tc("keep")
@@ -220,13 +248,13 @@ export function useGroupSettlements(
       );
       if (!confirmed) return;
 
-      setProcessingSettlementId(settlementId);
+      setProcessingSettlementId(settlement.id);
 
       try {
         // #28: the RPC deletes the row and writes the settlement_deleted log entry in one statement
         // pair, so the audit trail cannot be skipped by cancelling from the client.
         const { error: cancelError } = await supabase.rpc("cancel_settlement", {
-          _settlement_id: settlementId,
+          _settlement_id: settlement.id,
         });
 
         // #421: `cancel_settlement` raises P0253 when there is no such settlement, or when it is no
@@ -247,7 +275,7 @@ export function useGroupSettlements(
         setProcessingSettlementId(null);
       }
     },
-    [currentUser, supabase, refetch, toast, tc, ts]
+    [currentUser, supabase, refetch, toast, tc, ts, currency, locale]
   );
 
   return {

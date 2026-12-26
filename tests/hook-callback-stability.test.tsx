@@ -62,12 +62,27 @@ import { useGroupSettlements } from "@/hooks/group/use-group-settlements";
 import { useGroupSettings } from "@/hooks/group/use-group-settings";
 import { useGroupExpenses } from "@/hooks/group/use-group-expenses";
 
+/** #486: the confirm names the row, so the hook takes the settlement rather than its id. */
+const settlementRow = (id: string) => ({
+  id,
+  group_id: "g1",
+  from_user: "u1",
+  to_user: "u2",
+  amount: 25,
+  status: "pending" as const,
+  notes: null,
+  created_at: "2026-12-22T10:00:00Z",
+  created_by: "u1",
+  from_profile: { display_name: "Omar", username: "omar", avatar_url: "" },
+  to_profile: { display_name: "Sara", username: "sara", avatar_url: "" },
+});
+
 afterEach(cleanup);
 
 describe("#151 the group hooks still do their job with t and toast in the dependency lists", () => {
   it("useGroupSettlements cancels through the RPC after confirming", async () => {
     const { result } = renderHook(() => useGroupSettlements("g1", "u1", () => {}, "USD"));
-    await result.current.handleDeleteSettlement("s1");
+    await result.current.handleDeleteSettlement(settlementRow("s1"));
 
     expect(toastActions.confirm).toHaveBeenCalled();
     // #28: the cancel goes through the RPC so the audit row cannot be skipped.

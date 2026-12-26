@@ -21,8 +21,10 @@ interface PendingSettlementsProps {
   currency: string;
   processingSettlementId: string | null;
   onApprove: (id: string) => void;
-  onReject: (id: string) => void;
-  onDelete: (id: string) => void;
+  // #486: the row travels with the action, so the confirm can name what it is about to reject or
+  // delete. An id alone leaves the sentence saying "this settlement", which is the defect.
+  onReject: (settlement: Settlement) => void;
+  onDelete: (settlement: Settlement) => void;
 }
 
 // ==========================================
@@ -126,7 +128,7 @@ export function PendingSettlements({
                       {t("approve")}
                     </button>
                     <button
-                      onClick={() => onReject(s.id)}
+                      onClick={() => onReject(s)}
                       disabled={isProcessing}
                       className="inline-flex items-center gap-1 rounded-md border border-border bg-surface px-3 py-1.5 text-xs font-medium text-red-600 dark:text-red-400 shadow-sm transition-colors hover:bg-red-50 hover:text-red-700 dark:hover:bg-red-500/15 dark:hover:text-red-400 disabled:cursor-not-allowed disabled:opacity-50"
                     >
@@ -145,7 +147,7 @@ export function PendingSettlements({
                       {t("pendingLabel")}
                     </span>
                     <button
-                      onClick={() => onDelete(s.id)}
+                      onClick={() => onDelete(s)}
                       disabled={isProcessing}
                       className="p-1 text-text-tertiary transition-colors hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-50"
                       title={t("cancelRequest")}
