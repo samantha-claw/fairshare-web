@@ -25,14 +25,21 @@
 -- tables that record it, per group, in the reader.
 --
 -- WHICH DATE A SETTLEMENT REPORTS. `settlements` carries both `created_at` (raised) and `settled_at`
--- (marked completed by `respond_to_settlement`). The activity date is the effective one,
--- `COALESCE(settled_at, created_at)`: a settlement proposed ten days ago and completed yesterday counts
--- from yesterday. `max(created_at)` would put the group's last activity ten days back and drop it from a
--- seven-day window on the day the money moved - the #171 defect one level down. Worth knowing when
--- reading the expression: `settlements.settled_at` is NOT NULL DEFAULT now() (baseline), so today the
--- COALESCE never fires and a still-pending settlement reports its insert time, which is when it was
--- raised. It is written as a COALESCE because that is the rule, and because a nullable `settled_at` would
--- otherwise silently move every settlement back to its proposal date.
+-- (marked completed by `respond_to_settlement`). The activity date is the effective one, and it is read
+-- as `max(s.settled_at)` directly. That is safe because the column is `NOT NULL DEFAULT now()` in the
+-- baseline: a settlement always has one, `respond_to_settlement` sets it to `NOW()` on completion, and a
+-- pending or rejected one keeps its insert default, so it counts from when it was raised - which is the
+-- right reading, since nothing settled and no money moved. `max(created_at)` would put a group's last
+-- activity back at the proposal date and drop it from a seven-day window on the day the money moved,
+-- which is the #171 defect one level down.
+--
+-- IF `settled_at` EVER BECOMES NULLABLE, TWO THINGS MOVE TOGETHER: the lateral needs
+-- `COALESCE(s.settled_at, s.created_at)`, and this migration's index stops serving it - a plain btree on
+-- the column cannot satisfy a max over a COALESCE, because the planner will not prove the COALESCE equals
+-- the column even when the column is NOT NULL. The index would have to become an expression index on
+-- `(group_id, (COALESCE(settled_at, created_at)) DESC)`. Measured on a scratch Postgres 14: the plain
+-- index gives the O(1) Index Only Scan plus Limit, the COALESCE falls back to a scan of the group's rows,
+-- and the expression index restores the O(1) plan.
 --
 -- A REJECTED SETTLEMENT COUNTS FROM WHEN IT WAS RAISED. `respond_to_settlement` sets
 -- `settled_at = NOW()` only on the completed branch; the rejected branch writes `status` alone, leaving
@@ -48,10 +55,18 @@
 -- which reads `created_at` only when the field is absent from the payload (an older RPC shape, or this
 -- migration rolled back). Present-and-null means "never used" and is filtered out.
 --
--- WHAT IT COSTS. One index-backed max() per group per table: `idx_expenses_group_created` is
--- `(group_id, created_at DESC)`, so the expense side is a descent; `settlements_group_idx` is
--- `(group_id)`, so the settlement side reads that group's rows, which are few per group by nature.
--- `get_dashboard_data()` is STABLE, so the laterals are evaluated once per call, not per row.
+-- WHAT IT COSTS. One max() per group per table. The expense side is served by the existing
+-- `idx_expenses_group_created (group_id, created_at DESC)` - a descent to the newest row. The settlement
+-- side had only `settlements_group_idx (group_id)`, which finds the group's rows and then reads all of
+-- them to find the newest, so this migration adds `idx_settlements_group_settled (group_id, settled_at
+-- DESC)`, which turns that into an Index Only Scan plus Limit. `get_dashboard_data()` is STABLE, so the
+-- laterals are evaluated once per call, not per row.
+--
+-- HONESTLY ABOUT THAT INDEX: a real group holds a handful of settlements, so this is not a speed fix -
+-- both plans are fast at that size. It is here because the max is the only thing the index is for and
+-- the column is now read directly, so the index earns its place rather than being decoration. The
+-- measurements in the PR (a table with 500 settlements per group) are far beyond production and are
+-- there to show which shape serves which expression, not to claim a latency win.
 --
 -- WHAT IT DOES NOT CHANGE. The archive filter, the left-group rule, the currency buckets, the
 -- `recent_expenses` list and every existing key on a group row stay exactly as they were. `last_activity_at`
@@ -159,12 +174,14 @@ BEGIN
   -- moment `respond_to_settlement` marked it completed, and `created_at` is when it was raised. Taking
   -- `max(created_at)` would report a group whose settlement was proposed ten days ago and completed
   -- yesterday as last used ten days ago - dropping it off the dashboard on the day the money actually
-  -- moved, which is the same shape as the defect this migration fixes, one level down. `COALESCE` is
-  -- there so a settlement that has not been settled yet (or ever) falls back to when it was raised.
+  -- moved, which is the same shape as the defect this migration fixes, one level down. No COALESCE here:
+  -- `settlements.settled_at` is NOT NULL DEFAULT now(), so it is always present, and reading the column
+  -- directly is what lets the index below serve this max. See the header for what changes if that ever
+  -- becomes nullable.
   LEFT JOIN LATERAL (
     SELECT GREATEST(
       (SELECT max(e.created_at) FROM public.expenses e WHERE e.group_id = ug.id),
-      (SELECT max(COALESCE(s.settled_at, s.created_at)) FROM public.settlements s WHERE s.group_id = ug.id)
+      (SELECT max(s.settled_at) FROM public.settlements s WHERE s.group_id = ug.id)
     ) AS at
   ) la ON true;
 
@@ -194,3 +211,8 @@ BEGIN
   );
 END;
 $function$;
+
+-- #171: the settlement side of the lateral above. `settlements_group_idx` is `(group_id)` only, so the
+-- max reads every settlement row of the group; this makes it a descent to the newest one.
+CREATE INDEX idx_settlements_group_settled
+  ON public.settlements USING btree (group_id, settled_at DESC);

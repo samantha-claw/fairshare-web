@@ -5,6 +5,9 @@
 -- index, no grant - so there is no object to drop and no row to restore. After this runs,
 -- `get_dashboard_data()` no longer returns `last_activity_at` and orders by `created_at` again.
 --
+-- It also drops `idx_settlements_group_settled`, the index the migration added for the settlement side
+-- of the lateral. Nothing else in the migration creates an object.
+--
 -- WHAT IT COSTS. A client that shipped against the new shape keeps working: `last_activity_at` is
 -- optional in `types/dashboard.ts` and `lib/dashboard-range.ts` falls back to `created_at` when the field
 -- is absent, which is the case a rollback produces. The visible effect is the #171 defect returning - the
@@ -16,6 +19,8 @@
 -- assuming it. Checked here rather than assumed: no SQL function calls `get_dashboard_data` - the app
 -- reaches it over PostgREST, and the SQL fixtures in `supabase/tests/` call it directly, so after a
 -- rollback those fixtures fail on the missing key rather than passing against the old shape.
+
+DROP INDEX IF EXISTS public.idx_settlements_group_settled;
 
 CREATE OR REPLACE FUNCTION public.get_dashboard_data()
  RETURNS json
