@@ -13,8 +13,8 @@ import { test, expect, type Page } from "@playwright/test";
 const EMAIL = process.env.E2E_EMAIL ?? "e2e@fairshare.test";
 const PASSWORD = process.env.SEED_PASSWORD ?? "";
 
-async function signIn(page: Page) {
-  await page.goto("/en/login");
+async function signIn(page: Page, locale: "en" | "ar" = "en") {
+  await page.goto(`/${locale}/login`);
   await page.fill("#email", EMAIL);
   await page.fill("#password", PASSWORD);
   await page.click('button[type="submit"]');
@@ -23,8 +23,8 @@ async function signIn(page: Page) {
 
 const GROUP_HREF = /\/dashboard\/groups\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:[/?#]|$)/;
 
-async function openFirstGroup(page: Page) {
-  await page.goto("/en/dashboard");
+async function openFirstGroup(page: Page, locale: "en" | "ar" = "en") {
+  await page.goto(`/${locale}/dashboard`);
   await page.waitForSelector('a[href*="/dashboard/groups/"]', { timeout: 45_000 });
   const links = page.locator('a[href*="/dashboard/groups/"]');
   const count = await links.count();
@@ -41,61 +41,74 @@ async function openFirstGroup(page: Page) {
   throw new Error("no group link with an id shape on the dashboard, so there is no group page to measure");
 }
 
-test("#282 a group's six tabs fit their strip at 390px", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await signIn(page);
-  await openFirstGroup(page);
+// Both locales, because the acceptance is "labels stay visible in EN and AR" and Arabic labels are not
+// the same widths as the English ones. A wrap that fits one and not the other would pass a single-locale
+// case, which is the shape of proof this lane keeps having to replace.
+for (const locale of ["en", "ar"] as const) {
+  test(`#282 a group's six tabs fit their strip at 390px (${locale})`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await signIn(page, locale);
+    await openFirstGroup(page, locale);
 
-  const strip = page.locator('[role="tablist"]');
-  await strip.waitFor({ state: "visible", timeout: 45_000 });
+    const strip = page.locator('[role="tablist"]');
+    await strip.waitFor({ state: "visible", timeout: 45_000 });
 
-  const reading = await page.evaluate(() => {
-    const list = document.querySelector<HTMLElement>('[role="tablist"]');
-    if (list === null) return null;
-    const style = getComputedStyle(list);
-    const box = list.getBoundingClientRect();
-    const tabs = [...list.querySelectorAll<HTMLElement>('[role="tab"]')].map((tab) => {
-      const rect = tab.getBoundingClientRect();
+    const reading = await page.evaluate(() => {
+      const list = document.querySelector<HTMLElement>('[role="tablist"]');
+      if (list === null) return null;
+      const style = getComputedStyle(list);
+      const box = list.getBoundingClientRect();
+      const tabs = [...list.querySelectorAll<HTMLElement>('[role="tab"]')].map((tab) => {
+        const rect = tab.getBoundingClientRect();
+        return {
+          label: (tab.textContent ?? "").trim().slice(0, 20),
+          left: Number(rect.left.toFixed(1)),
+          right: Number(rect.right.toFixed(1)),
+          top: Number(rect.top.toFixed(1)),
+          // Inside the box means both edges are within it, not merely overlapping it.
+          inside: rect.left >= box.left - 0.5 && rect.right <= box.right + 0.5,
+        };
+      });
       return {
-        label: (tab.textContent ?? "").trim().slice(0, 20),
-        left: Number(rect.left.toFixed(1)),
-        right: Number(rect.right.toFixed(1)),
-        // Inside the box means both edges are within it, not merely overlapping it.
-        inside: rect.left >= box.left - 0.5 && rect.right <= box.right + 0.5,
+        overflowX: style.overflowX,
+        scrollWidth: list.scrollWidth,
+        clientWidth: list.clientWidth,
+        box: { left: Number(box.left.toFixed(1)), right: Number(box.right.toFixed(1)) },
+        rows: new Set(tabs.map((tab) => tab.top)).size,
+        tabs,
       };
     });
-    return {
-      overflowX: style.overflowX,
-      scrollWidth: list.scrollWidth,
-      clientWidth: list.clientWidth,
-      scrollLeft: list.scrollLeft,
-      box: { left: Number(box.left.toFixed(1)), right: Number(box.right.toFixed(1)) },
-      tabs,
-    };
+
+    expect(reading, "no tab strip on the group page").not.toBeNull();
+    // The premise: this is the six-tab strip the issue describes, in a box that scrolls rather than wraps
+    // its own content away.
+    expect(reading!.tabs.length, `the strip has ${reading!.tabs.length} tabs, not the six this case is about`).toBe(6);
+    expect(reading!.overflowX, "the strip does not scroll, so the overflow the issue describes cannot happen here").not.toBe(
+      "visible"
+    );
+
+    const outside = reading!.tabs.filter((tab) => !tab.inside);
+    console.log(
+      "group tabs",
+      JSON.stringify({
+        locale,
+        scrollWidth: reading!.scrollWidth,
+        clientWidth: reading!.clientWidth,
+        overflow: reading!.scrollWidth - reading!.clientWidth,
+        rows: reading!.rows,
+        box: reading!.box,
+        visible: reading!.tabs.length - outside.length,
+        outside: outside.map((tab) => `${tab.label} [${tab.left}, ${tab.right}]`),
+        labels: reading!.tabs.map((tab) => `${tab.label} ${(tab.right - tab.left).toFixed(0)}px`),
+      })
+    );
+
+    expect(
+      outside.map((tab) => `${tab.label} [${tab.left}, ${tab.right}]`),
+      `at 390px in ${locale} the strip's content is ${reading!.scrollWidth}px in a ${reading!.clientWidth}px box and these tabs sit outside it`
+    ).toEqual([]);
+    // Two rows is the shape LEAD ruled: a wrap that produced one row of icons would satisfy the box test
+    // and fail the acceptance, so the rows are asserted too rather than inferred from the widths.
+    expect(reading!.rows, `the strip laid out in ${reading!.rows} row(s); the ruling is two`).toBe(2);
   });
-
-  expect(reading, "no tab strip on the group page").not.toBeNull();
-  // The premise: this is the six-tab strip the issue describes, in a box that scrolls rather than wraps.
-  expect(reading!.tabs.length, `the strip has ${reading!.tabs.length} tabs, not the six this case is about`).toBe(6);
-  expect(reading!.overflowX, "the strip does not scroll, so the overflow the issue describes cannot happen here").not.toBe(
-    "visible"
-  );
-
-  const outside = reading!.tabs.filter((tab) => !tab.inside);
-  console.log(
-    "group tabs",
-    JSON.stringify({
-      scrollWidth: reading!.scrollWidth,
-      clientWidth: reading!.clientWidth,
-      overflow: reading!.scrollWidth - reading!.clientWidth,
-      box: reading!.box,
-      visible: reading!.tabs.length - outside.length,
-      outside: outside.map((tab) => `${tab.label} [${tab.left}, ${tab.right}]`),
-    })
-  );
-
-  expect(
-    outside.map((tab) => `${tab.label} [${tab.left}, ${tab.right}]`),
-    `at 390px the strip's content is ${reading!.scrollWidth}px in a ${reading!.clientWidth}px box and these tabs sit outside it, reachable only by a horizontal scroll nothing signals`
-  ).toEqual([]);
-});
+}
