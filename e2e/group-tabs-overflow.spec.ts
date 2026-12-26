@@ -123,5 +123,55 @@ for (const locale of ["en", "ar"] as const) {
     // Two rows is the shape LEAD ruled: a wrap that produced one row of icons would satisfy the box test
     // and fail the acceptance, so the rows are asserted too rather than inferred from the widths.
     expect(reading!.rows, `the strip laid out in ${reading!.rows} row(s); the ruling is two`).toBe(2);
+
+    // The fail-before, inside this run. There is no pre-fix head to point at: the red head 5e3e3f2 was
+    // cancelled by the workflow's `cancel-in-progress` when the fix was pushed, so that head never
+    // produced a verdict and its log carries no measurement at all. Removing the one class the fix added
+    // brings the defect back, and measuring it here means the case proves it can fail every time it runs
+    // rather than once, in a log nobody reads again.
+    const mutation = await page.evaluate(() => {
+      const measure = () => {
+        const list = document.querySelector<HTMLElement>('[role="tablist"]')!;
+        const box = list.getBoundingClientRect();
+        const outside = [...list.querySelectorAll<HTMLElement>('[role="tab"]')]
+          .filter((tab) => {
+            const rect = tab.getBoundingClientRect();
+            return rect.left < box.left - 0.5 || rect.right > box.right + 0.5;
+          })
+          .map((tab) => (tab.textContent ?? "").trim().slice(0, 20));
+        return { scrollWidth: list.scrollWidth, clientWidth: list.clientWidth, outside };
+      };
+      const list = document.querySelector<HTMLElement>('[role="tablist"]')!;
+      const hadWrap = list.classList.contains("flex-wrap");
+      list.classList.remove("flex-wrap");
+      // The mutation has to have taken effect, or the reading below proves nothing.
+      const applied = hadWrap && !list.classList.contains("flex-wrap");
+      const mutated = measure();
+      list.classList.add("flex-wrap");
+      const restored = list.classList.contains("flex-wrap");
+      return { applied, restored, mutated, restoredReading: measure() };
+    });
+    console.log(
+      "group tabs without the wrap",
+      JSON.stringify({
+        locale,
+        hadWrapApplied: mutation.applied,
+        withoutWrap: mutation.mutated,
+        withWrap: mutation.restoredReading,
+      })
+    );
+    expect(
+      mutation.applied,
+      "removing flex-wrap did not change the class list, so the mutated reading below proves nothing"
+    ).toBe(true);
+    expect(mutation.restored, "flex-wrap was not restored, so the page is left in the mutated state").toBe(true);
+    expect(
+      mutation.mutated.outside.length,
+      `with flex-wrap removed the strip still had no tab outside its box (scrollWidth ${mutation.mutated.scrollWidth}, clientWidth ${mutation.mutated.clientWidth}), so this case cannot detect the defect it exists for`
+    ).toBeGreaterThan(0);
+    expect(
+      mutation.restoredReading.outside,
+      `with flex-wrap restored a tab is still outside the box (scrollWidth ${mutation.restoredReading.scrollWidth}, clientWidth ${mutation.restoredReading.clientWidth})`
+    ).toEqual([]);
   });
 }
