@@ -55,16 +55,23 @@ export default function FriendsPage() {
   const [sortBy, setSortBy] = useState<SortOption>("name");
   const [sortDirection, setSortDirection] = useState<SortDirection>("asc");
 
+  // #575: one value, one meaning, the same shape as the expense filters. The box holds what the user
+  // typed; the decision to filter and the string that is matched are both this trimmed value. Before,
+  // the filter trimmed to decide and matched the raw string, so ` sam ` filtered and found nothing -
+  // and the empty state below read the raw value, so it could say "no friends" about a list that was
+  // never filtered.
+  const query = searchQuery.trim();
+
   // Filter and sort friends
   const filteredAndSortedFriends = useMemo(() => {
     let result = [...f.friends];
     
     // Filter by search
-    if (searchQuery.trim()) {
-      const query = searchQuery.toLowerCase();
+    if (query) {
+      const needle = query.toLowerCase();
       result = result.filter(friend => 
-        (friend.friend_display_name || friend.friend_username || "").toLowerCase().includes(query) ||
-        (friend.friend_username || "").toLowerCase().includes(query)
+        (friend.friend_display_name || friend.friend_username || "").toLowerCase().includes(needle) ||
+        (friend.friend_username || "").toLowerCase().includes(needle)
       );
     }
     
@@ -72,7 +79,7 @@ export default function FriendsPage() {
     // a select element. `get_my_friends` now returns friendship_updated_at, which is what "recent"
     // reads - it used to read a field the RPC never sent, so the control did nothing.)
     return sortFriends(result, sortBy, sortDirection);
-  }, [f.friends, searchQuery, sortBy, sortDirection]);
+  }, [f.friends, query, sortBy, sortDirection]);
 
   // Toggle sort direction
   const toggleSortDirection = () => {
@@ -216,7 +223,7 @@ export default function FriendsPage() {
               <div className="flex min-h-[60vh] items-center justify-center">
                 <FriendsEmptyState onFindFriends={() => router.push("/dashboard/friends/add")} />
               </div>
-            ) : searchQuery && filteredAndSortedFriends.length === 0 ? (
+            ) : query && filteredAndSortedFriends.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-12 text-center">
                 <Search className="h-12 w-12 text-text-tertiary mb-4" />
                 <p className="text-lg font-semibold text-text-primary mb-1">
