@@ -12,6 +12,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { createClient } from "@/lib/supabase/client";
 import { CURRENCIES } from "@/lib/currencies";
+import { isArchivedGroupRefusal } from "@/lib/group-archive";
 
 /** The guard's refusal code, raised by `change_group_currency` when a row lands between read and write. */
 const LOCKED_CODE = "P0254";
@@ -117,6 +118,12 @@ export function CurrencySetting({ groupId, currency, onChanged }: CurrencySettin
         if (saveError) {
             const code = (saveError as { code?: string }).code ?? "";
             const refused = code === LOCKED_CODE || (saveError.message ?? "").includes(LOCKED_CODE);
+            // #477: an archive that landed between the read and the write is its own answer. Without
+            // this branch the refusal falls to `currencyError`, which names no reason at all.
+            if (isArchivedGroupRefusal(saveError)) {
+                setError(t("archivedReadOnly"));
+                return;
+            }
             setError(refused ? t("currencyLockedRace") : t("currencyError"));
             // The refusal means a row exists that the read had not seen: re-read so the control settles
             // into the disabled state instead of inviting the same refusal again.
