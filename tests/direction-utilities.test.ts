@@ -112,6 +112,14 @@ describe("#502 no component class names a physical side", () => {
       if (entry && current && entry[1].startsWith(`${current.file}:`)) current.entries += 1;
     }
 
+    // #510 emptied the list, and an empty list has no sections to label. The precondition is what the
+    // sweep invalidated, not the check: with no entries the label assertions below have nothing to
+    // compare, so the honest statement is that there are no sections either. Any entry brings the
+    // sections back and this branch stops applying.
+    if (Object.keys(DIRECTION_ALLOWLIST).length === 0) {
+      expect(sections, "an empty allowlist has no sections").toEqual([]);
+      return;
+    }
     expect(sections.length, "one labelled section per file in the list").toBeGreaterThan(0);
     const wrong = sections
       .filter((section) => section.label !== section.entries)
