@@ -144,6 +144,14 @@ body {
 }
 
 /* ==========================================
+   🎨 MONEY VISIBILITY (#282)
+   ==========================================
+   The hiding rule is not here: it is built in `lib/money-visibility.ts` from the same attribute names
+   the inline script sets and the amounts carry, and rendered into <head> by `app/layout.tsx`. A rule
+   written here would be a second literal, and a rename that missed it would leave a selector matching
+   nothing - amounts on screen with the control still looking like it works. */
+
+/* ==========================================
    🎨 SELECTION
    ========================================== */
 ::selection {
