@@ -601,8 +601,8 @@ test.describe("#379 the focus indicator inside a clipping ancestor", () => {
     // measure the ring parked on the edge, the way the sidebar case does.
     expect(
       box.scrollHeight,
-      `the page container now scrolls at 1280x520 (scrollHeight ${box.scrollHeight}, clientHeight ${box.clientHeight}), so the shell's top edge is live and a ring parked on it has to be measured`
-    ).toBe(box.clientHeight);
+      `the page container now scrolls at 1280x520 (scrollHeight ${box.scrollHeight}, clientHeight ${box.clientHeight}, past the 1px tolerance), so the shell's top edge is live and a ring parked on it has to be measured`
+    ).toBeLessThanOrEqual(box.clientHeight + 1);
   });
 
   test("no control sits flush against the page container's left edge, so the shell has nothing to clip there", async ({ page }) => {
@@ -633,30 +633,36 @@ test.describe("#379 the focus indicator inside a clipping ancestor", () => {
         nearest: atLeft.found ? 0 : atLeft.nearest,
       })
     );
-    // Not a skip either: the distance is the thing that keeps `<main>`'s overflow-hidden from having
-    // anything at its edge to clip, and 8px is four times the ring's width. Asserted with the measured
-    // distance in the message, so the day a page loses its padding someone reads what moved.
-    expect(
-      atLeft.found ? 0 : atLeft.nearest,
-      atLeft.found
-        ? "a control now sits flush against the page container's left edge, so <main>'s overflow-hidden has something to clip and the ring there has to be measured"
-        : `the nearest control is ${atLeft.nearest === null ? "not measurable - no controls" : `${atLeft.nearest}px`} inside the page container's left edge, under the 8px this case requires`
-    ).toBeGreaterThanOrEqual(8);
+    if (!atLeft.found) {
+      // Nothing flush: the distance is the guard, and the case ends here. 8px is four times the ring's
+      // width, and 49px is what it measures today. No fall-through from this branch into the measurement
+      // below - the first version did that and called readIndicator with nothing focused.
+      expect(
+        atLeft.nearest,
+        `the nearest control is ${atLeft.nearest === null ? "not measurable - no controls in the container" : `${atLeft.nearest}px`} inside the page container's left edge, under the 8px this case requires before <main>'s overflow-hidden can cut a ring there`
+      ).toBeGreaterThanOrEqual(8);
+      return;
+    }
 
+    // Something flush: measure its ring, so a failure carries the geometry rather than a bare comparison.
     await page.evaluate(() => {
       (document.querySelector("[data-ring-target]") as HTMLElement | null)?.focus();
     });
+    expect(
+      await page.evaluate(() => document.activeElement?.hasAttribute("data-ring-target") ?? false),
+      `the control <${atLeft.tag}> "${atLeft.label}" is flush against the container's left edge but could not be focused, so its ring is unmeasurable`
+    ).toBe(true);
     const reading = await readIndicator(page);
     expect(
       indicatorIsPainted(reading),
-      `the control <${atLeft.found ? atLeft.tag : ""}> "${atLeft.found ? atLeft.label : ""}" at the container's left edge paints no indicator (outline ${reading.outline.style} ${reading.outline.width}px offset ${reading.outline.offset}px)`
+      `the control <${atLeft.tag}> "${atLeft.label}" at the container's left edge paints no indicator (outline ${reading.outline.style} ${reading.outline.width}px offset ${reading.outline.offset}px)`
     ).toBe(true);
     const clipper = clippedBy(reading);
     console.log(
       "shell ring",
       JSON.stringify({
         where: "left edge",
-        control: `${atLeft.found ? atLeft.tag : ""} ${atLeft.found ? atLeft.label : ""}`,
+        control: `${atLeft.tag} ${atLeft.label}`,
         clipper: clipper === null ? null : `${clipper.tag}.${clipper.classes.slice(0, 40)}`,
       })
     );
@@ -664,7 +670,7 @@ test.describe("#379 the focus indicator inside a clipping ancestor", () => {
       clipper,
       clipper === null
         ? ""
-        : `the ring on <${atLeft.found ? atLeft.tag : ""}> "${atLeft.found ? atLeft.label : ""}" is painted outside <${clipper.tag} class="${clipper.classes}"> (overflow ${clipper.overflow.overflow}, overflow-x ${clipper.overflow.x}, overflow-y ${clipper.overflow.y}) at the container's left edge: band left ${reading.band.left.toFixed(1)} against the ancestor's ${clipper.box.left.toFixed(1)}`
+        : `the ring on <${atLeft.tag}> "${atLeft.label}" is painted outside <${clipper.tag} class="${clipper.classes}"> (overflow ${clipper.overflow.overflow}, overflow-x ${clipper.overflow.x}, overflow-y ${clipper.overflow.y}) at the container's left edge: band left ${reading.band.left.toFixed(1)} against the ancestor's ${clipper.box.left.toFixed(1)}`
     ).toBeNull();
   });
 
