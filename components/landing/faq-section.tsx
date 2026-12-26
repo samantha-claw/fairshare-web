@@ -57,7 +57,14 @@ export function FAQSection() {
                 onClick={() => setOpenIndex(openIndex === index ? null : index)}
                 aria-expanded={openIndex === index}
                 aria-controls={`faq-panel-${index}`}
-                className="w-full flex items-center justify-between p-6 text-start"
+                // #170 review: the row lives inside an `overflow-hidden` rounded container, and the
+                // global focus outline is painted 2-4px *outside* the border box - so the container
+                // clipped every pixel of it and the row showed no indicator at all. A negative offset
+                // draws the same outline inside the button, where nothing can clip it, and the radius
+                // matches the container so the ring follows the rounded edge instead of cutting a
+                // rectangle across it. Only the offset and the radius change here; the colour and
+                // width still come from the global rule, so this row cannot drift from the rest.
+                className="w-full flex items-center justify-between p-6 text-start rounded-2xl focus-visible:-outline-offset-2"
               >
                 <span className="font-medium text-text-primary pe-4">
                   {faq.question}

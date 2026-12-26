@@ -39,14 +39,16 @@ const PAGES = [
   { path: "/ar/login", name: "login, Arabic" },
   { path: "/en/register", name: "register" },
   { path: "/en/forgot-password", name: "forgot password" },
+  { path: "/en", name: "landing" },
 ] as const;
 
-// The landing page is deliberately not in that list. Its FAQ row buttons read as having no indicator
-// on their left and top sides while the right side reads one, and the sweep could not tell an
-// artefact of how it measures from a real defect there: the left side shows a single antialiased
-// pixel at 1px and then clean surface, the top shows nothing at all, and the right shows an
-// indicator. An unclassified case inside a guard is worse than an absent one, because it is read as
-// coverage - so the page stays out until someone can say which of the two it is.
+// The landing page was left out of the first version of this file, because its FAQ rows read as
+// having no indicator on two sides and one on the third and the sweep could not say whether that was
+// its own artefact or a real defect. It was a real defect: the row sits inside an `overflow-hidden`
+// rounded container, and the global outline is painted outside the border box, so the container
+// clipped all of it. The row now draws the same outline at a negative offset, inside its own box, and
+// the page is back in the list - with the case failing on the tree before that change, which is the
+// only thing that makes adding it worth anything.
 
 /** How far outside the control's border box the strip reaches, in CSS pixels. */
 const REACH = 14;
@@ -405,12 +407,16 @@ test.describe("#379 the focus indicator is measured where it is painted", () => 
     await page.locator("#email").focus();
     const reading = await measureFocused(page);
     expect(reading, "the sweep could not read the focused control").not.toBeNull();
-    expect(reading!.violations.join("\n"), "a control with no indicator at all was not reported").toMatch(
-      /nothing painted|no side could be measured/
-    );
+    // Absence, not dimness: the removed indicator leaves every side empty, so the report must say
+    // "nothing painted" and must not claim a ratio. The first version of this line also accepted
+    // "no side could be measured", which stopped being reachable when that case became a skip - an
+    // alternative that can never match reads as two proofs and is one.
+    const reported = reading!.violations.join("\n");
+    expect(reported, "a control with no indicator at all was not reported").toContain("nothing painted");
+    expect(reported, "an absent indicator was reported as a ratio instead of as absence").not.toContain("below 3:1");
   });
 
-  test("an indicator below 3:1 is reported", async ({ page }) => {
+  test("an indicator painted at about 1.98:1 is reported as below 3:1", async ({ page }) => {
     await setTheme(page, "light");
     await page.goto("/en/login");
     await page.addStyleTag({
@@ -420,6 +426,15 @@ test.describe("#379 the focus indicator is measured where it is painted", () => 
     await page.locator("#email").focus();
     const reading = await measureFocused(page);
     expect(reading, "the sweep could not read the focused control").not.toBeNull();
-    expect(reading!.violations.join("\n"), "an indicator at 1.98:1 was not reported").toMatch(/below 3:1/);
+    // The name promises a number, so the body reads the number the measurement reported rather than
+    // only the word "below". #bbbbbb on the card's white is 1.98:1 by the WCAG formula; the assertion
+    // allows the antialiasing either side of it and still fails if the reported figure is anything
+    // else, which is what makes the name true.
+    const reported = reading!.violations.join("\n");
+    const ratio = /its \w+ indicator is ([\d.]+):1/.exec(reported);
+    expect(ratio, `no ratio was reported at all: ${reported}`).not.toBeNull();
+    const measured = Number(ratio![1]);
+    expect(measured, `the reported ratio was ${measured}, not the ~1.98:1 the outline paints`).toBeGreaterThan(1.7);
+    expect(measured).toBeLessThan(2.2);
   });
 });
