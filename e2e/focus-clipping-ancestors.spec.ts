@@ -754,6 +754,13 @@ test.describe("#379 the focus indicator inside a clipping ancestor", () => {
       await dialog.waitFor({ state: "visible", timeout: 45_000 });
       await page.locator("#expense-amount").waitFor({ state: "visible", timeout: 45_000 });
 
+      // A keyboard press before the loop, so the browser's modality is "keyboard". Chromium matches
+      // `:focus-visible` on a programmatically focused *anchor* regardless, but on a *button* it follows the
+      // last interaction - and the modal was opened with two mouse clicks, so a focused split-type button
+      // painted no outline at all and the case reported "paints no indicator" for a control that has one.
+      // The ring this case is about only exists when the browser believes a keyboard put focus there.
+      await page.keyboard.press("Tab");
+
       // Every button in the dialog that sits inside a clipping ancestor, grouped by that ancestor; the
       // row with the most of them is the split-type row.
       const row = await page.evaluate(() => {
