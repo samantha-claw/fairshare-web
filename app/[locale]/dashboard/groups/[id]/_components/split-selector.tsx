@@ -458,7 +458,7 @@ export function SplitTypeSelector({
                 <Avatar src={m.avatar_url} name={name} size="md" />
                 {splitType === "equal" && (
                   <div
-                    className={`absolute -bottom-0.5 -right-0.5 flex h-4 w-4 items-center justify-center rounded-full border-2 border-surface text-[8px] transition-all ${
+                    className={`absolute -bottom-0.5 -end-0.5 flex h-4 w-4 items-center justify-center rounded-full border-2 border-surface text-[8px] transition-all ${
                       isSelected
                         ? "bg-[#111111] text-white dark:bg-[#F0F0F0] dark:text-[#111111]"
                         : "bg-border text-transparent"
@@ -478,7 +478,7 @@ export function SplitTypeSelector({
                   <p className="text-xs text-text-tertiary">
                     {moneyText(memberAmount, currency, locale)}
                     {splitType !== "equal" && splitType !== "exact" && (
-                      <span className="ml-1">
+                      <span className="ms-1">
                         ({percentText((memberAmount / totalAmount) * 100, locale)})
                       </span>
                     )}
@@ -523,7 +523,7 @@ export function SplitTypeSelector({
                             : undefined)
                         : "0.00"
                     }
-                    className={`w-20 sm:w-24 rounded-lg border px-2 sm:px-3 py-2 text-right text-sm font-mono outline-none transition-colors focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 ${
+                    className={`w-20 sm:w-24 rounded-lg border px-2 sm:px-3 py-2 text-end text-sm font-mono outline-none transition-colors focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 ${
                       invalidRows.has(m.id)
                         ? "border-red-400 bg-surface"
                         : (allocations.get(m.id) ?? 0) > 0
@@ -566,7 +566,7 @@ export function SplitTypeSelector({
             </div>
           </div>
           <div className="h-6 w-px bg-border" />
-          <div className="space-y-0.5 text-right">
+          <div className="space-y-0.5 text-end">
             <div className="text-text-tertiary">{t("total")}</div>
             <div className="font-semibold text-text-primary">
               {moneyText(totalAmount, currency, locale)}
@@ -575,7 +575,7 @@ export function SplitTypeSelector({
           {validation.allocated < totalAmount - 0.01 && (
             <>
               <div className="h-6 w-px bg-border" />
-              <div className="space-y-0.5 text-right">
+              <div className="space-y-0.5 text-end">
                 <div className="text-text-tertiary">{t("remaining")}</div>
                 <div className="font-semibold text-text-danger">
                   {moneyText(totalAmount - validation.allocated, currency, locale)}

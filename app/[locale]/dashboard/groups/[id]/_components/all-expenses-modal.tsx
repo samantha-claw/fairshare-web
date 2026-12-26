@@ -385,7 +385,7 @@ export function AllExpensesModal({
                             return (
                               <div
                                 key={split?.id || i}
-                                className={`${i > 0 ? "-ml-1.5" : ""} rounded-full ring-2 ring-white`}
+                                className={`${i > 0 ? "-ms-1.5" : ""} rounded-full ring-2 ring-white`}
                                 title={splitName}
                               >
                                 {splitAvatar ? (
@@ -406,7 +406,7 @@ export function AllExpensesModal({
                           })}
                           {remainingCount > 0 && (
                             <div
-                              className="-ml-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-gray-200 text-[10px] font-bold text-text-secondary ring-2 ring-white"
+                              className="-ms-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-gray-200 text-[10px] font-bold text-text-secondary ring-2 ring-white"
                               title={t("moreCount", { count: remainingCount })}
                             >
                               +{remainingCount}
