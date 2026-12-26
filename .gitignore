@@ -6,6 +6,10 @@ node_modules/
 # testing
 /coverage
 
+# playwright run output: .last-run.json and traces are written by every run, and a red run rewrites
+# .last-run.json with a failed status, so this is the line that keeps them out of a reviewable diff
+/test-results/
+
 # next.js
 /.next/
 /out/
