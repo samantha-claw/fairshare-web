@@ -578,8 +578,33 @@ test.describe("#379 the focus indicator inside a clipping ancestor", () => {
     expect(box, "no page scroll container inside <main> on the dashboard").not.toBeNull();
     // The premise: the shell's own scroll box. `visible` would mean the case measures nothing.
     expect(box!.overflowY, "the page container is not a scroll box, so there is no edge to measure").not.toBe("visible");
-    // The numbers go out before any skip: the first run of these cases skipped both and the log carried
-    // the word "skipped" with no measurement behind it, which is a green job measuring nothing.
+
+    // `<main>` is visible before the page's children have mounted, so without this wait the cases measured
+    // an empty container: the top-edge assertion passed on a 712/712 box that was empty rather than padded,
+    // and the left-edge case handed a null distance to a numeric matcher. Wait for the page to hold at
+    // least one focusable control, and fail with the count when it never does.
+    const CONTROLS = 'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])';
+    const CONTROL_WAIT_MS = 15_000;
+    const countControls = () =>
+      page.evaluate(
+        (selector) => document.querySelector("main > div")?.querySelectorAll(selector).length ?? 0,
+        CONTROLS
+      );
+    await page
+      .waitForFunction(
+        (selector) => (document.querySelector("main > div")?.querySelectorAll(selector).length ?? 0) > 0,
+        CONTROLS,
+        { timeout: CONTROL_WAIT_MS }
+      )
+      .catch(() => undefined);
+    const controls = await countControls();
+    expect(
+      controls,
+      `the page container rendered no controls within ${CONTROL_WAIT_MS}ms (selector "${CONTROLS}"), so there is nothing on this page to measure`
+    ).toBeGreaterThan(0);
+
+    // The numbers go out before any skip or assertion: the first run of these cases skipped both and the
+    // log carried the word "skipped" with no measurement behind it, which is a green job measuring nothing.
     console.log(
       "shell box",
       JSON.stringify({
@@ -587,9 +612,10 @@ test.describe("#379 the focus indicator inside a clipping ancestor", () => {
         scrollHeight: box!.scrollHeight,
         clientHeight: box!.clientHeight,
         overflow: box!.scrollHeight - box!.clientHeight,
+        controls,
       })
     );
-    return box!;
+    return { ...box!, controls };
   };
 
   test("the page container does not scroll inside the shell, so its top edge has no ring to cut", async ({ page }) => {
@@ -606,7 +632,7 @@ test.describe("#379 the focus indicator inside a clipping ancestor", () => {
   });
 
   test("no control sits flush against the page container's left edge, so the shell has nothing to clip there", async ({ page }) => {
-    await openDashboard(page);
+    const box = await openDashboard(page);
 
     // The left edge is where `<main>`'s `overflow-hidden` would cut rather than the container's scroll.
     // A control only sits there when the page puts no horizontal padding around it, so when none does,
@@ -631,12 +657,19 @@ test.describe("#379 the focus indicator inside a clipping ancestor", () => {
       JSON.stringify({
         found: atLeft.found,
         nearest: atLeft.found ? 0 : atLeft.nearest,
+        controls: box.controls,
       })
     );
     if (!atLeft.found) {
       // Nothing flush: the distance is the guard, and the case ends here. 8px is four times the ring's
       // width, and 49px is what it measures today. No fall-through from this branch into the measurement
       // below - the first version did that and called readIndicator with nothing focused.
+      // A null distance means the control list was empty, which the wait in `openDashboard` exists to
+      // prevent; it gets its own message so it can never reach the numeric matcher as a matcher error.
+      expect(
+        atLeft.nearest,
+        `no distance was measurable at the page container's left edge (${box.controls} controls found), so this case measured nothing`
+      ).not.toBeNull();
       expect(
         atLeft.nearest,
         `the nearest control is ${atLeft.nearest === null ? "not measurable - no controls in the container" : `${atLeft.nearest}px`} inside the page container's left edge, under the 8px this case requires before <main>'s overflow-hidden can cut a ring there`
