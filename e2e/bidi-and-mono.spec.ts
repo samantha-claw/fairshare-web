@@ -119,6 +119,15 @@ test.describe("#664 a money input keeps font-mono in Arabic", () => {
       });
       expect(rowFamily, "the page has no stylesheet for .font-mono").toBeTruthy();
 
+      // "Add Expense" is an option inside the floating action menu, and that component renders its
+      // options only while it is open, so the toggle comes first. Both labels are matched in both
+      // languages, the same way the option's own label is below.
+      const menuToggle = page
+        .getByRole("button", { name: /toggle action menu|تبديل قائمة الإجراءات/i })
+        .first();
+      await menuToggle.waitFor({ timeout: 45_000 });
+      await menuToggle.click();
+
       const addExpense = page.getByRole("button", { name: /add expense|إضافة مصروف/i }).first();
       await addExpense.waitFor({ timeout: 45_000 });
       await addExpense.click();
