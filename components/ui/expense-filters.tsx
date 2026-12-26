@@ -39,7 +39,13 @@ export function ExpenseFilters({ expenses, currentUserId, onFilteredChange }: Ex
     return Array.from(map.entries()).map(([id, name]) => ({ id, name }));
   }, [expenses, tCommon]);
 
-  const hasActiveFilters = searchQuery || categoryFilter !== "all" || payerFilter !== "all" || sortBy !== "date";
+  // #575: one value, one meaning. The box holds what the user typed; everything that asks "is there a
+  // query" - the clear control, the padding reserved for it, the badge, the result line and the filter
+  // itself - asks about the trimmed value. A single space used to filter nothing while the badge said a
+  // filter was applied, because three of those read the raw string and the filter trimmed.
+  const query = searchQuery.trim();
+
+  const hasActiveFilters = query || categoryFilter !== "all" || payerFilter !== "all" || sortBy !== "date";
 
   const clearAll = useCallback(() => {
     setSearchQuery("");
@@ -53,8 +59,10 @@ export function ExpenseFilters({ expenses, currentUserId, onFilteredChange }: Ex
   const filteredExpenses = useMemo(() => {
     let result = [...expenses];
 
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase();
+    if (query) {
+      // The same trimmed value the badge and the controls read: ` pizza ` is a search for `pizza`,
+      // not for a string with a leading space that matches nothing.
+      const q = query.toLowerCase();
       result = result.filter((e) => e.name.toLowerCase().includes(q));
     }
 
@@ -79,7 +87,7 @@ export function ExpenseFilters({ expenses, currentUserId, onFilteredChange }: Ex
     });
 
     return result;
-  }, [expenses, searchQuery, categoryFilter, payerFilter, sortBy, sortAsc]);
+  }, [expenses, query, categoryFilter, payerFilter, sortBy, sortAsc]);
 
   useEffect(() => {
     onFilteredChange(filteredExpenses);
@@ -101,10 +109,10 @@ export function ExpenseFilters({ expenses, currentUserId, onFilteredChange }: Ex
             // under the clear button, and a static 32px would indent an empty field for a control that
             // is not there. The control is 14px wide inset 12px, so 32px leaves it 6px of daylight.
             className={`w-full rounded-xl border border-border bg-surface ps-9 ${
-              searchQuery ? "pe-8" : "pe-3"
+              query ? "pe-8" : "pe-3"
             } py-2.5 text-sm text-text-primary placeholder:text-text-tertiary focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500`}
           />
-          {searchQuery && (
+          {query && (
             <button
               type="button"
               aria-label={t("clearSearch")}
@@ -209,7 +217,7 @@ export function ExpenseFilters({ expenses, currentUserId, onFilteredChange }: Ex
       </AnimatePresence>
 
       {/* Result Count */}
-      {(searchQuery || categoryFilter !== "all" || payerFilter !== "all") && (
+      {(query || categoryFilter !== "all" || payerFilter !== "all") && (
         <motion.p
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
