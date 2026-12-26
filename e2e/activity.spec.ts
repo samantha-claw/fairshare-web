@@ -63,7 +63,133 @@ async function waitForFeedOutcome(page: Page) {
   }
 }
 
-test("a real session renders the feed, with the collapsed settlement and a day boundary", async ({ page }) => {
+// ==========================================
+// ⚙️ THE DAY-HEADER CHECK
+// ==========================================
+//
+// #666: this spec used to assert that the page contained the literal `TODAY` and `YESTERDAY`. That
+// made the wall clock part of the assertion, and it failed when the seed ran before UTC midnight and
+// the page rendered after it: every seeded row was stamped on 25 December, the page's "today" had
+// rolled to the 26th, and the spec called a correctly grouped page broken. The clamp that was added
+// to the seed to work around it could not bind at the failing instant - `greatest(date_trunc('day',
+// now()), now() - interval '5 hours')` at 23:59:50Z returns the plain offset - so it has been removed
+// along with the guard test that modelled it.
+//
+// What is left is the property that was always the point: every row sits under the header for its own
+// timestamp. The check below reads each header and the relative times of the rows beneath it, and
+// requires the header to be a day the row's own printed age allows. It never asks what day it is, so
+// it passes on the shape that used to fail and still fails when a row is filed under the wrong day.
+
+// #680-CHECK-BEGIN
+/** A day header and the relative times of the rows beneath it, as the page prints them. */
+interface DayBlock {
+  header: string;
+  ages: string[];
+}
+
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+
+/** The page's own day key for an instant, in the reader's zone. */
+export function dayKeyOf(instant: Date, timeZone: string): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(instant);
+}
+
+/**
+ * The day keys a row's timestamp could fall in, given only the precision the page prints.
+ *
+ * `2h ago` means the row is between two and three hours old, so it covers two instants an hour apart
+ * and, if it straddles a day boundary, two days. Both are allowed - the page never claimed more
+ * precision than that, and narrowing it here would be inventing one.
+ */
+export function ageDayKeys(age: string, now: number, timeZone: string): string[] | null {
+  const text = age.trim().toLowerCase();
+  let low: number;
+  let high: number;
+  if (text === "just now") {
+    low = now - 60_000;
+    high = now;
+  } else {
+    const span = /^(\d+)([mhd]) ago$/.exec(text);
+    if (!span) return null;
+    const unit = span[2] === "m" ? 60_000 : span[2] === "h" ? 3_600_000 : 86_400_000;
+    const count = Number(span[1]);
+    low = now - (count + 1) * unit;
+    high = now - count * unit;
+  }
+  return [...new Set([dayKeyOf(new Date(low), timeZone), dayKeyOf(new Date(high), timeZone)])];
+}
+
+/** The day key a header names: `Today`, `Yesterday`, or the date the page printed itself. */
+export function headerDayKey(header: string, now: number, timeZone: string): string | null {
+  const text = header.trim().toLowerCase();
+  if (text === "today") return dayKeyOf(new Date(now), timeZone);
+  if (text === "yesterday") return dayKeyOf(new Date(now - 86_400_000), timeZone);
+  const dated = /^(\d{1,2})\s+([a-z]{3})[a-z]*\.?\s+(\d{4})$/.exec(text);
+  if (!dated) return null;
+  const month = MONTHS.indexOf(dated[2]);
+  if (month < 0) return null;
+  return `${dated[3]}-${String(month + 1).padStart(2, "0")}-${String(Number(dated[1])).padStart(2, "0")}`;
+}
+
+/** Every row that sits under a header its own timestamp does not allow. Empty means the page agrees with itself. */
+export function misgroupedRows(blocks: DayBlock[], now: number, timeZone: string): string[] {
+  const problems: string[] = [];
+  for (const block of blocks) {
+    const headerKey = headerDayKey(block.header, now, timeZone);
+    if (!headerKey) {
+      problems.push(`the header ${JSON.stringify(block.header)} is not a day this check can read`);
+      continue;
+    }
+    if (block.ages.length === 0) {
+      problems.push(`the header ${JSON.stringify(block.header)} has no rows under it`);
+    }
+    for (const age of block.ages) {
+      const keys = ageDayKeys(age, now, timeZone);
+      if (!keys) {
+        problems.push(
+          `a row under ${JSON.stringify(block.header)} prints ${JSON.stringify(age)}, which is not an age this check can read`
+        );
+      } else if (!keys.includes(headerKey)) {
+        problems.push(
+          `a row under ${JSON.stringify(block.header)} (${headerKey}) prints ${JSON.stringify(age)}, which places it on ${keys.join(" or ")}`
+        );
+      }
+    }
+  }
+  return problems;
+}
+// #680-CHECK-END
+
+/** The page's day headers, each with the relative times of the rows beneath it. */
+async function dayBlocks(page: Page): Promise<DayBlock[]> {
+  return page.evaluate(() => {
+    const first = document.querySelector("h2");
+    const container = first?.parentElement?.parentElement;
+    if (!container) return [];
+    const blocks: { header: string; ages: string[] }[] = [];
+    let current: { header: string; ages: string[] } | null = null;
+    for (const child of Array.from(container.children)) {
+      const heading = child.querySelector("h2");
+      if (heading) {
+        current = { header: (heading.textContent ?? "").trim(), ages: [] };
+        blocks.push(current);
+      }
+      if (!current) continue;
+      const body = (child.textContent ?? "").split(heading?.textContent ?? "\u0000").join(" ");
+      for (const match of body.matchAll(/\b(just now|\d+[mhd] ago)\b/gi)) current.ages.push(match[0]);
+    }
+    return blocks;
+  });
+}
+
+test("a real session renders the feed, with the collapsed settlement and headers that match their rows", async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await signIn(page);
 
@@ -72,12 +198,27 @@ test("a real session renders the feed, with the collapsed settlement and a day b
   expect(text).toContain("Activity");
   // the collapsed settlement carries its step and its time, not a bare age
   expect(text).toMatch(/approved · \d+h ago/);
-  // two day headers, so the boundary between today and yesterday is rendered
-  expect(text).toContain("TODAY");
-  expect(text).toContain("YESTERDAY");
   // the seeded expense name is there and the page did not fall back to the empty state
   expect(text).toContain("Reimbursementforantidisestablishmentarianism");
   expect(text).not.toContain("No activity yet");
+
+  // The fixture spans three days, so the page has to draw a header for more than one of them. Which
+  // labels those are depends on the clock the run happens at, and nothing below cares.
+  const blocks = await dayBlocks(page);
+  expect(blocks.length, "the feed drew a header for more than one day").toBeGreaterThan(1);
+
+  const now = await page.evaluate(() => Date.now());
+  const timeZone = await page.evaluate(() => {
+    try {
+      return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+    } catch {
+      return "UTC";
+    }
+  });
+  expect(
+    misgroupedRows(blocks, now, timeZone),
+    `every row sits under the header for its own day, in ${timeZone}`
+  ).toEqual([]);
 });
 
 test("a 45-character unbroken title does not push the page wide", async ({ page }) => {
