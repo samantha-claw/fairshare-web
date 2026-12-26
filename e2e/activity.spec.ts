@@ -187,44 +187,52 @@ interface FeedSnapshot {
 }
 
 /**
+ * Reads the feed's day headers and the ages under them out of the DOM.
+ *
+ * Self-contained on purpose. It is serialised with `toString()` and run inside the page twice - once
+ * on the real feed and once on the fixture in the case below - so the case and the page exercise the
+ * same reader rather than two versions of it. It was the untested part of this file until a CI run
+ * showed what `textContent` does to a row: an amount and an age arriving as "123,4005h ago", and a
+ * name and an age arriving as "Maadijust now" with no word boundary for the pattern to hold on to.
+ * `innerText` keeps the line breaks a reader sees.
+ */
+function readFeedBlocks(): DayBlock[] {
+  const first = document.querySelector("h2");
+  const container = first?.parentElement?.parentElement;
+  if (!container) return [];
+
+  const blocks: DayBlock[] = [];
+  let current: DayBlock | null = null;
+  for (const child of Array.from(container.children)) {
+    const heading = child.querySelector("h2");
+    if (heading) {
+      current = { header: ((heading as HTMLElement).innerText || heading.textContent || "").trim(), ages: [] };
+      blocks.push(current);
+    }
+    if (!current) continue;
+    const rendered = (child as HTMLElement).innerText || child.textContent || "";
+    const headingText = heading ? ((heading as HTMLElement).innerText || heading.textContent || "").trim() : "";
+    const body = headingText ? rendered.split(headingText).join(" ") : rendered;
+    for (const match of body.matchAll(/\b(just now|\d+[mhd] ago)\b/gi)) current.ages.push(match[0]);
+  }
+  return blocks;
+}
+
+/** The reader as a source string, so the page and the fixture below run the same code. */
+const READ_FEED = `(${readFeedBlocks.toString()})()`;
+
+/**
  * One `page.evaluate`, so the headers, the ages, the clock and the zone all come from the same moment
  * in the same context. Sampling the clock in a second round trip would let the two disagree - and a
  * check that spans two clocks can be wrong in a way neither of them shows.
  */
 async function feedSnapshot(page: Page): Promise<FeedSnapshot> {
-  return page.evaluate(() => {
+  return page.evaluate(`(() => {
     let timeZone = "UTC";
-    try {
-      timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
-    } catch {
-      // keep UTC
-    }
-    const now = Date.now();
-
-    const first = document.querySelector("h2");
-    const container = first?.parentElement?.parentElement;
-    if (!container) return { blocks: [], now, timeZone };
-
-    const blocks: { header: string; ages: string[] }[] = [];
-    let current: { header: string; ages: string[] } | null = null;
-    for (const child of Array.from(container.children)) {
-      const heading = child.querySelector("h2");
-      if (heading) {
-        current = { header: (heading.textContent ?? "").trim(), ages: [] };
-        blocks.push(current);
-      }
-      if (!current) continue;
-      // `innerText`, not `textContent`: textContent concatenates adjacent elements with nothing
-      // between them, so an amount and the age beside it arrive as "123,4005h ago" - the regex then
-      // reads a 4005-hour age - and a name and its age arrive as "Maadijust now", where the word
-      // boundary the pattern needs is gone. innerText keeps the line breaks the reader sees.
-      const rendered = (child as HTMLElement).innerText || child.textContent || "";
-      const headingText = heading ? ((heading as HTMLElement).innerText || heading.textContent || "").trim() : "";
-      const body = headingText ? rendered.split(headingText).join(" ") : rendered;
-      for (const match of body.matchAll(/\b(just now|\d+[mhd] ago)\b/gi)) current.ages.push(match[0]);
-    }
-    return { blocks, now, timeZone };
-  });
+    try { timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"; } catch (e) {}
+    const blocks = ${READ_FEED};
+    return { blocks, now: Date.now(), timeZone };
+  })()`) as Promise<FeedSnapshot>;
 }
 
 test("a real session renders the feed, with the collapsed settlement and headers that match their rows", async ({
@@ -263,6 +271,21 @@ test("yesterday is the previous local day across a DST change", () => {
   expect(headerDayKey("Yesterday", now, "Europe/London"), "yesterday is the 29th").toBe("2026-03-29");
   // And the check agrees: a row an hour old is on the 29th, under the header that says Yesterday.
   expect(misgroupedRows([{ header: "Yesterday", ages: ["1h ago"] }], now, "Europe/London")).toEqual([]);
+});
+
+// No server, no database, no build: a static page with the exact adjacency that broke the reader in
+// CI, where the amount sits inline against the age and the name sits inline against "just now". With
+// `textContent` this returns ["4005h ago"] and nothing for the second row; with `innerText` it returns
+// what the reader is supposed to see.
+test("the reader takes each row's own age out of the DOM, adjacency and all", async ({ page }) => {
+  await page.setContent(`<!doctype html><html><body>
+    <div>
+      <div><h2>Today</h2><div>Expense added<span>¥123,400</span><div>5h ago</div></div></div>
+      <div><div>Member joined<span>Flat 3 · Maadi</span><div>just now</div></div></div>
+    </div>
+  </body></html>`);
+  const blocks = (await page.evaluate(READ_FEED)) as DayBlock[];
+  expect(blocks).toEqual([{ header: "Today", ages: ["5h ago", "just now"] }]);
 });
 
 test("a 45-character unbroken title does not push the page wide", async ({ page }) => {
