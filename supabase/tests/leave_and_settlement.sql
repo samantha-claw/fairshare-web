@@ -316,8 +316,10 @@ BEGIN
   v_r := pg_temp.call_as('authenticated', v_u2, format('SELECT public.create_settlement(%L, %L, -5)', v_g1, v_u1));
   PERFORM pg_temp.check(v_r LIKE '22023|%greater than zero%', 'a negative amount is refused (' || v_r || ')');
 
+  -- The rule is the currency's own exponent now, not a literal two, so the sentence names the exponent
+  -- and the currency. EGP's exponent is 2, which is what this case has always meant.
   v_r := pg_temp.call_as('authenticated', v_u2, format('SELECT public.create_settlement(%L, %L, 10.005)', v_g1, v_u1));
-  PERFORM pg_temp.check(v_r LIKE '22023|%two decimals%', 'three decimals are refused (' || v_r || ')');
+  PERFORM pg_temp.check(v_r LIKE '22023|%more than 2 decimals in EGP%', 'three decimals are refused (' || v_r || ')');
 
   v_r := pg_temp.call_as('authenticated', v_u2, format('SELECT public.create_settlement(%L, %L, 10)', v_g1, v_u2));
   PERFORM pg_temp.check(v_r LIKE '22023|%yourself%', 'settling to yourself is refused (' || v_r || ')');
