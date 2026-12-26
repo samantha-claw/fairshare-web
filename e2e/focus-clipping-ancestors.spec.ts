@@ -71,6 +71,10 @@ interface IndicatorReading {
  * with no indicator, which is the outcome this file exists to catch.
  */
 function indicatorIsPainted(reading: IndicatorReading): boolean {
+  // The inset-shadow branch is kept for one live surface: #712's FAQ row, which paints its ring with
+  // `focus-visible:ring-2 ring-inset`, a box-shadow. The menu rule that motivated this file no longer
+  // uses one - it is an outline at a negative offset - so if the FAQ row ever moves to an outline, this
+  // branch is dead code and should go with it rather than outlive its only user.
   if (reading.insetShadow) return true;
   // Width, not width plus offset: an outline drawn at a negative offset is painted inside the box and
   // is still an indicator. Judging it by the band alone would call a visible ring "no indicator", which
@@ -237,5 +241,82 @@ test.describe("#379 the focus indicator inside a clipping ancestor", () => {
     // And it reaches nothing outside the box, which is what makes the geometry-only question wrong.
     expect(reading.band.left, "an inset outline reported paint outside the box on the left").toBeCloseTo(reading.box.left, 1);
     expect(reading.band.right, "an inset outline reported paint outside the box on the right").toBeCloseTo(reading.box.right, 1);
+  });
+
+  // The next candidate from the inventory: the Radix dropdown on the groups page. It renders through a
+  // portal, so the ancestor chain is not what the component tree suggests - which is why this measures
+  // the live page rather than trusting the source. Two outcomes, both worth having: if an option takes
+  // focus the clip check applies and runs; if the listbox keeps focus and options are only highlighted,
+  // the ring question does not arise for them and the case records that instead of inventing a defect.
+  test("a select option either takes focus, in which case its ring must not be clipped, or it does not", async ({
+    page,
+  }) => {
+    await signIn(page);
+    await page.goto("/en/dashboard/groups");
+    const trigger = page.locator('[role="combobox"]').first();
+    await trigger.waitFor({ state: "visible", timeout: 45_000 });
+    await trigger.focus();
+    await page.keyboard.press("Enter");
+    const option = page.locator('[role="option"]').first();
+    await expect(option, "the dropdown did not open").toBeVisible({ timeout: 15_000 });
+    await page.keyboard.press("ArrowDown");
+
+    const model = await page.evaluate(() => {
+      const active = document.activeElement;
+      const first = document.querySelector('[role="option"]');
+      // The ACTIVE option's style, not the first one's: the first option is not focused, so its outline
+      // is `none` and logging it described a control nobody had focused. That mistake made this line
+      // read "the option paints no outline" when the focused option was painting the global one.
+      const style = active === null ? null : getComputedStyle(active);
+      const chain: string[] = [];
+      for (let node = first?.parentElement ?? null; node !== null; node = node.parentElement) {
+        const computed = getComputedStyle(node);
+        if (computed.overflow !== "visible" || computed.overflowX !== "visible" || computed.overflowY !== "visible") {
+          chain.push(`${node.tagName.toLowerCase()}[overflow ${computed.overflow}/${computed.overflowX}/${computed.overflowY}]`);
+        }
+      }
+      return {
+        activeRole: active?.getAttribute("role") ?? null,
+        activeTag: active?.tagName.toLowerCase() ?? null,
+        // The role, not identity with the first option: ArrowDown moves focus to the *next* option, so
+        // the first version compared the active element against an option that was never the focused
+        // one and concluded that nothing held focus.
+        optionIsActive: active?.getAttribute("role") === "option",
+        optionOutline: style === null ? null : `${style.outlineStyle} ${style.outlineWidth} offset ${style.outlineOffset}`,
+        clippers: chain,
+      };
+    });
+
+    // Printed as well as annotated: the annotation only survives in the HTML report, and this job keeps
+    // artifacts on failure only, so a passing run would carry the finding nowhere. The log line is what
+    // makes the measurement readable from CI.
+    // eslint-disable-next-line no-console
+    console.log("select focus model", JSON.stringify(model));
+    test.info().annotations.push({ type: "select focus model", description: JSON.stringify(model) });
+
+    if (!model.optionIsActive) {
+      // Nothing to clip: the options are highlighted, not focused, so no ring is painted on them. But a
+      // `return` here reported the case as passed, which is a green tick for a measurement that never
+      // ran - so this skips with the reason instead. The focus model is already in the log line above,
+      // and the assertion below still catches the different defect of nothing holding focus at all.
+      expect(
+        model.activeRole,
+        `neither an option nor the listbox holds focus (active: ${model.activeTag}[${model.activeRole}]), which is a different defect`
+      ).toContain("listbox");
+      test.skip(true, "no option took focus, so there is no ring to measure; the focus model is logged above");
+    }
+
+    const reading = await readIndicator(page);
+    expect(
+      indicatorIsPainted(reading),
+      `an option takes focus but paints no indicator at all (outline ${reading.outline.style} ${reading.outline.width}px offset ${reading.outline.offset}px)`
+    ).toBe(true);
+    const clipper = clippedBy(reading);
+    expect(
+      clipper,
+      clipper === null
+        ? ""
+        : `the ring on the select option is painted outside <${clipper.tag} class="${clipper.classes}"> (overflow ${clipper.overflow.overflow}, overflow-x ${clipper.overflow.x}, overflow-y ${clipper.overflow.y})`
+    ).toBeNull();
   });
 });
