@@ -562,34 +562,36 @@ test.describe("#379 the focus indicator inside a clipping ancestor", () => {
     await signIn(page);
     await page.goto("/en/dashboard");
     // The shell renders after the profile resolves, so the first evaluation after the navigation found no
-    // `<main>` at all and the case failed on its own selection. Wait for it, and take the scroll container
-    // as `<main>`'s direct child rather than the first div anywhere inside it - the header comes first.
+    // `<main>` at all. Wait for it, and take the scroll container as `<main>`'s direct child rather than
+    // the first div anywhere inside it - the header comes first.
     await page.locator("main").first().waitFor({ state: "visible", timeout: 45_000 });
-    const box = await page.evaluate(() => {
-      const scroller = document.querySelector("main > div") ?? null;
-      if (scroller === null) return null;
-      const style = getComputedStyle(scroller);
-      return {
-        overflowY: style.overflowY,
-        scrollHeight: scroller.scrollHeight,
-        clientHeight: scroller.clientHeight,
-      };
-    });
-    expect(box, "no page scroll container inside <main> on the dashboard").not.toBeNull();
-    // The premise: the shell's own scroll box. `visible` would mean the case measures nothing.
-    expect(box!.overflowY, "the page container is not a scroll box, so there is no edge to measure").not.toBe("visible");
 
-    // `<main>` is visible before the page's children have mounted, so without this wait the cases measured
-    // an empty container: the top-edge assertion passed on a 712/712 box that was empty rather than padded,
-    // and the left-edge case handed a null distance to a numeric matcher. Wait for the page to hold at
-    // least one focusable control, and fail with the count when it never does.
+    const readBox = () =>
+      page.evaluate(() => {
+        const scroller = document.querySelector("main > div") ?? null;
+        if (scroller === null) return null;
+        const style = getComputedStyle(scroller);
+        return {
+          overflowY: style.overflowY,
+          scrollHeight: scroller.scrollHeight,
+          clientHeight: scroller.clientHeight,
+        };
+      });
+
+    // The pre-wait reading, kept only for the record: it is what the container looked like before anything
+    // was guaranteed to be on the page, and the 712/921 pair in this PR's history is two of these rather
+    // than page-height variance. It is NOT what the assertion uses.
+    const preWait = await readBox();
+    expect(preWait, "no page scroll container inside <main> on the dashboard").not.toBeNull();
+    expect(preWait!.overflowY, "the page container is not a scroll box, so there is no edge to measure").not.toBe(
+      "visible"
+    );
+
+    // `<main>` is visible before the page's children have mounted. Wait for at least one focusable control
+    // and fail with the count when it never arrives - a null must never reach a numeric matcher, and an
+    // empty container must never be the thing a passing assertion is measured on.
     const CONTROLS = 'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])';
     const CONTROL_WAIT_MS = 15_000;
-    const countControls = () =>
-      page.evaluate(
-        (selector) => document.querySelector("main > div")?.querySelectorAll(selector).length ?? 0,
-        CONTROLS
-      );
     await page
       .waitForFunction(
         (selector) => (document.querySelector("main > div")?.querySelectorAll(selector).length ?? 0) > 0,
@@ -597,25 +599,28 @@ test.describe("#379 the focus indicator inside a clipping ancestor", () => {
         { timeout: CONTROL_WAIT_MS }
       )
       .catch(() => undefined);
-    const controls = await countControls();
+    const controls = await page.evaluate(
+      (selector) => document.querySelector("main > div")?.querySelectorAll(selector).length ?? 0,
+      CONTROLS
+    );
     expect(
       controls,
       `the page container rendered no controls within ${CONTROL_WAIT_MS}ms (selector "${CONTROLS}"), so there is nothing on this page to measure`
     ).toBeGreaterThan(0);
 
-    // The numbers go out before any skip or assertion: the first run of these cases skipped both and the
-    // log carried the word "skipped" with no measurement behind it, which is a green job measuring nothing.
+    // The post-wait reading, and the one every assertion uses. Reading the geometry before the wait was the
+    // third version of this case's guard problem: the guard moved, and what it measured did not.
+    const box = await readBox();
+    expect(box, "the page scroll container disappeared between the wait and the reading").not.toBeNull();
     console.log(
       "shell box",
       JSON.stringify({
-        overflowY: box!.overflowY,
-        scrollHeight: box!.scrollHeight,
-        clientHeight: box!.clientHeight,
-        overflow: box!.scrollHeight - box!.clientHeight,
+        preWait: { ...preWait!, overflow: preWait!.scrollHeight - preWait!.clientHeight },
+        postWait: { ...box!, overflow: box!.scrollHeight - box!.clientHeight },
         controls,
       })
     );
-    return { ...box!, controls };
+    return { ...box!, controls, preWait: preWait! };
   };
 
   test("the page container does not scroll inside the shell, so its top edge has no ring to cut", async ({ page }) => {
