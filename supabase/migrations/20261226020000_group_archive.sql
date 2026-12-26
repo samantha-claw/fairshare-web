@@ -6,7 +6,14 @@
 -- service-role delete outside the product. #512 proved that in SQL. The user's ruling: archive it.
 --
 -- WHAT ARCHIVE IS. `archived_at`/`archived_by` on the group - a timestamp, not a boolean and not an
--- enum, matching `group_members.left_at`, so it says when and who and stays reversible. An archived
+-- enum, matching `group_members.left_at`, so it says when and who. **ARCHIVING IS ONE-WAY FROM THE
+-- CLIENT: no un-archive RPC shipped, and this migration adds none.** A group is archived when it holds
+-- a settlement that was approved or rejected - the case that could never be deleted. The route back is
+-- an operator statement, not a feature: `UPDATE public.groups SET archived_at = NULL, archived_by =
+-- NULL WHERE id = <group>` - see `docs/runbooks/group-archive-reversal.md`, which records what that
+-- costs and what to write down. An earlier version of this header said the column "stays reversible",
+-- which was true of the column and false of the product; a later reader would have looked for a button
+-- that does not exist. An archived
 -- group is READ-ONLY: every money, membership, invite and metadata writer refuses with P0256, and the
 -- RPCs assert it in their own bodies while a BEFORE INSERT/UPDATE trigger on `expenses` and
 -- `settlements` backstops them. Nothing is deleted and no row is rewritten: the settlement history, the
