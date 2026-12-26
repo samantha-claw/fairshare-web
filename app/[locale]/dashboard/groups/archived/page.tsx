@@ -36,6 +36,15 @@ export default function ArchivedGroupsPage() {
   const locale = useLocale();
   const { loading, failed, groups } = useArchivedGroups();
 
+  // #477: when the group was archived, in the page's own locale - a date is data, so `Intl` formats it
+  // and the catalogue does not carry it. A value that will not parse returns null and the card falls
+  // back to the undated line rather than printing "Invalid Date".
+  const archivedDate = (iso: string): string | null => {
+    const date = new Date(iso);
+    if (Number.isNaN(date.getTime())) return null;
+    return new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(date);
+  };
+
   return (
     <div className="mx-auto w-full max-w-3xl px-4 py-6">
       <Link
@@ -67,33 +76,41 @@ export default function ArchivedGroupsPage() {
         </div>
       ) : (
         <ul className="space-y-2">
-          {groups.map((group) => (
-            <li key={group.groupId}>
-              <Link
-                href={`/dashboard/groups/${group.groupId}`}
-                className="flex items-center justify-between gap-3 rounded-xl border border-border bg-surface p-4 hover:border-text-tertiary"
-              >
-                <span className="min-w-0">
-                  {/* #660: a group name is user-entered, so it is isolated in a <bdi> rather than left
-                      to the paragraph's direction. */}
-                  <bdi className="block truncate text-sm font-semibold text-text-primary">
-                    {group.name}
-                  </bdi>
-                  <span className="mt-0.5 block text-xs text-text-secondary">{t("readOnly")}</span>
-                </span>
-                {/* #477: an archived group can hold money in more than one currency, and those buckets
-                    are never added together - the overview keeps them side by side (#112, #615), so
-                    this list does the same rather than showing a single figure that is not a sum. */}
-                <span className="flex shrink-0 flex-col items-end gap-0.5 text-sm font-medium text-text-primary">
-                  {group.balances.map((balance) => (
-                    <span key={balance.currency} className="tabular-nums">
-                      {formatStoredAmount(balance.netBalance, balance.currency, locale)}
+          {groups.map((group) => {
+            const since = group.archivedAt ? archivedDate(group.archivedAt) : null;
+            return (
+              <li key={group.groupId}>
+                <Link
+                  href={`/dashboard/groups/${group.groupId}`}
+                  className="flex items-center justify-between gap-3 rounded-xl border border-border bg-surface p-4 hover:border-text-tertiary"
+                >
+                  <span className="min-w-0">
+                    {/* #660: a group name is user-entered, so it is isolated in a <bdi> rather than left
+                        to the paragraph's direction. */}
+                    <bdi className="block truncate text-sm font-semibold text-text-primary">
+                      {group.name}
+                    </bdi>
+                    {/* #477: the date the group was archived, when the read carries one. "Read-only"
+                        on its own is a state with no history, and for a group archived months ago the
+                        date is the only thing that says when. */}
+                    <span className="mt-0.5 block text-xs text-text-secondary">
+                      {since ? t("readOnlySince", { date: since }) : t("readOnly")}
                     </span>
-                  ))}
-                </span>
-              </Link>
-            </li>
-          ))}
+                  </span>
+                  {/* #477: an archived group can hold money in more than one currency, and those buckets
+                      are never added together - the overview keeps them side by side (#112, #615), so
+                      this list does the same rather than showing a single figure that is not a sum. */}
+                  <span className="flex shrink-0 flex-col items-end gap-0.5 text-sm font-medium text-text-primary">
+                    {group.balances.map((balance) => (
+                      <span key={balance.currency} className="tabular-nums">
+                        {formatStoredAmount(balance.netBalance, balance.currency, locale)}
+                      </span>
+                    ))}
+                  </span>
+                </Link>
+              </li>
+            );
+          })}
         </ul>
       )}
     </div>

@@ -98,13 +98,14 @@ export function SettingsModal({
   // screen still describes the selection. A refusal names one attempt - "you already own this group"
   // is about the person who was picked when it was raised - so changing the pick clears it rather than
   // leaving a sentence beside a control it is no longer about.
-  // #477: archiving is permanent - the merged SQL ships no un-archive - so the control is a two-step
-  // and the second step says so. A single press used to freeze any group the owner could open, not
-  // only one holding settled money.
-  const [confirmingArchive, setConfirmingArchive] = useState(false);
   const [transferTargetId, setTransferTargetId] = useState("");
   const [confirmingTransfer, setConfirmingTransfer] = useState(false);
   const [transferErrorCleared, setTransferErrorCleared] = useState(false);
+
+  // #477: archiving cannot be undone - there is no un-archive RPC - so the control asks for the
+  // group's name before it will act, the same way the delete control above does.
+  const [confirmingArchive, setConfirmingArchive] = useState(false);
+  const [archiveConfirmText, setArchiveConfirmText] = useState("");
 
   // The RPC refuses CANNOT_TRANSFER_TO_SELF, and the picker cannot offer the owner in the first place.
   // Both are kept: the refusal still has its sentence and its test for a list that arrives stale, and
@@ -420,40 +421,55 @@ export function SettingsModal({
               )}
             </Button>
             {/* #477: archiving is the route out of a group that holds settled money, so it sits under
-                the delete control rather than in a menu of its own. No name to type: nothing is
-                destroyed - the history stays readable and the group stays viewable - and the delete
-                confirm above already covers the destructive case. */}
+                the delete control rather than in a menu of its own. It cannot be undone, so it is
+                behind the same confirm the delete control uses: the warning says what stays and what
+                is lost, and the button stays disabled until the group's name is typed. A person
+                cannot reach the irreversible state without having read that it is irreversible. */}
             {confirmingArchive ? (
-              <div className="mt-2 rounded-xl border border-border bg-surface-2/60 p-3">
-                <p className="text-xs text-text-secondary">{t("archiveConfirm")}</p>
-                <div className="mt-3 flex gap-2">
-                  <Button
-                    variant="secondary"
-                    onClick={() => {
-                      setConfirmingArchive(false);
-                      onArchiveGroup();
-                    }}
-                    disabled={archiving}
-                    loading={archiving}
-                    className="flex-1"
-                  >
-                    {archiving ? (
-                      <span className="inline-flex items-center gap-2">
-                        <Spinner className="h-4 w-4" /> {t("archiving")}
-                      </span>
-                    ) : (
-                      t("archiveConfirmAction")
-                    )}
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    onClick={() => setConfirmingArchive(false)}
-                    disabled={archiving}
-                    className="flex-1"
-                  >
-                    {t("archiveCancel")}
-                  </Button>
-                </div>
+              <div className="mt-2 rounded-xl border border-negative/40 bg-negative/5 p-3">
+                <p className="mb-3 text-xs text-text-secondary">{t("archiveWarning")}</p>
+                <label
+                  htmlFor="group-archive-confirm"
+                  className="mb-2 block text-xs font-medium text-text-secondary"
+                >
+                  {/* #475: the name is interpolated into a sentence, so it is isolated with
+                      U+2068 (FSI) / U+2069 (PDI) rather than `<bdi>`, for the reason the delete
+                      label above gives. */}
+                  {t("typeToConfirm", { name: `\u2068${group.name}\u2069` })}
+                </label>
+                <input
+                  id="group-archive-confirm"
+                  type="text"
+                  value={archiveConfirmText}
+                  onChange={(e) => setArchiveConfirmText(e.target.value)}
+                  placeholder={`\u2068${group.name}\u2069`}
+                  className="mb-3 w-full rounded-lg border border-border bg-surface p-2.5 text-sm text-text-primary placeholder:text-text-tertiary focus:border-negative focus:outline-none focus:ring-1 focus:ring-negative"
+                />
+                <Button
+                  variant="danger"
+                  onClick={onArchiveGroup}
+                  disabled={archiving || archiveConfirmText !== group.name}
+                  loading={archiving}
+                  className="w-full"
+                >
+                  {archiving ? (
+                    <span className="inline-flex items-center gap-2">
+                      <Spinner className="h-4 w-4" /> {t("archiving")}
+                    </span>
+                  ) : (
+                    t("archiveGroup")
+                  )}
+                </Button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConfirmingArchive(false);
+                    setArchiveConfirmText("");
+                  }}
+                  className="mt-2 w-full text-xs font-medium text-text-secondary hover:text-text-primary"
+                >
+                  {tCommon("cancel")}
+                </button>
               </div>
             ) : (
               <Button

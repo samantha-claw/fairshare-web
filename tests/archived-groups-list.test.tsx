@@ -20,7 +20,7 @@ const ME = "11111111-2222-3333-4444-555555555555";
 
 const h = vi.hoisted(() => ({
   rpc: vi.fn(),
-  groupRows: { data: [] as { id: string; name: string }[], error: null as unknown },
+  groupRows: { data: [] as { id: string; name: string; archived_at: string | null }[], error: null as unknown },
   getUser: vi.fn(),
   replace: vi.fn(),
 }));
@@ -79,7 +79,7 @@ describe("#477 the archived groups hook", () => {
       data: [row(), row({ currency: null, net_balance: 99 })],
       error: null,
     });
-    h.groupRows = { data: [{ id: "g1", name: "Trip" }], error: null };
+    h.groupRows = { data: [{ id: "g1", name: "Trip", archived_at: null }], error: null };
 
     const result = await read();
 
@@ -94,7 +94,7 @@ describe("#477 the archived groups hook", () => {
 
   it("still lists a group whose only money has no currency, with no money line", async () => {
     h.rpc.mockResolvedValue({ data: [row({ currency: null, net_balance: 12 })], error: null });
-    h.groupRows = { data: [{ id: "g1", name: "Trip" }], error: null };
+    h.groupRows = { data: [{ id: "g1", name: "Trip", archived_at: null }], error: null };
 
     const result = await read();
 
@@ -115,6 +115,18 @@ describe("#477 the archived groups hook", () => {
     expect(result.current.groups).toEqual([]);
   });
 
+  it("carries the archive date the card prints, read with the name", async () => {
+    h.rpc.mockResolvedValue({ data: [row()], error: null });
+    h.groupRows = {
+      data: [{ id: "g1", name: "Trip", archived_at: "2026-12-20T10:00:00Z" }],
+      error: null,
+    };
+
+    const result = await read();
+
+    expect(result.current.groups[0].archivedAt).toBe("2026-12-20T10:00:00Z");
+  });
+
   it("sorts by name rather than trusting the order the function returned", async () => {
     h.rpc.mockResolvedValue({
       data: [
@@ -125,8 +137,8 @@ describe("#477 the archived groups hook", () => {
     });
     h.groupRows = {
       data: [
-        { id: "gz", name: "Zulu" },
-        { id: "ga", name: "Alpha" },
+        { id: "gz", name: "Zulu", archived_at: null },
+        { id: "ga", name: "Alpha", archived_at: null },
       ],
       error: null,
     };
@@ -144,7 +156,7 @@ describe("#477 the archived groups hook", () => {
       ],
       error: null,
     });
-    h.groupRows = { data: [{ id: "g1", name: "Trip" }], error: null };
+    h.groupRows = { data: [{ id: "g1", name: "Trip", archived_at: null }], error: null };
 
     const result = await read();
 
