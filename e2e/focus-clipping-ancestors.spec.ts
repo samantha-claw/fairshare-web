@@ -71,8 +71,15 @@ interface IndicatorReading {
  * with no indicator, which is the outcome this file exists to catch.
  */
 function indicatorIsPainted(reading: IndicatorReading): boolean {
+  // The inset-shadow branch is kept for one live surface: #712's FAQ row, which paints its ring with
+  // `focus-visible:ring-2 ring-inset`, a box-shadow. The menu rule that motivated this file no longer
+  // uses one - it is an outline at a negative offset - so if the FAQ row ever moves to an outline, this
+  // branch is dead code and should go with it rather than outlive its only user.
   if (reading.insetShadow) return true;
-  return reading.outline.style !== "none" && reading.outline.width + reading.outline.offset > 0;
+  // Width, not width plus offset: an outline drawn at a negative offset is painted inside the box and
+  // is still an indicator. Judging it by the band alone would call a visible ring "no indicator", which
+  // is how this read after the menu rule moved to `outline-offset: -2px`.
+  return reading.outline.style !== "none" && reading.outline.width > 0;
 }
 
 /**
@@ -88,7 +95,9 @@ async function readIndicator(page: Page): Promise<IndicatorReading> {
     const rect = element.getBoundingClientRect();
     const width = parseFloat(style.outlineWidth) || 0;
     const offset = parseFloat(style.outlineOffset) || 0;
-    const outside = style.outlineStyle === "none" ? 0 : width + offset;
+    // A negative offset draws the outline inside the border box, so it adds nothing to the band. The
+    // band is what the paint reaches beyond the box, never less than zero.
+    const outside = style.outlineStyle === "none" ? 0 : Math.max(0, width + offset);
     const inset = style.boxShadow !== "none" && style.boxShadow.includes("inset");
 
     const clippers: Clipping[] = [];
@@ -204,6 +213,34 @@ test.describe("#379 the focus indicator inside a clipping ancestor", () => {
       `outline ${reading.outline.style} ${reading.outline.width}px offset ${reading.outline.offset}px`,
       "the old composed-string check would have called this control painted"
     ).not.toBe("outline none 0px offset 0px");
+  });
+
+  // The two halves together pin both failure directions, and they are the reason the guard is split into
+  // "is it painted" and "where does it reach". A guard about painting has to ask about painting, not
+  // about geometry.
+  test("an inset outline is painted even though it reaches nothing outside the box", async ({ page }) => {
+    await signIn(page);
+    await openFirstGroup(page);
+    await page.getByRole("button", { name: "Export" }).first().focus();
+    await page.keyboard.press("Enter");
+    await expect(page.locator('[role="menuitem"]').first(), "the export menu did not open").toBeVisible({
+      timeout: 15_000,
+    });
+    await page.keyboard.press("Tab");
+    // The real shape the fix uses, forced on rather than inherited, so this stays true if the rule moves.
+    await page.addStyleTag({
+      content:
+        '[role="menuitem"]:focus-visible { outline: 2px solid var(--focus-ring) !important; outline-offset: -2px !important; box-shadow: none !important; }',
+    });
+
+    const reading = await readIndicator(page);
+    expect(
+      indicatorIsPainted(reading),
+      `an inset outline (${reading.outline.style} ${reading.outline.width}px offset ${reading.outline.offset}px) was reported as not painted`
+    ).toBe(true);
+    // And it reaches nothing outside the box, which is what makes the geometry-only question wrong.
+    expect(reading.band.left, "an inset outline reported paint outside the box on the left").toBeCloseTo(reading.box.left, 1);
+    expect(reading.band.right, "an inset outline reported paint outside the box on the right").toBeCloseTo(reading.box.right, 1);
   });
 
   // The next candidate from the inventory: the Radix dropdown on the groups page. It renders through a
