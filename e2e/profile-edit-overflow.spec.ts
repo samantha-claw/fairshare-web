@@ -85,6 +85,13 @@ test.describe("#526 the edit profile page does not scroll sideways", () => {
         await page.locator("form").first().waitFor({ timeout: 45_000 });
 
         const measured = await layout(page);
+        // Printed on every run, passing or not: a green tick says the page fits, and these say how
+        // much room was left, which is what tells the next reader whether a change closed the gap.
+        console.log(
+          `#526 ${locale} at ${width}px: document ${measured.documentWidth} / viewport ${measured.viewport} ` +
+            `(slack ${measured.viewport - measured.documentWidth}px), sidebar ${JSON.stringify(measured.sidebar)}, ` +
+            `sticking out: ${measured.stickingOut.join(" | ") || "nothing unclipped"}`
+        );
         const where = `${locale} at ${width}px: the document is ${measured.documentWidth} wide against a ${measured.viewport} viewport`;
         expect(measured.documentWidth, `${where}; sticking out: ${measured.stickingOut.join(" | ") || "nothing unclipped"}`).toBeLessThanOrEqual(measured.viewport + 1);
 
@@ -97,6 +104,35 @@ test.describe("#526 the edit profile page does not scroll sideways", () => {
         expect(
           measured.sidebar!.right,
           `${locale} at ${width}px pushed the sidebar's end to ${measured.sidebar!.right}, past the ${measured.viewport} viewport`
+        ).toBeLessThanOrEqual(measured.viewport + 1);
+      }
+    });
+
+    test(`the document still fits with long unbroken content in the fields (${locale})`, async ({ page }) => {
+      await signIn(page, locale);
+      const token = "x".repeat(120);
+      await page.setViewportSize({ width: 1280, height: HEIGHT });
+      await page.goto(`/${locale}/dashboard/profile/edit`);
+      await page.locator("form").first().waitFor({ timeout: 45_000 });
+
+      // Type, never save: this is a measurement of the layout, not a change to the account.
+      for (const field of ["display_name", "full_name", "bio"]) {
+        const input = page.locator(`#${field}`);
+        if (await input.count()) await input.fill(token);
+      }
+      const username = page.locator("#username");
+      if (await username.count()) await username.fill("y".repeat(30));
+
+      for (const width of WIDTHS) {
+        await page.setViewportSize({ width, height: HEIGHT });
+        const measured = await layout(page);
+        console.log(
+          `#526 long content, ${locale} at ${width}px: document ${measured.documentWidth} / viewport ${measured.viewport} ` +
+            `(slack ${measured.viewport - measured.documentWidth}px), sticking out: ${measured.stickingOut.join(" | ") || "nothing unclipped"}`
+        );
+        expect(
+          measured.documentWidth,
+          `${locale} at ${width}px with long unbroken content: the document is ${measured.documentWidth} wide against a ${measured.viewport} viewport; sticking out: ${measured.stickingOut.join(" | ") || "nothing unclipped"}`
         ).toBeLessThanOrEqual(measured.viewport + 1);
       }
     });
