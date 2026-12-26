@@ -3,7 +3,7 @@
 import { usePathname } from "@/i18n/navigation";
 import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
-import { LayoutDashboard, Users, FolderOpen, Settings, LogOut, Sun, Moon, User, Bell, Activity } from "lucide-react";
+import { LayoutDashboard, Users, FolderOpen, Archive, Settings, LogOut, Sun, Moon, User, Bell, Activity } from "lucide-react";
 import { useTheme } from "@/providers/theme-provider";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 
@@ -17,6 +17,10 @@ interface SidebarProps {
 const NAV_ITEMS = [
   { label: "Dashboard", translationKey: "sidebar.dashboard", href: "/dashboard", icon: LayoutDashboard },
   { label: "Groups", translationKey: "sidebar.groups", href: "/dashboard/groups", icon: FolderOpen },
+  // #477: the archive is a destination of its own, next to the groups it holds. Without it the page
+  // was reachable only by typing the URL, which is the dead end the issue exists to end - the groups
+  // list links there too, but a reader who is not on that screen has no route.
+  { label: "Archived", translationKey: "sidebar.archived", href: "/dashboard/groups/archived", icon: Archive },
   { label: "Friends", translationKey: "sidebar.friends", href: "/dashboard/friends", icon: Users },
   // #662: activity is its own destination, after Friends - the room's instruction, and the profile
   // page stopped rendering an embedded feed in #663 for the same reason.
@@ -36,6 +40,11 @@ export function Sidebar({ displayName, onSignOut, isMobile = false }: SidebarPro
   const pathname = usePathname();
   const { isDark, toggle } = useTheme();
   const t = useTranslations();
+
+  // The one destination the current path belongs to: the longest of the entries it matches.
+  const activeHref = NAV_ITEMS.filter((item) => isActive(pathname, item.href)).sort(
+    (a, b) => b.href.length - a.href.length
+  )[0]?.href;
 
   return (
     <aside
@@ -59,11 +68,15 @@ export function Sidebar({ displayName, onSignOut, isMobile = false }: SidebarPro
         {/* ── Nav ── */}
         <nav className="space-y-0.5">
           {NAV_ITEMS.map(({ translationKey, href, icon: Icon }) => {
-            const active = isActive(pathname, href);
+            // #477: the archive lives under /dashboard/groups, so a plain `startsWith` lights the
+            // Groups entry on the archive page as well. The longest matching destination wins, which
+            // is the one the reader is actually on.
+            const active = href === activeHref;
             return (
               <Link
                 key={href}
                 href={href}
+                aria-current={active ? "page" : undefined}
                 className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors ${
                   active
                     ? "bg-sidebar-hover text-sidebar-active"
