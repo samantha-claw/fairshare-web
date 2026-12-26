@@ -178,8 +178,14 @@ export function SettingsModal({
 
   return (
     <Modal isOpen={isOpen} onClose={handleClose} title={t("modalTitle")}>
+      {/* #477: this modal's content is taller than any viewport it opens in - the Danger Zone sat at
+          y1195-1470 with the panel capped at 648px and nothing scrolling, so the archive control could
+          not be reached at 720 or at 844. The column caps below the shell's `max-h-[90vh]` and the body
+          below is the only thing that scrolls, so the header and the close button stay where they are
+          while the reader scrolls to the bottom. Same shape as `expense-modal`. */}
+      <div className="flex max-h-[85dvh] flex-col sm:max-h-[80dvh]">
       {/* ── Header ── */}
-      <div className="border-b border-border px-6 pb-4 pt-6">
+      <div className="shrink-0 border-b border-border px-6 pb-4 pt-6">
         <div className="flex items-center justify-between">
           <h3 className="text-lg font-bold text-text-primary">{t("modalTitle")}</h3>
           <button
@@ -204,7 +210,7 @@ export function SettingsModal({
       </div>
 
       {/* ── Body ── */}
-      <div className="px-6 py-6">
+      <div className="flex-1 overflow-y-auto overscroll-contain custom-scrollbar px-6 py-6">
         {/* Group Info */}
         <div className="mb-6 rounded-lg border border-border bg-surface-2 p-4">
           <p className="text-sm text-text-secondary">{tGroups("groupNameLabel")}</p>
@@ -584,10 +590,11 @@ export function SettingsModal({
       </div>
 
       {/* ── Footer ── */}
-      <div className="border-t border-border bg-surface-2 px-6 py-3">
+      <div className="shrink-0 border-t border-border bg-surface-2 px-6 py-3">
         <Button variant="ghost" size="md" onClick={handleClose} className="w-full">
           {tCommon("close")}
         </Button>
+      </div>
       </div>
     </Modal>
   );
