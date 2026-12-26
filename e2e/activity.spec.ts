@@ -70,8 +70,9 @@ test("a real session renders the feed, with the collapsed settlement and a day b
   await waitForFeedOutcome(page);
   const text = await page.evaluate(() => document.body.innerText);
   expect(text).toContain("Activity");
-  // the collapsed settlement carries its step and its time, not a bare age
-  expect(text).toMatch(/approved · \d+h ago/);
+  // The collapsed settlement carries its step and its time, not a bare age. Its row is clamped to the
+  // start of the day, so in the first two hours after midnight its age is minutes rather than hours.
+  expect(text).toMatch(/approved · (\d+h ago|just now)/);
   // two day headers, so the boundary between today and yesterday is rendered
   expect(text).toContain("TODAY");
   expect(text).toContain("YESTERDAY");
