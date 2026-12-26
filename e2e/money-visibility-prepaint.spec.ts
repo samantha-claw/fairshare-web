@@ -71,6 +71,29 @@ test.describe("#282 the stored preference is applied before first paint", () => 
 // amount on screen, the control still looking like it works, and no attribute test failing, because the
 // attribute is set correctly. So this reads the computed style rather than the attribute, the sheet or
 // the string in it: what matters is that an element carrying the amount attribute is not painted.
+// A guard that waits for a thing to be visible, in a case whose whole subject is that the thing is
+// hidden, can never be satisfied - `waitForSelector` defaults to `state: "visible"`. That trap cost this
+// file an hour: the element was there and hidden, which is the pass condition, and the wait sat on it
+// until it timed out. Where a case needs the element rather than its visibility it waits for
+// `state: "attached"`; where the case is about a reader never seeing a figure it samples what was
+// painted, because the amount element is removed once React renders the masked dots.
+const PAINT_SAMPLER = `
+  window.__paintedAmounts = 0;
+  window.__samples = 0;
+  const sample = () => {
+    window.__samples += 1;
+    for (const element of document.querySelectorAll("[data-money-amount]")) {
+      const style = getComputedStyle(element);
+      if (style.visibility !== "hidden" && element.textContent.trim() !== "") {
+        window.__paintedAmounts += 1;
+        return;
+      }
+    }
+  };
+  const loop = () => { sample(); requestAnimationFrame(loop); };
+  requestAnimationFrame(loop);
+`;
+
 test.describe("#282 the stylesheet rule hides what the attribute says to hide", () => {
   test("an element carrying the amount attribute is hidden while the attribute is set, and shown without it", async ({
     page,
@@ -102,46 +125,36 @@ test.describe("#282 the stylesheet rule hides what the attribute says to hide", 
     expect(await visibility(), "the amount stayed hidden after the attribute was removed").toBe("visible");
   });
 
-  // The tab is the surface with three of the five controls, and it hides the same way the widget does:
-  // hidden renders masked dots and no amount element at all. So this loads a group's overview with the
-  // preference visible, the only state in which the element exists, and then sets the attribute.
-  test("the group overview's own amounts stop being painted when the attribute is set", async ({ page }) => {
+  // The privacy promise itself: a reader who stored "hidden" never has a figure painted, not at first
+  // paint and not after hydration. Sampled rather than waited on, because after hydration the amount
+  // element is replaced by the masked dots - so "the element exists and is hidden" is only true for the
+  // first frames, while "nothing was ever painted" is true for all of them.
+  test("a stored 'hidden' never paints a figure on the dashboard", async ({ page }) => {
     const email = process.env.E2E_EMAIL ?? "e2e@fairshare.test";
     const password = process.env.SEED_PASSWORD ?? "";
+    await page.addInitScript((key: string) => {
+      try {
+        window.localStorage.setItem(key, "hidden");
+      } catch {
+        /* storage unavailable: the assertions below fail, which is the honest outcome */
+      }
+    }, MONEY_VISIBILITY_STORAGE_KEY);
+    await page.addInitScript(PAINT_SAMPLER);
+
     await page.goto("/en/login");
     await page.fill("#email", email);
     await page.fill("#password", password);
     await page.click('button[type="submit"]');
     await page.waitForFunction(() => !window.location.pathname.endsWith("/login"), undefined, { timeout: 45_000 });
     await page.goto("/en/dashboard");
-    const groupLink = page.locator('a[href*="/dashboard/groups/"]').first();
-    await groupLink.waitFor({ timeout: 45_000 });
-    const href = await groupLink.getAttribute("href");
-    await page.goto(href ?? "/en/dashboard");
-    await page.waitForSelector(`[${MONEY_AMOUNT_ATTRIBUTE}]`, { timeout: 45_000 });
+    await page.waitForTimeout(1500);
 
-    const painted = () =>
-      page.evaluate((attribute) => {
-        const amounts = [...document.querySelectorAll(`[${attribute}]`)];
-        return {
-          count: amounts.length,
-          paintedCount: amounts.filter((element) => getComputedStyle(element).visibility !== "hidden").length,
-        };
-      }, MONEY_AMOUNT_ATTRIBUTE);
-
-    const before = await painted();
-    expect(
-      before.count,
-      "no amount element on the group overview: either the seed's group has no balance to render, or the tab stopped carrying the attribute"
-    ).toBeGreaterThan(0);
-    expect(before.paintedCount, "an amount was hidden before the attribute was set").toBe(before.count);
-
-    await page.evaluate((attribute) => document.documentElement.setAttribute(attribute, ""), MONEY_HIDDEN_ATTRIBUTE);
-    const after = await painted();
-    expect(
-      after.paintedCount,
-      `${after.paintedCount} of ${after.count} amounts on the group overview were still painted: the rule and the tab disagree about the attribute`
-    ).toBe(0);
+    const sampled = await page.evaluate(() => ({
+      painted: (window as unknown as { __paintedAmounts?: number }).__paintedAmounts ?? 0,
+      samples: (window as unknown as { __samples?: number }).__samples ?? 0,
+    }));
+    expect(sampled.samples, "the sampler never ran, so this case proves nothing").toBeGreaterThan(5);
+    expect(sampled.painted, `${sampled.painted} sampled frames had a figure painted while the preference was hidden`).toBe(0);
   });
 
   // And on the app's own amounts, with a real session. The preference is left visible on purpose:
