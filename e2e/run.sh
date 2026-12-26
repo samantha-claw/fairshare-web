@@ -37,4 +37,15 @@ for _ in $(seq 1 90); do
   sleep 1
 done
 
-npx playwright test
+# #682: the output goes to a file as well as the log, the real status comes from the pipeline
+# itself, and the failing test's own location is re-emitted as an annotation so it lands on the run
+# page instead of only in the log. `tee` keeps the live log readable; `${PIPESTATUS[0]}` is read on
+# the very next line, before anything else can run, because that array is overwritten by every
+# command. Nothing here can change the exit status in either direction: a pass still exits 0.
+PLAYWRIGHT_LOG="${RUNNER_TEMP:-/tmp}/playwright-output.log"
+set +e
+npx playwright test 2>&1 | tee "$PLAYWRIGHT_LOG"
+STATUS="${PIPESTATUS[0]}"
+set -e
+node scripts/e2e-annotate.mjs "$PLAYWRIGHT_LOG" "$STATUS" || true
+exit "$STATUS"

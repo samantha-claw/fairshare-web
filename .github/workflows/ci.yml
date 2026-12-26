@@ -223,3 +223,15 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - name: Seed, serve and drive the login form
         run: ./e2e/run.sh
+      # #682: a red E2E run used to leave only "exit code 1" behind - the traces and screenshots
+      # Playwright had already written died with the runner. Failure only, and silent when there is
+      # nothing to take: a passing run should not cost storage. Seven days is long enough to read
+      # this failure while the PR is being fixed, and short enough not to archive it.
+      - name: Keep what the failure produced
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-test-results
+          path: test-results/
+          retention-days: 7
+          if-no-files-found: ignore
