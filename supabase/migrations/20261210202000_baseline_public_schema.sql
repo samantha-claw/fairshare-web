@@ -9,11 +9,11 @@
 -- (10 tables, 59 indexes, 34 policies, 46 functions, 18 triggers, 6 enums). The companion
 -- rollback in supabase/rollback/ drops everything this file creates.
 
--- On search_path, read this before filing an audit against a function below: most of the
--- SECURITY DEFINER functions in this file carry no `SET search_path`, and that is not the defect it
--- looks like. The pin is applied later, by `20261211200000_pin_search_path_secdef.sql`, which walks
--- pg_proc and ALTERs every definer function in `public` that is unpinned or pinned to 'public' alone
--- - 16 and 19 of them respectively when this comment was written - to
+-- On search_path, read this before filing an audit against a function below: 35 of the 44 SECURITY
+-- DEFINER functions in this file are not safely pinned as written - sixteen carry no `SET search_path`
+-- at all and nineteen are pinned to 'public' alone - and that is not the defect it looks like. The pin
+-- is applied later, by `20261211200000_pin_search_path_secdef.sql`, which walks pg_proc and ALTERs
+-- every definer function in `public` that is unpinned or pinned to 'public' alone to
 -- `SET search_path TO 'public', pg_temp`, and then raises if any function is left in either state.
 -- What covers functions that a later migration adds is the post-chain inventory in
 -- `supabase/tests/search_path_pin.sql`, which the Migrations job runs against the final catalogue.
