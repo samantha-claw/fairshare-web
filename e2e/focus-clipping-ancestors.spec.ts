@@ -578,6 +578,17 @@ test.describe("#379 the focus indicator inside a clipping ancestor", () => {
     expect(box, "no page scroll container inside <main> on the dashboard").not.toBeNull();
     // The premise: the shell's own scroll box. `visible` would mean the case measures nothing.
     expect(box!.overflowY, "the page container is not a scroll box, so there is no edge to measure").not.toBe("visible");
+    // The numbers go out before any skip: the first run of these cases skipped both and the log carried
+    // the word "skipped" with no measurement behind it, which is a green job measuring nothing.
+    console.log(
+      "shell box",
+      JSON.stringify({
+        overflowY: box!.overflowY,
+        scrollHeight: box!.scrollHeight,
+        clientHeight: box!.clientHeight,
+        overflow: box!.scrollHeight - box!.clientHeight,
+      })
+    );
     return box!;
   };
 
@@ -662,6 +673,13 @@ test.describe("#379 the focus indicator inside a clipping ancestor", () => {
       flush.setAttribute("data-ring-target", "");
       return { found: true as const, label: (flush.textContent ?? "").trim().slice(0, 40), tag: flush.tagName.toLowerCase() };
     });
+    console.log(
+      "shell left edge",
+      JSON.stringify({
+        found: atLeft.found,
+        nearest: atLeft.found ? 0 : atLeft.nearest,
+      })
+    );
     test.skip(
       !atLeft.found,
       `no control sits flush against the page container's left edge on this page (the nearest is ${atLeft.found ? "" : atLeft.nearest === null ? "none - no controls" : `${atLeft.nearest}px`} inside it), so the horizontal clip is not measurable here`
