@@ -66,19 +66,21 @@ VALUES ((SELECT v FROM t_ids WHERE k='u1'), 'la_user_one', 'User One'),
        ((SELECT v FROM t_ids WHERE k='u2'), 'la_user_two', 'User Two')
 ON CONFLICT (id) DO UPDATE SET display_name = EXCLUDED.display_name;
 
--- Three of the four groups are a year old. Only their activity is recent, which is the whole point:
--- under the old filter every one of them was invisible in the default range.
+-- Four of the five groups are a year old. Only their activity is recent, which is the whole point: under
+-- the old filter every one of them was invisible in the default range. Their creation dates are a day
+-- apart rather than identical, because section 4 asserts the list order and identical timestamps would
+-- leave that order undetermined.
 INSERT INTO public.groups (id, name, owner_id, currency, created_at)
 VALUES ((SELECT v FROM t_ids WHERE k='g_busy'), 'Busy since forever', (SELECT v FROM t_ids WHERE k='u1'), 'USD',
         now() - interval '400 days'),
        ((SELECT v FROM t_ids WHERE k='g_spent'), 'Spent two days ago', (SELECT v FROM t_ids WHERE k='u1'), 'USD',
-        now() - interval '400 days'),
+        now() - interval '401 days'),
        ((SELECT v FROM t_ids WHERE k='g_settled'), 'Settled three days ago', (SELECT v FROM t_ids WHERE k='u1'), 'USD',
-        now() - interval '400 days'),
+        now() - interval '402 days'),
        ((SELECT v FROM t_ids WHERE k='g_empty'), 'Created yesterday, unused', (SELECT v FROM t_ids WHERE k='u1'), 'USD',
         now() - interval '1 day'),
        ((SELECT v FROM t_ids WHERE k='g_settle2'), 'Settled five days ago', (SELECT v FROM t_ids WHERE k='u1'), 'USD',
-        now() - interval '400 days')
+        now() - interval '403 days')
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO public.group_members (group_id, user_id, role)
@@ -287,7 +289,7 @@ BEGIN
     'while the group with a two-day-old expense does appear there, so the cap is not hiding everything');
 END $$;
 
--- 4. the list reads most recently active first -----------------------------------------------------
+-- 4. the list still reads newest group first ------------------------------------------------------
 DO $$
 DECLARE
   v_uid uuid := (SELECT v FROM t_ids WHERE k='u1');
@@ -298,19 +300,20 @@ BEGIN
   SELECT array_agg((value ->> 'group_id')::uuid) INTO v_order
   FROM jsonb_array_elements(v_r -> 'groups') AS g(value);
 
-  -- Activity order: an hour ago, then the unused group by its creation date (yesterday), then two days
-  -- ago, then the settlement that took effect sixty hours ago, then the one from three days ago. The
-  -- unused group is placed by `created_at` here and only here - the ordering keeps it somewhere stable,
-  -- the value stays NULL.
+  -- Creation order, and deliberately not activity order: #171 changes which groups the range lists, not
+  -- the order they are listed in, and sorting by `last_activity_at` would reorder the list the profile
+  -- page and the dashboard's fallback currency read - a different change that nothing here covers. So
+  -- the newest group comes first (created yesterday) and the four year-old ones follow by their own
+  -- creation dates, one day apart. If someone later sorts by activity, this assertion is what fails.
   PERFORM pg_temp.check(
     v_order = ARRAY[
-      (SELECT v FROM t_ids WHERE k='g_busy'),
       (SELECT v FROM t_ids WHERE k='g_empty'),
+      (SELECT v FROM t_ids WHERE k='g_busy'),
       (SELECT v FROM t_ids WHERE k='g_spent'),
-      (SELECT v FROM t_ids WHERE k='g_settle2'),
-      (SELECT v FROM t_ids WHERE k='g_settled')
+      (SELECT v FROM t_ids WHERE k='g_settled'),
+      (SELECT v FROM t_ids WHERE k='g_settle2')
     ],
-    'groups come back most recently active first, with an unused group sorted by its creation date');
+    'groups come back newest-created first, which is the order #171 deliberately leaves alone');
 END $$;
 
 ROLLBACK;

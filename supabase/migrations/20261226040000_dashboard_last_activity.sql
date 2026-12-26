@@ -5,9 +5,15 @@
 -- dropped off the dashboard under the default range, and a group created yesterday with nothing in it
 -- appeared. LEAD's ruling on #3 (seq 2527) settled the reading - the range means activity in the window.
 --
--- The change is one lateral, one key and one ORDER BY in `get_dashboard_data()`, and nothing else in the
--- function changes. The lateral itself reads the settlement's effective date rather than the row's
--- creation - see the note beside it - so it is four statements' worth of intent in three places. This is a full restatement of the body from `20261226020000_group_archive.sql`, the
+-- The change is one lateral and one key in `get_dashboard_data()`, and nothing else in the function
+-- changes. The lateral itself reads the settlement's effective date rather than the row's creation - see
+-- the note beside it.
+--
+-- THE SORT IS DELIBERATELY UNTOUCHED: it is still `ORDER BY ug.created_at DESC`. Sorting the list by
+-- `last_activity_at` was in the first draft of this migration and it is a different change - it reorders
+-- the group list the profile page and the dashboard's fallback currency read, which nothing in #171
+-- asked for and no test covers. #171 is about which groups the range selector lists, not the order they
+-- are listed in, and mixing the two would have made a scope question out of a defect fix. This is a full restatement of the body from `20261226020000_group_archive.sql`, the
 -- last migration to define the function, because CREATE OR REPLACE takes a whole body and a partial copy
 -- would silently revert the migrations between it and now.
 --
@@ -38,10 +44,9 @@
 --
 -- WHY `last_activity_at` IS NULL AND NOT COALESCEd. A group with no expense and no settlement has no
 -- activity; falling back to `created_at` in the field's own value would put a brand-new empty group
--- under "Last 7 days", which is the second consequence #171 names. The fallback lives where it belongs:
--- in the ordering, so an empty group still sorts somewhere stable, and in the client, which falls back
--- to `created_at` only when the field is absent from the payload (an older RPC shape, or this migration
--- rolled back). Present-and-null means "never used" and is filtered out.
+-- under "Last 7 days", which is the second consequence #171 names. The fallback lives in the client,
+-- which reads `created_at` only when the field is absent from the payload (an older RPC shape, or this
+-- migration rolled back). Present-and-null means "never used" and is filtered out.
 --
 -- WHAT IT COSTS. One index-backed max() per group per table: `idx_expenses_group_created` is
 -- `(group_id, created_at DESC)`, so the expense side is a descent; `settlements_group_idx` is
@@ -126,10 +131,10 @@ BEGIN
     -- this week is listed under "Last 7 days" even if it was created a year ago. It is deliberately not
     -- COALESCEd to `created_at` here: a group that was never used has no activity, and reporting its
     -- creation date under this name would list it under any window wide enough to hold its age - the
-    -- other half of the defect this closes. The fallback to `created_at` belongs to the ordering below
-    -- and to a client reading a payload that predates this field.
+    -- other half of the defect this closes. The fallback to `created_at` lives in the client, for a
+    -- payload that predates this field - not in this value.
     'last_activity_at', la.at
-  ) ORDER BY COALESCE(la.at, ug.created_at) DESC), '[]'::json)
+  ) ORDER BY ug.created_at DESC), '[]'::json)
   INTO v_groups
   FROM user_groups ug
   LEFT JOIN LATERAL (
