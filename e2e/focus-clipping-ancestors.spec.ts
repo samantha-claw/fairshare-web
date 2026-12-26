@@ -205,4 +205,67 @@ test.describe("#379 the focus indicator inside a clipping ancestor", () => {
       "the old composed-string check would have called this control painted"
     ).not.toBe("outline none 0px offset 0px");
   });
+
+  // The next candidate from the inventory: the Radix dropdown on the groups page. It renders through a
+  // portal, so the ancestor chain is not what the component tree suggests - which is why this measures
+  // the live page rather than trusting the source. Two outcomes, both worth having: if an option takes
+  // focus the clip check applies and runs; if the listbox keeps focus and options are only highlighted,
+  // the ring question does not arise for them and the case records that instead of inventing a defect.
+  test("a select option either takes focus, in which case its ring must not be clipped, or it does not", async ({
+    page,
+  }) => {
+    await signIn(page);
+    await page.goto("/en/dashboard/groups");
+    const trigger = page.locator('[role="combobox"]').first();
+    await trigger.waitFor({ state: "visible", timeout: 45_000 });
+    await trigger.focus();
+    await page.keyboard.press("Enter");
+    const option = page.locator('[role="option"]').first();
+    await expect(option, "the dropdown did not open").toBeVisible({ timeout: 15_000 });
+    await page.keyboard.press("ArrowDown");
+
+    const model = await page.evaluate(() => {
+      const active = document.activeElement;
+      const first = document.querySelector('[role="option"]');
+      const style = first === null ? null : getComputedStyle(first);
+      const chain: string[] = [];
+      for (let node = first?.parentElement ?? null; node !== null; node = node.parentElement) {
+        const computed = getComputedStyle(node);
+        if (computed.overflow !== "visible" || computed.overflowX !== "visible" || computed.overflowY !== "visible") {
+          chain.push(`${node.tagName.toLowerCase()}[overflow ${computed.overflow}/${computed.overflowX}/${computed.overflowY}]`);
+        }
+      }
+      return {
+        activeRole: active?.getAttribute("role") ?? null,
+        activeTag: active?.tagName.toLowerCase() ?? null,
+        optionIsActive: active === first,
+        optionOutline: style === null ? null : `${style.outlineStyle} ${style.outlineWidth} offset ${style.outlineOffset}`,
+        clippers: chain,
+      };
+    });
+
+    test.info().annotations.push({ type: "select focus model", description: JSON.stringify(model) });
+
+    if (!model.optionIsActive) {
+      // Nothing to clip: the options are highlighted, not focused, so no ring is painted on them.
+      expect(
+        model.activeRole,
+        `neither an option nor the listbox holds focus (active: ${model.activeTag}[${model.activeRole}]), which is a different defect`
+      ).toContain("listbox");
+      return;
+    }
+
+    const reading = await readIndicator(page);
+    expect(
+      indicatorIsPainted(reading),
+      `an option takes focus but paints no indicator at all (outline ${reading.outline.style} ${reading.outline.width}px offset ${reading.outline.offset}px)`
+    ).toBe(true);
+    const clipper = clippedBy(reading);
+    expect(
+      clipper,
+      clipper === null
+        ? ""
+        : `the ring on the select option is painted outside <${clipper.tag} class="${clipper.classes}"> (overflow ${clipper.overflow.overflow}, overflow-x ${clipper.overflow.x}, overflow-y ${clipper.overflow.y})`
+    ).toBeNull();
+  });
 });
