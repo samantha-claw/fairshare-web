@@ -72,7 +72,10 @@ interface IndicatorReading {
  */
 function indicatorIsPainted(reading: IndicatorReading): boolean {
   if (reading.insetShadow) return true;
-  return reading.outline.style !== "none" && reading.outline.width + reading.outline.offset > 0;
+  // Width, not width plus offset: an outline drawn at a negative offset is painted inside the box and
+  // is still an indicator. Judging it by the band alone would call a visible ring "no indicator", which
+  // is how this read after the menu rule moved to `outline-offset: -2px`.
+  return reading.outline.style !== "none" && reading.outline.width > 0;
 }
 
 /**
@@ -88,7 +91,9 @@ async function readIndicator(page: Page): Promise<IndicatorReading> {
     const rect = element.getBoundingClientRect();
     const width = parseFloat(style.outlineWidth) || 0;
     const offset = parseFloat(style.outlineOffset) || 0;
-    const outside = style.outlineStyle === "none" ? 0 : width + offset;
+    // A negative offset draws the outline inside the border box, so it adds nothing to the band. The
+    // band is what the paint reaches beyond the box, never less than zero.
+    const outside = style.outlineStyle === "none" ? 0 : Math.max(0, width + offset);
     const inset = style.boxShadow !== "none" && style.boxShadow.includes("inset");
 
     const clippers: Clipping[] = [];
