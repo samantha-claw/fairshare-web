@@ -1,4 +1,5 @@
--- [DB] #477: a group that has ever had a settlement approved or rejected is archived, never deleted.
+-- [DB] #477: a group that has ever had a settlement approved or rejected can never be deleted, so the exit
+-- offered for it is archiving rather than deletion. Archiving itself is open to any owner (see below).
 --
 -- THE DEAD END THIS CLOSES. `guard_group_delete()` counted every settlement row regardless of status, so
 -- a group whose only settlement was completed or rejected could never be deleted: the row blocked the
@@ -6,7 +7,18 @@
 -- service-role delete outside the product. #512 proved that in SQL. The user's ruling: archive it.
 --
 -- WHAT ARCHIVE IS. `archived_at`/`archived_by` on the group - a timestamp, not a boolean and not an
--- enum, matching `group_members.left_at`, so it says when and who and stays reversible. An archived
+-- enum, matching `group_members.left_at`, so it says when and who. **ARCHIVING IS ONE-WAY FROM THE
+-- CLIENT: no un-archive RPC shipped, and this migration adds none.** `archive_group()` requires no
+-- settled settlement: any owner can archive any group they own, at any time, once. Its whole precondition
+-- list is signed in (`42501`), a real group id (`22004` for null, `P0255` for missing), the caller is the
+-- owner (`42501`), and not already archived (`already_archived`, idempotent). The settled settlement is
+-- not a precondition of archiving - it is the case where DELETE is refused with `P0254`, which is why the
+-- product steers an owner here. The exit, not the entry. The route back is
+-- an operator statement, not a feature: `UPDATE public.groups SET archived_at = NULL, archived_by =
+-- NULL WHERE id = <group>` - see `docs/runbooks/group-archive-reversal.md`, which records what that
+-- costs and what to write down. An earlier version of this header said the column "stays reversible",
+-- which was true of the column and false of the product; a later reader would have looked for a button
+-- that does not exist. An archived
 -- group is READ-ONLY: every money, membership, invite and metadata writer refuses with P0256, and the
 -- RPCs assert it in their own bodies while a BEFORE INSERT/UPDATE trigger on `expenses` and
 -- `settlements` backstops them. Nothing is deleted and no row is rewritten: the settlement history, the
