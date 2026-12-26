@@ -40,16 +40,18 @@ INSERT INTO t_ids VALUES
   ('g_spent', 'c5555555-5555-5555-5555-555555555555'),    -- one expense 2 days ago
   ('g_settled', 'c6666666-6666-6666-6666-666666666666'),  -- one settlement 3 days ago, no expenses
   ('g_empty', 'c7777777-7777-7777-7777-777777777777'),    -- created yesterday, never used
+  ('g_settle2', 'caaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'),  -- a settlement whose two timestamps differ
   ('e_one', 'c8888888-8888-8888-8888-888888888888'),      -- the 2-day-old expense in g_spent
-  ('s_one', 'c9999999-9999-9999-9999-999999999999');      -- the 3-day-old settlement in g_settled
+  ('s_one', 'c9999999-9999-9999-9999-999999999999'),      -- the 3-day-old settlement in g_settled
+  ('s_two', 'cbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb');      -- recorded 5 days ago, settled 1 day ago
 
 DELETE FROM public.settlements WHERE id = (SELECT v FROM t_ids WHERE k='s_one');
 DELETE FROM public.expense_splits WHERE expense_id IN (
-  SELECT id FROM public.expenses WHERE group_id IN (SELECT v FROM t_ids WHERE k IN ('g_busy','g_spent','g_settled','g_empty'))
+  SELECT id FROM public.expenses WHERE group_id IN (SELECT v FROM t_ids WHERE k IN ('g_busy','g_spent','g_settled','g_empty','g_settle2'))
 );
-DELETE FROM public.expenses WHERE group_id IN (SELECT v FROM t_ids WHERE k IN ('g_busy','g_spent','g_settled','g_empty'));
-DELETE FROM public.group_members WHERE group_id IN (SELECT v FROM t_ids WHERE k IN ('g_busy','g_spent','g_settled','g_empty'));
-DELETE FROM public.groups WHERE id IN (SELECT v FROM t_ids WHERE k IN ('g_busy','g_spent','g_settled','g_empty'));
+DELETE FROM public.expenses WHERE group_id IN (SELECT v FROM t_ids WHERE k IN ('g_busy','g_spent','g_settled','g_empty','g_settle2'));
+DELETE FROM public.group_members WHERE group_id IN (SELECT v FROM t_ids WHERE k IN ('g_busy','g_spent','g_settled','g_empty','g_settle2'));
+DELETE FROM public.groups WHERE id IN (SELECT v FROM t_ids WHERE k IN ('g_busy','g_spent','g_settled','g_empty','g_settle2'));
 DELETE FROM public.profiles WHERE id IN (SELECT v FROM t_ids WHERE k IN ('u1','u2'));
 DELETE FROM auth.users WHERE id IN (SELECT v FROM t_ids WHERE k IN ('u1','u2'));
 
@@ -74,22 +76,32 @@ VALUES ((SELECT v FROM t_ids WHERE k='g_busy'), 'Busy since forever', (SELECT v 
        ((SELECT v FROM t_ids WHERE k='g_settled'), 'Settled three days ago', (SELECT v FROM t_ids WHERE k='u1'), 'USD',
         now() - interval '400 days'),
        ((SELECT v FROM t_ids WHERE k='g_empty'), 'Created yesterday, unused', (SELECT v FROM t_ids WHERE k='u1'), 'USD',
-        now() - interval '1 day')
+        now() - interval '1 day'),
+       ((SELECT v FROM t_ids WHERE k='g_settle2'), 'Settled five days ago', (SELECT v FROM t_ids WHERE k='u1'), 'USD',
+        now() - interval '400 days')
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO public.group_members (group_id, user_id, role)
 SELECT g.v, m.v, CASE WHEN m.k = 'u1' THEN 'owner' ELSE 'member' END
 FROM t_ids g, t_ids m
-WHERE g.k IN ('g_busy','g_spent','g_settled','g_empty') AND m.k IN ('u1','u2')
+WHERE g.k IN ('g_busy','g_spent','g_settled','g_empty','g_settle2') AND m.k IN ('u1','u2')
 ON CONFLICT DO NOTHING;
 
 -- Sixty expenses in the last sixty hours. This is what pushes any older activity off the end of
 -- `recent_expenses`, whose cap is 8 - so a client deriving activity from that list cannot see g_settled
 -- at all.
 INSERT INTO public.expenses (id, group_id, name, amount, currency, paid_by, split_type, created_by, expense_date, created_at)
+-- The spacing is the fixture's arithmetic, not decoration. `recent_expenses` is the eight newest
+-- expenses across the caller's groups, so seven fillers inside 48 hours plus the one two-day-old expense
+-- in g_spent fill exactly those eight - which is what lets section 3 assert that the two-day-old row is
+-- still visible while the settlement-only group's activity is not. An earlier version put all sixty
+-- fillers inside 60 hours and pushed g_spent out of the list, which failed CI on the Migrations job.
 SELECT gen_random_uuid(), (SELECT v FROM t_ids WHERE k='g_busy'), 'Filler ' || i, 10.00, 'USD',
        (SELECT v FROM t_ids WHERE k='u1'), 'equal', (SELECT v FROM t_ids WHERE k='u1'),
-       (now() - (i || ' hours')::interval)::date, now() - (i || ' hours')::interval
+       (now() - (CASE WHEN i <= 7 THEN (i || ' hours')::interval
+                      ELSE ((i + 42) || ' hours')::interval END))::date,
+       now() - (CASE WHEN i <= 7 THEN (i || ' hours')::interval
+                     ELSE ((i + 42) || ' hours')::interval END)
 FROM generate_series(1, 60) AS i;
 
 INSERT INTO public.expense_splits (expense_id, user_id, amount)
@@ -113,6 +125,17 @@ INSERT INTO public.settlements (id, group_id, from_user, to_user, amount, create
 VALUES ((SELECT v FROM t_ids WHERE k='s_one'), (SELECT v FROM t_ids WHERE k='g_settled'),
         (SELECT v FROM t_ids WHERE k='u2'), (SELECT v FROM t_ids WHERE k='u1'), 40.00,
         (SELECT v FROM t_ids WHERE k='u2'), now() - interval '3 days', now() - interval '3 days', 'completed')
+ON CONFLICT (id) DO NOTHING;
+
+-- A settlement whose two timestamps are deliberately apart, and straddle the seven-day window: raised
+-- twenty days ago, completed sixty hours ago. Nothing else in this file can tell `max(created_at)` from
+-- the settlement's effective date, and the two disagree about whether this group was used this week -
+-- which is the case the choice is about. A reader taking `created_at` puts this group's last activity
+-- twenty days back, outside a seven-day window, on the day the money actually moved.
+INSERT INTO public.settlements (id, group_id, from_user, to_user, amount, created_by, created_at, settled_at, status)
+VALUES ((SELECT v FROM t_ids WHERE k='s_two'), (SELECT v FROM t_ids WHERE k='g_settle2'),
+        (SELECT v FROM t_ids WHERE k='u2'), (SELECT v FROM t_ids WHERE k='u1'), 10.00,
+        (SELECT v FROM t_ids WHERE k='u2'), now() - interval '20 days', now() - interval '60 hours', 'completed')
 ON CONFLICT (id) DO NOTHING;
 
 -- Helpers -----------------------------------------------------------------------------------------
@@ -160,7 +183,7 @@ DECLARE
 BEGIN
   v_r := pg_temp.call_as('authenticated', v_uid, 'public.get_dashboard_data', '');
   PERFORM pg_temp.check(jsonb_typeof(v_r -> 'groups') = 'array', 'the dashboard returns a group list');
-  PERFORM pg_temp.check(jsonb_array_length(v_r -> 'groups') = 4, 'all four groups are listed, none filtered here');
+  PERFORM pg_temp.check(jsonb_array_length(v_r -> 'groups') = 5, 'all five groups are listed, none filtered here');
 
   SELECT value INTO v_settled FROM jsonb_array_elements(v_r -> 'groups') AS g(value)
    WHERE (value ->> 'group_id')::uuid = (SELECT v FROM t_ids WHERE k='g_settled');
@@ -187,6 +210,24 @@ BEGIN
     (v_row ->> 'last_activity_at')::timestamptz
       = (SELECT max(created_at) FROM public.expenses WHERE group_id = (SELECT v FROM t_ids WHERE k='g_busy')),
     'a group with sixty expenses reports the newest one, not the first');
+
+  -- The settlement's two timestamps are twenty days and sixty hours back in this fixture, so this
+  -- assertion separates the effective date from `created_at` rather than agreeing with whichever the
+  -- code happens to use. Against `max(created_at)` it fails by seventeen days, not by a rounding.
+  SELECT value INTO v_row FROM jsonb_array_elements(v_r -> 'groups') AS g(value)
+   WHERE (value ->> 'group_id')::uuid = (SELECT v FROM t_ids WHERE k='g_settle2');
+  PERFORM pg_temp.check(
+    (v_row ->> 'last_activity_at')::timestamptz
+      = (SELECT settled_at FROM public.settlements WHERE id = (SELECT v FROM t_ids WHERE k='s_two')),
+    'a settlement reports when it took effect, not when it was raised');
+  PERFORM pg_temp.check(
+    (v_row ->> 'last_activity_at')::timestamptz
+      <> (SELECT created_at FROM public.settlements WHERE id = (SELECT v FROM t_ids WHERE k='s_two')),
+    'and the two are twenty days apart here, so this cannot pass by coincidence');
+  PERFORM pg_temp.check(
+    (v_row ->> 'last_activity_at')::timestamptz > now() - interval '7 days',
+    'the effective date is inside a seven-day window while the proposal date is outside it, which is '
+    || 'the difference between this group being on the dashboard this week and not');
 END $$;
 
 -- 2. a group that was never used has no activity, and that is not its creation date -----------------
@@ -253,13 +294,15 @@ BEGIN
   FROM jsonb_array_elements(v_r -> 'groups') AS g(value);
 
   -- Activity order: an hour ago, then the unused group by its creation date (yesterday), then two days
-  -- ago, then three. The unused group is placed by `created_at` here and only here - the ordering keeps
-  -- it somewhere stable, the value stays NULL.
+  -- ago, then the settlement that took effect sixty hours ago, then the one from three days ago. The
+  -- unused group is placed by `created_at` here and only here - the ordering keeps it somewhere stable,
+  -- the value stays NULL.
   PERFORM pg_temp.check(
     v_order = ARRAY[
       (SELECT v FROM t_ids WHERE k='g_busy'),
       (SELECT v FROM t_ids WHERE k='g_empty'),
       (SELECT v FROM t_ids WHERE k='g_spent'),
+      (SELECT v FROM t_ids WHERE k='g_settle2'),
       (SELECT v FROM t_ids WHERE k='g_settled')
     ],
     'groups come back most recently active first, with an unused group sorted by its creation date');

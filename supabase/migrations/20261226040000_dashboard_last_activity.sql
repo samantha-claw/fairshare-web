@@ -6,7 +6,8 @@
 -- appeared. LEAD's ruling on #3 (seq 2527) settled the reading - the range means activity in the window.
 --
 -- The change is one lateral, one key and one ORDER BY in `get_dashboard_data()`, and nothing else in the
--- function changes. This is a full restatement of the body from `20261226020000_group_archive.sql`, the
+-- function changes. The lateral itself reads the settlement's effective date rather than the row's
+-- creation - see the note beside it - so it is four statements' worth of intent in three places. This is a full restatement of the body from `20261226020000_group_archive.sql`, the
 -- last migration to define the function, because CREATE OR REPLACE takes a whole body and a partial copy
 -- would silently revert the migrations between it and now.
 --
@@ -16,6 +17,16 @@
 -- would vanish from the dashboard - the same defect as filtering on creation date, with a longer fuse,
 -- and invisible to any test whose fixture is smaller than the cap. So the date is read from the two
 -- tables that record it, per group, in the reader.
+--
+-- WHICH DATE A SETTLEMENT REPORTS. `settlements` carries both `created_at` (raised) and `settled_at`
+-- (marked completed by `respond_to_settlement`). The activity date is the effective one,
+-- `COALESCE(settled_at, created_at)`: a settlement proposed ten days ago and completed yesterday counts
+-- from yesterday. `max(created_at)` would put the group's last activity ten days back and drop it from a
+-- seven-day window on the day the money moved - the #171 defect one level down. Worth knowing when
+-- reading the expression: `settlements.settled_at` is NOT NULL DEFAULT now() (baseline), so today the
+-- COALESCE never fires and a still-pending settlement reports its insert time, which is when it was
+-- raised. It is written as a COALESCE because that is the rule, and because a nullable `settled_at` would
+-- otherwise silently move every settlement back to its proposal date.
 --
 -- WHY `last_activity_at` IS NULL AND NOT COALESCEd. A group with no expense and no settlement has no
 -- activity; falling back to `created_at` in the field's own value would put a brand-new empty group
@@ -130,10 +141,17 @@ BEGIN
   ) oc ON true
   -- #171: when this group was last used. `la.at` is NULL for a group with no expense and no
   -- settlement, which is a fact the client needs to tell apart from "this payload has no such field".
+  --
+  -- A settlement counts from when it took effect, not from when it was proposed: `settled_at` is the
+  -- moment `respond_to_settlement` marked it completed, and `created_at` is when it was raised. Taking
+  -- `max(created_at)` would report a group whose settlement was proposed ten days ago and completed
+  -- yesterday as last used ten days ago - dropping it off the dashboard on the day the money actually
+  -- moved, which is the same shape as the defect this migration fixes, one level down. `COALESCE` is
+  -- there so a settlement that has not been settled yet (or ever) falls back to when it was raised.
   LEFT JOIN LATERAL (
     SELECT GREATEST(
       (SELECT max(e.created_at) FROM public.expenses e WHERE e.group_id = ug.id),
-      (SELECT max(s.created_at) FROM public.settlements s WHERE s.group_id = ug.id)
+      (SELECT max(COALESCE(s.settled_at, s.created_at)) FROM public.settlements s WHERE s.group_id = ug.id)
     ) AS at
   ) la ON true;
 
