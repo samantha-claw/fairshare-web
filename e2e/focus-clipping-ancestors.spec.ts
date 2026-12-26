@@ -281,6 +281,11 @@ test.describe("#379 the focus indicator inside a clipping ancestor", () => {
       };
     });
 
+    // Printed as well as annotated: the annotation only survives in the HTML report, and this job keeps
+    // artifacts on failure only, so a passing run would carry the finding nowhere. The log line is what
+    // makes the measurement readable from CI.
+    // eslint-disable-next-line no-console
+    console.log("select focus model", JSON.stringify(model));
     test.info().annotations.push({ type: "select focus model", description: JSON.stringify(model) });
 
     if (!model.optionIsActive) {
