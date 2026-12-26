@@ -264,7 +264,10 @@ test.describe("#379 the focus indicator inside a clipping ancestor", () => {
     const model = await page.evaluate(() => {
       const active = document.activeElement;
       const first = document.querySelector('[role="option"]');
-      const style = first === null ? null : getComputedStyle(first);
+      // The ACTIVE option's style, not the first one's: the first option is not focused, so its outline
+      // is `none` and logging it described a control nobody had focused. That mistake made this line
+      // read "the option paints no outline" when the focused option was painting the global one.
+      const style = active === null ? null : getComputedStyle(active);
       const chain: string[] = [];
       for (let node = first?.parentElement ?? null; node !== null; node = node.parentElement) {
         const computed = getComputedStyle(node);
