@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { MONEY_VISIBILITY_STORAGE_KEY } from "../lib/money-visibility";
 
 // #282 finding 2: the money-visibility preference has to be applied **before first paint**, not when
 // React hydrates. A reader who hid their balances before a screen share and then reloaded must not see
@@ -19,9 +20,11 @@ import { test, expect } from "@playwright/test";
 
 test.describe("#282 the stored preference is applied before first paint", () => {
   test("a stored 'hidden' sets the attribute before the body is parsed", async ({ page }) => {
-    await page.addInitScript(() => {
+    // The key is handed to the page as an argument: this function is serialized and runs in the
+    // browser, where a module constant from the test file does not exist.
+    await page.addInitScript((key: string) => {
       try {
-        window.localStorage.setItem("fairshare.moneyVisible", "hidden");
+        window.localStorage.setItem(key, "hidden");
       } catch {
         /* storage unavailable: the case below would then be meaningless, and the assertion fails */
       }
@@ -29,7 +32,7 @@ test.describe("#282 the stored preference is applied before first paint", () => 
         (window as unknown as { __hiddenAtParsed?: boolean }).__hiddenAtParsed =
           document.documentElement.hasAttribute("data-money-hidden");
       });
-    });
+    }, MONEY_VISIBILITY_STORAGE_KEY);
 
     await page.goto("/en/login");
 
@@ -45,13 +48,13 @@ test.describe("#282 the stored preference is applied before first paint", () => 
   });
 
   test("no stored preference leaves the attribute off, so a first-time reader sees their money", async ({ page }) => {
-    await page.addInitScript(() => {
+    await page.addInitScript((key: string) => {
       try {
-        window.localStorage.removeItem("fairshare.moneyVisible");
+        window.localStorage.removeItem(key);
       } catch {
         /* nothing stored */
       }
-    });
+    }, MONEY_VISIBILITY_STORAGE_KEY);
 
     await page.goto("/en/login");
 

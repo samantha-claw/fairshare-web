@@ -30,6 +30,7 @@ vi.mock("@/i18n/navigation", () => ({
 
 import { OverviewTab } from "@/app/[locale]/dashboard/groups/[id]/_components/overview-tab";
 import { OverviewWidget } from "@/app/[locale]/dashboard/_components/overview-widget";
+import { MONEY_VISIBILITY_STORAGE_KEY } from "@/lib/money-visibility";
 
 const messages = (locale: string) =>
   JSON.parse(readFileSync(resolve(process.cwd(), `messages/${locale}.json`), "utf8"));
@@ -105,7 +106,7 @@ describe("#282 finding 2 one visibility control", () => {
     render(<Surface name="overview" />);
     // Hiding is the deliberate act: a reader who has never touched the control sees their money.
     expect(screen.getByTestId("overview-state").textContent).toBe("shown");
-    expect(window.localStorage.getItem("fairshare.moneyVisible")).toBeNull();
+    expect(window.localStorage.getItem(MONEY_VISIBILITY_STORAGE_KEY)).toBeNull();
   });
 });
 

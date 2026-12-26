@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { MONEY_VISIBILITY_STORAGE_KEY } from "@/lib/money-visibility";
 
 // #282 finding 2: five show/hide controls - three on a group's Overview and two on the dashboard
 // widget - each held its own `useState(true)`, so two cards could hide their amounts while the list
@@ -17,7 +18,10 @@ import { useSyncExternalStore } from "react";
 // balances before a screen share and reloading is exactly the case where only the second one helps,
 // and it is the one that would silently fail if the storage path were dropped.
 
-const STORAGE_KEY = "fairshare.moneyVisible";
+// The key is shared with the pre-paint script in `app/layout.tsx`, which is server-rendered and cannot
+// import it from a client module - see `lib/money-visibility.ts` for why it is one constant and not two
+// matching literals.
+const STORAGE_KEY = MONEY_VISIBILITY_STORAGE_KEY;
 /**
  * Set on `<html>` before first paint by the inline script in `app/layout.tsx`, and by
  * `setMoneyVisible` afterwards. CSS hides any `[data-money-amount]` while it is present, which is what
