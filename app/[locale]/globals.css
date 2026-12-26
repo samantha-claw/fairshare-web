@@ -157,6 +157,18 @@ body {
   border-radius: 0.5rem;
 }
 
+/* #379: the sidebar is a scroll box - `md:overflow-y-auto` on the aside - and its links and buttons are
+   full width, so the outline above, drawn 2px outside the box, is cut by the box's own edge whenever an
+   item sits against it. That is reachable by scrolling, not only by resizing: scrolling can put a link's
+   top exactly on the edge, and at a short window the middle of the scroll range lands there without
+   trying. The same negative offset the menu rule uses paints the outline inside the border box, where
+   the scroll box cannot reach it, and it stays an outline rather than a box-shadow because forced-colors
+   mode does not render box-shadow. Unlayered, like the rule it overrides, for the same reason. */
+aside :is(a, button):focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
 /* ==========================================
    🎨 MONEY VISIBILITY (#282)
    ==========================================
