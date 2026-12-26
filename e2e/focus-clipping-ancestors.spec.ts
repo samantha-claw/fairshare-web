@@ -258,6 +258,33 @@ async function measureSidebar(page: Page, height: number): Promise<SidebarReadin
     await page.evaluate(() => document.querySelector("[data-ring-target]")?.removeAttribute("data-ring-target"));
   }
 
+  // The same state, deterministically: scroll so the first nav link's top sits exactly on the box's top
+  // edge. That is where a ring painted outside the box is cut by its own width, and it is not exotic -
+  // any user who scrolls can stop here, and three sampled offsets only land on it by luck (the sweep
+  // below found it at 420 and missed it at 440). Not every height can reach it: the offset has to be
+  // within the scrollable range, so at 520 the maximum scroll is 78px and the link's offset is 89px.
+  const flush = await page.evaluate(() => {
+    const element = document.querySelector("aside")!;
+    const first = element.querySelector("nav a");
+    if (first === null) return null;
+    const bounds = element.getBoundingClientRect();
+    const offset = first.getBoundingClientRect().top - bounds.top + element.scrollTop;
+    element.scrollTop = offset;
+    first.setAttribute("data-ring-target", "");
+    return {
+      text: (first.textContent ?? "").trim().slice(0, 30),
+      reachable: element.scrollTop > offset - 0.5,
+      gap: first.getBoundingClientRect().top - element.getBoundingClientRect().top,
+    };
+  });
+  if (flush !== null && flush.reachable && Math.abs(flush.gap) < 0.5) {
+    await page.evaluate(() => {
+      (document.querySelector("[data-ring-target]") as HTMLElement | null)?.focus();
+    });
+    await record("flush with the edge", flush.text, flush.gap);
+  }
+  await page.evaluate(() => document.querySelector("[data-ring-target]")?.removeAttribute("data-ring-target"));
+
   // The state a keyboard user reaches, which the fixed positions only hit by luck: focus scrolls an
   // element into view by the smallest amount that shows it, and the browser's scroll-into-view respects
   // the container's padding - so whether a ring survives depends on how much padding is left once the
@@ -539,7 +566,10 @@ test.describe("#379 the focus indicator inside a clipping ancestor", () => {
         height,
         overflow: reading.scrollHeight - reading.clientHeight,
         minBandAbove: Math.min(...reading.measurements.map((measurement) => measurement.bandAbove)),
-        clipped: clipped === null ? null : `${clipped.where} (${clipped.link})`,
+        clipped:
+          clipped === null
+            ? null
+            : `${clipped.where} (${clipped.link}) painted outside <${clipped.clipper!.tag} class="${clipped.clipper!.classes}">, band top ${(-clipped.bandAbove).toFixed(1)}px past its box top`,
       });
     }
 
