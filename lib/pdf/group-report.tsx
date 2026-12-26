@@ -81,11 +81,21 @@ const styles = StyleSheet.create({
   tableCellMuted: { fontSize: 9, color: BRAND.slate },
   tableCellBold: { fontSize: 9, fontWeight: "bold", color: BRAND.dark },
   tableFooter: { flexDirection: "row", paddingVertical: 10, paddingHorizontal: 12, backgroundColor: "#EEF2FF", borderBottomLeftRadius: 6, borderBottomRightRadius: 6 },
-  colDate: { width: "16%" },
+  colDate: { width: "15%" },
   colDesc: { width: "20%" },
   colCategory: { width: "15%" },
   colPaidBy: { width: "15%" },
-  colAmount: { width: "17%", textAlign: "right" as const },
+  // #697: 18%, not 17%. At 9pt the Bold Arabic run `EGP 12,345,678.90` is 82.33pt wide and one percent
+  // of the 475.28pt row is 4.75pt, so 17% gave the run an 80.80pt cell: 1.53pt narrower than itself. In
+  // the Arabic `row-reverse` row an over-wide run is laid at its cell's left edge and runs right, while
+  // the share beside it is right-aligned and ends on that same edge, so the two figures met at exactly
+  // 0.00pt - two money strings drawn as one. 18% is 85.55pt, which clears it by 3.22pt, the same order
+  // of clearance the seven-figure pair has at 17% (3.87pt, pinned by #696).
+  //
+  // The point came from `colDate`, which is the only column with slack: its content measures 53.5pt in
+  // English and 50.6pt in Arabic against 71.29pt at 15%. Description keeps its 20% on purpose - a
+  // three-line description already draws a line 1.94pt past that cell today, so it has nothing to give.
+  colAmount: { width: "18%", textAlign: "right" as const },
   colBalance: { width: "17%", textAlign: "right" as const },
   balanceCard: { padding: 12, borderRadius: 6, borderWidth: 1, borderColor: "#E2E8F0" },
   balanceOwe: { backgroundColor: BRAND.redBg, borderColor: "#FECACA" },

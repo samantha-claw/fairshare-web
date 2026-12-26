@@ -9,6 +9,10 @@
 // The cases below read the two runs out of the document the report actually renders, decode them
 // through the file's own ToUnicode maps, and measure each one with the face the run names - so the
 // clearance they assert is drawn geometry, not this file's arithmetic about column percentages.
+//
+// #697 is the same collision one digit further out: the eight-figure pair met at 0.00pt at the shipped
+// 17%, and the amount column moved to 18% with the point taken from the date column. The eight-figure
+// case below fails on that column and passes on this one, which is what pins the fix.
 import { describe, expect, it } from "vitest";
 import { advanceWidth, decodedRuns, renderReport, reportProps } from "./pdf-document-streams";
 
@@ -27,15 +31,17 @@ interface Fixture {
 /**
  * The figures to hold the columns to.
  *
- * The first pair is the downloaded page from the issue. The second is the boundary: at the shipped
- * 17% the amount column clears it by 3.87pt, and at 16% it draws `EGP 1,234,567.89` starting exactly
- * where `EGP 987,654.32` ends, a gap of 0.00pt. 16% still clears the issue's own figures by 18.10pt,
- * so without this pair a later narrowing of the column would pass here and still put two figures back
- * together at the amounts a real report reaches.
+ * The first pair is the downloaded page from the issue. The second is the seven-figure boundary: at the
+ * shipped 17% the amount column cleared it by 3.87pt, and at 16% it drew `EGP 1,234,567.89` starting
+ * exactly where `EGP 987,654.32` ended, a gap of 0.00pt. The third is #697, the same collision one digit
+ * further out: at 17% `EGP 12,345,678.90` is 82.33pt in Bold Arabic against an 80.80pt cell, so it drew
+ * at exactly the point `EGP 9,876,543.21` ended - 0.00pt again - and at the 18% column it clears by
+ * 3.22pt. Each pair is a boundary that a later narrowing would put back together, so all three stay.
  */
 const FIXTURES: Fixture[] = [
   { label: "the issue's figures", amount: 1234.0, share: 411.33, texts: ["EGP 1,234.00", "EGP 411.33"] },
   { label: "seven figures on both sides", amount: 1234567.89, share: 987654.32, texts: ["EGP 1,234,567.89", "EGP 987,654.32"] },
+  { label: "eight figures on both sides (#697)", amount: 12345678.9, share: 9876543.21, texts: ["EGP 12,345,678.90", "EGP 9,876,543.21"] },
 ];
 
 const expensesFor = (fixture: Fixture) => [
@@ -111,9 +117,12 @@ describe("#687 the two money columns are two strings", () => {
         // A gap of zero is the defect, not a near miss: two money strings drawn edge to edge read as a
         // single figure, which is what the downloaded page showed. Two points is the smallest clearance
         // that still reads as two cells at 9pt, and it is the margin these cases hold the layout to.
+        const gap = right.x - left.end;
         expect(
-          right.x - left.end,
-          `${left.text} ends at ${left.end.toFixed(2)} and ${right.text} starts at ${right.x.toFixed(2)}`
+          gap,
+          gap === 0
+            ? `${left.text} ends at ${left.end.toFixed(2)} and ${right.text} starts at ${right.x.toFixed(2)}: the amount run is wider than its column, so it is laid at its cell's edge and meets the share exactly - two figures, one string`
+            : `${left.text} ends at ${left.end.toFixed(2)} and ${right.text} starts at ${right.x.toFixed(2)}`
         ).toBeGreaterThanOrEqual(2);
       });
     }
