@@ -21,9 +21,12 @@ async function signIn(page: Page, locale: "en" | "ar" = "en") {
   }
 }
 
+// The not-found copy comes from `groups.groupNotFound`, which is what `app/not-found.tsx` renders - not
+// the longer sentence in `joinGroupConfirmModal.groupNotFound`, which this page never prints. An
+// absence assertion is only worth having if the string it looks for is the one that would appear.
 const COPY = {
   en: { heading: "Archived groups", notFound: "Group not found" },
-  ar: { heading: "المجموعات المؤرشفة", notFound: "لم يتم العثور" },
+  ar: { heading: "المجموعات المؤرشفة", notFound: "المجموعة غير موجودة" },
 } as const;
 
 for (const locale of ["en", "ar"] as const) {
