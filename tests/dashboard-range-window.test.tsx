@@ -83,9 +83,9 @@ function renderPage(locale: "en" | "ar" = "en") {
   );
 }
 
-// The bars are labelled with the first three characters of the group's name, and the caption sits
-// immediately above them - so this scopes to the filtered strip rather than to the whole page, which
-// also lists every group unfiltered in the Popular Groups card.
+// The bars carry the group's name, and the caption sits immediately above them - so this scopes to
+// the filtered strip rather than to the whole page, which also lists every group unfiltered in the
+// Popular Groups card.
 function chart(container: HTMLElement) {
   const caption = container.querySelector('[data-testid="chart-range-caption"]');
   return { caption: caption?.textContent ?? "", strip: caption?.nextElementSibling?.textContent ?? "" };
@@ -149,5 +149,37 @@ describe("#171 the dashboard's range selector", () => {
     const { container } = renderPage("ar");
     expect(chart(container).caption).toContain(ar.dashboard.last7Days);
     expect(chart(container).caption).not.toContain(messages("en").dashboard.last7Days);
+  });
+});
+
+describe("#171 the caption and the bar labels say what they mean", () => {
+  it("says the window is empty rather than that the account has no groups", () => {
+    // One group, used twenty days ago: it exists, and it is not in the 7-day window.
+    h.groups = [group("Ancient", daysAgo(400), daysAgo(20))];
+    const { container } = renderPage();
+    const { caption, strip } = chart(container);
+
+    expect(caption).toContain("No activity in this window");
+    expect(caption).toContain("Last 7 days");
+    // The defect: a user with a group was told they had none.
+    expect(caption).not.toContain("No groups yet");
+    expect(strip).toBe("");
+  });
+
+  it("still says there are no groups when there really are none", () => {
+    h.groups = [];
+    const { container } = renderPage();
+    expect(chart(container).caption).toContain("No groups yet");
+  });
+
+  it("names a single bar's group in full instead of cutting it to three characters", () => {
+    h.groups = [group("Ancient", daysAgo(400), daysAgo(3))];
+    const { container } = renderPage();
+    const { strip } = chart(container);
+
+    expect(strip).toContain("Ancient");
+    expect(strip).not.toBe("Anc");
+    const label = container.querySelector("[title='Ancient']");
+    expect(label, "the bar label does not carry the full name as its title").not.toBeNull();
   });
 });
