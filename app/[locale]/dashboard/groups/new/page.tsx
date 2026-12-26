@@ -449,7 +449,10 @@ export default function CreateGroupPage() {
                 <div className="mb-2 flex items-center justify-between">
                   <label htmlFor="group-name" className="flex items-center gap-1.5 text-sm font-semibold text-text-primary">
                     {t('groups.groupNameLabel')}
-                    <span className="text-text-secondary">*</span>
+                    {/* #633: the marker is decoration, and a marker inside the label becomes part of the
+                        field's accessible name - "Group Name *". The requirement it stands for is carried
+                        by `aria-required` on the field instead, which is what a screen reader reads. */}
+                    <span className="text-text-secondary" aria-hidden="true">*</span>
                   </label>
                   {/* #297: the counter has no warning colour. It compared `length > maxLength` under a
                       `maxLength`, so the state could never fire from the keyboard, and the form's danger
@@ -491,6 +494,7 @@ export default function CreateGroupPage() {
                     // the bound and both count code points.
                     maxLength={pasteGuard(GROUP_NAME_MAX_LENGTH)}
                     disabled={g.saving}
+                    aria-required="true"
                     aria-invalid={g.errors.name || nameTooLong ? true : undefined}
                     aria-describedby={describedBy([
                       "group-name-hint",
