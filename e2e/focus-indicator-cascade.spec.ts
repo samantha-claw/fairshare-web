@@ -54,8 +54,14 @@ const PAGES = [
 const REACH = 14;
 /** How far out an indicator can be drawn and still count as adjacent: `ring-4` is 4, offset+width is 4. */
 const INDICATOR_BAND = 8;
-/** Below this, the pixel is indistinguishable from the surface: nothing was painted. */
-const PAINTED = 1.5;
+/**
+ * Below this, a pixel is indistinguishable from the surface: nothing was painted. It is 1.2 rather than
+ * something nearer 1 because a 2px ring at a fractional device offset is drawn as two half-blended
+ * pixels - a #bbbbbb ring on white measures 1.9:1 where it lands square on a pixel and 1.3:1 where it
+ * straddles two - and a floor that only accepted the first would call the second "nothing painted".
+ * One blended pixel is still noise: dimness additionally requires two adjacent pixels.
+ */
+const PAINTED = 1.2;
 /** WCAG 2.4.11's minimum for a focus indicator against adjacent colour. */
 const MIN_CONTRAST = 3;
 
@@ -236,8 +242,14 @@ interface SideReading {
   clean: boolean;
   best: number;
   distance: number;
-  /** The strongest pixel of any contrast on this side, which tells dimness from absence. */
-  peak?: number;
+  /**
+   * What each direction found, outward first then inward, kept apart rather than collapsed into one
+   * maximum. A direction holds two readings: `run`, the strongest run that clears the 3:1 floor, and
+   * `dim`, the strongest run painted but below it. The distinction that matters is that a direction
+   * which found no run at all says nothing about dimness in the other one - a focused input's own
+   * border sits just inside its box and would otherwise vote on a dim ring painted outside it.
+   */
+  directions?: { run: number; dim: number }[];
   trace?: string;
 }
 
@@ -290,24 +302,39 @@ function readSide(pixels: Pixels, control: FocusedControl, side: Side): SideRead
   // A ring is a run, not a pixel: at least two adjacent steps have to clear 3:1 before this side
   // counts as having an indicator. One antialiased pixel is noise, and a check that accepted it would
   // pass a row whose only focus state is a rounding artefact.
-  const runOf = (steps: number[], against: Rgba, minRun: number): { best: number; at: number; peak: number } => {
+  const runOf = (
+    steps: number[],
+    against: Rgba,
+    minRun: number
+  ): { best: number; at: number; dim: number } => {
     let bestRun = 0;
     let atRun = 0;
-    let peak = 0;
+    // A dim reading is a run of at least two adjacent pixels under the floor with at least one of them
+    // painted, which is the difference between a 2px ring in a pale colour and one stray antialiased
+    // pixel. Two pixels, because one pixel of contrast is what a rounded edge leaves behind by itself;
+    // and the run is measured on width rather than on every pixel clearing the floor, because a 2px
+    // ring at a fractional offset is drawn as one strong pixel and one faint one.
+    let dimRun = 0;
+    let dimLength = 0;
+    let dimBest = 0;
     let run = 0;
     for (const step of steps) {
       const ratio = contrast(at(step), against);
-      // `peak` is the strongest pixel of any contrast, and it is what separates "painted but too dim"
-      // from "nothing painted at all". Without it a dim indicator reports as absent, which is the
-      // wrong finding and hides the ratio the negative case exists to read.
-      if (ratio > peak) peak = ratio;
-      run = ratio >= MIN_CONTRAST ? run + 1 : 0;
+      if (ratio >= MIN_CONTRAST) {
+        run += 1;
+        dimLength = 0;
+      } else {
+        run = 0;
+        dimLength += 1;
+        dimBest = Math.max(dimBest, ratio);
+        if (dimLength >= 2 && dimBest >= PAINTED) dimRun = Math.max(dimRun, dimBest);
+      }
       if (run >= minRun && ratio > bestRun) {
         bestRun = ratio;
         atRun = step;
       }
     }
-    return { best: bestRun, at: atRun, peak };
+    return { best: bestRun, at: atRun, dim: dimRun };
   };
 
   const trace: string[] = [];
@@ -321,7 +348,7 @@ function readSide(pixels: Pixels, control: FocusedControl, side: Side): SideRead
   );
   let best = outward.best;
   let distance = outward.at;
-  let peak = outward.peak;
+  const directions: { run: number; dim: number }[] = [{ run: outward.best, dim: outward.dim }];
 
   // The inward read. Its surface comes from deeper inside the control, past where an inset ring can
   // reach, and it only counts when those pixels are one colour: if the control's content starts
@@ -354,11 +381,11 @@ function readSide(pixels: Pixels, control: FocusedControl, side: Side): SideRead
         best = inwardRun.best;
         distance = inwardRun.at;
       }
-      if (inwardRun.peak > peak) peak = inwardRun.peak;
+      directions.push({ run: inwardRun.best, dim: inwardRun.dim });
     }
   }
 
-  return { side, measured: true, clean: true, best, distance, peak, trace: `surface ${surface.slice(0, 3).join(",")} | ${trace.join(" ")}` };
+  return { side, measured: true, clean: true, best, distance, directions, trace: `surface ${surface.slice(0, 3).join(",")} | ${trace.join(" ")}` };
 }
 
 interface Reading {
@@ -394,19 +421,29 @@ async function measureFocused(page: Page): Promise<Reading | null> {
   }
   for (const side of readable) {
     if (side.best >= MIN_CONTRAST) continue;
-    const peak = side.peak ?? 0;
-    // A peak at or above the floor that still failed the run rule is the element's own edge - a border
-    // antialiasing one pixel outside the box - not an indicator. Calling that "6.6:1, below 3:1" would
-    // be a nonsense sentence, and calling it dim would be a wrong finding: it is absence.
-    if (peak < PAINTED || peak >= MIN_CONTRAST) {
+    // The outward reading is the one that speaks for this side, because a ring painted outside the box
+    // is unambiguously an indicator. A dim ring there is reported as dim even when the inward reading
+    // found a run, and it has to be: the inward band holds the control's own border, so letting a dark
+    // border decide would turn a 1.9:1 ring into a pass. The inward reading is consulted only when the
+    // outward one found nothing at all, which is the inset-ring case it exists for.
+    const [outward, inward] = side.directions ?? [];
+    const dim = outward?.dim ?? 0;
+    if (dim > 0) {
       violations.push(
-        `${control.label}: nothing painted on its ${side.side} side within ${INDICATOR_BAND}px of the edge [${side.trace}]`
+        `${control.label}: its ${side.side} indicator is ${dim.toFixed(3)}:1 against the surface beside it, below ${MIN_CONTRAST}:1 [${side.trace}]`
       );
-    } else {
-      violations.push(
-        `${control.label}: its ${side.side} indicator is ${peak.toFixed(2)}:1 against the surface ${Math.abs(side.distance)}px away, below ${MIN_CONTRAST}:1`
-      );
+      continue;
     }
+    if ((inward?.run ?? 0) >= MIN_CONTRAST) continue;
+    if ((inward?.dim ?? 0) > 0) {
+      violations.push(
+        `${control.label}: its ${side.side} indicator is ${(inward as { dim: number }).dim.toFixed(3)}:1 against the surface beside it, below ${MIN_CONTRAST}:1 [${side.trace}]`
+      );
+      continue;
+    }
+    violations.push(
+      `${control.label}: nothing painted on its ${side.side} side within ${INDICATOR_BAND}px of the edge [${side.trace}]`
+    );
   }
   // A control whose every side is unreadable - a link flush against other content - cannot be
   // verified here. It is named in the run's annotations rather than failed: failing it would be
@@ -486,8 +523,14 @@ test.describe("#379 the focus indicator is measured where it is painted", () => 
   test("a control whose indicator is removed is reported", async ({ page }) => {
     await setTheme(page, "light");
     await page.goto("/en/login");
+    // Every paint the control uses, not only the outline: the focused input here also darkens its own
+    // border, and that border is a real indicator sitting just inside the box. Leaving it in place made
+    // this case a coin toss - the inward reading found the border on some renders and a two-pixel run
+    // on others - so the case now removes the border colour too and asserts absence against a control
+    // that genuinely paints nothing.
     await page.addStyleTag({
-      content: "*:focus-visible { outline: none !important; box-shadow: none !important; transition: none !important; }",
+      content:
+        "*:focus-visible { outline: none !important; box-shadow: none !important; border-color: transparent !important; transition: none !important; }",
     });
     await page.locator("#email").focus();
     const reading = await measureFocused(page);
@@ -504,6 +547,34 @@ test.describe("#379 the focus indicator is measured where it is painted", () => 
     const ratios = [...reported.matchAll(/indicator is ([\d.]+):1/g)].map((match) => Number(match[1]));
     for (const ratio of ratios) {
       expect(ratio, `an absent indicator reported a ${ratio}:1 ratio`).toBeLessThan(MIN_CONTRAST);
+    }
+  });
+
+  // The shape the classification got wrong: a control that already has a dark border, with a dim ring
+  // painted outside it. The inward border is 6.6:1 and the outward ring is 1.9:1, so a classification
+  // that let the border vote reports a pass on a control whose visible indicator is nearly invisible.
+  test("a dim ring is reported on a control whose own border is dark", async ({ page }) => {
+    await setTheme(page, "light");
+    await page.goto("/en/login");
+    await page.addStyleTag({
+      content: [
+        "#email { border: 1px solid #0a0a0a !important; }",
+        "*:focus-visible { outline: 2px solid #bbbbbb !important; outline-offset: 2px !important; box-shadow: none !important; transition: none !important; }",
+      ].join("\n"),
+    });
+    await page.locator("#email").focus();
+    const reading = await measureFocused(page);
+    expect(reading, "the sweep could not read the focused control").not.toBeNull();
+    const reported = reading!.violations.join("\n");
+    // The guard is that a ratio is reported at all. Under the classification this case was written for,
+    // the border's 6.6:1 inward reading answered for the side and every side came back "nothing
+    // painted", so the ring went unmeasured. Which side carries the reading and whether the antialiased
+    // edge of the ring lands at 1.9:1 or a shade higher are drawing details, not the finding: the
+    // finding is that something painted below the floor was measured and named.
+    const ratios = [...reported.matchAll(/indicator is ([\d.]+):1/g)].map((match) => Number(match[1]));
+    expect(ratios.length, `no ratio was reported at all, so the dim ring went unmeasured: ${reported}`).toBeGreaterThan(0);
+    for (const value of ratios) {
+      expect(value, `a ratio of ${value}:1 is at or above the floor and should have passed: ${reported}`).toBeLessThan(MIN_CONTRAST);
     }
   });
 
