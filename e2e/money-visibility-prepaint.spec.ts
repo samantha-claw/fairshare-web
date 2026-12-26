@@ -102,6 +102,48 @@ test.describe("#282 the stylesheet rule hides what the attribute says to hide", 
     expect(await visibility(), "the amount stayed hidden after the attribute was removed").toBe("visible");
   });
 
+  // The tab is the surface with three of the five controls, and it hides the same way the widget does:
+  // hidden renders masked dots and no amount element at all. So this loads a group's overview with the
+  // preference visible, the only state in which the element exists, and then sets the attribute.
+  test("the group overview's own amounts stop being painted when the attribute is set", async ({ page }) => {
+    const email = process.env.E2E_EMAIL ?? "e2e@fairshare.test";
+    const password = process.env.SEED_PASSWORD ?? "";
+    await page.goto("/en/login");
+    await page.fill("#email", email);
+    await page.fill("#password", password);
+    await page.click('button[type="submit"]');
+    await page.waitForFunction(() => !window.location.pathname.endsWith("/login"), undefined, { timeout: 45_000 });
+    await page.goto("/en/dashboard");
+    const groupLink = page.locator('a[href*="/dashboard/groups/"]').first();
+    await groupLink.waitFor({ timeout: 45_000 });
+    const href = await groupLink.getAttribute("href");
+    await page.goto(href ?? "/en/dashboard");
+    await page.waitForSelector(`[${MONEY_AMOUNT_ATTRIBUTE}]`, { timeout: 45_000 });
+
+    const painted = () =>
+      page.evaluate((attribute) => {
+        const amounts = [...document.querySelectorAll(`[${attribute}]`)];
+        return {
+          count: amounts.length,
+          paintedCount: amounts.filter((element) => getComputedStyle(element).visibility !== "hidden").length,
+        };
+      }, MONEY_AMOUNT_ATTRIBUTE);
+
+    const before = await painted();
+    expect(
+      before.count,
+      "no amount element on the group overview: either the seed's group has no balance to render, or the tab stopped carrying the attribute"
+    ).toBeGreaterThan(0);
+    expect(before.paintedCount, "an amount was hidden before the attribute was set").toBe(before.count);
+
+    await page.evaluate((attribute) => document.documentElement.setAttribute(attribute, ""), MONEY_HIDDEN_ATTRIBUTE);
+    const after = await painted();
+    expect(
+      after.paintedCount,
+      `${after.paintedCount} of ${after.count} amounts on the group overview were still painted: the rule and the tab disagree about the attribute`
+    ).toBe(0);
+  });
+
   // And on the app's own amounts, with a real session. The preference is left visible on purpose:
   // once it is hidden and React has hydrated, the widget renders masked dots instead of an amount
   // element, so a page loaded already hidden has nothing with the attribute to measure - the rule's
