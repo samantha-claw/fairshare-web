@@ -89,7 +89,7 @@ describe("#84 deleting an expense that is already gone", () => {
     const refetch = vi.fn();
     const { result } = renderExpenses(refetch);
 
-    await result.current.handleDeleteExpense("e1", "Dinner");
+    await result.current.handleDeleteExpense("e1", "Dinner", 25);
 
     expect(refetch).toHaveBeenCalledTimes(1);
     expect(h.error).not.toHaveBeenCalled();
@@ -103,7 +103,7 @@ describe("#84 deleting an expense that is already gone", () => {
     const refetch = vi.fn();
     const { result } = renderExpenses(refetch);
 
-    await result.current.handleDeleteExpense("e1", "Dinner");
+    await result.current.handleDeleteExpense("e1", "Dinner", 25);
 
     expect(h.error).toHaveBeenCalledWith("expenses.deleteFailed");
     expect(refetch).not.toHaveBeenCalled();
@@ -114,7 +114,7 @@ describe("#84 deleting an expense that is already gone", () => {
     const refetch = vi.fn();
     const { result } = renderExpenses(refetch);
 
-    await result.current.handleDeleteExpense("e1", "Dinner");
+    await result.current.handleDeleteExpense("e1", "Dinner", 25);
 
     expect(refetch).toHaveBeenCalledTimes(1);
     expect(h.error).not.toHaveBeenCalled();
@@ -125,7 +125,7 @@ describe("#84 deleting an expense that is already gone", () => {
     const refetch = vi.fn();
     const { result } = renderExpenses(refetch);
 
-    await result.current.handleDeleteExpense("e1", "Dinner");
+    await result.current.handleDeleteExpense("e1", "Dinner", 25);
 
     expect(h.rpc).not.toHaveBeenCalled();
     expect(refetch).not.toHaveBeenCalled();

@@ -591,9 +591,9 @@
     "settlementApproved": "A settlement was approved",
     "settlementRejected": "A settlement was rejected",
     "settlementDeleted": "A settlement was deleted",
-    "ownershipTransferred": "{from} transferred ownership of the group to {to}",
-    "expenseAddedNamed": "Added \"{name}\" for {amount}",
-    "expenseDeletedNamed": "Deleted \"{name}\" ({amount})",
+    "ownershipTransferred": "<from>{fromName}</from> transferred ownership of the group to <to>{toName}</to>",
+    "expenseAddedNamed": "Added \"<expense>{name}</expense>\" for {amount}",
+    "expenseDeletedNamed": "Deleted \"<expense>{name}</expense>\" ({amount})",
     "currencyChanged": "Currency changed from {from} to {to}",
     "descriptionChanged": "The group description was updated",
     "descriptionCleared": "The group description was cleared"
@@ -907,11 +907,11 @@
     "reject": "Reject",
     "cancelRequest": "Cancel request",
     "keep": "Keep",
-    "deleteExpenseTitle": "Delete \"{name}\"? This will recalculate all balances.",
+    "deleteExpenseTitle": "Delete \"{name}\" ({amount})? This will recalculate all balances.",
     "removeMemberTitle": "Remove {name} (@{handle}) from the group?",
     "removeMemberTitleHandleOnly": "Remove @{handle} from the group?",
-    "rejectSettlementTitle": "Reject this settlement?",
-    "cancelSettlementTitle": "Cancel this settlement request?"
+    "rejectSettlementTitle": "Reject the {amount} settlement from {from} to {to}?",
+    "cancelSettlementTitle": "Cancel the {amount} settlement request from {from} to {to}?"
   },
   "notifications": {
     "accept": "Accept",

@@ -94,6 +94,19 @@ export function collectTranslationCalls(sources: { path: string; text: string }[
       return undefined;
     };
 
+    /** One call through a translator: the key it asks for, or why the key could not be read. */
+    const collect = (translator: string, node: ts.CallExpression): void => {
+      const namespace = lookup(translator);
+      if (typeof namespace !== "string") return;
+      const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
+      const arg = node.arguments[0];
+      if (arg && (ts.isStringLiteral(arg) || ts.isNoSubstitutionTemplateLiteral(arg))) {
+        calls.push({ file: path, line, namespace, key: arg.text });
+      } else {
+        skipped.push({ file: path, line, reason: arg ? arg.getText(source).slice(0, 60) : "no arguments" });
+      }
+    };
+
     const visit = (node: ts.Node): void => {
       let pushed = false;
       if (ts.isFunctionLike(node)) {
@@ -113,15 +126,20 @@ export function collectTranslationCalls(sources: { path: string; text: string }[
       }
 
       if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
-        const namespace = lookup(node.expression.text);
-        if (typeof namespace === "string") {
-          const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
-          const arg = node.arguments[0];
-          if (arg && (ts.isStringLiteral(arg) || ts.isNoSubstitutionTemplateLiteral(arg))) {
-            calls.push({ file: path, line, namespace, key: arg.text });
-          } else {
-            skipped.push({ file: path, line, reason: arg ? arg.getText(source).slice(0, 60) : "no arguments" });
-          }
+        collect(node.expression.text, node);
+      }
+
+      // `t.rich` and `t.markup` ask a translator for a key as plainly as `t` does, and the rich form is
+      // the one that carries the catalogue's own `<expense>`/`<from>` tags. Leaving them out would not
+      // fail anything: it would stop covering those keys without saying so, which is the hole this
+      // reader exists to close.
+      if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
+        const callee = node.expression;
+        if (
+          ts.isIdentifier(callee.expression) &&
+          (callee.name.text === "rich" || callee.name.text === "markup")
+        ) {
+          collect(callee.expression.text, node);
         }
       }
 
