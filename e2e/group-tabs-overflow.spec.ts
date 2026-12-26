@@ -7,8 +7,12 @@ import { test, expect, type Page } from "@playwright/test";
 //
 // This case states the defect as a number before anything is changed: how wide the strip's content is
 // against how wide its box is, and which tabs sit outside it. The assertion is the property the page
-// should have - every tab inside the strip at 390px - so it fails at this head and is the fail-before
-// for whatever fix follows.
+// should have - every tab inside the strip at 390px.
+//
+// #719: the row count depends on the settle badge, so the fixture is pinned and asserted. `e2e/seed.sql`
+// holds no `settlements` rows, so no badge renders and the six labels fit 358px exactly. The case asserts
+// that pin before it asserts the rows, with a message that names the badge rather than leaving a seed
+// change to look like a layout regression.
 
 const EMAIL = process.env.E2E_EMAIL ?? "e2e@fairshare.test";
 const PASSWORD = process.env.SEED_PASSWORD ?? "";
@@ -73,6 +77,10 @@ for (const locale of ["en", "ar"] as const) {
       const box = list.getBoundingClientRect();
       const tabs = [...list.querySelectorAll<HTMLElement>('[role="tab"]')].map((tab) => {
         const rect = tab.getBoundingClientRect();
+        // #719: the settle trigger can carry a badge - a `min-w-[20px] px-1.5` pill that widens the tab by
+        // 20-28px and can wrap six labels to three rows with no layout change at all. The seed has no
+        // settlements, so no badge should be here; the case records it so a seed change is visible.
+        const badge = tab.querySelector<HTMLElement>("span.rounded-full");
         return {
           label: (tab.textContent ?? "").trim().slice(0, 20),
           left: Number(rect.left.toFixed(1)),
@@ -80,6 +88,7 @@ for (const locale of ["en", "ar"] as const) {
           top: Number(rect.top.toFixed(1)),
           // Inside the box means both edges are within it, not merely overlapping it.
           inside: rect.left >= box.left - 0.5 && rect.right <= box.right + 0.5,
+          badge: badge === null ? null : Number(badge.getBoundingClientRect().width.toFixed(1)),
         };
       });
       return {
@@ -113,6 +122,7 @@ for (const locale of ["en", "ar"] as const) {
         visible: reading!.tabs.length - outside.length,
         outside: outside.map((tab) => `${tab.label} [${tab.left}, ${tab.right}]`),
         labels: reading!.tabs.map((tab) => `${tab.label} ${(tab.right - tab.left).toFixed(0)}px`),
+        badges: reading!.tabs.filter((tab) => tab.badge !== null).map((tab) => `${tab.label} ${tab.badge}px`),
       })
     );
 
@@ -120,6 +130,18 @@ for (const locale of ["en", "ar"] as const) {
       outside.map((tab) => `${tab.label} [${tab.left}, ${tab.right}]`),
       `at 390px in ${locale} the strip's content is ${reading!.scrollWidth}px in a ${reading!.clientWidth}px box and these tabs sit outside it`
     ).toEqual([]);
+    // #719: the pinned fixture, asserted. `e2e/seed.sql` inserts no `settlements` rows, so
+    // `badge={data.pendingSettlements.length || undefined}` (`page.tsx:312`) renders no pill and the six
+    // labels total 358px of a 358px box. One settlement would add 20-28px to the settle tab
+    // (`components/ui/tabs.tsx:48`, `min-w-[20px] px-1.5` plus the trigger's `gap-1.5`) and the same
+    // labels would wrap to three rows with no layout change. If this fails, the fixture gained a
+    // settlement: pin it back, or update the row expectation below together with it.
+    const badged = reading!.tabs.filter((tab) => tab.badge !== null);
+    expect(
+      badged.map((tab) => `${tab.label} badge ${tab.badge}px wide`),
+      `a tab carries a settle badge, which widens it by 20-28px and can wrap the strip to three rows with no layout change; the seed is meant to hold no settlements. Re-pin the fixture, or change the row expectation below with it`
+    ).toEqual([]);
+
     // Two rows is the shape LEAD ruled: a wrap that produced one row of icons would satisfy the box test
     // and fail the acceptance, so the rows are asserted too rather than inferred from the widths.
     expect(reading!.rows, `the strip laid out in ${reading!.rows} row(s); the ruling is two`).toBe(2);

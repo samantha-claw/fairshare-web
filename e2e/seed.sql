@@ -32,6 +32,11 @@ insert into public."group_members" (group_id, user_id, role) values
   ('22222222-2222-4222-8222-222222222223', :'uid'::uuid, 'owner')
 on conflict do nothing;
 
+-- #719: nothing here inserts into `settlements`, and that is now a pinned expectation rather than an
+-- accident. `e2e/group-tabs-overflow.spec.ts` asserts that no group tab carries a settle badge, because the
+-- badge pill (`min-w-[20px] px-1.5` on the trigger, `components/ui/tabs.tsx:48`) widens that tab by 20-28px
+-- and can wrap the six-label strip to three rows with no layout change. Adding a settlement to this seed
+-- will turn that case red on purpose: update the case's row expectation with it.
 insert into public."activity_log" (id, group_id, user_id, action, metadata, created_at) values
   ('33333333-3333-4333-8333-333333333341', '22222222-2222-4222-8222-222222222223', :'uid'::uuid,
    'expense_added', '{"expense_name":"[AUDIT] Dinner","amount":1234,"currency":"EGP"}'::jsonb, now() - interval '1 hours')
