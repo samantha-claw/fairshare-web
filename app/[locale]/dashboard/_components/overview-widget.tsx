@@ -1,10 +1,11 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { Link } from "@/i18n/navigation";
 import { TrendingDown, TrendingUp, Eye, EyeOff, ArrowUpRight, ArrowDownRight, Sparkles, ArrowRight, HandCoins, PieChart as PieIcon, Plus } from "lucide-react";
 import { motion } from "framer-motion";
 import { useLocale, useTranslations } from "next-intl";
+import { useMoneyVisibility } from "@/hooks/use-money-visibility";
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from "recharts";
 import { formatStoredAmount, formatMoney, toMinorUnitsOrNull } from "@/lib/money";
 import type { BalanceTotals, CurrencyMinor } from "@/lib/currency-totals";
@@ -12,6 +13,7 @@ import { CATEGORY_COLORS, CategoryIcon } from "@/components/ui/category-icon";
 import { getCategoryInfo } from "@/types/group";
 import type { GroupBalance, RecentExpense } from "@/types/dashboard";
 import { groupBadgeLetter } from "@/lib/group-badge";
+import { MONEY_AMOUNT_ATTRIBUTE } from "@/lib/money-visibility";
 
 interface OverviewWidgetProps {
   /**
@@ -35,7 +37,8 @@ interface AnimatedBalanceCardProps {
   emptyCurrency: string;
   type: "owe" | "owed";
   isVisible: boolean;
-  onToggleVisibility: () => void;
+  /** Omitted by every caller now: the widget's one control governs both cards. */
+  onToggleVisibility?: () => void;
   subtitle: string;
   label: string;
 }
@@ -90,17 +93,19 @@ function AnimatedBalanceCard({
               <p className="text-xs text-text-secondary">{subtitle}</p>
             </div>
           </div>
-          <button
-            onClick={onToggleVisibility}
-            className="flex items-center justify-center w-8 h-8 rounded-full bg-surface-2 hover:bg-surface-2/80 transition-colors"
-            aria-label={isVisible ? t("hideAmount") : t("showAmount")}
-          >
-            {isVisible ? (
-              <Eye className="w-4 h-4 text-text-secondary" />
-            ) : (
-              <EyeOff className="w-4 h-4 text-text-secondary" />
-            )}
-          </button>
+          {onToggleVisibility && (
+            <button
+              onClick={onToggleVisibility}
+              className="flex items-center justify-center w-8 h-8 rounded-full bg-surface-2 hover:bg-surface-2/80 transition-colors"
+              aria-label={isVisible ? t("hideAmount") : t("showAmount")}
+            >
+              {isVisible ? (
+                <Eye className="w-4 h-4 text-text-secondary" />
+              ) : (
+                <EyeOff className="w-4 h-4 text-text-secondary" />
+              )}
+            </button>
+          )}
         </div>
 
         <div className="flex items-baseline gap-2 mb-2">
@@ -121,6 +126,7 @@ function AnimatedBalanceCard({
                     {entry.currency}
                   </span>
                   <span
+                    {...{ [MONEY_AMOUNT_ATTRIBUTE]: "" }}
                     className={`text-2xl font-bold tracking-tight ${
                       isOwe ? "text-negative" : "text-positive"
                     }`}
@@ -132,6 +138,7 @@ function AnimatedBalanceCard({
             </div>
           ) : (
             <motion.span
+              {...{ [MONEY_AMOUNT_ATTRIBUTE]: "" }}
               className={`text-4xl font-bold tracking-tight ${
                 isOwe ? "text-negative" : "text-positive"
               }`}
@@ -554,8 +561,8 @@ export function OverviewWidget({
   groups,
   recentExpenses = [],
 }: OverviewWidgetProps) {
-  const [showOwe, setShowOwe] = useState(true);
-  const [showOwed, setShowOwed] = useState(true);
+  // #282 finding 2: the same value the group Overview reads, so hiding on one surface hides on both.
+  const [moneyVisible, setMoneyVisible] = useMoneyVisibility();
   const t = useTranslations("overviewWidget");
   const currency = groups[0]?.currency ?? "$";
 
@@ -566,6 +573,17 @@ export function OverviewWidget({
 
   return (
     <div className="space-y-5">
+      {/* #282 finding 2: the widget's one control, and the only writer on this surface. */}
+      <div className="flex justify-end">
+        <button
+          onClick={() => setMoneyVisible(!moneyVisible)}
+          className="flex items-center gap-2 rounded-full bg-surface-2 px-3 py-1.5 text-xs font-medium text-text-secondary transition-colors hover:bg-surface-2/80"
+        >
+          {moneyVisible ? <EyeOff className="w-4 h-4" aria-hidden="true" /> : <Eye className="w-4 h-4" aria-hidden="true" />}
+          <span>{moneyVisible ? t("hideAmount") : t("showAmount")}</span>
+        </button>
+      </div>
+
       {/* Financial Cards Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <AnimatedBalanceCard
@@ -573,8 +591,7 @@ export function OverviewWidget({
           amounts={balanceTotals.iOwe}
           emptyCurrency={currency}
           type="owe"
-          isVisible={showOwe}
-          onToggleVisibility={() => setShowOwe(!showOwe)}
+          isVisible={moneyVisible}
           subtitle={t("outstandingDebts")}
           label={t("youOweLabel")}
         />
@@ -584,8 +601,7 @@ export function OverviewWidget({
           amounts={balanceTotals.owedToMe}
           emptyCurrency={currency}
           type="owed"
-          isVisible={showOwed}
-          onToggleVisibility={() => setShowOwed(!showOwed)}
+          isVisible={moneyVisible}
           subtitle={t("pendingPayments")}
           label={t("youAreOwedLabel")}
         />
