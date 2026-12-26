@@ -561,8 +561,12 @@ test.describe("#379 the focus indicator inside a clipping ancestor", () => {
     await page.setViewportSize({ width: 1280, height: 520 });
     await signIn(page);
     await page.goto("/en/dashboard");
+    // The shell renders after the profile resolves, so the first evaluation after the navigation found no
+    // `<main>` at all and the case failed on its own selection. Wait for it, and take the scroll container
+    // as `<main>`'s direct child rather than the first div anywhere inside it - the header comes first.
+    await page.locator("main").first().waitFor({ state: "visible", timeout: 45_000 });
     const box = await page.evaluate(() => {
-      const scroller = document.querySelector("main")?.querySelector("div") ?? null;
+      const scroller = document.querySelector("main > div") ?? null;
       if (scroller === null) return null;
       const style = getComputedStyle(scroller);
       return {
@@ -589,7 +593,7 @@ test.describe("#379 the focus indicator inside a clipping ancestor", () => {
     // edge, which is a state a reader reaches by scrolling and where a ring painted above the control
     // has nowhere to go.
     const parked = await page.evaluate(() => {
-      const scroller = document.querySelector("main")!.querySelector("div")!;
+      const scroller = document.querySelector("main > div")!;
       const control = scroller.querySelector<HTMLElement>(
         'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])'
       );
@@ -644,7 +648,7 @@ test.describe("#379 the focus indicator inside a clipping ancestor", () => {
     // A control only sits there when the page puts no horizontal padding around it, so when none does,
     // this says so with the nearest distance instead of passing.
     const atLeft = await page.evaluate(() => {
-      const scroller = document.querySelector("main")!.querySelector("div")!;
+      const scroller = document.querySelector("main > div")!;
       const bounds = scroller.getBoundingClientRect();
       const controls = [...scroller.querySelectorAll<HTMLElement>('a[href], button:not([disabled])')];
       const flush = controls.find((control) => {
