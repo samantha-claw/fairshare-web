@@ -742,7 +742,14 @@ test.describe("#379 the focus indicator inside a clipping ancestor", () => {
       await page.setViewportSize({ width: 390, height: 844 });
       await signIn(page, locale);
       await openFirstGroup(page, locale);
-      await page.getByRole("button", { name: /add expense|إضافة مصروف/i }).first().click();
+      // The actions live behind a toggle, not on the page: `page.tsx` renders them as `fabOptions` opened by
+      // the action-menu button. Clicking "Add expense" directly waited 90s for a button that is not there.
+      const menuToggle = page.getByRole("button", { name: /toggle action menu|تبديل قائمة الإجراءات/i }).first();
+      await menuToggle.waitFor({ timeout: 45_000 });
+      await menuToggle.click();
+      const addExpense = page.getByRole("button", { name: /add expense|إضافة مصروف/i }).first();
+      await addExpense.waitFor({ timeout: 45_000 });
+      await addExpense.click();
       const dialog = page.locator('[role="dialog"]');
       await dialog.waitFor({ state: "visible", timeout: 45_000 });
       await page.locator("#expense-amount").waitFor({ state: "visible", timeout: 45_000 });
