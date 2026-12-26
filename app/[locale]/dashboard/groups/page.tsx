@@ -117,10 +117,16 @@ export default function GroupsPage() {
   const archiveLink = (
     <Link
       href="/dashboard/groups/archived"
-      className="flex h-9 items-center gap-1.5 rounded-xl border border-border bg-surface px-3 text-sm font-medium text-text-secondary transition-colors hover:bg-surface-2 hover:text-text-primary"
+      // #477: below `sm` the header row has no room for two labelled controls - at 390px both this
+      // link and New Group wrapped to two lines. The icon stays and the words go `sr-only` rather
+      // than `hidden`, so the link keeps a name for a screen reader even when nothing is drawn;
+      // `aria-label` carries the same words so the name does not depend on the hidden child. From
+      // `sm` up the label shows, the way the sort-direction button beside it does.
+      aria-label={tArchive("title")}
+      className="flex h-9 shrink-0 items-center gap-1.5 rounded-xl border border-border bg-surface px-3 text-sm font-medium text-text-secondary transition-colors hover:bg-surface-2 hover:text-text-primary"
     >
       <Archive className="h-4 w-4" />
-      {tArchive("title")}
+      <span className="sr-only sm:not-sr-only">{tArchive("title")}</span>
     </Link>
   );
 

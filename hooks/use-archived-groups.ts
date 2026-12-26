@@ -45,6 +45,12 @@ export type ArchivedGroupBalance = {
 export type ArchivedGroupRow = {
   groupId: string;
   name: string;
+  /**
+   * When the group was archived, from `groups.archived_at`. The function does not return it, so the
+   * list reads it with the name; the card prints it, because "read-only" without a date is a state
+   * with no history and a person who archived a group months ago has no other way to see when.
+   */
+  archivedAt: string | null;
   balances: ArchivedGroupBalance[];
 };
 
@@ -67,7 +73,7 @@ type ArchivedGroupRpcRow = {
  * (`group_name_length`, tightened in `20261221160000_group_name_max_80.sql`), so this type says
  * `string` rather than `string | null`: a row we can read cannot have a missing or empty name.
  */
-type GroupRow = { id: string; name: string };
+type GroupRow = { id: string; name: string; archived_at: string | null };
 
 /**
  * PostgREST hands `numeric` back as a string when the value does not fit a JS number exactly, so the
@@ -126,16 +132,16 @@ export function useArchivedGroups() {
 
       // The names, in one read for the whole page rather than one per group. A failure here is the
       // list's failure: a card with no name is worse than a page that says it could not load.
-      const names = new Map<string, string>();
+      const names = new Map<string, GroupRow>();
       const groupIds = [...new Set(rows.map((row) => row.group_id))];
       if (groupIds.length > 0) {
         const { data: groupData, error: groupError } = await supabase
           .from("groups")
-          .select("id, name")
+          .select("id, name, archived_at")
           .in("id", groupIds);
         if (groupError) throw groupError;
         for (const group of (groupData ?? []) as GroupRow[]) {
-          names.set(group.id, group.name);
+          names.set(group.id, group);
         }
       }
 
@@ -146,12 +152,12 @@ export function useArchivedGroups() {
        * blank title on the card would read as a rendering bug and leave the reader to guess; throwing
        * puts the page in the `failed` state, which says what actually happened.
        */
-      const nameOf = (groupId: string): string => {
-        const name = names.get(groupId);
-        if (name === undefined) {
+      const groupRowOf = (groupId: string): GroupRow => {
+        const groupRow = names.get(groupId);
+        if (groupRow === undefined) {
           throw new Error(`#477: no readable groups row for archived group ${groupId}`);
         }
-        return name;
+        return groupRow;
       };
 
       // #477: the order across groups is not the database's, and this no longer claims it is.
@@ -164,7 +170,13 @@ export function useArchivedGroups() {
       for (const row of rows) {
         let group = byGroup.get(row.group_id);
         if (!group) {
-          group = { groupId: row.group_id, name: nameOf(row.group_id), balances: [] };
+          const groupRow = groupRowOf(row.group_id);
+          group = {
+            groupId: row.group_id,
+            name: groupRow.name,
+            archivedAt: groupRow.archived_at,
+            balances: [],
+          };
           byGroup.set(row.group_id, group);
         }
         // #477: a bucket with no currency is dropped rather than given one. The currencies come from
