@@ -3,7 +3,7 @@
 import { useState, useCallback, type FormEvent } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useToast } from "@/hooks/use-toast";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { validate } from "@/lib/validate";
 import { expenseSchema } from "@/lib/validations";
 import { saveExpense } from "@/app/[locale]/dashboard/groups/[id]/expense-actions";
@@ -11,6 +11,7 @@ import { savedShareWeight } from "@/lib/shares-edit";
 import type { ComputedSplit } from "@/app/[locale]/dashboard/groups/[id]/_components/split-selector";
 import { seedSplitPercentage, storedSplitType } from "@/lib/split-plan";
 import { parseAmountForCurrency } from "@/lib/amount-input";
+import { formatStoredAmount } from "@/lib/money";
 import type { Member, Expense, ExpenseCategory } from "@/types/group";
 
 // #50: no "custom". The database enum is (equal, exact, percentage, shares) and the selector has
@@ -35,6 +36,7 @@ export function useGroupExpenses(
   const toast = useToast();
   const t = useTranslations("toasts");
   const tc = useTranslations("confirm");
+  const locale = useLocale();
 
   /* ── Modal state ─────────────────────────────────────── */
   const [isExpenseModalOpen, setIsExpenseModalOpen] = useState(false);
@@ -209,9 +211,16 @@ export function useGroupExpenses(
   );
 
   const handleDeleteExpense = useCallback(
-    async (expenseId: string, name: string) => {
+    async (expenseId: string, name: string, amount: number) => {
+      // #487: a title is free text and several rows in one group can share one, so the confirm names
+      // the amount as well. It is isolated for the same reason as a handle (#497): in Arabic a bare
+      // amount run lets the currency symbol land on the wrong side of the digits. The characters are
+      // invisible in a diff and are the fix, not stray bytes.
       const confirmed = await toast.confirm(
-        tc("deleteExpenseTitle", { name }),
+        tc("deleteExpenseTitle", {
+          name,
+          amount: `\u2066${formatStoredAmount(amount, currency, locale)}\u2069`,
+        }),
         { confirmLabel: tc("delete"), cancelLabel: tc("cancel") }
       );
       if (!confirmed) return;
@@ -232,7 +241,7 @@ export function useGroupExpenses(
       }
       refetch();
     },
-    [supabase, refetch, toast, t, tc]
+    [supabase, refetch, toast, t, tc, currency, locale]
   );
 
   return {

@@ -907,11 +907,11 @@
     "reject": "رفض",
     "cancelRequest": "إلغاء الطلب",
     "keep": "إبقاء",
-    "deleteExpenseTitle": "حذف «{name}»؟ سيُعاد حساب جميع الأرصدة.",
+    "deleteExpenseTitle": "حذف «{name}» ({amount})؟ سيُعاد حساب جميع الأرصدة.",
     "removeMemberTitle": "إزالة {name} (\u2066@{handle}\u2069) من المجموعة؟",
     "removeMemberTitleHandleOnly": "إزالة \u2066@{handle}\u2069 من المجموعة؟",
-    "rejectSettlementTitle": "رفض هذه التسوية؟",
-    "cancelSettlementTitle": "إلغاء طلب التسوية هذا؟"
+    "rejectSettlementTitle": "رفض تسوية {amount} من {from} إلى {to}؟",
+    "cancelSettlementTitle": "إلغاء طلب تسوية {amount} من {from} إلى {to}؟"
   },
   "notifications": {
     "accept": "قبول",

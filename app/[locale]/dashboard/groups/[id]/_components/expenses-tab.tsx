@@ -111,7 +111,7 @@ interface ExpensesTabProps {
   currentUser: string | null;
   isOwner: boolean;
   onEditExpense: (exp: Expense) => void;
-  onDeleteExpense: (id: string, name: string) => void;
+  onDeleteExpense: (id: string, name: string, amount: number) => void;
   onViewAll?: () => void;
 }
 
@@ -351,7 +351,7 @@ export function ExpensesTab({
                         <button
                           role="menuitem"
                           onClick={() => {
-                            onDeleteExpense(exp.id, exp.name);
+                            onDeleteExpense(exp.id, exp.name, exp.amount);
                             setMenuOpenId(null);
                           }}
                           className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-negative hover:bg-negative/10 transition-colors"

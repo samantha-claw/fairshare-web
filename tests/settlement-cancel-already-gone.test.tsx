@@ -69,6 +69,21 @@ vi.mock("@/lib/supabase/client", () => {
 
 import { useGroupSettlements } from "@/hooks/group/use-group-settlements";
 
+/** #486: the confirm names the row, so the hook takes the settlement rather than its id. */
+const settlementRow = (id: string) => ({
+  id,
+  group_id: "g1",
+  from_user: "u1",
+  to_user: "u2",
+  amount: 25,
+  status: "pending" as const,
+  notes: null,
+  created_at: "2026-12-22T10:00:00Z",
+  created_by: "u1",
+  from_profile: { display_name: "Omar", username: "omar", avatar_url: "" },
+  to_profile: { display_name: "Sara", username: "sara", avatar_url: "" },
+});
+
 /** The hook with a refetch the test can watch. */
 function renderSettlements(refetch: () => void) {
   return renderHook(() => useGroupSettlements("g1", "u1", refetch, "USD"));
@@ -92,7 +107,7 @@ describe("#421 cancelling a settlement that is already gone", () => {
     const refetch = vi.fn();
     const { result } = renderSettlements(refetch);
 
-    await result.current.handleDeleteSettlement("s1");
+    await result.current.handleDeleteSettlement(settlementRow("s1"));
 
     expect(refetch).toHaveBeenCalledTimes(1);
     expect(h.error).not.toHaveBeenCalled();
@@ -106,7 +121,7 @@ describe("#421 cancelling a settlement that is already gone", () => {
     const refetch = vi.fn();
     const { result } = renderSettlements(refetch);
 
-    await result.current.handleDeleteSettlement("s1");
+    await result.current.handleDeleteSettlement(settlementRow("s1"));
 
     expect(h.error).toHaveBeenCalledWith("settleModal.cancelFailed");
     expect(refetch).not.toHaveBeenCalled();
@@ -120,7 +135,7 @@ describe("#421 cancelling a settlement that is already gone", () => {
     const refetch = vi.fn();
     const { result } = renderSettlements(refetch);
 
-    await result.current.handleDeleteSettlement("s1");
+    await result.current.handleDeleteSettlement(settlementRow("s1"));
 
     expect(h.error).toHaveBeenCalledWith("settleModal.cancelFailed");
     expect(refetch).not.toHaveBeenCalled();
@@ -131,7 +146,7 @@ describe("#421 cancelling a settlement that is already gone", () => {
     const refetch = vi.fn();
     const { result } = renderSettlements(refetch);
 
-    await result.current.handleDeleteSettlement("s1");
+    await result.current.handleDeleteSettlement(settlementRow("s1"));
 
     expect(refetch).toHaveBeenCalledTimes(1);
     expect(h.error).not.toHaveBeenCalled();
@@ -142,7 +157,7 @@ describe("#421 cancelling a settlement that is already gone", () => {
     const refetch = vi.fn();
     const { result } = renderSettlements(refetch);
 
-    await result.current.handleDeleteSettlement("s1");
+    await result.current.handleDeleteSettlement(settlementRow("s1"));
 
     expect(h.rpc).not.toHaveBeenCalled();
     expect(refetch).not.toHaveBeenCalled();
