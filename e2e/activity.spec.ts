@@ -35,10 +35,12 @@ async function signIn(page: Page, locale: "en" | "ar" = "en") {
 // The two terminal states the page can reach, in both locales: rows rendered, or the page's own
 // failure copy. Waiting for either is a statement about the page, not about the data - and it is the
 // only wait that cannot return early, because the loading state is not one of the two.
-// A feed row isolates its user-entered strings in a <bdi> (#660) and the nav does not, so `bdi` is
-// present exactly when a row rendered. An href selector is not: the sidebar's own Groups link lives
-// under /dashboard/groups too, which is what made the first version of this wait return instantly.
-const ROW = "bdi";
+// A feed row isolates its user-entered strings in a `<bdi>` (#660), so the wait looks for one inside a
+// row's own link. It used to look for any `<bdi>` at all, on the reading that the nav carried none -
+// true until #660 isolated the signed-in display name in the header and the sidebar, at which point the
+// bare selector matched the chrome and this wait returned before the feed had rendered. The href pins
+// it to a row: the sidebar's own Groups link is `/dashboard/groups` with no id after it.
+const ROW = 'a[href*="/dashboard/groups/"] bdi';
 const TERMINAL = [
   "Activity could not be loaded.",
   "تعذّر تحميل النشاط.",

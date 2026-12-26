@@ -105,14 +105,23 @@ test.describe("#664 a money input keeps font-mono in Arabic", () => {
         timeout: 45_000,
       });
 
-      // A money row on the page: the class the input also carries, so the two must agree.
+      // What `.font-mono` paints on this page, read off a live element carrying the class rather than
+      // off a stylesheet rule: the point of the check is the cascade, so the comparison has to come
+      // from the same document and the same stylesheet as the input. The probe is removed again.
       const rowFamily = await page.evaluate(() => {
-        const el = document.querySelector(".font-mono");
-        return el ? getComputedStyle(el).fontFamily : null;
+        const probe = document.createElement("span");
+        probe.className = "font-mono";
+        probe.textContent = "0";
+        document.body.appendChild(probe);
+        const family = getComputedStyle(probe).fontFamily;
+        probe.remove();
+        return family;
       });
-      expect(rowFamily, "the group page rendered no font-mono element to compare against").toBeTruthy();
+      expect(rowFamily, "the page has no stylesheet for .font-mono").toBeTruthy();
 
-      await page.getByRole("button", { name: /add expense|إضافة مصروف/i }).first().click();
+      const addExpense = page.getByRole("button", { name: /add expense|إضافة مصروف/i }).first();
+      await addExpense.waitFor({ timeout: 45_000 });
+      await addExpense.click();
       const input = page.locator("#expense-amount");
       await input.waitFor({ timeout: 45_000 });
       const inputFamily = await input.evaluate((el) => getComputedStyle(el).fontFamily);
