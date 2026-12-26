@@ -319,4 +319,203 @@ test.describe("#379 the focus indicator inside a clipping ancestor", () => {
         : `the ring on the select option is painted outside <${clipper.tag} class="${clipper.classes}"> (overflow ${clipper.overflow.overflow}, overflow-x ${clipper.overflow.x}, overflow-y ${clipper.overflow.y})`
     ).toBeNull();
   });
+
+  // The sidebar is the next site from the inventory: `md:overflow-y-auto` on the aside, with nav links
+  // inside it. Horizontally the aside's `px-4` absorbs a 4px ring, so nothing is clipped there. The
+  // interesting case is vertical and conditional - when the nav is taller than the viewport the aside
+  // scrolls, and a link against the scroll box's edge has its ring cut. A case at the default viewport
+  // would never scroll and would come back green while measuring nothing, which is why this shrinks the
+  // window first and asserts that the container really overflows before it measures anything.
+  test("a sidebar link's ring is not cut by the scroll container, at three scroll positions and after scroll-into-view", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 520 });
+    await signIn(page);
+    await page.goto("/en/dashboard");
+
+    const aside = page.locator("aside").first();
+    await aside.waitFor({ state: "visible", timeout: 45_000 });
+
+    const box = await page.evaluate(() => {
+      const element = document.querySelector("aside");
+      if (element === null) return null;
+      const style = getComputedStyle(element);
+      return {
+        overflowY: style.overflowY,
+        scrollHeight: element.scrollHeight,
+        clientHeight: element.clientHeight,
+      };
+    });
+    expect(box, "no aside on the dashboard").not.toBeNull();
+    // The premise of the case: the aside is the scroll box. `visible` here would mean the ring has no
+    // edge to be cut on, whatever the heights say.
+    expect(box!.overflowY, "the aside is not a scroll container, so there is no scroll box to measure").not.toBe("visible");
+    // The precondition, and a skip rather than a pass when it fails: without overflow there is no
+    // scroll box edge for a ring to be cut on, so a green result would be a measurement of nothing.
+    test.skip(
+      box!.scrollHeight <= box!.clientHeight + 1,
+      `the sidebar does not scroll at 1280x520 (scrollHeight ${box!.scrollHeight}, clientHeight ${box!.clientHeight}), so there is no scroll edge to measure against`
+    );
+
+    const positions = await page.evaluate(() => {
+      const element = document.querySelector("aside")!;
+      const max = element.scrollHeight - element.clientHeight;
+      return [0, Math.round(max / 2), max];
+    });
+
+    for (const position of positions) {
+      await page.evaluate((top) => {
+        document.querySelector("aside")!.scrollTop = top;
+      }, position);
+
+      // The link nearest the scroll box's top edge that is still fully inside it: a link half scrolled
+      // out is legitimately cut by the scroll box, and calling that a defect would be wrong. The
+      // interesting one is the link whose whole box is visible and whose ring still reaches past the
+      // edge, which happens once the container's own padding has scrolled away.
+      //
+      // `nav a`, not `a[href^="/dashboard"]`: the links render locale-prefixed (`/en/dashboard`), so the
+      // prefix selector matched nothing and the first version of this case failed on its own selection
+      // at scroll position 0. The sidebar file already warns about this shape for the group links.
+      const target = await page.evaluate(() => {
+        const element = document.querySelector("aside")!;
+        const bounds = element.getBoundingClientRect();
+        const links = [...element.querySelectorAll("nav a")];
+        const inside = links.filter((link) => {
+          const rect = link.getBoundingClientRect();
+          return rect.top >= bounds.top - 0.5 && rect.bottom <= bounds.bottom + 0.5;
+        });
+        if (inside.length === 0) return null;
+        const nearestTop = inside.reduce((best, link) =>
+          link.getBoundingClientRect().top < best.getBoundingClientRect().top ? link : best
+        );
+        nearestTop.setAttribute("data-ring-target", "");
+        const rect = nearestTop.getBoundingClientRect();
+        return {
+          text: (nearestTop.textContent ?? "").trim().slice(0, 30),
+          inside: inside.length,
+          total: links.length,
+          gap: rect.top - bounds.top,
+        };
+      });
+      expect(
+        target,
+        `no nav link fully inside the scroll box at scroll position ${position} (${positions.length} positions tried)`
+      ).not.toBeNull();
+
+      // Programmatic focus is enough here: an anchor matches `:focus-visible` in Chromium however it is
+      // focused, unlike a button after a click.
+      await page.evaluate(() => {
+        const link = document.querySelector("[data-ring-target]");
+        (link as HTMLElement | null)?.focus();
+      });
+
+      const reading = await readIndicator(page);
+      expect(
+        indicatorIsPainted(reading),
+        `the sidebar link "${target!.text}" paints no indicator at scroll position ${position} (outline ${reading.outline.style} ${reading.outline.width}px offset ${reading.outline.offset}px)`
+      ).toBe(true);
+      // The case is about the aside's scroll box, so the nearest clipping ancestor has to be the aside.
+      // If it is something else, the numbers below would describe a different box than the one this
+      // test is named for, and that is worth failing on rather than logging.
+      const nearest = reading.clippers[0];
+      expect(
+        nearest?.tag,
+        `the nearest clipping ancestor of the sidebar link is <${nearest?.tag ?? "none"}>, not the aside this case measures`
+      ).toBe("aside");
+      const clipper = clippedBy(reading);
+      // The numbers, on every run and not only on a failure: a clean result here has to say how much
+      // room there was, or the next reader cannot tell a measurement from a green tick.
+      console.log(
+        "sidebar ring",
+        JSON.stringify({
+          position,
+          link: target!.text,
+          insideLinks: target!.inside,
+          navLinks: target!.total,
+          gapFromBoxTop: Number(target!.gap.toFixed(1)),
+          bandAboveBoxTop: Number((reading.band.top - nearest!.box.top).toFixed(1)),
+          clipper: clipper === null ? null : clipper.tag,
+        })
+      );
+      expect(
+        clipper,
+        clipper === null
+          ? ""
+          : `the ring on the sidebar link "${target!.text}" is painted outside <${clipper.tag} class="${clipper.classes}"> (overflow ${clipper.overflow.overflow}, overflow-x ${clipper.overflow.x}, overflow-y ${clipper.overflow.y}) at scroll position ${position}: band [${reading.band.top.toFixed(1)}, ${reading.band.bottom.toFixed(1)}] against the ancestor's [${clipper.box.top.toFixed(1)}, ${clipper.box.bottom.toFixed(1)}]`
+      ).toBeNull();
+
+      await page.evaluate(() => document.querySelector("[data-ring-target]")?.removeAttribute("data-ring-target"));
+    }
+
+    // The state a keyboard user actually reaches, and the loop above cannot: focus scrolls an element
+    // into view by the smallest amount that shows its border box, so the browser parks it flush against
+    // the scroll box's edge - the one offset where a ring painted outside the box has nowhere to go.
+    //
+    // The first run of this case used the first nav link for this and failed its own precondition: at
+    // 1280x520 the aside overflows by 78px and all seven nav links stay fully inside at every scroll
+    // offset, so the nav never reaches the edge (the loop logs the closest approach). The link that
+    // does is the logo, which sits above the box once the aside is scrolled to its end.
+    const parked = await page.evaluate(() => {
+      const element = document.querySelector("aside")!;
+      element.scrollTop = element.scrollHeight - element.clientHeight;
+      const logo = element.querySelector("a");
+      if (logo === null) return null;
+      logo.setAttribute("data-ring-target", "");
+      const bounds = element.getBoundingClientRect();
+      const rect = logo.getBoundingClientRect();
+      return {
+        text: (logo.textContent ?? "").trim().slice(0, 30),
+        scrollTopBefore: element.scrollTop,
+        aboveTheBox: rect.bottom <= bounds.top,
+      };
+    });
+    expect(parked, "no anchor in the aside to focus for the scroll-into-view measurement").not.toBeNull();
+    // If it is not above the box, focus scrolls nothing and this would be a second reading of a state
+    // the loop already covered - a pass that measures nothing.
+    expect(
+      parked!.aboveTheBox,
+      `the aside's first link is still inside the box at the bottom of the scroll (scrollTop ${parked!.scrollTopBefore}), so focus has nothing to scroll and this measurement would measure nothing`
+    ).toBe(true);
+
+    await page.evaluate(() => {
+      (document.querySelector("[data-ring-target]") as HTMLElement | null)?.focus();
+    });
+
+    const after = await page.evaluate(() => {
+      const element = document.querySelector("aside")!;
+      const link = document.querySelector("[data-ring-target]")!;
+      const bounds = element.getBoundingClientRect();
+      const rect = link.getBoundingClientRect();
+      return { scrollTop: element.scrollTop, gap: rect.top - bounds.top };
+    });
+    expect(
+      after.scrollTop,
+      `focus did not scroll the sidebar at all (scrollTop ${after.scrollTop} after focusing a link that was above the box at ${parked!.scrollTopBefore})`
+    ).toBeLessThan(parked!.scrollTopBefore);
+
+    const parkedReading = await readIndicator(page);
+    const parkedNearest = parkedReading.clippers[0];
+    expect(
+      parkedNearest?.tag,
+      `the nearest clipping ancestor after scroll-into-view is <${parkedNearest?.tag ?? "none"}>, not the aside this case measures`
+    ).toBe("aside");
+    const parkedClipper = clippedBy(parkedReading);
+    console.log(
+      "sidebar ring scroll-into-view",
+      JSON.stringify({
+        link: parked!.text,
+        scrollTopBefore: Number(parked!.scrollTopBefore.toFixed(1)),
+        scrollTopAfter: Number(after.scrollTop.toFixed(1)),
+        gapFromBoxTop: Number(after.gap.toFixed(1)),
+        bandAboveBoxTop: Number((parkedReading.band.top - parkedNearest!.box.top).toFixed(1)),
+        clipper: parkedClipper === null ? null : parkedClipper.tag,
+      })
+    );
+    expect(
+      parkedClipper,
+      parkedClipper === null
+        ? ""
+        : `after focus scrolled the sidebar link "${parked!.text}" into view, its ring is painted outside <${parkedClipper.tag} class="${parkedClipper.classes}"> (overflow ${parkedClipper.overflow.overflow}, overflow-x ${parkedClipper.overflow.x}, overflow-y ${parkedClipper.overflow.y}): band [${parkedReading.band.top.toFixed(1)}, ${parkedReading.band.bottom.toFixed(1)}] against the ancestor's [${parkedClipper.box.top.toFixed(1)}, ${parkedClipper.box.bottom.toFixed(1)}], link top ${after.gap.toFixed(1)}px below the box top`
+    ).toBeNull();
+  });
 });
