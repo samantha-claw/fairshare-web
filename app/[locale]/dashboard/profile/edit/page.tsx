@@ -332,14 +332,14 @@ export default function EditProfilePage() {
       {/* ── Main Form Card ───────────────────────── */}
       <div className="relative overflow-hidden rounded-3xl border border-border bg-surface shadow-sm">
         {/* Decorative Background */}
-        <div className="absolute -right-20 -top-20 h-56 w-56 rounded-full bg-gradient-to-br from-surface-2/50 to-border/30 blur-3xl" />
-        <div className="absolute -bottom-16 -left-16 h-40 w-40 rounded-full bg-gradient-to-tr from-surface-2/30 to-border/20 blur-2xl" />
+        <div className="absolute -end-20 -top-20 h-56 w-56 rounded-full bg-gradient-to-br from-surface-2/50 to-border/30 blur-3xl" />
+        <div className="absolute -bottom-16 -start-16 h-40 w-40 rounded-full bg-gradient-to-tr from-surface-2/30 to-border/20 blur-2xl" />
 
         {/* Header Banner */}
         <div className="relative bg-gradient-to-br from-text-primary via-text-secondary to-border px-8 pb-20 pt-8">
           {/* Decorative */}
-          <div className="absolute -right-8 -top-8 h-32 w-32 rounded-full bg-surface/10 blur-xl" />
-          <div className="absolute bottom-4 left-1/4 h-16 w-16 rounded-full bg-purple-400/15 blur-lg" />
+          <div className="absolute -end-8 -top-8 h-32 w-32 rounded-full bg-surface/10 blur-xl" />
+          <div className="absolute bottom-4 start-1/4 h-16 w-16 rounded-full bg-purple-400/15 blur-lg" />
 
           <div className="relative flex items-center gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-surface/20 backdrop-blur-sm">
@@ -697,7 +697,7 @@ export default function EditProfilePage() {
               </div>
 
               {/* Profile Preview */}
-              <div className="ml-auto rounded-2xl border border-border bg-surface p-3">
+              <div className="ms-auto rounded-2xl border border-border bg-surface p-3">
                 <div className="flex items-center gap-2.5">
                   <Avatar
                     src={resolvedAvatarSrc || undefined}
