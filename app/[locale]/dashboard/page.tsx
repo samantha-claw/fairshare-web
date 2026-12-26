@@ -18,10 +18,20 @@ function parseGroupDate(value?: string): number {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
-function getGroupsInRange<T extends { created_at?: string }>(range: string, groups: T[]): T[] {
+function getGroupsInRange<T extends { created_at?: string; last_activity_at?: string }>(
+  range: string,
+  groups: T[]
+): T[] {
   const days = range === "30" ? 30 : 7;
   const startDate = Date.now() - days * 24 * 60 * 60 * 1000;
-  return groups.filter((group) => parseGroupDate(group.created_at) >= startDate);
+  // #171: the range filters on activity, not creation. Reading created_at meant "Last 7 days" listed
+  // groups *created* in the last 7 days - a group used every day for a year fell off the dashboard and
+  // a group made yesterday with nothing in it appeared. The activity time comes from the reader, not
+  // from recentExpenses: that list is capped, so a group whose last expense fell off the end of it
+  // would read as inactive here. The fallback keeps an older payload filtering as it did before.
+  return groups.filter(
+    (group) => parseGroupDate(group.last_activity_at ?? group.created_at) >= startDate
+  );
 }
 
 function DashboardSkeleton() {
@@ -121,7 +131,10 @@ export default function DashboardPage() {
                     </p>
                   )}
                 </div>
-                <div className="relative shrink-0">
+                <div className="relative shrink-0 flex flex-col items-end gap-1">
+                  {/* #171: the range chooses which groups are listed, not what their balances mean. The
+                      balances are all-time, so the card says so rather than leaving the window to imply
+                      a windowed number. */}
                   <select
                     value={selectedRange}
                     onChange={(e) => setSelectedRange(e.target.value)}
@@ -130,12 +143,16 @@ export default function DashboardPage() {
                     <option value="7">{t('dashboard.last7Days')}</option>
                     <option value="30">{t('dashboard.last30Days')}</option>
                   </select>
+                  <span className="text-xs text-text-tertiary">{t('dashboard.balancesAllTime')}</span>
                 </div>
               </div>
 
               {/* Bar Chart */}
               <div className="mt-4 flex-1 overflow-x-auto pb-2" style={{ WebkitOverflowScrolling: "touch" }}>
-                <div className="flex min-w-max items-end justify-end gap-1 sm:gap-2 md:gap-3 pb-6 pe-4">
+                <div
+                  data-testid="financial-view-bars"
+                  className="flex min-w-max items-end justify-end gap-1 sm:gap-2 md:gap-3 pb-6 pe-4"
+                >
                   {displayedGroups.map((group) => {
                     const height = Math.abs(group.net_balance) > 0
                       ? Math.min(Math.abs(group.net_balance) / 100, 80) + 20

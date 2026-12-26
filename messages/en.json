@@ -310,6 +310,7 @@
     "largestBalance": "Largest balance",
     "last7Days": "Last 7 days",
     "last30Days": "Last 30 days",
+    "balancesAllTime": "Balances are all-time",
     "netBalance": "net balance",
     "spendingBreakdown": "Spending Breakdown",
     "spendingBreakdownNone": "No outstanding balance right now. This chart fills in as balances appear.",
