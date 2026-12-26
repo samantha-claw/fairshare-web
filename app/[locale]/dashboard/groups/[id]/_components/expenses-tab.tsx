@@ -62,7 +62,7 @@ function ExpenseAvatarGroup({ items, maxVisible = 4, size = "sm" }: AvatarGroupP
                 exit={{ opacity: 0, y: 8, scale: 0.95 }}
                 className="absolute -top-10 start-1/2 -translate-x-1/2 rtl:translate-x-1/2 whitespace-nowrap rounded-lg bg-surface border border-border px-3 py-1.5 text-xs font-medium text-text-primary shadow-lg z-50"
               >
-                {item.name}
+                <bdi>{item.name}</bdi>
               </motion.div>
             )}
           </AnimatePresence>
@@ -270,7 +270,7 @@ export function ExpensesTab({
                 {/* Title + Badge */}
                 <div className="flex items-center gap-2 mb-1">
                   <h3 className="font-semibold text-text-primary truncate">
-                    {exp.name}
+                    <bdi>{exp.name}</bdi>
                   </h3>
                   <SplitBadge type={exp.split_type} />
                 </div>

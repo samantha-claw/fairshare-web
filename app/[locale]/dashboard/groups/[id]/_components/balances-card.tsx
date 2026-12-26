@@ -225,7 +225,7 @@ export function BalancesCard({
                           size="sm"
                         />
                         <span className="truncate text-sm font-semibold text-text-primary">
-                          {bal.display_name}
+                          <bdi>{bal.display_name}</bdi>
                         </span>
                       </Link>
 

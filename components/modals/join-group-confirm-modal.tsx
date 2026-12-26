@@ -329,7 +329,7 @@ export function JoinGroupConfirmModal({
 
           <div className="mt-5 rounded-2xl border border-border bg-surface-2 p-4">
             <h3 className="text-lg font-bold text-text-primary">
-              {groupInfo.name}
+              <bdi>{groupInfo.name}</bdi>
             </h3>
             <div className="mt-2 flex flex-wrap items-center gap-3 text-sm text-text-secondary">
               <span className="flex items-center gap-1">

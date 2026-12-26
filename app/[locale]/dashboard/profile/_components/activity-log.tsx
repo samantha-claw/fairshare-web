@@ -109,10 +109,10 @@ export function ActivityLog({ activities, isOwnProfile }: ActivityLogProps) {
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <p className="truncate text-sm font-semibold text-text-primary transition-colors group-hover:text-text-primary">
-                        {activity.name}
+                        <bdi>{activity.name}</bdi>
                       </p>
                       <p className="mt-0.5 truncate text-xs text-text-tertiary">
-                        {activity.group_name}
+                        <bdi>{activity.group_name}</bdi>
                       </p>
                     </div>
                     <div className="flex flex-col items-end gap-0.5">

@@ -240,6 +240,17 @@ html.dark ::selection {
     font-family: var(--font-arabic), Arial, sans-serif;
   }
 
+  /* #664: an element that names `font-mono` keeps it in Arabic too. The rule above computes to
+     (0,1,1) - one attribute plus one type - and the `.font-mono` utility is (0,1,0), so every input
+     silently lost the class while the amount rows and totals beside it painted monospace. This is
+     (0,2,1) and wins without weakening the default: any input that does not name the utility still
+     gets the Arabic face, which is what the rule is for. */
+  input.font-mono,
+  textarea.font-mono,
+  select.font-mono {
+    font-family: var(--font-mono);
+  }
+
   /* Ensure Material Icons render correctly in RTL */
   .material-icons-outlined {
     transform: scaleX(1);

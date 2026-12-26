@@ -436,7 +436,7 @@ export function RecentActivityList({
               </div>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium text-text-primary">
-                  {exp.name}
+                  <bdi>{exp.name}</bdi>
                 </p>
                 <div className="flex items-center gap-1.5 text-xs text-text-tertiary">
                   <span className="truncate max-w-[120px]">
@@ -518,7 +518,7 @@ function ActiveGroupsRow({ groups }: { groups: GroupBalance[] }) {
               </div>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium text-text-primary">
-                  {group.group_name}
+                  <bdi>{group.group_name}</bdi>
                 </p>
                 <p
                   className={`text-xs font-semibold tabular-nums ${

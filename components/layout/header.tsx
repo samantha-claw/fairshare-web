@@ -204,7 +204,7 @@ export function Header({ displayName, avatarUrl, userId, onMobileMenuToggle }: H
               <div className="absolute -bottom-0.5 -end-0.5 h-2.5 w-2.5 rounded-full border-[1.5px] border-surface bg-positive" />
             </div>
             <div className="hidden min-w-0 sm:block">
-              <p className="truncate text-sm font-semibold text-text-primary">{displayName}</p>
+              <p className="truncate text-sm font-semibold text-text-primary"><bdi>{displayName}</bdi></p>
             </div>
           </Link>
         </div>

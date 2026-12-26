@@ -115,7 +115,7 @@ export function RecentActivityFeed({ expenses }: RecentActivityFeedProps) {
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <p className="truncate text-sm font-semibold text-text-primary group-hover:text-text-primary">
-                      {expense.name}
+                      <bdi>{expense.name}</bdi>
                     </p>
                     <p className="mt-0.5 truncate text-xs text-text-secondary">
                       {paidByName} • {groupName}

@@ -210,7 +210,7 @@ export function StatsWidgets({
                   </div>
                   <div>
                     <p className="text-sm font-semibold text-text-primary transition-colors group-hover:text-text-primary">
-                      {group.group_name}
+                      <bdi>{group.group_name}</bdi>
                     </p>
                     <p className="text-[11px] text-text-tertiary">
                       {group.currency}

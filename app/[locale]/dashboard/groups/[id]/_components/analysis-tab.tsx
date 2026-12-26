@@ -1058,7 +1058,7 @@ export function AnalysisTab({
                   <span className="text-base">{cat.emoji}</span>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium text-text-primary">
-                      {e.name}
+                      <bdi>{e.name}</bdi>
                     </p>
                     <p className="text-xs text-text-tertiary">
                       {new Date(e.created_at).toLocaleDateString(dateLocale, {

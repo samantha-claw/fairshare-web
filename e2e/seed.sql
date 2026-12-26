@@ -20,3 +20,19 @@ insert into public."activity_log" (id, group_id, user_id, action, metadata, crea
   ('33333333-3333-4333-8333-333333333333', '22222222-2222-4222-8222-222222222222', :'uid'::uuid,
    'ownership_transferred', '{}'::jsonb, now() - interval '26 hours')
 on conflict (id) do nothing;
+
+-- #660: a name that starts with a neutral character. In an RTL line `[` resolves to the paragraph's
+-- direction, so this row reads "UI audit 2026-12-12 [AUDIT]" unless the run is isolated - which is the
+-- defect the E2E spec measures, on the dashboard card, the activity feed and the profile page.
+insert into public."groups" (id, name, owner_id, currency) values
+  ('22222222-2222-4222-8222-222222222223', '[AUDIT] UI audit 2026-12-12', :'uid'::uuid, 'EGP')
+on conflict (id) do nothing;
+
+insert into public."group_members" (group_id, user_id, role) values
+  ('22222222-2222-4222-8222-222222222223', :'uid'::uuid, 'owner')
+on conflict do nothing;
+
+insert into public."activity_log" (id, group_id, user_id, action, metadata, created_at) values
+  ('33333333-3333-4333-8333-333333333341', '22222222-2222-4222-8222-222222222223', :'uid'::uuid,
+   'expense_added', '{"expense_name":"[AUDIT] Dinner","amount":1234,"currency":"EGP"}'::jsonb, now() - interval '1 hours')
+on conflict (id) do nothing;

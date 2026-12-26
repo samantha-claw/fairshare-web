@@ -116,7 +116,7 @@ export default function DashboardPage() {
                       <span className="whitespace-nowrap font-medium text-text-primary">
                         <bdi>{formatStoredAmount(activeGroup.net_balance, activeGroup.currency, locale)}</bdi>
                       </span>{" "}
-                      <span className="text-text-tertiary">{activeGroup.group_name}</span>
+                      <span className="text-text-tertiary"><bdi>{activeGroup.group_name}</bdi></span>
                     </p>
                   )}
                 </div>
@@ -328,7 +328,7 @@ export default function DashboardPage() {
                         </span>
                       </div>
                       <span className="font-medium text-sm group-hover:text-text-primary text-text-primary">
-                        {group.group_name}
+                        <bdi>{group.group_name}</bdi>
                       </span>
                     </div>
                     <div className="flex flex-col items-end gap-0.5">
