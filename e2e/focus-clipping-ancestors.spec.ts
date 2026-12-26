@@ -549,6 +549,169 @@ test.describe("#379 the focus indicator inside a clipping ancestor", () => {
 
   // Where it flips: the same measurement at a range of heights, reported as a table before it is judged,
   // so the answer is "clean above this height, clipped below" rather than a verdict on one window size.
+  // The broadest clipper in the app: `dashboard-shell.tsx:155` is `<main class="... overflow-hidden">`
+  // and `:165` is the page's own scroll container inside it. If a ring can be cut here it can be cut on
+  // any signed-in control, which is why this site comes before the rest of the inventory.
+  //
+  // The scroll container has no padding of its own - the padding lives in each page - so whether a ring
+  // survives depends on the page. Two edges, measured separately because they clip by different
+  // mechanisms: the top by the container scrolling, the left by `<main>`'s own `overflow-hidden`. Kept as
+  // two cases rather than one, so a skip on one edge cannot report a pass on the other.
+  const openDashboard = async (page: Page) => {
+    await page.setViewportSize({ width: 1280, height: 520 });
+    await signIn(page);
+    await page.goto("/en/dashboard");
+    // The shell renders after the profile resolves, so the first evaluation after the navigation found no
+    // `<main>` at all. Wait for it, and take the scroll container as `<main>`'s direct child rather than
+    // the first div anywhere inside it - the header comes first.
+    await page.locator("main").first().waitFor({ state: "visible", timeout: 45_000 });
+
+    const readBox = () =>
+      page.evaluate(() => {
+        const scroller = document.querySelector("main > div") ?? null;
+        if (scroller === null) return null;
+        const style = getComputedStyle(scroller);
+        return {
+          overflowY: style.overflowY,
+          scrollHeight: scroller.scrollHeight,
+          clientHeight: scroller.clientHeight,
+        };
+      });
+
+    // The pre-wait reading, kept only for the record: it is what the container looked like before anything
+    // was guaranteed to be on the page, and the 712/921 pair in this PR's history is two of these rather
+    // than page-height variance. It is NOT what the assertion uses.
+    const preWait = await readBox();
+    expect(preWait, "no page scroll container inside <main> on the dashboard").not.toBeNull();
+    expect(preWait!.overflowY, "the page container is not a scroll box, so there is no edge to measure").not.toBe(
+      "visible"
+    );
+
+    // `<main>` is visible before the page's children have mounted. Wait for at least one focusable control
+    // and fail with the count when it never arrives - a null must never reach a numeric matcher, and an
+    // empty container must never be the thing a passing assertion is measured on.
+    const CONTROLS = 'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])';
+    const CONTROL_WAIT_MS = 15_000;
+    await page
+      .waitForFunction(
+        (selector) => (document.querySelector("main > div")?.querySelectorAll(selector).length ?? 0) > 0,
+        CONTROLS,
+        { timeout: CONTROL_WAIT_MS }
+      )
+      .catch(() => undefined);
+    const controls = await page.evaluate(
+      (selector) => document.querySelector("main > div")?.querySelectorAll(selector).length ?? 0,
+      CONTROLS
+    );
+    expect(
+      controls,
+      `the page container rendered no controls within ${CONTROL_WAIT_MS}ms (selector "${CONTROLS}"), so there is nothing on this page to measure`
+    ).toBeGreaterThan(0);
+
+    // The post-wait reading, and the one every assertion uses. Reading the geometry before the wait was the
+    // third version of this case's guard problem: the guard moved, and what it measured did not.
+    const box = await readBox();
+    expect(box, "the page scroll container disappeared between the wait and the reading").not.toBeNull();
+    console.log(
+      "shell box",
+      JSON.stringify({
+        preWait: { ...preWait!, overflow: preWait!.scrollHeight - preWait!.clientHeight },
+        postWait: { ...box!, overflow: box!.scrollHeight - box!.clientHeight },
+        controls,
+      })
+    );
+    return { ...box!, controls, preWait: preWait! };
+  };
+
+  test("the page container does not scroll inside the shell, so its top edge has no ring to cut", async ({ page }) => {
+    const box = await openDashboard(page);
+    // Not a skip. The container not scrolling is the structural fact that makes this clipper inert, and it
+    // is the fact that stops being true the moment the shell stops growing with its content - a fixed-height
+    // root would make the page scroll inside this box instead. Asserted, so the change is red on the day it
+    // happens rather than skipping politely while a ring starts getting cut. If this fails, the work is to
+    // measure the ring parked on the edge, the way the sidebar case does.
+    expect(
+      box.scrollHeight,
+      `the page container now scrolls at 1280x520 (scrollHeight ${box.scrollHeight}, clientHeight ${box.clientHeight}, past the 1px tolerance), so the shell's top edge is live and a ring parked on it has to be measured`
+    ).toBeLessThanOrEqual(box.clientHeight + 1);
+  });
+
+  test("no control sits flush against the page container's left edge, so the shell has nothing to clip there", async ({ page }) => {
+    const box = await openDashboard(page);
+
+    // The left edge is where `<main>`'s `overflow-hidden` would cut rather than the container's scroll.
+    // A control only sits there when the page puts no horizontal padding around it, so when none does,
+    // this says so with the nearest distance instead of passing.
+    const atLeft = await page.evaluate(() => {
+      const scroller = document.querySelector("main > div")!;
+      const bounds = scroller.getBoundingClientRect();
+      const controls = [...scroller.querySelectorAll<HTMLElement>('a[href], button:not([disabled])')];
+      const flush = controls.find((control) => {
+        const rect = control.getBoundingClientRect();
+        return Math.abs(rect.left - bounds.left) < 0.5 && rect.bottom > bounds.top && rect.top < bounds.bottom;
+      });
+      if (flush === undefined) {
+        const gaps = controls.map((control) => control.getBoundingClientRect().left - bounds.left);
+        return { found: false as const, nearest: gaps.length === 0 ? null : Number(Math.min(...gaps).toFixed(1)) };
+      }
+      flush.setAttribute("data-ring-target", "");
+      return { found: true as const, label: (flush.textContent ?? "").trim().slice(0, 40), tag: flush.tagName.toLowerCase() };
+    });
+    console.log(
+      "shell left edge",
+      JSON.stringify({
+        found: atLeft.found,
+        nearest: atLeft.found ? 0 : atLeft.nearest,
+        controls: box.controls,
+      })
+    );
+    if (!atLeft.found) {
+      // Nothing flush: the distance is the guard, and the case ends here. 8px is four times the ring's
+      // width, and 49px is what it measures today. No fall-through from this branch into the measurement
+      // below - the first version did that and called readIndicator with nothing focused.
+      // A null distance means the control list was empty, which the wait in `openDashboard` exists to
+      // prevent; it gets its own message so it can never reach the numeric matcher as a matcher error.
+      expect(
+        atLeft.nearest,
+        `no distance was measurable at the page container's left edge (${box.controls} controls found), so this case measured nothing`
+      ).not.toBeNull();
+      expect(
+        atLeft.nearest,
+        `the nearest control is ${atLeft.nearest === null ? "not measurable - no controls in the container" : `${atLeft.nearest}px`} inside the page container's left edge, under the 8px this case requires before <main>'s overflow-hidden can cut a ring there`
+      ).toBeGreaterThanOrEqual(8);
+      return;
+    }
+
+    // Something flush: measure its ring, so a failure carries the geometry rather than a bare comparison.
+    await page.evaluate(() => {
+      (document.querySelector("[data-ring-target]") as HTMLElement | null)?.focus();
+    });
+    expect(
+      await page.evaluate(() => document.activeElement?.hasAttribute("data-ring-target") ?? false),
+      `the control <${atLeft.tag}> "${atLeft.label}" is flush against the container's left edge but could not be focused, so its ring is unmeasurable`
+    ).toBe(true);
+    const reading = await readIndicator(page);
+    expect(
+      indicatorIsPainted(reading),
+      `the control <${atLeft.tag}> "${atLeft.label}" at the container's left edge paints no indicator (outline ${reading.outline.style} ${reading.outline.width}px offset ${reading.outline.offset}px)`
+    ).toBe(true);
+    const clipper = clippedBy(reading);
+    console.log(
+      "shell ring",
+      JSON.stringify({
+        where: "left edge",
+        control: `${atLeft.tag} ${atLeft.label}`,
+        clipper: clipper === null ? null : `${clipper.tag}.${clipper.classes.slice(0, 40)}`,
+      })
+    );
+    expect(
+      clipper,
+      clipper === null
+        ? ""
+        : `the ring on <${atLeft.tag}> "${atLeft.label}" is painted outside <${clipper.tag} class="${clipper.classes}"> (overflow ${clipper.overflow.overflow}, overflow-x ${clipper.overflow.x}, overflow-y ${clipper.overflow.y}) at the container's left edge: band left ${reading.band.left.toFixed(1)} against the ancestor's ${clipper.box.left.toFixed(1)}`
+    ).toBeNull();
+  });
+
   test("where the sidebar starts to clip: the room left at each viewport height", async ({ page }) => {
     await signIn(page);
     await page.goto("/en/dashboard");
