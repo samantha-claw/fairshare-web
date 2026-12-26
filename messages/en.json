@@ -94,6 +94,16 @@
     "pageOf": "Page {page} of {total}",
     "memberLabel": "M{n}"
   },
+  "archive": {
+    "title": "Archived groups",
+    "subtitle": "Archived groups are read-only and keep their financial history. They no longer appear among your active groups.",
+    "emptyTitle": "No archived groups",
+    "emptyBody": "Groups you archive are kept here: read-only, with their expenses and settlements exactly as they were.",
+    "failed": "The archived groups could not be loaded. Reload the page and try again.",
+    "readOnly": "Read-only",
+    "readOnlySince": "Read-only since {date}",
+    "backToGroups": "Go to my groups"
+  },
   "analysisTab": {
     "timeRangeLabel": "Analysis period",
     "all": "All",
@@ -513,6 +523,7 @@
     "settings": "Settings",
     "shareTitle": "Share Group via QR",
     "settingsTitle": "Group Settings",
+    "archivedNotice": "This group is archived. Its expenses and settlements stay readable, but nothing can be added, edited or deleted, and it cannot be restored.",
     "export": {
       "download": "Export",
       "generating": "Exporting\u2026",
@@ -542,7 +553,15 @@
     "descriptionError": "The description could not be saved. Try again.",
     "descriptionTooLong": "The description is too long. The limit is {max} characters.",
     "descriptionOwnerOnly": "Only the group owner can change the description.",
-    "deleteWarning": "Deleting this group permanently removes the group, its expenses, settlements, and member data. This action cannot be undone. A group that still holds expenses or settlements cannot be deleted. You can delete its expenses. A settlement can only be cancelled by the member who sent it, while it is still pending, so one sent by someone else has to be cancelled by them. A completed or rejected settlement cannot be removed, so a group that has one cannot be deleted.",
+    "deleteWarning": "Deleting this group permanently removes the group, its expenses, settlements, and member data. This action cannot be undone. A group that still holds expenses or settlements cannot be deleted. You can delete its expenses. A settlement can only be cancelled by the member who sent it, while it is still pending, so one sent by someone else has to be cancelled by them. A completed or rejected settlement cannot be removed, so a group that has one cannot be deleted. Archive it instead: an archived group is read-only and keeps its records.",
+    "archiveGroup": "Archive group",
+    "archiving": "Archiving…",
+    "archiveFailedNotOwner": "Only the group owner can archive it.",
+    "archiveFailedNotFound": "This group no longer exists.",
+    "archiveFailed": "The group could not be archived. Try again.",
+    "archiveWarning": "Archiving keeps this group's expenses and settlements readable and deletes nothing. It cannot be undone - there is no way to restore an archived group. The group becomes read-only, and its members no longer see it among their active groups.",
+    "typeToArchive": "Type \"{name}\" to archive:",
+    "archivedReadOnly": "This group is archived, so nothing here can be changed.",
     "typeToConfirm": "Type \"{name}\" to confirm:",
     "deleting": "Deleting\u2026",
     "deletePermanently": "Delete Group Permanently",
@@ -1268,6 +1287,7 @@
     "activity": "Activity",
     "dashboard": "Dashboard",
     "groups": "Groups",
+    "archived": "Archived",
     "friends": "Friends",
     "notifications": "Notifications",
     "settings": "Settings",
@@ -1330,6 +1350,7 @@
     "dismiss": "Dismiss"
   },
   "toasts": {
+    "archivedReadOnly": "This group is archived, so nothing can be added or changed.",
     "settings": {
       "emailRequired": "Email required. Please enter a new email address.",
       "emailAlreadyCurrent": "That is already your current email address.",
@@ -1373,6 +1394,8 @@
     "deleteRefused": "The group could not be deleted. Refresh the page to see its current state.",
     "deleteBlockedByMoney": "This group still holds money, so it cannot be deleted: {expenses, plural, =0 {no expenses} one {1 expense} other {# expenses}} and {settlements, plural, =0 {no settlements} one {1 settlement} other {# settlements}}. Delete the expenses first. A settlement can only be cancelled by the member who sent it, while it is still pending.",
     "deleteBlockedByMoneyNoCounts": "This group still holds money, so it cannot be deleted. Delete the expenses first. A settlement can only be cancelled by the member who sent it, while it is still pending.",
+    "deleteBlockedBySettled": "This group has a settlement that was completed or rejected, so it cannot be deleted: {settled, plural, =0 {none} one {1 settled settlement} other {# settled settlements}}. Archive it instead - its records stay readable, and archiving cannot be undone.",
+    "deleteBlockedBySettledNoCounts": "This group has a settlement that was completed or rejected, so it cannot be deleted. Archive it instead - its records stay readable, and archiving cannot be undone.",
       "leaveFailed": "Failed to leave group.",
       "mustSettle": "You must settle your balances before leaving the group.",
       "stillOwed": "You are still owed {amount}.",

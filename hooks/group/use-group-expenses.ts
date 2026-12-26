@@ -3,6 +3,7 @@
 import { useState, useCallback, type FormEvent } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useToast } from "@/hooks/use-toast";
+import { isArchivedGroupRefusal } from "@/lib/group-archive";
 import { useLocale, useTranslations } from "next-intl";
 import { validate } from "@/lib/validate";
 import { expenseSchema } from "@/lib/validations";
@@ -176,7 +177,11 @@ export function useGroupExpenses(
 
         if (!result.ok) {
           console.error("Failed to save expense:", result.code, result.message);
-          toast.error(result.message);
+          // #477: an archived group refuses every writer with P0256, and the database's prose is not a
+          // sentence the reader should have to parse.
+          toast.error(
+            isArchivedGroupRefusal({ code: result.code }) ? t("archivedReadOnly") : result.message
+          );
         } else {
           setIsExpenseModalOpen(false);
           setEditingExpenseId(null);
@@ -236,7 +241,9 @@ export function useGroupExpenses(
       // still has to say so.
       if (delError && delError.code !== "P0002") {
         console.error("Failed to delete expense:", delError);
-        toast.error(t("expenses.deleteFailed"));
+        toast.error(
+          isArchivedGroupRefusal(delError) ? t("archivedReadOnly") : t("expenses.deleteFailed")
+        );
         return;
       }
       refetch();

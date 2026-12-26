@@ -35,7 +35,7 @@ const GROUP = { id: "g1", name: "Trip", currency: "USD", owner_id: "me" } as nev
 function Harness({ onRefetch }: { onRefetch?: () => void }) {
     const [currency, setCurrency] = useState("USD");
     return (
-        <SettingsModal
+        <SettingsModal archiving={false} onArchiveGroup={() => {}}
             isOpen
             onClose={() => {}}
             group={{ ...(GROUP as object), currency } as never}

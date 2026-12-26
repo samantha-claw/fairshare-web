@@ -27,6 +27,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { createClient } from "@/lib/supabase/client";
+import { isArchivedGroupRefusal } from "@/lib/group-archive";
 // The same guard the currency control uses, imported rather than copied: two copies of a cancellation
 // predicate is how one of them drifts, and this repo has already fixed that shape three times
 // (#466, #471, #582).
@@ -100,7 +101,7 @@ export function DescriptionSetting({ groupId, description, onChanged }: Descript
         setError(null);
         setSaved(false);
 
-        let failure: { message?: string } | null = null;
+        let failure: { code?: string | null; message?: string } | null = null;
         try {
             const supabase = createClient();
             const { error: saveError } = await supabase.rpc("update_group_description", {
@@ -117,6 +118,13 @@ export function DescriptionSetting({ groupId, description, onChanged }: Descript
         if (failure) {
             // A refusal names one attempt, so it sits beside the control that produced it rather
             // than in a toast that disappears mid-sentence (#473/#485's shape).
+            //
+            // #477: the archived-group refusal is not the CHECK-violation sentence `sentenceFor`
+            // matches by message, so it would otherwise land on the generic copy.
+            if (isArchivedGroupRefusal(failure)) {
+                setUnlessCancelled(isCancelled, setError, t("archivedReadOnly"));
+                return;
+            }
             setUnlessCancelled(isCancelled, setError, sentenceFor(failure.message));
             return;
         }

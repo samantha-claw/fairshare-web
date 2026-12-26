@@ -10,6 +10,7 @@ import { useTranslations, useLocale } from "next-intl";
 import type { Group, Member } from "@/types/group";
 import { CurrencySetting } from "./currency-setting";
 import { DescriptionSetting } from "./description-setting";
+import type { ArchiveGroupFailure } from "@/hooks/group/use-group-archive";
 
 /**
  * #478 part 2: the row `transfer_group_ownership` returns for the new owner. Part 1's hook passes it
@@ -46,6 +47,15 @@ interface SettingsModalProps {
   /** #478: part 1's action. Resolves to the new owner's row, or null when the function refused. */
   onTransferOwnership: (newOwnerId: string) => Promise<TransferOwnershipRow | null>;
   onDeleteGroup: () => void;
+  /** #477: the archive action is in flight; the control is disabled while it runs. */
+  archiving: boolean;
+  /** #477: the sentence the last archive attempt was refused with, shown beside the control. */
+  archiveError?: ArchiveGroupFailure | null;
+  /** #477: the owner's archive action; the group leaves the active list on success. */
+  onArchiveGroup: () => void;
+  /** #477: the group is already archived, so every writer in this modal is disabled. A modal left
+   * open across an archive is the case that matters: the row changed under it, not the reader. */
+  archived?: boolean;
   onLeaveGroup: () => void;
   /** #478: after a transfer this person is no longer the owner, so the page re-reads the group. */
   onTransferred?: () => void;
@@ -73,6 +83,10 @@ export function SettingsModal({
   transferError,
   onTransferOwnership,
   onDeleteGroup,
+  archiving,
+  archiveError,
+  onArchiveGroup,
+  archived = false,
   onLeaveGroup,
   onTransferred,
   onCurrencyChanged,
@@ -91,6 +105,11 @@ export function SettingsModal({
   const [transferTargetId, setTransferTargetId] = useState("");
   const [confirmingTransfer, setConfirmingTransfer] = useState(false);
   const [transferErrorCleared, setTransferErrorCleared] = useState(false);
+
+  // #477: archiving cannot be undone - there is no un-archive RPC - so the control asks for the
+  // group's name before it will act, the same way the delete control above does.
+  const [confirmingArchive, setConfirmingArchive] = useState(false);
+  const [archiveConfirmText, setArchiveConfirmText] = useState("");
 
   // The RPC refuses CANNOT_TRANSFER_TO_SELF, and the picker cannot offer the owner in the first place.
   // Both are kept: the refusal still has its sentence and its test for a list that arrives stale, and
@@ -328,7 +347,7 @@ export function SettingsModal({
                   <Button
                     variant="secondary"
                     onClick={() => setConfirmingTransfer(true)}
-                    disabled={transferring || !transferTarget}
+                    disabled={archived || transferring || !transferTarget}
                     loading={transferring}
                     className="w-full"
                   >
@@ -393,7 +412,7 @@ export function SettingsModal({
             <Button
               variant="danger"
               onClick={onDeleteGroup}
-              disabled={deletingGroup || deleteConfirmText !== group.name}
+              disabled={archived || deletingGroup || deleteConfirmText !== group.name}
               loading={deletingGroup}
               className="w-full"
             >
@@ -405,6 +424,87 @@ export function SettingsModal({
                 t("deletePermanently")
               )}
             </Button>
+            {/* #477: archiving is the route out of a group that holds settled money, so it sits under
+                the delete control rather than in a menu of its own. It cannot be undone, so it is
+                behind the same confirm the delete control uses: the warning says what stays and what
+                is lost, and the button stays disabled until the group's name is typed. A person
+                cannot reach the irreversible state without having read that it is irreversible. */}
+            {confirmingArchive ? (
+              <div className="mt-2 rounded-xl border border-negative/40 bg-negative/5 p-3">
+                {/* The heading is the control's own label rather than a second string: the same words
+                    name the action and head its confirm, so there is one phrase to translate and one
+                    place it can drift from. */}
+                <h4 className="mb-2 text-sm font-bold text-text-primary">{t("archiveGroup")}</h4>
+                <p className="mb-3 text-xs text-text-secondary">{t("archiveWarning")}</p>
+                <label
+                  htmlFor="group-archive-confirm"
+                  className="mb-2 block text-xs font-medium text-text-secondary"
+                >
+                  {/* #475: the name is interpolated into a sentence, so it is isolated with
+                      U+2068 (FSI) / U+2069 (PDI) rather than `<bdi>`, for the reason the delete
+                      label above gives. */}
+                  {t("typeToArchive", { name: `\u2068${group.name}\u2069` })}
+                </label>
+                <input
+                  id="group-archive-confirm"
+                  type="text"
+                  value={archiveConfirmText}
+                  onChange={(e) => setArchiveConfirmText(e.target.value)}
+                  placeholder={`\u2068${group.name}\u2069`}
+                  className="mb-3 w-full rounded-lg border border-border bg-surface p-2.5 text-sm text-text-primary placeholder:text-text-tertiary focus:border-negative focus:outline-none focus:ring-1 focus:ring-negative"
+                />
+                <Button
+                  variant="danger"
+                  onClick={onArchiveGroup}
+                  disabled={archived || archiving || archiveConfirmText !== group.name}
+                  loading={archiving}
+                  className="w-full"
+                >
+                  {archiving ? (
+                    <span className="inline-flex items-center gap-2">
+                      <Spinner className="h-4 w-4" /> {t("archiving")}
+                    </span>
+                  ) : (
+                    t("archiveGroup")
+                  )}
+                </Button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConfirmingArchive(false);
+                    setArchiveConfirmText("");
+                  }}
+                  className="mt-2 w-full text-xs font-medium text-text-secondary hover:text-text-primary"
+                >
+                  {tCommon("cancel")}
+                </button>
+              </div>
+            ) : (
+              <Button
+                variant="secondary"
+                onClick={() => setConfirmingArchive(true)}
+                disabled={archived || archiving}
+                className="mt-2 w-full"
+              >
+                {t("archiveGroup")}
+              </Button>
+            )}
+            {archiveError ? (
+              <p
+                role="alert"
+                className="mt-2 rounded-lg border border-negative/40 bg-negative/10 p-2.5 text-xs font-medium text-negative"
+              >
+                {/* Each sentence is a literal `t()` call rather than a key looked up from a map:
+                    the catalogue scan in tests/translation-keys.test.ts resolves literals and cannot
+                    resolve a computed key, so a map would move this into the pinned list of
+                    unresolvable keys for no gain. */}
+                {archiveError === "notOwner"
+                  ? t("archiveFailedNotOwner")
+                  : archiveError === "notFound"
+                    ? t("archiveFailedNotFound")
+                    : t("archiveFailed")}
+              </p>
+            ) : null}
           </div>
         ) : (
           <div className="rounded-xl border border-border bg-surface-2/50 p-5">
@@ -466,7 +566,7 @@ export function SettingsModal({
             <Button
               variant="danger"
               onClick={onLeaveGroup}
-              disabled={leavingGroup || !canLeave}
+              disabled={archived || leavingGroup || !canLeave}
               loading={leavingGroup}
               className="w-full"
               title={!canLeave ? t("settleFirstTitle") : undefined}

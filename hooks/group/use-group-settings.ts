@@ -10,7 +10,14 @@ import { useRouter } from "@/i18n/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { formatStoredAmount } from "@/lib/money";
 import { useToast } from "@/hooks/use-toast";
-import { GROUP_HOLDS_MONEY_CODE, parseGroupMoneyDetail } from "@/lib/group-delete-guard";
+import { isArchivedGroupRefusal } from "@/lib/group-archive";
+import {
+  GROUP_HOLDS_MONEY_CODE,
+  GROUP_SETTLED_MONEY_CODE,
+  parseGroupMoneyDetail,
+  parseGroupSettledDetail,
+} from "@/lib/group-delete-guard";
+import { useArchiveGroup } from "@/hooks/group/use-group-archive";
 import { useTranslations, useLocale } from "next-intl";
 import type { Group, Balance } from "@/types/group";
 
@@ -80,6 +87,9 @@ export function useGroupSettings(
   // already share, so the copy cannot drift apart and nothing is duplicated into a second namespace.
   const tSettings = useTranslations("groupSettings");
   const locale = useLocale();
+  // #477: archiving is the only route out of a group that holds settled money, so the owner's
+  // archive action is owned here beside delete and leave rather than in the modal.
+  const { archiveGroup, archiving, archiveError } = useArchiveGroup(groupId);
 
   const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false);
   const [deleteConfirmText, setDeleteConfirmText] = useState("");
@@ -121,6 +131,20 @@ export function useGroupSettings(
         .select("id");
 
       if (deleteFailure) {
+        // #477: a group holding a settlement that was completed or rejected can never be deleted -
+        // the sender can no longer cancel it and no policy allows removing it - so the trigger answers
+        // `P0254` and the way out is archiving, not emptying. It is checked before `P0252` because the
+        // two are different dead ends with different routes, and one sentence for both would hide the
+        // only one that works.
+        if (deleteFailure.code === GROUP_SETTLED_MONEY_CODE) {
+          const settled = parseGroupSettledDetail(deleteFailure.details);
+          setDeleteError(
+            settled
+              ? t("groupSettings.deleteBlockedBySettled", { settled: settled.settledSettlements })
+              : t("groupSettings.deleteBlockedBySettledNoCounts")
+          );
+          return;
+        }
         // #250 — the database refuses to delete a group that still holds money, and says which way out
         // applies with `P0252` rather than by matching prose. The counts come from `DETAIL`, so the
         // reader is told what is in the way instead of a bare failure. A refusal whose counts cannot be
@@ -250,7 +274,13 @@ export function useGroupSettings(
         });
 
         if (transferFailure) {
-          setTransferError(tSettings(transferRefusalKey(transferFailure.message)));
+          // #477: transfer_group_ownership calls assert_group_active, so an archived group refuses it
+          // with P0256 before any ownership rule is reached.
+          setTransferError(
+            isArchivedGroupRefusal(transferFailure)
+              ? tSettings("archivedReadOnly")
+              : tSettings(transferRefusalKey(transferFailure.message))
+          );
           return null;
         }
 
@@ -287,5 +317,8 @@ export function useGroupSettings(
     transferError,
     transferring,
     handleTransferOwnership,
+    archiveGroup,
+    archiving,
+    archiveError,
   };
 }

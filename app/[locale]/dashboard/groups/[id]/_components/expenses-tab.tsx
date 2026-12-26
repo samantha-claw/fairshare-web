@@ -107,6 +107,9 @@ function ExpenseAvatarGroup({ items, maxVisible = 4, size = "sm" }: AvatarGroupP
 interface ExpensesTabProps {
   expenses: Expense[];
   onAddExpense: () => void;
+  /** #477: the group is archived, so nothing here may add, edit or delete. The controls stay visible
+   * and disabled rather than vanishing, because the reader still needs to see what the page offers. */
+  readOnly?: boolean;
   currency: string;
   currentUser: string | null;
   isOwner: boolean;
@@ -121,6 +124,7 @@ interface ExpensesTabProps {
 export function ExpensesTab({
   expenses,
   onAddExpense,
+  readOnly = false,
   currency,
   currentUser,
   isOwner,
@@ -208,7 +212,8 @@ export function ExpensesTab({
         </p>
         <button
           onClick={onAddExpense}
-          className="inline-flex items-center gap-2 rounded-xl bg-text-primary px-5 py-2.5 text-sm font-medium text-surface transition-all hover:opacity-90"
+          disabled={readOnly}
+          className="inline-flex items-center gap-2 rounded-xl bg-text-primary px-5 py-2.5 text-sm font-medium text-surface transition-all hover:opacity-90 disabled:opacity-50"
         >
           <Plus className="h-4 w-4" />
           {t("addExpense")}
@@ -317,6 +322,7 @@ export function ExpensesTab({
                     ref={menuOpenId === exp.id ? menuTriggerRef : null}
                     type="button"
                     aria-label={`Open actions for ${exp.name}`}
+                    disabled={readOnly}
                     aria-haspopup="menu"
                     aria-expanded={menuOpenId === exp.id}
                     aria-controls={menuOpenId === exp.id ? `expense-menu-${exp.id}` : undefined}

@@ -24,6 +24,10 @@ export interface Group {
   owner_id: string;
   created_at: string;
   currency: string;
+  /** #477: set by `archive_group()`; the only signal the group page needs to render read-only. */
+  archived_at?: string | null;
+  /** #477: who archived it. The RPC returns it with the row; the page does not show it. */
+  archived_by?: string | null;
 }
 
 export interface Member {

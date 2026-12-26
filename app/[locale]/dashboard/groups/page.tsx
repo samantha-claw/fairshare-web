@@ -1,8 +1,10 @@
 "use client";
 
 import { useState, useMemo } from "react";
-import { useRouter } from "@/i18n/navigation";
-import { Users, Search, SortAsc, SortDesc } from "lucide-react";
+// #477: the locale-aware Link, like every other dashboard screen, so the archive path keeps its
+// `[locale]` segment.
+import { Link, useRouter } from "@/i18n/navigation";
+import { Archive, Users, Search, SortAsc, SortDesc } from "lucide-react";
 import { useDashboard } from "@/hooks/use-dashboard";
 import { GroupsBentoGrid } from "@/app/[locale]/dashboard/_components/groups-bento-grid";
 import { GroupsEmptyState } from "@/components/ui/empty-states";
@@ -47,6 +49,9 @@ export default function GroupsPage() {
   const router = useRouter();
   const { groups, loading, userId } = useDashboard();
   const t = useTranslations();
+  // #477: the archive page's own heading, reused as this link's label - the words are already in both
+  // catalogues and a link that reads "Archived groups" needs no copy of its own.
+  const tArchive = useTranslations("archive");
   const locale = useLocale();
   
   const [searchQuery, setSearchQuery] = useState("");
@@ -103,13 +108,38 @@ export default function GroupsPage() {
     return <GroupsPageSkeleton />;
   }
 
+  // #477: the way into the archive, kept on this screen in both branches. The case that needs it most
+  // is the empty one - an owner whose only group holds a settled settlement archives it, and with no
+  // active groups left this page would otherwise show an empty state and no route to what they just
+  // archived. The archive page's own empty state explains what archiving is, so a link that leads
+  // somewhere empty teaches rather than dead-ends. The label is `archive.title`, the words the page
+  // itself uses, so the link needs no copy of its own.
+  const archiveLink = (
+    <Link
+      href="/dashboard/groups/archived"
+      // #477: below `sm` the header row has no room for two labelled controls - at 390px both this
+      // link and New Group wrapped to two lines. The icon stays and the words go `sr-only` rather
+      // than `hidden`, so the link keeps a name for a screen reader even when nothing is drawn;
+      // `aria-label` carries the same words so the name does not depend on the hidden child. From
+      // `sm` up the label shows, the way the sort-direction button beside it does.
+      aria-label={tArchive("title")}
+      className="flex h-9 shrink-0 items-center gap-1.5 rounded-xl border border-border bg-surface px-3 text-sm font-medium text-text-secondary transition-colors hover:bg-surface-2 hover:text-text-primary"
+    >
+      <Archive className="h-4 w-4" />
+      <span className="sr-only sm:not-sr-only">{tArchive("title")}</span>
+    </Link>
+  );
+
   if (groups.length === 0) {
     return (
-      <div className="flex min-h-[60vh] items-center justify-center px-4">
-        <GroupsEmptyState
-          onCreateGroup={() => router.push("/dashboard/groups/new")}
-          onJoinGroup={() => router.push("/join")}
-        />
+      <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6">
+        <div className="mb-6 flex justify-end">{archiveLink}</div>
+        <div className="flex min-h-[60vh] items-center justify-center px-4">
+          <GroupsEmptyState
+            onCreateGroup={() => router.push("/dashboard/groups/new")}
+            onJoinGroup={() => router.push("/join")}
+          />
+        </div>
       </div>
     );
   }
@@ -131,13 +161,16 @@ export default function GroupsPage() {
             </p>
           </div>
         </div>
-        <button
-          type="button"
-          onClick={() => router.push("/dashboard/groups/new")}
-          className="rounded-xl bg-text-primary px-4 py-2 text-sm font-semibold text-surface transition-colors hover:opacity-90"
-        >
-          {t('groups.newGroup')}
-        </button>
+        <div className="flex items-center gap-2">
+          {archiveLink}
+          <button
+            type="button"
+            onClick={() => router.push("/dashboard/groups/new")}
+            className="rounded-xl bg-text-primary px-4 py-2 text-sm font-semibold text-surface transition-colors hover:opacity-90"
+          >
+            {t('groups.newGroup')}
+          </button>
+        </div>
       </div>
 
       {/* ── Search & Sort Controls ────────────────── */}

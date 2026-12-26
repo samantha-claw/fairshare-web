@@ -11,10 +11,11 @@ import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { FloatingActionMenu } from "@/components/ui/floating-action-menu";
 import { createClient } from "@/lib/supabase/client";
-import { QrCode, Settings, Receipt, Handshake } from "lucide-react";
+import { Archive, QrCode, Settings, Receipt, Handshake } from "lucide-react";
 import { ExportButton } from "@/components/export-button";
 import type { GroupExportData } from "@/lib/export-shared";
 import { directionFor } from "@/lib/direction";
+import { isArchivedGroupRefusal } from "@/lib/group-archive";
 
 // ── Hooks ─────────────────────────────────────────
 import {
@@ -63,6 +64,10 @@ export default function GroupDetailsPage() {
   // #299: both hooks read an amount, so both need the currency it is in. `data.group` is null until
   // the fetch lands; the fallback matches the one the derived constant below uses.
   const groupCurrency = data.group?.currency || "USD";
+  // #477: `archive_group` sets `archived_at`, `get_group_details` returns it with the row, and every
+  // writer refuses with P0256 from then on. The page reads it once and hands it down, so no control
+  // here can be pressed and fail: an archived group is read-only, not a page full of errors.
+  const archived = Boolean(data.group?.archived_at);
   const expenseCtl = useGroupExpenses(
     groupId,
     data.members,
@@ -100,7 +105,9 @@ export default function GroupDetailsPage() {
     );
     if (error) {
       console.error("Reset token RPC error:", error);
-      throw new Error(error.message);
+      // #477: reset_group_invite_token calls assert_group_active, so an archived group refuses a new
+      // invite with P0256 and the reader gets the archive sentence rather than the raw message.
+      throw new Error(isArchivedGroupRefusal(error) ? t('toasts.archivedReadOnly') : error.message);
     }
     const newToken = typeof rpcData === "string" ? rpcData : rpcData?.token;
     if (newToken) {
@@ -246,7 +253,8 @@ export default function GroupDetailsPage() {
             />
             <button
               onClick={() => setIsShareModalOpen(true)}
-              className="flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-2 text-sm font-medium text-text-primary transition-all hover:bg-surface-2"
+              disabled={archived}
+              className="flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-2 text-sm font-medium text-text-primary transition-all hover:bg-surface-2 disabled:opacity-50"
               title={t('groupDetail.shareTitle')}
               // #601: the label below is hidden by a breakpoint, so below sm this button is an icon
               // with nothing to name it. `title` is not an accessible name on touch and is not the
@@ -258,7 +266,8 @@ export default function GroupDetailsPage() {
             </button>
             <button
               onClick={() => settingsCtl.setIsSettingsModalOpen(true)}
-              className="flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-2 text-sm font-medium text-text-secondary transition-all hover:bg-surface-2"
+              disabled={archived}
+              className="flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-2 text-sm font-medium text-text-secondary transition-all hover:bg-surface-2 disabled:opacity-50"
               title={t('groupDetail.settingsTitle')}
               // #601: the only route to group settings on a phone, so it has to have a name there.
               aria-label={t('groupDetail.settingsTitle')}
@@ -269,6 +278,18 @@ export default function GroupDetailsPage() {
           </div>
         </div>
       </header>
+
+      {/* #477: the archived list linked here and this page rendered every write control, so a reader
+          could open an archived group and have each action land on a refusal. The banner says why the
+          controls below it are inert, in the reader's own language. */}
+      {archived && (
+        <div role="status" className="border-b border-border bg-surface-2 px-4 py-3">
+          <div className="mx-auto flex max-w-4xl items-start gap-2 text-sm text-text-secondary">
+            <Archive className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <p>{t('groupDetail.archivedNotice')}</p>
+          </div>
+        </div>
+      )}
 
       {/* ── Tabs ─────────────────────────────────────── */}
       <div className="mx-auto max-w-4xl px-4">
@@ -311,6 +332,7 @@ export default function GroupDetailsPage() {
 
           <TabsContent value="expenses">
             <ExpensesTab
+              readOnly={archived}
               expenses={data.expenses}
               onAddExpense={expenseCtl.openAddExpenseModal}
               currency={currency}
@@ -324,6 +346,7 @@ export default function GroupDetailsPage() {
 
           <TabsContent value="settle">
             <SettleTab
+              readOnly={archived}
               transfers={data.simplifiedDebts}
               members={data.members}
               formerMembers={data.formerMembers}
@@ -357,6 +380,7 @@ export default function GroupDetailsPage() {
 
           <TabsContent value="members">
             <MembersTab
+              readOnly={archived}
               members={data.members}
               group={data.group}
               isOwner={data.isOwner}
@@ -369,7 +393,9 @@ export default function GroupDetailsPage() {
       </div>
 
       {/* ── Floating Action Button ─────────────────────── */}
-      <FloatingActionMenu options={fabOptions} />
+      {/* #477: both FAB entries write - one adds an expense, one settles - so an archived group gets
+          no FAB at all rather than a menu whose two choices both refuse. */}
+      {archived ? null : <FloatingActionMenu options={fabOptions} />}
 
       {/* ── Modals ───────────────────────────────────── */}
       <AddMemberModal
@@ -427,6 +453,7 @@ export default function GroupDetailsPage() {
       />
 
       <SettingsModal
+        archived={archived}
         isOpen={settingsCtl.isSettingsModalOpen}
         onClose={() => settingsCtl.setIsSettingsModalOpen(false)}
         group={data.group}
@@ -437,6 +464,9 @@ export default function GroupDetailsPage() {
         deleteConfirmText={settingsCtl.deleteConfirmText}
         onDeleteConfirmTextChange={settingsCtl.setDeleteConfirmText}
         deletingGroup={settingsCtl.deletingGroup}
+        archiving={settingsCtl.archiving}
+        archiveError={settingsCtl.archiveError}
+        onArchiveGroup={settingsCtl.archiveGroup}
         deleteError={settingsCtl.deleteError}
         leavingGroup={settingsCtl.leavingGroup}
         leaveError={settingsCtl.leaveError}

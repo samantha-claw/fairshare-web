@@ -100,7 +100,7 @@ function Surface() {
   const settings = useGroupSettings(GROUP_ID, GROUP, ME, []);
 
   return (
-    <SettingsModal
+    <SettingsModal archiving={false} onArchiveGroup={() => {}}
       isOpen
       onClose={() => {}}
       group={GROUP}

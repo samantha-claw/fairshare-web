@@ -3,6 +3,7 @@
 import { useState, useCallback } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useToast } from "@/hooks/use-toast";
+import { isArchivedGroupRefusal } from "@/lib/group-archive";
 import { useTranslations } from "next-intl";
 import type { Member, InvitableFriend } from "@/types/group";
 
@@ -17,6 +18,7 @@ export function useGroupMembers(
 ) {
   const supabase = createClient();
   const toast = useToast();
+  const t = useTranslations("toasts");
   const tc = useTranslations("confirm");
 
   const [isMemberModalOpen, setIsMemberModalOpen] = useState(false);
@@ -65,7 +67,7 @@ export function useGroupMembers(
         );
 
         if (addError) {
-          toast.error(addError.message);
+          toast.error(isArchivedGroupRefusal(addError) ? t("archivedReadOnly") : addError.message);
           return;
         }
 
@@ -80,7 +82,7 @@ export function useGroupMembers(
         setAddingMember(null);
       }
     },
-    [groupId, supabase, refetch, toast]
+    [groupId, supabase, refetch, toast, t]
   );
 
   const handleRemoveMember = useCallback(
@@ -105,12 +107,12 @@ export function useGroupMembers(
       );
 
       if (removeError) {
-        toast.error(removeError.message);
+        toast.error(isArchivedGroupRefusal(removeError) ? t("archivedReadOnly") : removeError.message);
       } else {
         refetch();
       }
     },
-    [groupId, supabase, refetch, toast, tc]
+    [groupId, supabase, refetch, toast, tc, t]
   );
 
   return {

@@ -15,6 +15,8 @@ interface MembersTabProps {
   onOpenAddModal: () => void;
   onRemoveMember: (memberId: string, memberName: string, memberUsername: string) => void;
   onOpenQRModal: () => void;
+  /** #477: an archived group's membership is history, so nothing may be added or removed. */
+  readOnly?: boolean;
 }
 
 export function MembersTab({
@@ -24,6 +26,7 @@ export function MembersTab({
   onOpenAddModal,
   onRemoveMember,
   onOpenQRModal,
+  readOnly = false,
 }: MembersTabProps) {
   const t = useTranslations("membersTab");
 
@@ -74,6 +77,7 @@ export function MembersTab({
             whileHover={{ scale: 1.02 }}
             whileTap={{ scale: 0.98 }}
             onClick={onOpenAddModal}
+            disabled={readOnly}
             className="flex flex-1 items-center justify-center gap-2 rounded-2xl border border-border bg-surface px-4 py-4 text-sm font-medium text-text-primary transition-all hover:bg-surface-2"
           >
             <UserPlus className="h-5 w-5" />
@@ -84,6 +88,7 @@ export function MembersTab({
           whileHover={{ scale: 1.02 }}
           whileTap={{ scale: 0.98 }}
           onClick={onOpenQRModal}
+          disabled={readOnly}
           className="flex flex-1 items-center justify-center gap-2 rounded-2xl bg-text-primary px-4 py-4 text-sm font-medium text-surface transition-all hover:opacity-90"
         >
           <QrCode className="h-5 w-5" />
@@ -224,8 +229,10 @@ export function MembersTab({
                           }
                           autoFocus
                           role="menuitem"
+                          disabled={readOnly}
                           onClick={(e) => {
                             e.preventDefault();
+                            if (readOnly) return;
                             onRemoveMember(
                               member.id,
                               member.display_name || "",
