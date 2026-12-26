@@ -440,7 +440,11 @@ export function RecentActivityList({
                 </p>
                 <div className="flex items-center gap-1.5 text-xs text-text-tertiary">
                   <span className="truncate max-w-[120px]">
-                    {exp.expense_group?.name || "—"}
+                    {/* #660: the group's name is user-entered too. The sweep that isolated the expense
+                        name one line above missed this one because the expression is a fallback rather
+                        than a bare `{x.name}`, so a name starting with a bracket still put the bracket
+                        at the row's far edge in Arabic. */}
+                    <bdi>{exp.expense_group?.name || "—"}</bdi>
                   </span>
                   <span>·</span>
                   <span>{relativeTime}</span>

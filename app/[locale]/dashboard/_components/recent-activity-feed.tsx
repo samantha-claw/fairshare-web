@@ -118,7 +118,11 @@ export function RecentActivityFeed({ expenses }: RecentActivityFeedProps) {
                       <bdi>{expense.name}</bdi>
                     </p>
                     <p className="mt-0.5 truncate text-xs text-text-secondary">
-                      {paidByName} • {groupName}
+                      {/* #660: two user-entered names and a separator in one text node. The sweep that
+                          isolated the expense name above missed this line because it carries two
+                          interpolations, not one, so a name starting with a bracket still moved the
+                          bracket away from the name in Arabic. */}
+                      <bdi>{paidByName}</bdi> • <bdi>{groupName}</bdi>
                     </p>
                   </div>
                   <div className="flex flex-col items-end gap-0.5">

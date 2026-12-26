@@ -4,9 +4,14 @@ import { test, expect, type Page } from "@playwright/test";
 //
 // #664: the Arabic UI draws money rows and totals in `font-mono`, and the money *inputs* were the one
 // place the class did not win - `[dir="rtl"] input` is (0,1,1) against the utility's (0,1,0), so the
-// input painted the Arabic face while the row beside it painted monospace. The check below reads the
-// computed font-family off the live input and off a `font-mono` element on the same page, because the
-// defect was invisible in the class list and only visible in the painted result.
+// input painted the Arabic face while the row beside it painted monospace.
+//
+// The first version of this check compared the input's computed font-family against a `font-mono`
+// element on the same page, and it passed on a build where neither painted monospace at all: the
+// theme's `--font-mono` read a variable nothing ever defined, so both sides fell back to the text face
+// and agreed with each other. Two elements that share a fault cannot tell a fix from that fault. What
+// follows asserts the painted property instead - in a monospace face four `1` and four `0` are the same
+// width - which holds only if the class resolves to a monospace face, and fails loudly when it does not.
 //
 // #660: a user-entered name that starts with a neutral character - `[AUDIT] ...` - renders with the
 // bracket at the paragraph's side in an RTL line unless the run is isolated. The check measures where
@@ -66,6 +71,41 @@ async function bracketPosition(page: Page, name: string) {
   }, name);
 }
 
+/**
+ * What an element actually paints: the family it resolves to, and the width of `1111` against `0000`
+ * in that family.
+ *
+ * The widths are measured on a probe styled with the element's own computed font, so the number is what
+ * the browser draws for those digits inside that element - not what a stylesheet claims. Equal widths
+ * mean a monospace face; in Inter four `1` measured 51.75px against four `0` at 80.92px on the live
+ * build, which is how the inert rule was caught.
+ */
+async function monoEvidence(page: Page, selector: string) {
+  return page.evaluate((sel) => {
+    const el = document.querySelector(sel);
+    if (!el) throw new Error(`nothing at ${sel}`);
+    const style = getComputedStyle(el);
+    const measure = (text: string) => {
+      const probe = document.createElement("span");
+      probe.style.position = "absolute";
+      probe.style.left = "-9999px";
+      probe.style.top = "0";
+      probe.style.whiteSpace = "pre";
+      probe.style.fontFamily = style.fontFamily;
+      probe.style.fontSize = style.fontSize;
+      probe.style.fontWeight = style.fontWeight;
+      probe.style.fontStyle = style.fontStyle;
+      probe.style.letterSpacing = style.letterSpacing;
+      probe.textContent = text;
+      document.body.appendChild(probe);
+      const width = probe.getBoundingClientRect().width;
+      probe.remove();
+      return width;
+    };
+    return { family: style.fontFamily, ones: measure("1111"), zeros: measure("0000") };
+  }, selector);
+}
+
 test.describe("#660 a bracket at the start of a name stays with the name", () => {
   for (const locale of ["ar", "en"] as const) {
     test(`dashboard card, activity row and profile (${locale})`, async ({ page }) => {
@@ -77,6 +117,39 @@ test.describe("#660 a bracket at the start of a name stays with the name", () =>
       const card = await bracketPosition(page, BRACKET_GROUP);
       expect(card.found, `the dashboard did not render "${BRACKET_GROUP}"`).toBe(true);
       expect(card.before, `the bracket landed after the name in the dashboard card: ${JSON.stringify(card)}`).toBe(true);
+
+      // #660 on the live build: the dashboard renders the group's name in more than one widget, and the
+      // first sweep isolated only the card - the overview widget's recent-expenses row drew the name
+      // unisolated, because its expression is a fallback rather than a bare `{x.name}`. So every element
+      // on this page whose whole text is this name has to be an isolating one, and there has to be more
+      // than one of them.
+      const dashboard = await page.evaluate((name) => {
+        const matches = Array.from(document.querySelectorAll("bdi")).filter(
+          (el) => (el.textContent ?? "").trim() === name
+        );
+        const misplaced = matches
+          .map((el) => {
+            const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+            const node = walker.nextNode();
+            const text = node?.textContent ?? "";
+            const index = text.indexOf("[");
+            if (!node || index < 0) return null;
+            const left = (at: number) => {
+              const range = document.createRange();
+              range.setStart(node, at);
+              range.setEnd(node, at + 1);
+              return range.getBoundingClientRect().left;
+            };
+            return left(index) < left(index + 1) ? null : text;
+          })
+          .filter((value): value is string => value !== null);
+        return { count: matches.length, misplaced };
+      }, BRACKET_GROUP);
+      expect(dashboard.misplaced, `the dashboard rendered the bracket after the name in ${dashboard.misplaced.length} place(s)`).toEqual([]);
+      expect(
+        dashboard.count,
+        "the dashboard isolated the group's name in fewer than two places: the bento card and the overview widget's recent-expenses row both render it"
+      ).toBeGreaterThanOrEqual(2);
 
       // The activity feed: an expense name that starts with a bracket.
       await page.goto(`/${locale}/dashboard/activity`);
@@ -95,30 +168,25 @@ test.describe("#660 a bracket at the start of a name stays with the name", () =>
   }
 });
 
-test.describe("#664 a money input keeps font-mono in Arabic", () => {
+test.describe("#664 a money face resolves to monospace, in both locales", () => {
   for (const locale of ["ar", "en"] as const) {
-    test(`the expense amount input paints the same face as a money row (${locale})`, async ({ page }) => {
+    test(`a money row and the amount input both paint a monospace face (${locale})`, async ({ page }) => {
       await signIn(page, locale);
+      // The face has to be the loaded one, not a fallback that has not swapped in yet.
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+
+      // Surface one: the activity feed's amount, which carries the utility itself.
+      await page.goto(`/${locale}/dashboard/activity`);
+      const rowAmount = page.locator("span.font-mono").first();
+      await rowAmount.waitFor({ timeout: 45_000 });
+      const row = await monoEvidence(page, "span.font-mono");
+
+      // Surface two: the expense amount input, which is the element the RTL rule exists for.
       await page.goto(`/${locale}/dashboard`);
       await page.getByText(BRACKET_GROUP, { exact: false }).first().click();
       await page.waitForFunction(() => /\/dashboard\/groups\/[0-9a-f-]{36}/.test(window.location.pathname), undefined, {
         timeout: 45_000,
       });
-
-      // What `.font-mono` paints on this page, read off a live element carrying the class rather than
-      // off a stylesheet rule: the point of the check is the cascade, so the comparison has to come
-      // from the same document and the same stylesheet as the input. The probe is removed again.
-      const rowFamily = await page.evaluate(() => {
-        const probe = document.createElement("span");
-        probe.className = "font-mono";
-        probe.textContent = "0";
-        document.body.appendChild(probe);
-        const family = getComputedStyle(probe).fontFamily;
-        probe.remove();
-        return family;
-      });
-      expect(rowFamily, "the page has no stylesheet for .font-mono").toBeTruthy();
-
       // "Add Expense" is an option inside the floating action menu, and that component renders its
       // options only while it is open, so the toggle comes first. Both labels are matched in both
       // languages, the same way the option's own label is below.
@@ -127,15 +195,27 @@ test.describe("#664 a money input keeps font-mono in Arabic", () => {
         .first();
       await menuToggle.waitFor({ timeout: 45_000 });
       await menuToggle.click();
-
       const addExpense = page.getByRole("button", { name: /add expense|إضافة مصروف/i }).first();
       await addExpense.waitFor({ timeout: 45_000 });
       await addExpense.click();
       const input = page.locator("#expense-amount");
       await input.waitFor({ timeout: 45_000 });
-      const inputFamily = await input.evaluate((el) => getComputedStyle(el).fontFamily);
+      const field = await monoEvidence(page, "#expense-amount");
 
-      expect(inputFamily, `the amount input painted ${inputFamily} while the money row beside it painted ${rowFamily}`).toBe(rowFamily);
+      // The assertion that separates a working face from a broken one: in a monospace face four `1`
+      // and four `0` are the same width. When the theme's token resolves to nothing both elements
+      // inherit the text face and the digits differ, which is what the live build did. Comparing the
+      // two elements to each other cannot see that, because the same fault moves both.
+      for (const [where, evidence] of [
+        ["the activity row's amount", row],
+        ["the expense amount input", field],
+      ] as const) {
+        expect(evidence.family, `${where} painted with no font-family at all`).toBeTruthy();
+        expect(
+          Math.abs(evidence.ones - evidence.zeros),
+          `${where} painted "1111" at ${evidence.ones.toFixed(2)}px and "0000" at ${evidence.zeros.toFixed(2)}px in ${evidence.family} - a proportional face, so font-mono did not resolve`
+        ).toBeLessThan(0.5);
+      }
     });
   }
 });

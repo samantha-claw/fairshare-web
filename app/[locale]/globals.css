@@ -109,7 +109,11 @@ html.dark {
   --color-sidebar-logo-text: var(--sidebar-logo-text);
   --color-sidebar-logo-bg: var(--sidebar-logo-bg);
   --font-sans: var(--font-inter), var(--font-arabic), arial, helvetica, sans-serif;
-  --font-mono: var(--font-geist-mono);
+  /* #664: this read `var(--font-geist-mono)`, a variable nothing defined, which made every
+     `font-mono` declaration invalid at computed-value time and silently dropped it. The face is now
+     loaded in `app/layout.tsx` as `--font-plex-mono`, and the stack keeps real monospace fallbacks so
+     a missing font file degrades to a monospace face rather than to the text face. */
+  --font-mono: var(--font-plex-mono), ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
 /* ==========================================
