@@ -102,19 +102,14 @@ test.describe("#282 the stylesheet rule hides what the attribute says to hide", 
     expect(await visibility(), "the amount stayed hidden after the attribute was removed").toBe("visible");
   });
 
-  // And on the app's own amounts, with a real session: the attribute name is only half of it, the
-  // components have to carry the amount attribute the rule selects.
-  test("the dashboard's own amounts are hidden when the stored preference is hidden", async ({ page }) => {
+  // And on the app's own amounts, with a real session. The preference is left visible on purpose:
+  // once it is hidden and React has hydrated, the widget renders masked dots instead of an amount
+  // element, so a page loaded already hidden has nothing with the attribute to measure - the rule's
+  // job is the frame before that, and the hydrated state is the control's job. What this proves is the
+  // half a rename breaks: that the rule selects the elements the components actually render.
+  test("the dashboard's own amounts stop being painted when the attribute is set", async ({ page }) => {
     const email = process.env.E2E_EMAIL ?? "e2e@fairshare.test";
     const password = process.env.SEED_PASSWORD ?? "";
-    await page.addInitScript((key: string) => {
-      try {
-        window.localStorage.setItem(key, "hidden");
-      } catch {
-        /* storage unavailable: the assertion below fails, which is the honest outcome */
-      }
-    }, MONEY_VISIBILITY_STORAGE_KEY);
-
     await page.goto("/en/login");
     await page.fill("#email", email);
     await page.fill("#password", password);
@@ -123,18 +118,24 @@ test.describe("#282 the stylesheet rule hides what the attribute says to hide", 
     await page.goto("/en/dashboard");
     await page.waitForSelector(`[${MONEY_AMOUNT_ATTRIBUTE}]`, { timeout: 45_000 });
 
-    const hidden = await page.evaluate((attribute) => {
-      const amounts = [...document.querySelectorAll(`[${attribute}]`)];
-      return {
-        count: amounts.length,
-        hiddenCount: amounts.filter((element) => getComputedStyle(element).visibility === "hidden").length,
-      };
-    }, MONEY_AMOUNT_ATTRIBUTE);
+    const painted = () =>
+      page.evaluate((attribute) => {
+        const amounts = [...document.querySelectorAll(`[${attribute}]`)];
+        return {
+          count: amounts.length,
+          paintedCount: amounts.filter((element) => getComputedStyle(element).visibility !== "hidden").length,
+        };
+      }, MONEY_AMOUNT_ATTRIBUTE);
 
-    expect(hidden.count, "the dashboard rendered no amount at all, so this case proves nothing").toBeGreaterThan(0);
+    const before = await painted();
+    expect(before.count, "the dashboard rendered no amount at all, so this case proves nothing").toBeGreaterThan(0);
+    expect(before.paintedCount, "an amount was hidden before the attribute was set").toBe(before.count);
+
+    await page.evaluate((attribute) => document.documentElement.setAttribute(attribute, ""), MONEY_HIDDEN_ATTRIBUTE);
+    const after = await painted();
     expect(
-      hidden.hiddenCount,
-      `only ${hidden.hiddenCount} of ${hidden.count} amounts were hidden: the rule and the components disagree about the attribute`
-    ).toBe(hidden.count);
+      after.paintedCount,
+      `${after.paintedCount} of ${after.count} amounts were still painted: the rule and the components disagree about the attribute`
+    ).toBe(0);
   });
 });
