@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useTranslations, useLocale } from "next-intl";
+import { useMoneyVisibility } from "@/hooks/use-money-visibility";
 import { formatMoney, toMinorUnitsOrNull } from "@/lib/money";
 import { motion, useReducedMotion, animate } from "framer-motion";
 import {
@@ -44,7 +45,8 @@ interface AnimatedBalanceCardProps {
   currency: string;
   isPositive?: boolean | null;
   isVisible: boolean;
-  onToggleVisibility: () => void;
+  /** Omitted by every caller now: one control governs the tab, so a card cannot write the value. */
+  onToggleVisibility?: () => void;
   icon: React.ReactNode;
   accentColor?: "positive" | "negative" | "neutral";
   locale: string;
@@ -162,18 +164,20 @@ function AnimatedBalanceCard({
               <p className="text-xs text-text-secondary">{subtitle}</p>
             </div>
           </div>
-          <button
-            onClick={onToggleVisibility}
-            className="flex items-center justify-center w-8 h-8 rounded-full bg-surface-2 hover:bg-surface-2/80 transition-colors"
-            aria-label={visibilityLabel}
-            aria-pressed={isVisible}
-          >
-            {isVisible ? (
-              <EyeOff className="w-4 h-4 text-text-secondary" />
-            ) : (
-              <Eye className="w-4 h-4 text-text-secondary" />
-            )}
-          </button>
+          {onToggleVisibility && (
+            <button
+              onClick={onToggleVisibility}
+              className="flex items-center justify-center w-8 h-8 rounded-full bg-surface-2 hover:bg-surface-2/80 transition-colors"
+              aria-label={visibilityLabel}
+              aria-pressed={isVisible}
+            >
+              {isVisible ? (
+                <EyeOff className="w-4 h-4 text-text-secondary" />
+              ) : (
+                <Eye className="w-4 h-4 text-text-secondary" />
+              )}
+            </button>
+          )}
         </div>
 
         {/* Balance Amount */}
@@ -237,9 +241,8 @@ export function OverviewTab({
   const t = useTranslations("overviewTab");
   const tBalances = useTranslations("balances");
   const locale = useLocale();
-  const [showTotal, setShowTotal] = useState(true);
-  const [showMyBalance, setShowMyBalance] = useState(true);
-  const [showGroupBalances, setShowGroupBalances] = useState(false);
+  // #282 finding 2: one value for the whole tab - the two cards and the balances list included.
+  const [moneyVisible, setMoneyVisible] = useMoneyVisibility();
 
   const isPositive = myNetBalance > 0;
 
@@ -250,8 +253,23 @@ export function OverviewTab({
     return isCurrentUser ? t("youOwe") : t("owes");
   };
 
+  const visibilityLabel = moneyVisible ? t("hideFinancialData") : t("showFinancialData");
+
   return (
     <div className="space-y-6">
+      {/* #282 finding 2: the tab's one control. It sits above the cards it governs, and it is the only
+          thing on this surface that can change the value - the cards and the list only read it. */}
+      <div className="flex justify-end">
+        <button
+          onClick={() => setMoneyVisible(!moneyVisible)}
+          aria-pressed={moneyVisible}
+          className="flex items-center gap-2 rounded-full bg-surface-2 px-3 py-1.5 text-xs font-medium text-text-secondary transition-colors hover:bg-surface-2/80"
+        >
+          {moneyVisible ? <EyeOff className="w-4 h-4" aria-hidden="true" /> : <Eye className="w-4 h-4" aria-hidden="true" />}
+          <span>{visibilityLabel}</span>
+        </button>
+      </div>
+
       {/* Balance Cards Grid */}
       <div className="grid gap-4 sm:grid-cols-2">
         {/* Total Group Expenses */}
@@ -260,8 +278,7 @@ export function OverviewTab({
           subtitle={t("allGroupExpenses")}
           amountMinor={totalGroupExpensesMinor}
           currency={currency}
-          isVisible={showTotal}
-          onToggleVisibility={() => setShowTotal(!showTotal)}
+          isVisible={moneyVisible}
           icon={<Wallet className="w-5 h-5 text-text-primary" />}
           accentColor="neutral"
           locale={locale}
@@ -274,8 +291,7 @@ export function OverviewTab({
           amountMinor={toMinorUnitsOrNull(Math.abs(myNetBalance), currency)}
           currency={currency}
           isPositive={myNetBalance !== 0 ? isPositive : null}
-          isVisible={showMyBalance}
-          onToggleVisibility={() => setShowMyBalance(!showMyBalance)}
+          isVisible={moneyVisible}
           icon={
             myNetBalance > 0 ? (
               <TrendingUp className="w-5 h-5 text-positive" />
@@ -337,18 +353,7 @@ export function OverviewTab({
               <p className="text-xs text-text-secondary">{t("groupBalances.subtitle")}</p>
             </div>
           </div>
-          <button
-            onClick={() => setShowGroupBalances(!showGroupBalances)}
-            className="flex items-center justify-center w-8 h-8 rounded-full bg-surface-2 hover:bg-surface-2/80 transition-colors"
-            aria-label={showGroupBalances ? t("hideFinancialData") : t("showFinancialData")}
-            aria-pressed={showGroupBalances}
-          >
-            {showGroupBalances ? (
-              <EyeOff className="w-4 h-4 text-text-secondary" />
-            ) : (
-              <Eye className="w-4 h-4 text-text-secondary" />
-            )}
-          </button>
+          {/* No button here: the tab's control above governs this list too. */}
         </div>
 
         {/* Balances List */}
@@ -401,7 +406,7 @@ export function OverviewTab({
                         <span className="inline-flex items-center rounded-full bg-surface-2 px-3 py-1 text-xs font-medium text-text-tertiary">
                           {t("status.settled")}
                         </span>
-                      ) : showGroupBalances ? (
+                      ) : moneyVisible ? (
                         <div className="flex flex-col items-end">
                           <span
                             className={`flex items-center gap-1 text-base font-bold tabular-nums ${
