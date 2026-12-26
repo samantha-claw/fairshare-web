@@ -28,6 +28,14 @@
 -- raised. It is written as a COALESCE because that is the rule, and because a nullable `settled_at` would
 -- otherwise silently move every settlement back to its proposal date.
 --
+-- A REJECTED SETTLEMENT COUNTS FROM WHEN IT WAS RAISED. `respond_to_settlement` sets
+-- `settled_at = NOW()` only on the completed branch; the rejected branch writes `status` alone, leaving
+-- `settled_at` at its insert default. So a rejected settlement's effective date is when it was proposed,
+-- not when it was answered - which is the right reading, since nothing settled and no money moved. It is
+-- noted rather than changed: writing `settled_at` on rejection would move a group's activity forward on
+-- an event that settled nothing, which is the defect this migration is about in miniature. The one path
+-- a reader will wonder about is this one, so it is written down here.
+--
 -- WHY `last_activity_at` IS NULL AND NOT COALESCEd. A group with no expense and no settlement has no
 -- activity; falling back to `created_at` in the field's own value would put a brand-new empty group
 -- under "Last 7 days", which is the second consequence #171 names. The fallback lives where it belongs:

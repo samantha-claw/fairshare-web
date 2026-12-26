@@ -82,7 +82,12 @@ VALUES ((SELECT v FROM t_ids WHERE k='g_busy'), 'Busy since forever', (SELECT v 
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO public.group_members (group_id, user_id, role)
-SELECT g.v, m.v, CASE WHEN m.k = 'u1' THEN 'owner' ELSE 'member' END
+-- The cast is not decoration, and it is the narrow kind. `group_members.role` is the `group_role` enum. A
+-- bare literal in an INSERT ... SELECT is fine - it stays unknown-typed and is coerced to the column's
+-- type - but a CASE expression's branches are `text`, so the CASE as a whole is `text`, and text has no
+-- assignment cast to an enum: `column "role" is of type group_role but expression is of type text`.
+-- Proved on a scratch Postgres 14 with these exact statements rather than reasoned about.
+SELECT g.v, m.v, (CASE WHEN m.k = 'u1' THEN 'owner' ELSE 'member' END)::public.group_role
 FROM t_ids g, t_ids m
 WHERE g.k IN ('g_busy','g_spent','g_settled','g_empty','g_settle2') AND m.k IN ('u1','u2')
 ON CONFLICT DO NOTHING;
