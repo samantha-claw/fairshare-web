@@ -157,6 +157,64 @@ test.describe("#282 the stylesheet rule hides what the attribute says to hide", 
     expect(sampled.painted, `${sampled.painted} sampled frames had a figure painted while the preference was hidden`).toBe(0);
   });
 
+  // The tab is the surface with three of the five controls. It hides the same way the widget does -
+  // hidden renders masked dots and no amount element - so this loads it visible, the only state where
+  // the element exists, and then sets the attribute.
+  //
+  // The precondition is the point. Without it, "no amount element" cannot be told apart from two
+  // healthy states: the first group link on the dashboard may point at a group this session cannot
+  // read, in which case the page renders its "group not found" card and never mounts the overview; and
+  // a balance that is not exactly representable in the group's currency renders an em dash with no
+  // attribute, by design. Asserting the overview mounted first turns both into a sentence.
+  test("the group overview's own amounts stop being painted when the attribute is set", async ({ page }) => {
+    const email = process.env.E2E_EMAIL ?? "e2e@fairshare.test";
+    const password = process.env.SEED_PASSWORD ?? "";
+    await page.goto("/en/login");
+    await page.fill("#email", email);
+    await page.fill("#password", password);
+    await page.click('button[type="submit"]');
+    await page.waitForFunction(() => !window.location.pathname.endsWith("/login"), undefined, { timeout: 45_000 });
+    await page.goto("/en/dashboard");
+    const groupLink = page.locator('a[href*="/dashboard/groups/"]').first();
+    await groupLink.waitFor({ state: "attached", timeout: 45_000 });
+    const href = await groupLink.getAttribute("href");
+    await page.goto(href ?? "/en/dashboard");
+
+    await expect(
+      page.locator('[role="tablist"]'),
+      `the group page did not mount its tabs, so this is not the overview: ${href}`
+    ).toBeVisible({ timeout: 45_000 });
+    await expect(
+      page.locator('[role="tab"][data-state="active"]'),
+      "no tab is selected, so the overview is not the mounted tab"
+    ).toBeVisible({ timeout: 15_000 });
+
+    const amounts = page.locator(`[${MONEY_AMOUNT_ATTRIBUTE}]`);
+    await expect(
+      amounts.first(),
+      "the overview mounted but rendered no amount element: either the balance is not representable in this currency, which renders an em dash by design, or the card did not render"
+    ).toBeVisible({ timeout: 15_000 });
+
+    const painted = () =>
+      page.evaluate((attribute) => {
+        const elements = [...document.querySelectorAll(`[${attribute}]`)];
+        return {
+          count: elements.length,
+          paintedCount: elements.filter((element) => getComputedStyle(element).visibility !== "hidden").length,
+        };
+      }, MONEY_AMOUNT_ATTRIBUTE);
+
+    const before = await painted();
+    expect(before.paintedCount, "an amount was hidden before the attribute was set").toBe(before.count);
+
+    await page.evaluate((attribute) => document.documentElement.setAttribute(attribute, ""), MONEY_HIDDEN_ATTRIBUTE);
+    const after = await painted();
+    expect(
+      after.paintedCount,
+      `${after.paintedCount} of ${after.count} amounts on the group overview were still painted: the rule and the tab disagree about the attribute`
+    ).toBe(0);
+  });
+
   // And on the app's own amounts, with a real session. The preference is left visible on purpose:
   // once it is hidden and React has hydrated, the widget renders masked dots instead of an amount
   // element, so a page loaded already hidden has nothing with the attribute to measure - the rule's
