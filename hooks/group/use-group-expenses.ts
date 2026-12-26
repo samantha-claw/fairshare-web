@@ -178,9 +178,11 @@ export function useGroupExpenses(
         if (!result.ok) {
           console.error("Failed to save expense:", result.code, result.message);
           // #477: an archived group refuses every writer with P0256, and the database's prose is not a
-          // sentence the reader should have to parse.
+          // sentence the reader should have to parse. The action carries the SQLSTATE in `sqlState`;
+          // `result.code` is the generic `rpc_error` bucket and can never be `P0256`, so branching on
+          // it here made this check unreachable and printed the raw message every time.
           toast.error(
-            isArchivedGroupRefusal({ code: result.code }) ? t("archivedReadOnly") : result.message
+            isArchivedGroupRefusal({ code: result.sqlState }) ? t("archivedReadOnly") : result.message
           );
         } else {
           setIsExpenseModalOpen(false);

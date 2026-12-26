@@ -47,7 +47,10 @@ const styles = StyleSheet.create({
   // without naming the face here it is drawn in the Arabic face's Latin glyphs - a different typeface
   // and different tracking from the English cover, under the same letterSpacing. Naming the Latin face
   // makes both covers the same drawing of the same word.
-  brandName: { fontFamily: "Helvetica", fontSize: 11, color: BRAND.emerald, letterSpacing: 4, textTransform: "uppercase", marginBottom: 16 },
+  // #679: the wordmark was emerald on the cover's indigo - 2.48:1, against 4.5:1 for text this size.
+  // White on the same indigo is 6.29:1 and is already the cover's own text colour, so the mark reads as
+  // part of the cover rather than as a second accent.
+  brandName: { fontFamily: "Helvetica", fontSize: 11, color: BRAND.white, letterSpacing: 4, textTransform: "uppercase", marginBottom: 16 },
   // The cover mark is a drawing, not a font. It was `fontSize: 28` around a glyph character, which
   // only worked while the mark was text.
   brandGlyph: { width: COVER.markWidth, height: COVER.markWidth, marginBottom: 12 },
@@ -56,8 +59,15 @@ const styles = StyleSheet.create({
   content: { paddingHorizontal: 48, paddingTop: 28 },
   sectionTitle: { fontSize: 14, fontWeight: "bold", color: BRAND.dark, marginBottom: 4, paddingBottom: 8, borderBottomWidth: 2, borderBottomColor: BRAND.indigo, borderBottomStyle: "solid" },
   sectionSubtitle: { fontSize: 9, color: BRAND.slateLight, marginBottom: 16, marginTop: 2 },
-  statsRow: { flexDirection: "row", gap: 12, marginBottom: 24 },
-  statCard: { flex: 1, backgroundColor: BRAND.slateBg, borderRadius: 8, padding: 14, borderWidth: 1, borderColor: "#E2E8F0" },
+  // #679: four cards across a 499.28pt row left each value 87.75pt, and the widest value the
+  // formatter can produce needs 127.88pt at 20pt - so the last digit was drawn past the card's edge.
+  // Two rows of two give every card 239.65pt (209.65pt of text space: 239.65 less 14pt of padding each
+  // side and 1pt of border each side), which holds every value at the
+  // same 20pt. Wrapping was the alternative and cannot work here: `$1,234,567.89` is one unbreakable
+  // token, so a narrower box has nowhere to break it, and shrinking per card would draw the four
+  // values at four different sizes.
+  statsRow: { flexDirection: "row", flexWrap: "wrap", gap: 12, marginBottom: 24 },
+  statCard: { width: "48%", backgroundColor: BRAND.slateBg, borderRadius: 8, padding: 14, borderWidth: 1, borderColor: "#E2E8F0" },
   statLabel: { fontSize: 8, color: BRAND.slate, textTransform: "uppercase", letterSpacing: 1, marginBottom: 6 },
   statValue: { fontSize: 20, fontWeight: "bold", color: BRAND.dark },
   statGreen: { fontSize: 20, fontWeight: "bold", color: BRAND.emerald },
