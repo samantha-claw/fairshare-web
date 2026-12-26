@@ -119,16 +119,19 @@ describe("#32 the middleware wires the nonce in the order that works", () => {
     expect(rewrite).toContain("markGroupNotFound(carryLocaleOnto(rewrite, intlResponse))");
   });
 
-  it("gives every inline script in the layout the nonce", () => {
+  it("gives every inline script, and the generated style rule, the nonce", () => {
     const scripts = LAYOUT.match(/<script/g) ?? [];
+    const styles = LAYOUT.match(/<style/g) ?? [];
     const nonces = LAYOUT.match(/nonce=\{nonce\}/g) ?? [];
 
     // Three inline scripts today: the theme bootstrap, the PWA install prompt, and the money-visibility
     // preference (#282), which has to land before first paint or a stored "hidden" shows the balances
-    // for a frame. A fourth added without a nonce is blocked by the browser with no error anyone will
-    // notice, so the count is what this asserts rather than the presence of one.
+    // for a frame. One style element: the hiding rule, built in `lib/money-visibility.ts` from the same
+    // attribute name that script sets. An element added without a nonce is blocked by the browser with
+    // no error anyone will notice, so the count is what this asserts rather than the presence of one.
     expect(scripts.length).toBe(3);
-    expect(nonces.length).toBe(scripts.length);
+    expect(styles.length).toBe(1);
+    expect(nonces.length).toBe(scripts.length + styles.length);
   });
 
   it("reads the nonce through the shared header name", () => {

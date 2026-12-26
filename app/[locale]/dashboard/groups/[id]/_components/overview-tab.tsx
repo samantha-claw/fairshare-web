@@ -19,6 +19,7 @@ import { Link } from "@/i18n/navigation";
 import { Avatar } from "@/components/ui/avatar";
 import { bucketByCurrency, formatBalanceAmount } from "@/lib/currency-balances";
 import type { CurrencyBalance } from "@/types/group";
+import { MONEY_AMOUNT_ATTRIBUTE } from "@/lib/money-visibility";
 
 interface OverviewTabProps {
   totalGroupExpensesMinor: number;
@@ -188,7 +189,7 @@ function AnimatedBalanceCard({
               // than as 0, which is the figure on this screen a user is most likely to trust.
               <span className="text-4xl font-bold tracking-tight text-text-primary">—</span>
             ) : (
-              <motion.span data-money-amount className="text-4xl font-bold tracking-tight text-text-primary">
+              <motion.span {...{ [MONEY_AMOUNT_ATTRIBUTE]: "" }} className="text-4xl font-bold tracking-tight text-text-primary">
                 {displayValue}
               </motion.span>
             )

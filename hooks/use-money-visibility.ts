@@ -1,7 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { MONEY_VISIBILITY_STORAGE_KEY } from "@/lib/money-visibility";
+import { MONEY_HIDDEN_ATTRIBUTE, MONEY_VISIBILITY_STORAGE_KEY } from "@/lib/money-visibility";
 
 // #282 finding 2: five show/hide controls - three on a group's Overview and two on the dashboard
 // widget - each held its own `useState(true)`, so two cards could hide their amounts while the list
@@ -27,7 +27,7 @@ const STORAGE_KEY = MONEY_VISIBILITY_STORAGE_KEY;
  * `setMoneyVisible` afterwards. CSS hides any `[data-money-amount]` while it is present, which is what
  * stops a stored "hidden" from painting the money for a frame while React hydrates.
  */
-export const MONEY_HIDDEN_ATTRIBUTE = "data-money-hidden";
+export { MONEY_HIDDEN_ATTRIBUTE };
 
 /** Default: visible. A first-time reader sees their money; hiding is the deliberate act. */
 let visible = true;

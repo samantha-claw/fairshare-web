@@ -8,7 +8,11 @@ import { PwaInstallRegistrar } from "@/components/pwa/pwa-install";
 import { NONCE_HEADER } from "@/lib/security-headers";
 import "./globals.css";
 import { directionFor } from "@/lib/direction";
-import { MONEY_VISIBILITY_STORAGE_KEY } from "@/lib/money-visibility";
+import {
+  MONEY_HIDDEN_ATTRIBUTE,
+  MONEY_VISIBILITY_STORAGE_KEY,
+  moneyHiddenRule,
+} from "@/lib/money-visibility";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
 const ibmPlexArabic = IBM_Plex_Sans_Arabic({
@@ -71,9 +75,13 @@ export default async function RootLayout({
             // The key is interpolated from the same constant the hook reads and writes, so renaming it
             // changes both or fails to build. A literal here would drift silently: the script would read
             // a key nothing writes, and the money would paint for a frame with no test failing.
-            __html: `(function(){try{if(localStorage.getItem(${JSON.stringify(MONEY_VISIBILITY_STORAGE_KEY)})==='hidden'){document.documentElement.setAttribute('data-money-hidden','');}}catch(e){}})();`,
+            __html: `(function(){try{if(localStorage.getItem(${JSON.stringify(MONEY_VISIBILITY_STORAGE_KEY)})==='hidden'){document.documentElement.setAttribute(${JSON.stringify(MONEY_HIDDEN_ATTRIBUTE)},'');}}catch(e){}})();`,
           }}
         />
+        {/* The hiding rule, built from the same attribute name the script above sets: a rename moves both
+            or fails to build, where a literal here would leave a selector that matches nothing and money
+            that stays on screen. The style element carries the nonce like the scripts beside it. */}
+        <style nonce={nonce} dangerouslySetInnerHTML={{ __html: moneyHiddenRule() }} />
         <script
           nonce={nonce}
           dangerouslySetInnerHTML={{

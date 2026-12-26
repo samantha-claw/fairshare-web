@@ -13,6 +13,7 @@ import { CATEGORY_COLORS, CategoryIcon } from "@/components/ui/category-icon";
 import { getCategoryInfo } from "@/types/group";
 import type { GroupBalance, RecentExpense } from "@/types/dashboard";
 import { groupBadgeLetter } from "@/lib/group-badge";
+import { MONEY_AMOUNT_ATTRIBUTE } from "@/lib/money-visibility";
 
 interface OverviewWidgetProps {
   /**
@@ -125,7 +126,7 @@ function AnimatedBalanceCard({
                     {entry.currency}
                   </span>
                   <span
-                    data-money-amount
+                    {...{ [MONEY_AMOUNT_ATTRIBUTE]: "" }}
                     className={`text-2xl font-bold tracking-tight ${
                       isOwe ? "text-negative" : "text-positive"
                     }`}
@@ -137,7 +138,7 @@ function AnimatedBalanceCard({
             </div>
           ) : (
             <motion.span
-              data-money-amount
+              {...{ [MONEY_AMOUNT_ATTRIBUTE]: "" }}
               className={`text-4xl font-bold tracking-tight ${
                 isOwe ? "text-negative" : "text-positive"
               }`}

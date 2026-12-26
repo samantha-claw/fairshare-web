@@ -146,13 +146,10 @@ body {
 /* ==========================================
    🎨 MONEY VISIBILITY (#282)
    ==========================================
-   `data-money-hidden` is set on <html> before first paint by the inline script in app/layout.tsx, and
-   by the control afterwards. `visibility` rather than `display` so hiding an amount does not move the
-   layout; the masked dots are rendered by React once it hydrates, and until then the space is blank -
-   which is the safe side of the trade. */
-html[data-money-hidden] [data-money-amount] {
-  visibility: hidden;
-}
+   The hiding rule is not here: it is built in `lib/money-visibility.ts` from the same attribute names
+   the inline script sets and the amounts carry, and rendered into <head> by `app/layout.tsx`. A rule
+   written here would be a second literal, and a rename that missed it would leave a selector matching
+   nothing - amounts on screen with the control still looking like it works. */
 
 /* ==========================================
    🎨 SELECTION

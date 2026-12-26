@@ -1,5 +1,9 @@
 import { test, expect } from "@playwright/test";
-import { MONEY_VISIBILITY_STORAGE_KEY } from "../lib/money-visibility";
+import {
+  MONEY_AMOUNT_ATTRIBUTE,
+  MONEY_HIDDEN_ATTRIBUTE,
+  MONEY_VISIBILITY_STORAGE_KEY,
+} from "../lib/money-visibility";
 
 // #282 finding 2: the money-visibility preference has to be applied **before first paint**, not when
 // React hydrates. A reader who hid their balances before a screen share and then reloaded must not see
@@ -59,5 +63,78 @@ test.describe("#282 the stored preference is applied before first paint", () => 
     await page.goto("/en/login");
 
     expect(await page.evaluate(() => document.documentElement.hasAttribute("data-money-hidden"))).toBe(false);
+  });
+});
+
+// The other half of the mechanism, and the half that fails open: the stylesheet rule. A rename that
+// reached the script and the hook but missed the rule would leave a selector matching nothing - every
+// amount on screen, the control still looking like it works, and no attribute test failing, because the
+// attribute is set correctly. So this reads the computed style rather than the attribute, the sheet or
+// the string in it: what matters is that an element carrying the amount attribute is not painted.
+test.describe("#282 the stylesheet rule hides what the attribute says to hide", () => {
+  test("an element carrying the amount attribute is hidden while the attribute is set, and shown without it", async ({
+    page,
+  }) => {
+    await page.goto("/en/login");
+    await page.evaluate((attribute) => {
+      const probe = document.createElement("span");
+      probe.id = "money-probe";
+      probe.textContent = "1,234.56";
+      probe.setAttribute(attribute, "");
+      document.body.appendChild(probe);
+    }, MONEY_AMOUNT_ATTRIBUTE);
+
+    const visibility = () =>
+      page.evaluate(() => {
+        const probe = document.getElementById("money-probe");
+        return probe === null ? "missing" : getComputedStyle(probe).visibility;
+      });
+
+    expect(await visibility(), "an amount was already hidden with no attribute on <html>").toBe("visible");
+
+    await page.evaluate((attribute) => document.documentElement.setAttribute(attribute, ""), MONEY_HIDDEN_ATTRIBUTE);
+    expect(
+      await visibility(),
+      "the hiding rule did not match: the attribute is set on <html> and an amount is still painted, which is the rule matching nothing"
+    ).toBe("hidden");
+
+    await page.evaluate((attribute) => document.documentElement.removeAttribute(attribute), MONEY_HIDDEN_ATTRIBUTE);
+    expect(await visibility(), "the amount stayed hidden after the attribute was removed").toBe("visible");
+  });
+
+  // And on the app's own amounts, with a real session: the attribute name is only half of it, the
+  // components have to carry the amount attribute the rule selects.
+  test("the dashboard's own amounts are hidden when the stored preference is hidden", async ({ page }) => {
+    const email = process.env.E2E_EMAIL ?? "e2e@fairshare.test";
+    const password = process.env.SEED_PASSWORD ?? "";
+    await page.addInitScript((key: string) => {
+      try {
+        window.localStorage.setItem(key, "hidden");
+      } catch {
+        /* storage unavailable: the assertion below fails, which is the honest outcome */
+      }
+    }, MONEY_VISIBILITY_STORAGE_KEY);
+
+    await page.goto("/en/login");
+    await page.fill("#email", email);
+    await page.fill("#password", password);
+    await page.click('button[type="submit"]');
+    await page.waitForFunction(() => !window.location.pathname.endsWith("/login"), undefined, { timeout: 45_000 });
+    await page.goto("/en/dashboard");
+    await page.waitForSelector(`[${MONEY_AMOUNT_ATTRIBUTE}]`, { timeout: 45_000 });
+
+    const hidden = await page.evaluate((attribute) => {
+      const amounts = [...document.querySelectorAll(`[${attribute}]`)];
+      return {
+        count: amounts.length,
+        hiddenCount: amounts.filter((element) => getComputedStyle(element).visibility === "hidden").length,
+      };
+    }, MONEY_AMOUNT_ATTRIBUTE);
+
+    expect(hidden.count, "the dashboard rendered no amount at all, so this case proves nothing").toBeGreaterThan(0);
+    expect(
+      hidden.hiddenCount,
+      `only ${hidden.hiddenCount} of ${hidden.count} amounts were hidden: the rule and the components disagree about the attribute`
+    ).toBe(hidden.count);
   });
 });
