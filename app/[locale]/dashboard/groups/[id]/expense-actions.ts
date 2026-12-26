@@ -57,10 +57,25 @@ export type SaveExpenseErrorCode =
 
 export type SaveExpenseResult =
   | { ok: true; expenseId: string; unchanged: boolean }
-  | { ok: false; code: SaveExpenseErrorCode; message: string };
+  | {
+      ok: false;
+      code: SaveExpenseErrorCode;
+      message: string;
+      /**
+       * #477: the SQLSTATE PostgREST answered with, when it sent one. `code` stays the generic
+       * `rpc_error` bucket for callers that already branch on it, but the database's own code is the
+       * only way to tell one refusal from another - `P0256` is an archived group, `42501` is a policy
+       * refusal - and dropping it here meant no caller could ever see either.
+       */
+      sqlState?: string;
+    };
 
-function fail(code: SaveExpenseErrorCode, message: string): SaveExpenseResult {
-  return { ok: false, code, message };
+function fail(
+  code: SaveExpenseErrorCode,
+  message: string,
+  sqlState?: string
+): SaveExpenseResult {
+  return sqlState === undefined ? { ok: false, code, message } : { ok: false, code, message, sqlState };
 }
 
 /** numeric columns arrive as string or number depending on the driver; normalise without rounding. */
@@ -200,7 +215,7 @@ export async function saveExpense(request: SaveExpenseRequest): Promise<SaveExpe
       _category: request.category,
     });
 
-    if (error) return fail("rpc_error", error.message);
+    if (error) return fail("rpc_error", error.message, error.code ?? undefined);
     return { ok: true, expenseId: (data as string) ?? (request.expenseId as string), unchanged: false };
   }
 
@@ -251,7 +266,7 @@ export async function saveExpense(request: SaveExpenseRequest): Promise<SaveExpe
         _category: request.category,
       });
 
-  if (error) return fail("rpc_error", error.message);
+  if (error) return fail("rpc_error", error.message, error.code ?? undefined);
 
   return { ok: true, expenseId: (data as string) ?? (request.expenseId as string), unchanged: false };
 }
