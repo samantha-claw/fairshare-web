@@ -48,9 +48,10 @@ export function reportProps(locale: string): ReportProps {
   };
 }
 
-export async function renderReport(locale: string): Promise<Buffer> {
+export async function renderReport(locale: string, overrides: Partial<ReportProps> = {}): Promise<Buffer> {
   registerArabic();
-  return Buffer.from(await renderToBuffer(React.createElement(GroupReportDocument, reportProps(locale)) as never));
+  const props = { ...reportProps(locale), ...overrides };
+  return Buffer.from(await renderToBuffer(React.createElement(GroupReportDocument, props) as never));
 }
 
 /** Every inflated content stream in the file, in order. */
@@ -118,4 +119,159 @@ export function markLeftEdge(buffer: Buffer): number {
     return Number(translates[translates.length - 1][1]);
   }
   throw new Error("no content stream carried the cover mark's path");
+}
+
+// ─── what each run says and how wide it draws ──────────────────────────────────────────────────
+//
+// The Arabic face encodes its glyphs as Identity-H codes, so a run's hex is not its text: `textBlocks`
+// alone cannot say which cell a run belongs to, and reading the hex as latin1 turns "EGP 1,234.00" into
+// mojibake. These read the file's own ToUnicode CMaps and its own font programs instead of guessing -
+// the text is what the document says it drew, and the advance width comes from the same face the
+// renderer laid the line out with.
+
+// @ts-expect-error - @react-pdf/pdfkit has no declaration file
+import PDFDocument from "@react-pdf/pdfkit";
+
+const ARABIC_REGULAR = path.resolve("public/fonts/ibm-plex-sans-arabic/IBMPlexSansArabic-Regular.ttf");
+const ARABIC_BOLD = path.resolve("public/fonts/ibm-plex-sans-arabic/IBMPlexSansArabic-Bold.ttf");
+
+export interface DecodedRun {
+  /** The resource the block names, e.g. "F2". */
+  font: string;
+  /** The face behind it, without the subset prefix, e.g. "Helvetica-Bold". */
+  family: string;
+  size: number;
+  /** Left edge of the run in page space, the translate in force plus the block's own text matrix. */
+  x: number;
+  y: number;
+  text: string;
+}
+
+/** Object bodies by number, from the file's own `N 0 obj … endobj` framing. */
+function objectBodies(buffer: Buffer): Map<number, string> {
+  const binary = buffer.toString("latin1");
+  const out = new Map<number, string>();
+  for (const match of binary.matchAll(/(\d+) 0 obj\b([\s\S]*?)endobj/g)) out.set(Number(match[1]), match[2]);
+  return out;
+}
+
+/** One object's inflated stream, or null when it carries none. */
+function objectStream(buffer: Buffer, number: number): string | null {
+  const binary = buffer.toString("latin1");
+  const start = binary.indexOf(`${number} 0 obj`);
+  if (start < 0) return null;
+  const body = binary.slice(start);
+  const head = body.indexOf("stream");
+  if (head < 0) return null;
+  let from = head + "stream".length;
+  if (body[from] === "\r") from++;
+  if (body[from] === "\n") from++;
+  const length = /\/Length (\d+)/.exec(body.slice(0, head));
+  if (!length) return null;
+  const raw = Buffer.from(body.slice(from, from + Number(length[1])), "latin1");
+  try {
+    return inflateSync(raw).toString("latin1");
+  } catch {
+    return raw.toString("latin1");
+  }
+}
+
+/** Code -> text, from a ToUnicode CMap's `bfchar` entries. */
+function unicodeMap(cmap: string): Map<number, string> {
+  const map = new Map<number, string>();
+  for (const block of cmap.matchAll(/beginbfchar([\s\S]*?)endbfchar/g)) {
+    for (const pair of block[1].matchAll(/<([0-9a-fA-F]+)>\s*<([0-9a-fA-F]+)>/g)) {
+      map.set(parseInt(pair[1], 16), String.fromCharCode(parseInt(pair[2].slice(0, 4), 16)));
+    }
+  }
+  return map;
+}
+
+/** Each font resource's face and, where the file carries one, its code-to-text map. */
+function fontResources(buffer: Buffer): Map<string, { family: string; map: Map<number, string> }> {
+  const bodies = objectBodies(buffer);
+  const binary = buffer.toString("latin1");
+  const numbers = new Map<string, number>();
+  for (const resources of binary.matchAll(/\/Font\s*<<([\s\S]*?)>>/g)) {
+    for (const entry of resources[1].matchAll(/\/(F\d+)\s+(\d+)\s+0\s+R/g)) numbers.set(entry[1], Number(entry[2]));
+  }
+  const out = new Map<string, { family: string; map: Map<number, string> }>();
+  for (const [name, number] of numbers) {
+    const body = bodies.get(number) ?? "";
+    const toUnicode = /\/ToUnicode (\d+) 0 R/.exec(body);
+    const family = /\/BaseFont \/(?:[A-Z]{6}\+)?([A-Za-z-]+)/.exec(body)?.[1] ?? "";
+    out.set(name, { family, map: toUnicode ? unicodeMap(objectStream(buffer, Number(toUnicode[1])) ?? "") : new Map() });
+  }
+  return out;
+}
+
+/** Every text run in the file with its decoded text and its page-space left edge. */
+export function decodedRuns(buffer: Buffer): DecodedRun[] {
+  const fonts = fontResources(buffer);
+  const out: DecodedRun[] = [];
+  for (const stream of contentStreams(buffer)) {
+    const lines = stream.split("\n");
+    let tx = 0;
+    let ty = 0;
+    const stack: [number, number][] = [];
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i].trim();
+      if (!line) continue;
+      if (line === "q") { stack.push([tx, ty]); continue; }
+      if (line === "Q") { [tx, ty] = stack.pop() ?? [0, 0]; continue; }
+      const cm = /^([\d.-]+) ([\d.-]+) ([\d.-]+) ([\d.-]+) ([\d.-]+) ([\d.-]+) cm$/.exec(line);
+      if (cm) { tx += Number(cm[5]); ty += Number(cm[6]); continue; }
+      if (line === "BT") {
+        const originX = tx;
+        const originY = ty;
+        let body = "";
+        while (i + 1 < lines.length && lines[i + 1].trim() !== "ET") body += lines[++i] + "\n";
+        const font = /(\/F\d+) ([\d.]+) Tf/.exec(body);
+        const shown = /\[([\s\S]*?)\]\s*TJ/.exec(body);
+        if (!font || !shown) continue;
+        const resource = font[1].replace("/", "");
+        const info = fonts.get(resource);
+        const hex = [...shown[1].matchAll(/<([0-9a-fA-F]+)>/g)].map((m) => m[1]).join("");
+        let text: string;
+        if (info && info.map.size) {
+          const codes: number[] = [];
+          for (let k = 0; k < hex.length; k += 4) codes.push(parseInt(hex.slice(k, k + 4), 16));
+          text = codes.map((code) => info.map.get(code) ?? "").join("");
+        } else {
+          // A Type1 face with WinAnsi encoding carries its text as plain bytes.
+          text = Buffer.from(hex, "hex").toString("latin1");
+        }
+        const tm = /1 0 0 1 ([\d.-]+) ([\d.-]+) Tm/.exec(body);
+        out.push({
+          font: resource,
+          family: info?.family ?? "",
+          size: Number(font[2]),
+          x: originX + (tm ? Number(tm[1]) : 0),
+          y: originY + (tm ? Number(tm[2]) : 0),
+          text,
+        });
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * A string's advance width through the face the run names, at its size.
+ *
+ * The Arabic runs carry the report's registered TTFs, so those are measured with the same file the
+ * renderer embedded; the Latin runs are the built-in Helvetica faces.
+ */
+export function advanceWidth(family: string, text: string, size: number): number {
+  const doc = new PDFDocument({}) as unknown as {
+    registerFont(name: string, file: string): void;
+    font(name: string): void;
+    fontSize(size: number): void;
+    widthOfString(text: string): number;
+  };
+  if (family.startsWith("IBMPlexSansArabic-Bold")) { doc.registerFont("measure", ARABIC_BOLD); doc.font("measure"); }
+  else if (family.startsWith("IBMPlexSansArabic")) { doc.registerFont("measure", ARABIC_REGULAR); doc.font("measure"); }
+  else doc.font(family || "Helvetica");
+  doc.fontSize(size);
+  return doc.widthOfString(text);
 }
