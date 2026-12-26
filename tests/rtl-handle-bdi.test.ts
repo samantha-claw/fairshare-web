@@ -408,6 +408,7 @@ type ScanSource = { path: string; text: string };
 function passedHandleSites(sources: ScanSource[]): PassedHandle[] {
   return sources.flatMap(({ path, text: source }) => {
     const bindings = boundHandles(source);
+    const helpers = isolatingHelpers(source);
     if (bindings.length === 0) return [];
     return source.split("\n").flatMap((text, index) => {
       const trimmed = text.trim();
@@ -666,6 +667,54 @@ function contextBefore(lines: string[], index: number, column: number): string {
   return lines.slice(from, index).join("\n") + "\n" + lines[index].slice(0, column);
 }
 
+/**
+ * #678: a handle isolated by a helper, which the call site cannot show.
+ *
+ * `const run = (v) => `\u2066${v}\u2069`` then `from: run(`@${u}`)` renders an isolated handle, and
+ * this scan reported it as unisolated because the markers live in the helper's body rather than
+ * beside the interpolation. The cheap way to green that is to inline the markers at every call site,
+ * which deletes working isolation to satisfy a scan - the outcome a guard must not produce.
+ *
+ * The recognition is deliberately narrow: the helper has to be declared in the same file, its body
+ * has to be a template whose entire content is the isolates around its own parameter, and the call
+ * has to pass the handle template as the sole argument. A helper that does not isolate still fires,
+ * and the fixtures below hold that property rather than the happy path.
+ */
+const HELPER_DECL = /(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:\(\s*([A-Za-z_$][\w$]*)[^)]*\)|([A-Za-z_$][\w$]*))\s*=>\s*([^;\n]*)/g;
+const ISOLATE_OPEN = "(?:\\u2066|\\\\u2066)";
+const ISOLATE_CLOSE = "(?:\\u2069|\\\\u2069)";
+
+/** Names of helpers in this file whose body wraps their own parameter in the isolates. */
+function isolatingHelpers(source: string): Set<string> {
+  const names = new Set<string>();
+  for (const match of source.matchAll(HELPER_DECL)) {
+    const param = match[2] ?? match[3];
+    const body = (match[4] ?? "").trim();
+    if (!param || !body.startsWith("`") || !body.endsWith("`")) continue;
+    const inner = body.slice(1, -1);
+    if (new RegExp(`^${ISOLATE_OPEN}\\$\\{\\s*${param}\\s*\\}${ISOLATE_CLOSE}$`).test(inner)) names.add(match[1]);
+  }
+  return names;
+}
+
+/**
+ * Whether this line passes the handle template to one of those helpers as its only argument.
+ *
+ * Index arithmetic rather than one regex over the line: the template carrying the handle starts at
+ * the backtick before it and ends at the next backtick, and the call has to open immediately before
+ * that and close immediately after it. `run(x, `@${u}`)` is therefore not covered - the helper's
+ * parameter would not be the handle.
+ */
+function isolatedByHelper(text: string, handleIndex: number, helpers: Set<string>): boolean {
+  if (handleIndex === -1 || helpers.size === 0) return false;
+  const start = text.lastIndexOf("`", handleIndex);
+  const end = text.indexOf("`", handleIndex);
+  if (start === -1 || end === -1) return false;
+  const call = /([A-Za-z_$][\w$]*)\s*\(\s*$/.exec(text.slice(0, start));
+  if (!call || !helpers.has(call[1])) return false;
+  return /^\s*\)/.test(text.slice(end + 1));
+}
+
 type TemplateSite = { path: string; line: number; text: string; why: string };
 
 function templateHandleOffenders(sources: ScanSource[]): TemplateSite[] {
@@ -691,6 +740,8 @@ function templateHandleOffenders(sources: ScanSource[]): TemplateSite[] {
       // start: `<div dir="ltr">{u}</div>` on one line does not vouch for a handle after it.
       const above = lines.slice(Math.max(0, index - LTR_LOOKBACK), index).join("\n");
       if (insideLtrElement(above + "\n" + text.slice(0, at))) return;
+      // #678: isolated by a helper declared in this file - the markers are in its body, not here.
+      if (isolatedByHelper(text, handleIndex, helpers)) return;
 
       // A binding is rendered somewhere else, so its container is judged at the render site. A
       // function-valued binding never gets here: see `functionValued` on BoundHandle.
@@ -778,6 +829,44 @@ describe("#594 a template-literal handle rendered in this tree is isolated", () 
     const withoutLtr = ["const handle = `@${u}`;", "export const F = (u: string) => <p>{handle}</p>;"].join("\n");
     expect(offenders([{ path: "components/probe.tsx", text: withLtr }])).toEqual([]);
     expect(offenders([{ path: "components/probe.tsx", text: withoutLtr }])).toHaveLength(1);
+  });
+
+  // #678: the sweep reported a handle isolated by a helper as unisolated, because the markers are in
+  // the helper's body rather than beside the interpolation. The first case below is red before this
+  // change and green after it; the three after it are the property that has to survive - a helper that
+  // does not isolate, or isolates something else, or is not handed the handle alone, still fires.
+  it("#678 does not flag a handle isolated by a helper declared in the same file", () => {
+    const source = [
+      "const run = (value: string) => `\\u2066${value}\\u2069`;",
+      "export const S = (u: string) => ({ from: run(`@${u}`) });",
+    ].join("\n");
+    expect(offenders([{ path: "hooks/probe.ts", text: source }])).toEqual([]);
+  });
+
+  it("#678 still flags the same call when the helper does not isolate", () => {
+    const source = [
+      "const run = (value: string) => `${value}`;",
+      "export const S = (u: string) => ({ from: run(`@${u}`) });",
+    ].join("\n");
+    expect(offenders([{ path: "hooks/probe.ts", text: source }])).toEqual([
+      "hooks/probe.ts:2 template handle with no isolate and no open dir=ltr element",
+    ]);
+  });
+
+  it("#678 does not accept a helper that isolates something other than its parameter", () => {
+    const source = [
+      "const run = (value: string) => `\\u2066${other}\\u2069`;",
+      "export const S = (u: string) => ({ from: run(`@${u}`) });",
+    ].join("\n");
+    expect(offenders([{ path: "hooks/probe.ts", text: source }])).toHaveLength(1);
+  });
+
+  it("#678 does not accept the handle template as anything but the only argument", () => {
+    const source = [
+      "const run = (a: string, b: string) => `\\u2066${b}\\u2069`;",
+      'export const S = (u: string) => ({ from: run("x", `@${u}`) });',
+    ].join("\n");
+    expect(offenders([{ path: "hooks/probe.ts", text: source }])).toHaveLength(1);
   });
 
   it("does not accept a dir=ltr element that has already closed beside the render", () => {
