@@ -53,6 +53,9 @@ interface SettingsModalProps {
   archiveError?: ArchiveGroupFailure | null;
   /** #477: the owner's archive action; the group leaves the active list on success. */
   onArchiveGroup: () => void;
+  /** #477: the group is already archived, so every writer in this modal is disabled. A modal left
+   * open across an archive is the case that matters: the row changed under it, not the reader. */
+  archived?: boolean;
   onLeaveGroup: () => void;
   /** #478: after a transfer this person is no longer the owner, so the page re-reads the group. */
   onTransferred?: () => void;
@@ -83,6 +86,7 @@ export function SettingsModal({
   archiving,
   archiveError,
   onArchiveGroup,
+  archived = false,
   onLeaveGroup,
   onTransferred,
   onCurrencyChanged,
@@ -343,7 +347,7 @@ export function SettingsModal({
                   <Button
                     variant="secondary"
                     onClick={() => setConfirmingTransfer(true)}
-                    disabled={transferring || !transferTarget}
+                    disabled={archived || transferring || !transferTarget}
                     loading={transferring}
                     className="w-full"
                   >
@@ -408,7 +412,7 @@ export function SettingsModal({
             <Button
               variant="danger"
               onClick={onDeleteGroup}
-              disabled={deletingGroup || deleteConfirmText !== group.name}
+              disabled={archived || deletingGroup || deleteConfirmText !== group.name}
               loading={deletingGroup}
               className="w-full"
             >
@@ -452,7 +456,7 @@ export function SettingsModal({
                 <Button
                   variant="danger"
                   onClick={onArchiveGroup}
-                  disabled={archiving || archiveConfirmText !== group.name}
+                  disabled={archived || archiving || archiveConfirmText !== group.name}
                   loading={archiving}
                   className="w-full"
                 >
@@ -479,7 +483,7 @@ export function SettingsModal({
               <Button
                 variant="secondary"
                 onClick={() => setConfirmingArchive(true)}
-                disabled={archiving}
+                disabled={archived || archiving}
                 className="mt-2 w-full"
               >
                 {t("archiveGroup")}
@@ -562,7 +566,7 @@ export function SettingsModal({
             <Button
               variant="danger"
               onClick={onLeaveGroup}
-              disabled={leavingGroup || !canLeave}
+              disabled={archived || leavingGroup || !canLeave}
               loading={leavingGroup}
               className="w-full"
               title={!canLeave ? t("settleFirstTitle") : undefined}

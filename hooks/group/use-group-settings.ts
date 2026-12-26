@@ -10,6 +10,7 @@ import { useRouter } from "@/i18n/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { formatStoredAmount } from "@/lib/money";
 import { useToast } from "@/hooks/use-toast";
+import { isArchivedGroupRefusal } from "@/lib/group-archive";
 import {
   GROUP_HOLDS_MONEY_CODE,
   GROUP_SETTLED_MONEY_CODE,
@@ -273,7 +274,13 @@ export function useGroupSettings(
         });
 
         if (transferFailure) {
-          setTransferError(tSettings(transferRefusalKey(transferFailure.message)));
+          // #477: transfer_group_ownership calls assert_group_active, so an archived group refuses it
+          // with P0256 before any ownership rule is reached.
+          setTransferError(
+            isArchivedGroupRefusal(transferFailure)
+              ? tSettings("archivedReadOnly")
+              : tSettings(transferRefusalKey(transferFailure.message))
+          );
           return null;
         }
 

@@ -15,6 +15,7 @@ import { Archive, QrCode, Settings, Receipt, Handshake } from "lucide-react";
 import { ExportButton } from "@/components/export-button";
 import type { GroupExportData } from "@/lib/export-shared";
 import { directionFor } from "@/lib/direction";
+import { isArchivedGroupRefusal } from "@/lib/group-archive";
 
 // ── Hooks ─────────────────────────────────────────
 import {
@@ -104,7 +105,9 @@ export default function GroupDetailsPage() {
     );
     if (error) {
       console.error("Reset token RPC error:", error);
-      throw new Error(error.message);
+      // #477: reset_group_invite_token calls assert_group_active, so an archived group refuses a new
+      // invite with P0256 and the reader gets the archive sentence rather than the raw message.
+      throw new Error(isArchivedGroupRefusal(error) ? t('toasts.archivedReadOnly') : error.message);
     }
     const newToken = typeof rpcData === "string" ? rpcData : rpcData?.token;
     if (newToken) {
@@ -450,6 +453,7 @@ export default function GroupDetailsPage() {
       />
 
       <SettingsModal
+        archived={archived}
         isOpen={settingsCtl.isSettingsModalOpen}
         onClose={() => settingsCtl.setIsSettingsModalOpen(false)}
         group={data.group}
