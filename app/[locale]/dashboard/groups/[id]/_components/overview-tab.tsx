@@ -188,7 +188,7 @@ function AnimatedBalanceCard({
               // than as 0, which is the figure on this screen a user is most likely to trust.
               <span className="text-4xl font-bold tracking-tight text-text-primary">—</span>
             ) : (
-              <motion.span className="text-4xl font-bold tracking-tight text-text-primary">
+              <motion.span data-money-amount className="text-4xl font-bold tracking-tight text-text-primary">
                 {displayValue}
               </motion.span>
             )
@@ -260,9 +260,10 @@ export function OverviewTab({
       {/* #282 finding 2: the tab's one control. It sits above the cards it governs, and it is the only
           thing on this surface that can change the value - the cards and the list only read it. */}
       <div className="flex justify-end">
+        {/* An action button rather than a toggle: `aria-pressed` alongside a label that names the
+            action makes a screen reader state the opposite of what the button says it will do. */}
         <button
           onClick={() => setMoneyVisible(!moneyVisible)}
-          aria-pressed={moneyVisible}
           className="flex items-center gap-2 rounded-full bg-surface-2 px-3 py-1.5 text-xs font-medium text-text-secondary transition-colors hover:bg-surface-2/80"
         >
           {moneyVisible ? <EyeOff className="w-4 h-4" aria-hidden="true" /> : <Eye className="w-4 h-4" aria-hidden="true" />}

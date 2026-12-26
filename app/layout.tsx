@@ -58,6 +58,18 @@ export default async function RootLayout({
             __html: `(function(){try{var t=localStorage.getItem('theme');var d=window.matchMedia('(prefers-color-scheme: dark)').matches;if(t==='dark'||(t===null&&d)){document.documentElement.classList.add('dark');}}catch(e){}})();`,
           }}
         />
+        {/* #282 finding 2: the money-visibility preference is applied before first paint. React reads
+            the same value when it hydrates, but that is a frame too late - a stored "hidden" would paint
+            the balances visible first, which is precisely the leak the control exists to prevent. The
+            attribute is what the stylesheet keys on; the server render stays visible, so a reader who
+            never chose anything is not handed a hidden screen. Same nonce as the scripts beside it,
+            because the CSP has no 'unsafe-inline'. */}
+        <script
+          nonce={nonce}
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{if(localStorage.getItem('fairshare.moneyVisible')==='hidden'){document.documentElement.setAttribute('data-money-hidden','');}}catch(e){}})();`,
+          }}
+        />
         <script
           nonce={nonce}
           dangerouslySetInnerHTML={{

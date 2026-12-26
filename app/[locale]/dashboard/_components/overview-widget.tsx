@@ -125,6 +125,7 @@ function AnimatedBalanceCard({
                     {entry.currency}
                   </span>
                   <span
+                    data-money-amount
                     className={`text-2xl font-bold tracking-tight ${
                       isOwe ? "text-negative" : "text-positive"
                     }`}
@@ -136,6 +137,7 @@ function AnimatedBalanceCard({
             </div>
           ) : (
             <motion.span
+              data-money-amount
               className={`text-4xl font-bold tracking-tight ${
                 isOwe ? "text-negative" : "text-positive"
               }`}
@@ -574,7 +576,6 @@ export function OverviewWidget({
       <div className="flex justify-end">
         <button
           onClick={() => setMoneyVisible(!moneyVisible)}
-          aria-pressed={moneyVisible}
           className="flex items-center gap-2 rounded-full bg-surface-2 px-3 py-1.5 text-xs font-medium text-text-secondary transition-colors hover:bg-surface-2/80"
         >
           {moneyVisible ? <EyeOff className="w-4 h-4" aria-hidden="true" /> : <Eye className="w-4 h-4" aria-hidden="true" />}

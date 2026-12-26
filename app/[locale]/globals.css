@@ -144,6 +144,17 @@ body {
 }
 
 /* ==========================================
+   🎨 MONEY VISIBILITY (#282)
+   ==========================================
+   `data-money-hidden` is set on <html> before first paint by the inline script in app/layout.tsx, and
+   by the control afterwards. `visibility` rather than `display` so hiding an amount does not move the
+   layout; the masked dots are rendered by React once it hydrates, and until then the space is blank -
+   which is the safe side of the trade. */
+html[data-money-hidden] [data-money-amount] {
+  visibility: hidden;
+}
+
+/* ==========================================
    🎨 SELECTION
    ========================================== */
 ::selection {

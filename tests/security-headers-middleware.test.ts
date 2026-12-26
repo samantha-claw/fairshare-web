@@ -123,10 +123,11 @@ describe("#32 the middleware wires the nonce in the order that works", () => {
     const scripts = LAYOUT.match(/<script/g) ?? [];
     const nonces = LAYOUT.match(/nonce=\{nonce\}/g) ?? [];
 
-    // Two inline scripts today: the theme bootstrap and the PWA install prompt. A third added
-    // without a nonce is blocked by the browser with no error anyone will notice, so the count is
-    // what this asserts rather than the presence of one.
-    expect(scripts.length).toBe(2);
+    // Three inline scripts today: the theme bootstrap, the PWA install prompt, and the money-visibility
+    // preference (#282), which has to land before first paint or a stored "hidden" shows the balances
+    // for a frame. A fourth added without a nonce is blocked by the browser with no error anyone will
+    // notice, so the count is what this asserts rather than the presence of one.
+    expect(scripts.length).toBe(3);
     expect(nonces.length).toBe(scripts.length);
   });
 

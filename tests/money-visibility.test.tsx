@@ -8,7 +8,14 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { resetMoneyVisibility, useMoneyVisibility } from "@/hooks/use-money-visibility";
+import {
+  MONEY_HIDDEN_ATTRIBUTE,
+  readStoredMoneyVisibility,
+  resetMoneyVisibility,
+  resetMoneyVisibilityMemoryOnly,
+  setMoneyVisible,
+  useMoneyVisibility,
+} from "@/hooks/use-money-visibility";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
 vi.mock("@/i18n/navigation", () => ({
@@ -22,6 +29,7 @@ vi.mock("@/i18n/navigation", () => ({
 }));
 
 import { OverviewTab } from "@/app/[locale]/dashboard/groups/[id]/_components/overview-tab";
+import { OverviewWidget } from "@/app/[locale]/dashboard/_components/overview-widget";
 
 const messages = (locale: string) =>
   JSON.parse(readFileSync(resolve(process.cwd(), `messages/${locale}.json`), "utf8"));
@@ -63,15 +71,34 @@ describe("#282 finding 2 one visibility control", () => {
     expect(screen.getByTestId("widget-state").textContent).toBe("hidden");
   });
 
-  it("keeps the choice across a remount, which none of the five did", () => {
+  it("keeps the choice across a navigation", () => {
     const first = render(<Surface name="overview" />);
     fireEvent.click(screen.getByText("overview toggle"));
     expect(screen.getByTestId("overview-state").textContent).toBe("hidden");
     first.unmount();
 
-    // A navigation mounts the other surface fresh; the stored value is what it reads.
+    // A navigation mounts the other surface fresh, in the same tab.
     render(<Surface name="widget" />);
     expect(screen.getByTestId("widget-state").textContent).toBe("hidden");
+  });
+
+  it("keeps the choice across a reload, which only storage can do", () => {
+    // The distinction that matters: the module store survives a navigation, and storage is what
+    // survives a reload or a new tab. Hiding before a screen share and reloading is that case.
+    setMoneyVisible(false);
+    // Forget everything in memory, as a reload would, and leave storage exactly as it is.
+    resetMoneyVisibilityMemoryOnly();
+    expect(readStoredMoneyVisibility(), "the stored value did not survive").toBe(false);
+
+    render(<Surface name="fresh-tab" />);
+    expect(screen.getByTestId("fresh-tab-state").textContent).toBe("hidden");
+  });
+
+  it("sets the attribute the pre-paint stylesheet keys on", () => {
+    setMoneyVisible(false);
+    expect(document.documentElement.getAttribute(MONEY_HIDDEN_ATTRIBUTE)).toBe("");
+    setMoneyVisible(true);
+    expect(document.documentElement.hasAttribute(MONEY_HIDDEN_ATTRIBUTE)).toBe(false);
   });
 
   it("shows the amounts to a first-time reader", () => {
@@ -107,7 +134,7 @@ describe("#282 finding 2 the group Overview has one control", () => {
       // writer, so there is no way to end up with two cards shown beside a masked list.
       // The label is the button's text now and was its `aria-label` before, so both shapes are read:
       // the old cards were icon-only, and a selector that missed them would "pass" against the defect.
-      const controls = [...container.querySelectorAll("button[aria-pressed]")].filter((button) =>
+      const controls = [...container.querySelectorAll("button")].filter((button) =>
         /hide|show|إخفاء|إظهار/i.test(`${button.textContent ?? ""} ${button.getAttribute("aria-label") ?? ""}`)
       );
       expect(controls, `expected one visibility control, found ${controls.length}`).toHaveLength(1);
@@ -119,4 +146,32 @@ describe("#282 finding 2 the group Overview has one control", () => {
       expect((container.textContent ?? "").split("••••••").length - 1).toBeGreaterThanOrEqual(2);
     });
   }
+});
+
+describe("#282 finding 2 the dashboard widget has one control too", () => {
+  it("offers exactly one visibility control and masks both of its cards with it", () => {
+    const { container } = render(
+      <NextIntlClientProvider locale="en" messages={messages("en")}>
+        <OverviewWidget
+          balanceTotals={{
+            net: [],
+            iOwe: [{ currency: "EGP", minor: 250000 }],
+            owedToMe: [{ currency: "EGP", minor: 100000 }],
+            skipped: 0,
+          }}
+          groups={[{ id: "g1", currency: "EGP" } as never]}
+          recentExpenses={[]}
+        />
+      </NextIntlClientProvider>
+    );
+
+    const controls = [...container.querySelectorAll("button")].filter((button) =>
+      /hide|show/i.test(`${button.textContent ?? ""} ${button.getAttribute("aria-label") ?? ""}`)
+    );
+    expect(controls, `expected one visibility control on the widget, found ${controls.length}`).toHaveLength(1);
+
+    fireEvent.click(controls[0]);
+    // Both cards mask together: the second surface is the half the five-controls correction was about.
+    expect((container.textContent ?? "").split("••••••").length - 1).toBeGreaterThanOrEqual(2);
+  });
 });
