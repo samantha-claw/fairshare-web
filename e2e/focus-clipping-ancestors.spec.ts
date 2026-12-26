@@ -549,6 +549,145 @@ test.describe("#379 the focus indicator inside a clipping ancestor", () => {
 
   // Where it flips: the same measurement at a range of heights, reported as a table before it is judged,
   // so the answer is "clean above this height, clipped below" rather than a verdict on one window size.
+  // The broadest clipper in the app: `dashboard-shell.tsx:155` is `<main class="... overflow-hidden">`
+  // and `:165` is the page's own scroll container inside it. If a ring can be cut here it can be cut on
+  // any signed-in control, which is why this site comes before the rest of the inventory.
+  //
+  // The scroll container has no padding of its own - the padding lives in each page - so whether a ring
+  // survives depends on the page. Two edges, measured separately because they clip by different
+  // mechanisms: the top by the container scrolling, the left by `<main>`'s own `overflow-hidden`. Kept as
+  // two cases rather than one, so a skip on one edge cannot report a pass on the other.
+  const openDashboard = async (page: Page) => {
+    await page.setViewportSize({ width: 1280, height: 520 });
+    await signIn(page);
+    await page.goto("/en/dashboard");
+    const box = await page.evaluate(() => {
+      const scroller = document.querySelector("main")?.querySelector("div") ?? null;
+      if (scroller === null) return null;
+      const style = getComputedStyle(scroller);
+      return {
+        overflowY: style.overflowY,
+        scrollHeight: scroller.scrollHeight,
+        clientHeight: scroller.clientHeight,
+      };
+    });
+    expect(box, "no page scroll container inside <main> on the dashboard").not.toBeNull();
+    // The premise: the shell's own scroll box. `visible` would mean the case measures nothing.
+    expect(box!.overflowY, "the page container is not a scroll box, so there is no edge to measure").not.toBe("visible");
+    return box!;
+  };
+
+  test("a control parked on the page scroll container's top edge is not cut by the shell", async ({ page }) => {
+    const box = await openDashboard(page);
+    // No overflow, no edge: a skip with the numbers, never a pass.
+    test.skip(
+      box.scrollHeight <= box.clientHeight + 1,
+      `the dashboard does not scroll at 1280x520 (scrollHeight ${box.scrollHeight}, clientHeight ${box.clientHeight}), so there is no scroll edge to measure against`
+    );
+
+    // Deterministic, like the sidebar: park the first focusable control's top on the container's top
+    // edge, which is a state a reader reaches by scrolling and where a ring painted above the control
+    // has nowhere to go.
+    const parked = await page.evaluate(() => {
+      const scroller = document.querySelector("main")!.querySelector("div")!;
+      const control = scroller.querySelector<HTMLElement>(
+        'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])'
+      );
+      if (control === null) return null;
+      const bounds = scroller.getBoundingClientRect();
+      const offset = control.getBoundingClientRect().top - bounds.top + scroller.scrollTop;
+      scroller.scrollTop = offset;
+      control.setAttribute("data-ring-target", "");
+      return {
+        label: (control.getAttribute("aria-label") ?? control.textContent ?? "").trim().slice(0, 40),
+        tag: control.tagName.toLowerCase(),
+        reachable: scroller.scrollTop > offset - 0.5,
+        gap: control.getBoundingClientRect().top - scroller.getBoundingClientRect().top,
+      };
+    });
+    expect(parked, "no focusable control inside the page's scroll container").not.toBeNull();
+    expect(
+      parked!.reachable,
+      "the first control cannot be parked on the container's top edge (the scroll range is shorter than its offset), so this measurement would measure nothing"
+    ).toBe(true);
+
+    await page.evaluate(() => {
+      (document.querySelector("[data-ring-target]") as HTMLElement | null)?.focus();
+    });
+    const reading = await readIndicator(page);
+    expect(
+      indicatorIsPainted(reading),
+      `the control <${parked!.tag}> "${parked!.label}" at the container's top edge paints no indicator (outline ${reading.outline.style} ${reading.outline.width}px offset ${reading.outline.offset}px)`
+    ).toBe(true);
+    const clipper = clippedBy(reading);
+    console.log(
+      "shell ring",
+      JSON.stringify({
+        where: "top edge",
+        control: `${parked!.tag} ${parked!.label}`,
+        gap: Number(parked!.gap.toFixed(1)),
+        clipper: clipper === null ? null : `${clipper.tag}.${clipper.classes.slice(0, 40)}`,
+      })
+    );
+    expect(
+      clipper,
+      clipper === null
+        ? ""
+        : `the ring on <${parked!.tag}> "${parked!.label}" is painted outside <${clipper.tag} class="${clipper.classes}"> (overflow ${clipper.overflow.overflow}, overflow-x ${clipper.overflow.x}, overflow-y ${clipper.overflow.y}) with the control parked on the container's top edge: band top ${reading.band.top.toFixed(1)} against the ancestor's ${clipper.box.top.toFixed(1)}, the control's own top ${parked!.gap.toFixed(1)}px below it`
+    ).toBeNull();
+  });
+
+  test("a control flush against the page container's left edge is not cut by the shell's overflow", async ({ page }) => {
+    await openDashboard(page);
+
+    // The left edge is where `<main>`'s `overflow-hidden` would cut rather than the container's scroll.
+    // A control only sits there when the page puts no horizontal padding around it, so when none does,
+    // this says so with the nearest distance instead of passing.
+    const atLeft = await page.evaluate(() => {
+      const scroller = document.querySelector("main")!.querySelector("div")!;
+      const bounds = scroller.getBoundingClientRect();
+      const controls = [...scroller.querySelectorAll<HTMLElement>('a[href], button:not([disabled])')];
+      const flush = controls.find((control) => {
+        const rect = control.getBoundingClientRect();
+        return Math.abs(rect.left - bounds.left) < 0.5 && rect.bottom > bounds.top && rect.top < bounds.bottom;
+      });
+      if (flush === undefined) {
+        const gaps = controls.map((control) => control.getBoundingClientRect().left - bounds.left);
+        return { found: false as const, nearest: gaps.length === 0 ? null : Number(Math.min(...gaps).toFixed(1)) };
+      }
+      flush.setAttribute("data-ring-target", "");
+      return { found: true as const, label: (flush.textContent ?? "").trim().slice(0, 40), tag: flush.tagName.toLowerCase() };
+    });
+    test.skip(
+      !atLeft.found,
+      `no control sits flush against the page container's left edge on this page (the nearest is ${atLeft.found ? "" : atLeft.nearest === null ? "none - no controls" : `${atLeft.nearest}px`} inside it), so the horizontal clip is not measurable here`
+    );
+
+    await page.evaluate(() => {
+      (document.querySelector("[data-ring-target]") as HTMLElement | null)?.focus();
+    });
+    const reading = await readIndicator(page);
+    expect(
+      indicatorIsPainted(reading),
+      `the control <${atLeft.found ? atLeft.tag : ""}> "${atLeft.found ? atLeft.label : ""}" at the container's left edge paints no indicator (outline ${reading.outline.style} ${reading.outline.width}px offset ${reading.outline.offset}px)`
+    ).toBe(true);
+    const clipper = clippedBy(reading);
+    console.log(
+      "shell ring",
+      JSON.stringify({
+        where: "left edge",
+        control: `${atLeft.found ? atLeft.tag : ""} ${atLeft.found ? atLeft.label : ""}`,
+        clipper: clipper === null ? null : `${clipper.tag}.${clipper.classes.slice(0, 40)}`,
+      })
+    );
+    expect(
+      clipper,
+      clipper === null
+        ? ""
+        : `the ring on <${atLeft.found ? atLeft.tag : ""}> "${atLeft.found ? atLeft.label : ""}" is painted outside <${clipper.tag} class="${clipper.classes}"> (overflow ${clipper.overflow.overflow}, overflow-x ${clipper.overflow.x}, overflow-y ${clipper.overflow.y}) at the container's left edge: band left ${reading.band.left.toFixed(1)} against the ancestor's ${clipper.box.left.toFixed(1)}`
+    ).toBeNull();
+  });
+
   test("where the sidebar starts to clip: the room left at each viewport height", async ({ page }) => {
     await signIn(page);
     await page.goto("/en/dashboard");
