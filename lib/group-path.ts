@@ -12,6 +12,24 @@ export type Locale = (typeof routing.locales)[number];
 /** A canonical UUID, any version: the only shape `groups.id` ever has. */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/**
+ * The segments under `groups/` that are static routes rather than group ids.
+ *
+ * #477: `archived` shipped as a page and answered 404, because `malformedGroupPath` read its segment
+ * as a bad group id and the middleware rewrote the request to the not-found card before the router
+ * could pick the static route. `new` had been exempted by name and this one had not, which is what a
+ * list of exemptions kept in one place by hand looks like when a second route is added.
+ *
+ * `tests/group-path-static-segments.test.ts` reads the directories under `groups/` and fails when this
+ * list and the filesystem disagree, so the next static route cannot ship into the same 404.
+ */
+export const STATIC_GROUP_SEGMENTS = ["new", "archived"] as const;
+
+/** Whether the segment names a static route under `groups/` rather than a group. */
+export function isStaticGroupSegment(segment: string): boolean {
+  return (STATIC_GROUP_SEGMENTS as readonly string[]).includes(segment);
+}
+
 /** Whether a string could name a group at all, without asking the database. */
 export function isGroupIdShaped(id: string): boolean {
   return UUID.test(id);
@@ -51,7 +69,7 @@ export function wellFormedGroupPath(pathname: string): WellFormedGroupPath | nul
   if (!locale) return null;
   if (parts[1] !== "dashboard" || parts[2] !== "groups") return null;
   const id = parts[3];
-  if (id === "new") return null;
+  if (isStaticGroupSegment(id)) return null;
   if (!isGroupIdShaped(id)) return null;
   return { locale, id };
 }
@@ -63,7 +81,7 @@ export function malformedGroupPath(pathname: string): MalformedGroupPath | null 
   if (!locale) return null;
   if (parts[1] !== "dashboard" || parts[2] !== "groups") return null;
   const id = parts[3];
-  if (id === "new") return null;
+  if (isStaticGroupSegment(id)) return null;
   if (isGroupIdShaped(id)) return null;
   return { locale, id };
 }
