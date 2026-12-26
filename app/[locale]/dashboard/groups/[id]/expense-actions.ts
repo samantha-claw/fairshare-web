@@ -215,7 +215,7 @@ export async function saveExpense(request: SaveExpenseRequest): Promise<SaveExpe
       _category: request.category,
     });
 
-    if (error) return fail("rpc_error", error.message, error.code ?? undefined);
+    if (error) return fail("rpc_error", error.message, error.code || undefined);
     return { ok: true, expenseId: (data as string) ?? (request.expenseId as string), unchanged: false };
   }
 
@@ -266,7 +266,7 @@ export async function saveExpense(request: SaveExpenseRequest): Promise<SaveExpe
         _category: request.category,
       });
 
-  if (error) return fail("rpc_error", error.message, error.code ?? undefined);
+  if (error) return fail("rpc_error", error.message, error.code || undefined);
 
   return { ok: true, expenseId: (data as string) ?? (request.expenseId as string), unchanged: false };
 }
