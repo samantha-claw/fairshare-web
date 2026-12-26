@@ -1,4 +1,4 @@
--- [DB] #692 rollback: restores the body this migration replaced, exactly as the baseline wrote it.
+-- [DB] #675 rollback: restores the body this migration replaced, exactly as the baseline wrote it.
 --
 -- That body cannot run - the `ON CONFLICT` clause sits outside the INSERT - and the point of the rollback
 -- is to return the schema to the state the migration found, not to a state that works. Nothing calls the

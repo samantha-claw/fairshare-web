@@ -1,4 +1,4 @@
--- [DB] #692: the baseline's add_creator_to_group_members body is not valid plpgsql.
+-- [DB] #675: the baseline's add_creator_to_group_members body is not valid plpgsql.
 --
 -- `20261210202000_baseline_public_schema.sql:292-299` closes the INSERT with a semicolon and then
 -- writes `ON CONFLICT (group_id, user_id) DO NOTHING` as its own statement. plpgsql compiles a body on

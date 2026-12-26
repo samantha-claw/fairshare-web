@@ -1,4 +1,4 @@
--- [DB] #692: `add_creator_to_group_members` is a valid function again.
+-- [DB] #675: `add_creator_to_group_members` is a valid function again.
 --
 -- THE DEFECT. `20261210202000_baseline_public_schema.sql:292-299` closes the INSERT with a semicolon and
 -- then writes `ON CONFLICT (group_id, user_id) DO NOTHING` as its own statement. plpgsql does not parse a
