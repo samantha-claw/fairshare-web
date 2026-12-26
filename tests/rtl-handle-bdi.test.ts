@@ -686,7 +686,10 @@ const ISOLATE_CLOSE = "(?:\\u2069|\\\\u2069)";
 /** Names of helpers in this file whose body wraps their own parameter in the isolates. */
 function isolatingHelpers(source: string): Set<string> {
   const names = new Set<string>();
-  for (const match of source.matchAll(HELPER_DECL)) {
+  // Stripped here rather than at the call site, because that is this file's contract: every reader
+  // takes raw source and reads it correctly, and no caller passes pre-stripped text. A commented-out
+  // declaration must not vouch for a live call site - #626's commented-out tag, in a new place.
+  for (const match of stripComments(source).matchAll(HELPER_DECL)) {
     const param = match[2] ?? match[3];
     const body = (match[4] ?? "").trim();
     if (!param || !body.startsWith("`") || !body.endsWith("`")) continue;
@@ -860,6 +863,29 @@ describe("#594 a template-literal handle rendered in this tree is isolated", () 
       "export const S = (u: string) => ({ from: run(`@${u}`) });",
     ].join("\n");
     expect(offenders([{ path: "hooks/probe.ts", text: source }])).toHaveLength(1);
+  });
+
+  it("#678 does not let a commented-out helper vouch for a live call", () => {
+    // #626 in a new place: the declaration is commented out, so it isolates nothing, and the call
+    // site is live and unisolated. Reading the helper set from raw source made this pass silently.
+    const source = [
+      "// const run = (value: string) => `\\u2066${value}\\u2069`;",
+      "export const S = (u: string) => ({ from: run(`@${u}`) });",
+    ].join("\n");
+    expect(offenders([{ path: "hooks/probe.ts", text: source }])).toHaveLength(1);
+  });
+
+  it("#678 does not recognise a helper declared in another file", () => {
+    // The same-file count, pinned: the recogniser only ever sees one source at a time, so a helper
+    // imported from elsewhere is not guessed at and the call site is still reported.
+    const helper = ["const run = (value: string) => `\\u2066${value}\\u2069`;"].join("\n");
+    const user = ["export const S = (u: string) => ({ from: run(`@${u}`) });"].join("\n");
+    expect(
+      offenders([
+        { path: "hooks/helper.ts", text: helper },
+        { path: "hooks/probe.ts", text: user },
+      ])
+    ).toHaveLength(1);
   });
 
   it("#678 does not accept the handle template as anything but the only argument", () => {
