@@ -3,6 +3,7 @@
 import { useState, useCallback, type FormEvent } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useToast } from "@/hooks/use-toast";
+import { isArchivedGroupRefusal } from "@/lib/group-archive";
 import { useLocale, useTranslations } from "next-intl";
 import { validate } from "@/lib/validate";
 import { settlementSchema } from "@/lib/validations";
@@ -138,12 +139,16 @@ export function useGroupSettlements(
             }
             return;
           }
+          // #477: P0256 first - an archived group refuses the write before any balance rule applies,
+          // and the two are mutually exclusive.
           toast.error(
-            createError.code === "23514"
-              ? ts("balanceChanged")
-              : createError.code === "22023"
-                ? ts("nothingToSettle")
-                : t("settlements.createFailed")
+            isArchivedGroupRefusal(createError)
+              ? t("archivedReadOnly")
+              : createError.code === "23514"
+                ? ts("balanceChanged")
+                : createError.code === "22023"
+                  ? ts("nothingToSettle")
+                  : t("settlements.createFailed")
           );
           return;
         }
@@ -264,7 +269,9 @@ export function useGroupSettlements(
         // settlement exists and belongs to someone else, and it keeps its failure path, as does every
         // other code.
         if (cancelError && cancelError.code !== "P0253") {
-          toast.error(ts("cancelFailed"));
+          toast.error(
+            isArchivedGroupRefusal(cancelError) ? t("archivedReadOnly") : ts("cancelFailed")
+          );
           return;
         }
 
@@ -275,7 +282,7 @@ export function useGroupSettlements(
         setProcessingSettlementId(null);
       }
     },
-    [currentUser, supabase, refetch, toast, tc, ts, currency, locale]
+    [currentUser, supabase, refetch, toast, tc, ts, currency, locale, t]
   );
 
   return {

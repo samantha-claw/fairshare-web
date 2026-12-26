@@ -98,6 +98,10 @@ export function SettingsModal({
   // screen still describes the selection. A refusal names one attempt - "you already own this group"
   // is about the person who was picked when it was raised - so changing the pick clears it rather than
   // leaving a sentence beside a control it is no longer about.
+  // #477: archiving is permanent - the merged SQL ships no un-archive - so the control is a two-step
+  // and the second step says so. A single press used to freeze any group the owner could open, not
+  // only one holding settled money.
+  const [confirmingArchive, setConfirmingArchive] = useState(false);
   const [transferTargetId, setTransferTargetId] = useState("");
   const [confirmingTransfer, setConfirmingTransfer] = useState(false);
   const [transferErrorCleared, setTransferErrorCleared] = useState(false);
@@ -419,21 +423,48 @@ export function SettingsModal({
                 the delete control rather than in a menu of its own. No name to type: nothing is
                 destroyed - the history stays readable and the group stays viewable - and the delete
                 confirm above already covers the destructive case. */}
-            <Button
-              variant="secondary"
-              onClick={onArchiveGroup}
-              disabled={archiving}
-              loading={archiving}
-              className="mt-2 w-full"
-            >
-              {archiving ? (
-                <span className="inline-flex items-center gap-2">
-                  <Spinner className="h-4 w-4" /> {t("archiving")}
-                </span>
-              ) : (
-                t("archiveGroup")
-              )}
-            </Button>
+            {confirmingArchive ? (
+              <div className="mt-2 rounded-xl border border-border bg-surface-2/60 p-3">
+                <p className="text-xs text-text-secondary">{t("archiveConfirm")}</p>
+                <div className="mt-3 flex gap-2">
+                  <Button
+                    variant="secondary"
+                    onClick={() => {
+                      setConfirmingArchive(false);
+                      onArchiveGroup();
+                    }}
+                    disabled={archiving}
+                    loading={archiving}
+                    className="flex-1"
+                  >
+                    {archiving ? (
+                      <span className="inline-flex items-center gap-2">
+                        <Spinner className="h-4 w-4" /> {t("archiving")}
+                      </span>
+                    ) : (
+                      t("archiveConfirmAction")
+                    )}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    onClick={() => setConfirmingArchive(false)}
+                    disabled={archiving}
+                    className="flex-1"
+                  >
+                    {t("archiveCancel")}
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <Button
+                variant="secondary"
+                onClick={() => setConfirmingArchive(true)}
+                disabled={archiving}
+                className="mt-2 w-full"
+              >
+                {t("archiveGroup")}
+              </Button>
+            )}
             {archiveError ? (
               <p
                 role="alert"

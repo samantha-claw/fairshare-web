@@ -35,6 +35,8 @@ interface SettleTabProps {
   onReject: (settlement: Settlement) => void;
   onDelete: (settlement: Settlement) => void;
   onSettleUp: (recipientId: string, amount: number) => void;
+  /** #477: an archived group's settlements stay readable and none of them may move. */
+  readOnly?: boolean;
 }
 
 export function SettleTab({
@@ -49,6 +51,7 @@ export function SettleTab({
   onReject,
   onDelete,
   onSettleUp,
+  readOnly = false,
 }: SettleTabProps) {
   const t = useTranslations("settleTab");
   const tCommon = useTranslations("common");
@@ -185,7 +188,7 @@ export function SettleTab({
                         <>
                           <button
                             onClick={() => onApprove(s.id)}
-                            disabled={isProcessing}
+                            disabled={isProcessing || readOnly}
                             className="inline-flex items-center gap-1.5 rounded-lg bg-positive px-4 py-2 text-sm font-medium text-surface transition-all hover:opacity-90 disabled:opacity-50"
                           >
                             {isProcessing ? (
@@ -197,7 +200,7 @@ export function SettleTab({
                           </button>
                           <button
                             onClick={() => onReject(s)}
-                            disabled={isProcessing}
+                            disabled={isProcessing || readOnly}
                             className="inline-flex items-center rounded-lg border border-border bg-surface px-4 py-2 text-sm font-medium text-negative transition-all hover:bg-negative/10 disabled:opacity-50"
                           >
                             {t("reject")}
@@ -211,7 +214,7 @@ export function SettleTab({
                           </span>
                           <button
                             onClick={() => onDelete(s)}
-                            disabled={isProcessing}
+                            disabled={isProcessing || readOnly}
                             className="p-2 text-text-tertiary hover:text-negative transition-colors disabled:opacity-50"
                             title={t("cancelRequest")}
                           >
@@ -377,7 +380,8 @@ export function SettleTab({
                       <div className="mt-3 pt-3 border-t border-border">
                         <button
                           onClick={() => onSettleUp(transfer.to_user, payable)}
-                          className="w-full flex items-center justify-center gap-2 rounded-xl bg-text-primary px-4 py-3 text-sm font-medium text-surface transition-all hover:opacity-90"
+                          disabled={readOnly}
+                          className="w-full flex items-center justify-center gap-2 rounded-xl bg-text-primary px-4 py-3 text-sm font-medium text-surface transition-all hover:opacity-90 disabled:opacity-50"
                         >
                           <Handshake className="h-4 w-4" />
                           {t("pay")}{" "}

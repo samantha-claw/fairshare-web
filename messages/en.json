@@ -522,6 +522,7 @@
     "settings": "Settings",
     "shareTitle": "Share Group via QR",
     "settingsTitle": "Group Settings",
+    "archivedNotice": "This group is archived. Its expenses and settlements stay readable, but nothing can be added, edited or deleted, and it cannot be restored.",
     "export": {
       "download": "Export",
       "generating": "Exporting\u2026",
@@ -557,6 +558,9 @@
     "archiveFailedNotOwner": "Only the group owner can archive it.",
     "archiveFailedNotFound": "This group no longer exists.",
     "archiveFailed": "The group could not be archived. Try again.",
+    "archiveConfirm": "Archiving makes this group read-only for everyone and cannot be undone. Its expenses and settlements stay readable, but nothing can be added, edited or deleted afterwards, and there is no way to restore it.",
+    "archiveConfirmAction": "Archive it permanently",
+    "archiveCancel": "Keep it active",
     "typeToConfirm": "Type \"{name}\" to confirm:",
     "deleting": "Deleting\u2026",
     "deletePermanently": "Delete Group Permanently",
@@ -1345,6 +1349,7 @@
     "dismiss": "Dismiss"
   },
   "toasts": {
+    "archivedReadOnly": "This group is archived, so nothing can be added or changed.",
     "settings": {
       "emailRequired": "Email required. Please enter a new email address.",
       "emailAlreadyCurrent": "That is already your current email address.",
