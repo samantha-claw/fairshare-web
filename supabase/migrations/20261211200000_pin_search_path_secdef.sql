@@ -65,8 +65,15 @@ BEGIN
 END
 $$;
 
--- Guard: runs on every apply. A later migration that adds a SECURITY DEFINER function without a pin,
--- or that rewrites a pin back to 'public' alone, fails here rather than shipping.
+-- Guard: runs when this migration is applied, which on a fresh chain is before any later migration
+-- exists. It therefore covers the functions that exist at this point in the chain and nothing after it -
+-- a SECURITY DEFINER function added by a later migration is not visible here, and a `db push` that adds
+-- only that later migration never runs this block at all. What covers later migrations is the post-chain
+-- inventory in `supabase/tests/search_path_pin.sql:112-153`, which the Migrations job runs against the
+-- final catalogue: it asserts the same two things (nothing unpinned or pinned to 'public' alone, and
+-- nothing outside the three safe forms) over every SECURITY DEFINER function in public, whenever it was
+-- created. An earlier version of this comment said a later migration "fails here rather than shipping",
+-- which named the wrong mechanism: it fails in that test, not here.
 DO $$
 DECLARE
   v_bad text;
