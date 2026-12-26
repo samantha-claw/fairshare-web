@@ -31,8 +31,9 @@ interface SettleTabProps {
   currency: string;
   processingSettlementId: string | null;
   onApprove: (id: string) => void;
-  onReject: (id: string) => void;
-  onDelete: (id: string) => void;
+  // #486: the row travels with the action so the confirm can name it.
+  onReject: (settlement: Settlement) => void;
+  onDelete: (settlement: Settlement) => void;
   onSettleUp: (recipientId: string, amount: number) => void;
 }
 
@@ -195,7 +196,7 @@ export function SettleTab({
                             {t("approve")}
                           </button>
                           <button
-                            onClick={() => onReject(s.id)}
+                            onClick={() => onReject(s)}
                             disabled={isProcessing}
                             className="inline-flex items-center rounded-lg border border-border bg-surface px-4 py-2 text-sm font-medium text-negative transition-all hover:bg-negative/10 disabled:opacity-50"
                           >
@@ -209,7 +210,7 @@ export function SettleTab({
                             {t("waitingApproval")}
                           </span>
                           <button
-                            onClick={() => onDelete(s.id)}
+                            onClick={() => onDelete(s)}
                             disabled={isProcessing}
                             className="p-2 text-text-tertiary hover:text-negative transition-colors disabled:opacity-50"
                             title={t("cancelRequest")}
