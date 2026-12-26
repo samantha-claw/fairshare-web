@@ -275,7 +275,10 @@ test.describe("#379 the focus indicator inside a clipping ancestor", () => {
       return {
         activeRole: active?.getAttribute("role") ?? null,
         activeTag: active?.tagName.toLowerCase() ?? null,
-        optionIsActive: active === first,
+        // The role, not identity with the first option: ArrowDown moves focus to the *next* option, so
+        // the first version compared the active element against an option that was never the focused
+        // one and concluded that nothing held focus.
+        optionIsActive: active?.getAttribute("role") === "option",
         optionOutline: style === null ? null : `${style.outlineStyle} ${style.outlineWidth} offset ${style.outlineOffset}`,
         clippers: chain,
       };
