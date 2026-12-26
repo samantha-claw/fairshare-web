@@ -210,7 +210,7 @@ jobs:
       - run: npm ci
       - uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: 3.6.0
       - name: Start the local stack
         run: |
           for attempt in 1 2 3; do
