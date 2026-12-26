@@ -61,7 +61,8 @@ const styles = StyleSheet.create({
   sectionSubtitle: { fontSize: 9, color: BRAND.slateLight, marginBottom: 16, marginTop: 2 },
   // #679: four cards across a 499.28pt row left each value 87.75pt, and the widest value the
   // formatter can produce needs 127.88pt at 20pt - so the last digit was drawn past the card's edge.
-  // Two rows of two give every card 239.65pt (215.65pt of text space), which holds every value at the
+  // Two rows of two give every card 239.65pt (209.65pt of text space: 239.65 less 14pt of padding each
+  // side and 1pt of border each side), which holds every value at the
   // same 20pt. Wrapping was the alternative and cannot work here: `$1,234,567.89` is one unbreakable
   // token, so a narrower box has nowhere to break it, and shrinking per card would draw the four
   // values at four different sizes.
