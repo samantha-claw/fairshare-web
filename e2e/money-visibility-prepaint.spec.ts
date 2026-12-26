@@ -175,7 +175,11 @@ test.describe("#282 the stylesheet rule hides what the attribute says to hide", 
     await page.click('button[type="submit"]');
     await page.waitForFunction(() => !window.location.pathname.endsWith("/login"), undefined, { timeout: 45_000 });
     await page.goto("/en/dashboard");
-    const groupLink = page.locator('a[href*="/dashboard/groups/"]').first();
+    // Not `/dashboard/groups/archived`: that is the archived-groups page and it carries the same
+    // prefix, so the unfiltered selector followed it and the precondition below caught it - the log
+    // said "the group page did not mount its tabs ... /en/dashboard/groups/archived", which is the
+    // precondition doing its job rather than a mystery timeout.
+    const groupLink = page.locator('a[href*="/dashboard/groups/"]:not([href$="/archived"])').first();
     await groupLink.waitFor({ state: "attached", timeout: 45_000 });
     const href = await groupLink.getAttribute("href");
     await page.goto(href ?? "/en/dashboard");
