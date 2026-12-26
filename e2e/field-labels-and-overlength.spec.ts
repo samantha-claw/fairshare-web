@@ -4,10 +4,12 @@ import { test, expect, type Locator, type Page } from "@playwright/test";
 // accessible name was "Description 519/500" and changed on every keystroke. The settings modal already
 // did it the other way - the counter as a sibling, wired through `aria-describedby`.
 //
-// These cases read the accessible name out of the accessibility tree the way a screen reader reads it,
-// not out of the markup: `getByRole("textbox", { name, exact: true })` runs the browser's own name
-// computation, so a counter left inside the label fails here even though the JSX looks right. The
-// counter must still be announced, as a description, which is the second assertion.
+// The name assertions read the accessible name out of the accessibility tree the way a screen reader
+// reads it, not out of the markup: `getByRole("textbox", { name, exact: true })` runs the browser's own
+// name computation, so a counter left inside the label fails here even though the JSX looks right. The
+// counter must still be announced, as a description, which is the second assertion. The required-state
+// check in the same case is a DOM read rather than a tree read; the helper below says exactly what it
+// reads.
 //
 // The over-length state is the other half: before #633 it was invisible until Save was pressed. It has
 // to be on screen while the reader is typing, the field has to say it is invalid, and the form must not
@@ -34,7 +36,12 @@ async function signIn(page: Page, locale: "en" | "ar") {
   }
 }
 
-/** The required state the accessibility tree derives: the DOM property, or the ARIA attribute. */
+/**
+ * The field's own required state: the DOM `required` property, or the `aria-required` attribute.
+ *
+ * This is a DOM read, not the accessibility tree's computed state. What it proves is that the
+ * requirement is stated on the field rather than only drawn as an asterisk beside it.
+ */
 async function isRequired(field: Locator): Promise<boolean> {
   return field.evaluate((el) => {
     const input = el as HTMLInputElement;
@@ -51,9 +58,9 @@ test.describe("#633 the field's accessible name is its label", () => {
       await page.goto(`/${locale}/dashboard/groups/new`);
       const copy = COPY[locale];
 
-      // The name is required and the description is not, and both of those are properties of the field
-      // rather than of the copy: `toBeRequired()` reads the same accessibility state a screen reader
-      // does, so the requirement cannot quietly live only in the asterisk the eye sees.
+      // The name is required and the description is not, and both of those are stated on the field
+      // rather than carried by the copy, so the requirement cannot quietly live only in the asterisk
+      // the eye sees.
       for (const [label, countId, required] of [
         [copy.name, "group-name-count", true],
         [copy.description, "group-description-count", false],
@@ -63,9 +70,9 @@ test.describe("#633 the field's accessible name is its label", () => {
         const field = page.getByRole("textbox", { name: label, exact: true });
         await expect(field, `no textbox is named exactly "${label}" on the create form`).toHaveCount(1);
 
-        // Required-ness is stated on the field, not carried by a marker inside the label. Read the way
-        // the accessibility tree derives it - the DOM property or the ARIA attribute, not the markup -
-        // and read directly because this Playwright version has no `toBeRequired()`.
+        // Required-ness is stated on the field, not carried by a marker inside the label. Read from the
+        // DOM property or the ARIA attribute rather than from the markup, and read directly because
+        // `@playwright/test` 1.66.1 - the version the lockfile resolves - has no `toBeRequired()`.
         expect(
           await isRequired(field),
           required ? `"${label}" does not report itself as required` : `"${label}" reports itself as required`
