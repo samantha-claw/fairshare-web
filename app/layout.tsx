@@ -1,3 +1,4 @@
+import type { Viewport } from "next";
 import { Inter, IBM_Plex_Sans_Arabic, IBM_Plex_Mono } from "next/font/google";
 import { headers } from "next/headers";
 import { NextIntlClientProvider } from "next-intl";
@@ -8,6 +9,15 @@ import { PwaInstallRegistrar } from "@/components/pwa/pwa-install";
 import { NONCE_HEADER } from "@/lib/security-headers";
 import "./globals.css";
 import { directionFor } from "@/lib/direction";
+
+// #170, step two. `viewportFit: "cover"` is what makes `env(safe-area-inset-*)` resolve to anything
+// but 0 on iOS, and it is deliberately the second commit: `cover` also lets the page draw into the
+// status bar and the home-indicator area, so it is only safe once every shell that draws at the top
+// reserves the top inset - the previous commit. Adding it first is what puts a header behind the
+// clock. The closing verification is a real install: an iPhone, Add to Home Screen on the preview,
+// open the dashboard, the landing page and an auth screen, and look for a header under the status
+// bar rather than a spacing difference.
+export const viewport: Viewport = { viewportFit: "cover" };
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
 const ibmPlexArabic = IBM_Plex_Sans_Arabic({
