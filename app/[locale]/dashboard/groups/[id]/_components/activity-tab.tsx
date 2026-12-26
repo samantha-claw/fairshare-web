@@ -93,7 +93,7 @@ export function ActivityTab({ allActivities, currency }: ActivityTabProps) {
                   </Link>
 
                   <div className="flex-1 min-w-0">
-                    <h4 className="font-semibold text-text-primary">{exp.name}</h4>
+                    <h4 className="font-semibold text-text-primary"><bdi>{exp.name}</bdi></h4>
                     <div className="flex items-center gap-2 text-sm text-text-secondary mt-1">
                       <Link
                         href={`/dashboard/profile/${exp.paid_by}`}

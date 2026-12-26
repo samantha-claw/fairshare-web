@@ -141,7 +141,7 @@ function GlassGroupCard({ group, status, isOwner }: GlassGroupCardProps) {
         <div className="flex flex-col gap-4 p-5">
           <div className="space-y-2">
             <h3 className="text-xl font-semibold leading-tight tracking-tight text-text-primary transition-colors group-hover:text-text-primary">
-              {group.group_name}
+              <bdi>{group.group_name}</bdi>
             </h3>
             
             {/* #67: one status per card. This line is the one that keeps the subject ("You owe"), so

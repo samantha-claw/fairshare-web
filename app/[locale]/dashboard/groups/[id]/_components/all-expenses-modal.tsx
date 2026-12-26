@@ -352,7 +352,7 @@ export function AllExpensesModal({
                         {/* Name + SplitBadge */}
                         <div className="mb-0.5 flex items-center gap-2">
                           <h3 className="truncate text-sm font-semibold text-text-primary sm:text-base">
-                            {exp.name}
+                            <bdi>{exp.name}</bdi>
                           </h3>
                           <SplitBadge type={exp.split_type ?? undefined} t={tSplit} />
                         </div>

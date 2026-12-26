@@ -389,7 +389,7 @@ export function OverviewTab({
                         size="md"
                       />
                       <span className="truncate text-sm font-medium text-text-primary">
-                        {bal.display_name}
+                        <bdi>{bal.display_name}</bdi>
                         {isCurrentUser && (
                           <span className="text-text-tertiary ms-1">{t("member.you")}</span>
                         )}

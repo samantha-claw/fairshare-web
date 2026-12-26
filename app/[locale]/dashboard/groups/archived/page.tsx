@@ -88,7 +88,7 @@ export default function ArchivedGroupsPage() {
                     {/* #660: a group name is user-entered, so it is isolated in a <bdi> rather than left
                         to the paragraph's direction. */}
                     <bdi className="block truncate text-sm font-semibold text-text-primary">
-                      {group.name}
+                      <bdi>{group.name}</bdi>
                     </bdi>
                     {/* #477: the date the group was archived, when the read carries one. "Read-only"
                         on its own is a state with no history, and for a group archived months ago the

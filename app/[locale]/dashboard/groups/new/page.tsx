@@ -354,7 +354,7 @@ function FriendCard({ friend, isSelected, onToggle }: FriendCardProps) {
             isSelected ? "text-text-primary" : "text-text-primary"
           }`}
         >
-          {friend.display_name}
+          <bdi>{friend.display_name}</bdi>
         </p>
         <p className="truncate text-[10px] text-text-secondary transition-colors">
           <bdi dir="ltr">@{friend.username}</bdi>
@@ -649,7 +649,7 @@ export default function CreateGroupPage() {
                               size="xs"
                             />
                           </span>
-                          {friend.display_name}
+                          <bdi>{friend.display_name}</bdi>
                           <X className="h-3 w-3 text-text-secondary" />
                         </button>
                       );

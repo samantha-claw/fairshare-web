@@ -110,7 +110,7 @@ function NotificationCard({
 
       {/* Content */}
       <div className="min-w-0 flex-1">
-        <p className="text-sm font-semibold text-text-primary">{notification.title}</p>
+        <p className="text-sm font-semibold text-text-primary"><bdi>{notification.title}</bdi></p>
         <p className="mt-1 text-sm text-text-secondary line-clamp-2">{notification.message}</p>
         <p className="mt-2 text-xs text-text-tertiary">
           {formatDistanceToNow(new Date(notification.created_at), { addSuffix: true, locale: dateLocale })}

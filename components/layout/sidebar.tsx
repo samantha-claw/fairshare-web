@@ -103,7 +103,7 @@ export function Sidebar({ displayName, onSignOut, isMobile = false }: SidebarPro
           }`}
         >
           <User className="h-4 w-4 flex-shrink-0" />
-          <span className="truncate">{displayName || t('common.profile')}</span>
+          <span className="truncate"><bdi>{displayName || t('common.profile')}</bdi></span>
         </Link>
 
         {/* Language Switcher */}
