@@ -24,13 +24,19 @@ async function signIn(page: Page) {
 }
 
 /** A real group page: the href ends in a uuid, not in one of the fixed children of that path. */
+// The id shape, not an exclusion list: a group's href is `/dashboard/groups/<uuid>` and the two fixed
+// children of that path are not uuids. The match allows a query, a hash or a trailing segment, because
+// the first version anchored on the end of the string and found nothing - the links render absolute.
+const GROUP_HREF = /\/dashboard\/groups\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:[/?#]|$)/;
+
 async function openFirstGroup(page: Page) {
   await page.goto("/en/dashboard");
+  await page.waitForSelector('a[href*="/dashboard/groups/"]', { timeout: 45_000 });
   const links = page.locator('a[href*="/dashboard/groups/"]');
   const count = await links.count();
   for (let index = 0; index < count; index += 1) {
     const href = await links.nth(index).getAttribute("href");
-    if (href && /\/dashboard\/groups\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(href)) {
+    if (href && GROUP_HREF.test(href)) {
       await page.goto(href);
       await expect(page.locator('[role="tablist"]'), `the group page did not mount: ${href}`).toBeVisible({
         timeout: 45_000,
