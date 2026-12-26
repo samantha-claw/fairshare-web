@@ -437,6 +437,9 @@ export default function GroupDetailsPage() {
         deleteConfirmText={settingsCtl.deleteConfirmText}
         onDeleteConfirmTextChange={settingsCtl.setDeleteConfirmText}
         deletingGroup={settingsCtl.deletingGroup}
+        archiving={settingsCtl.archiving}
+        archiveError={settingsCtl.archiveError}
+        onArchiveGroup={settingsCtl.archiveGroup}
         deleteError={settingsCtl.deleteError}
         leavingGroup={settingsCtl.leavingGroup}
         leaveError={settingsCtl.leaveError}

@@ -39,7 +39,7 @@ afterEach(cleanup);
 describe("#465 the delete-confirm field is named by its instruction", () => {
     it("is reachable by the label text, not by the group name", () => {
         render(
-            <SettingsModal
+            <SettingsModal archiving={false} onArchiveGroup={() => {}}
                 isOpen
                 onClose={() => {}}
                 group={group}

@@ -77,7 +77,7 @@ function renderModal({
     onDescriptionChanged?: () => void;
 } = {}) {
     return render(
-        <SettingsModal
+        <SettingsModal archiving={false} onArchiveGroup={() => {}}
             isOpen
             onClose={() => {}}
             group={{ ...GROUP, description } as never}
@@ -112,7 +112,7 @@ function Harness({
 }) {
     const [description, setDescription] = useState(initial);
     return (
-        <SettingsModal
+        <SettingsModal archiving={false} onArchiveGroup={() => {}}
             isOpen
             onClose={() => {}}
             group={{ ...GROUP, description } as never}

@@ -115,7 +115,7 @@ describe("the group and membership surfaces carry no palette colour", () => {
 
   it("settings modal renders its danger zone on tokens", () => {
     const { container } = render(
-      <SettingsModal
+      <SettingsModal archiving={false} onArchiveGroup={() => {}}
         isOpen
         onClose={() => {}}
         group={group as never}

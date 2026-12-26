@@ -6,7 +6,12 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createTranslator } from "next-intl";
-import { GROUP_HOLDS_MONEY_CODE, parseGroupMoneyDetail } from "@/lib/group-delete-guard";
+import {
+  GROUP_HOLDS_MONEY_CODE,
+  GROUP_SETTLED_MONEY_CODE,
+  parseGroupMoneyDetail,
+  parseGroupSettledDetail,
+} from "@/lib/group-delete-guard";
 
 describe("P0252's DETAIL, as the app reads it", () => {
   it("is the code the migration raises", () => {
@@ -109,5 +114,41 @@ describe("the sentence the reader gets", () => {
     expect(sentence).not.toMatch(/[{}]|P0252/);
     // It still has to say what is in the way, not just that something failed.
     expect(sentence).not.toBe(t("toasts.groupSettings.deleteFailed"));
+  });
+});
+
+describe("#477 the settled-money refusal", () => {
+  it("reads all three counts out of the real DETAIL string", () => {
+    // The exact shape the trigger builds: `settled_settlements=%s expenses=%s settlements=%s`.
+    expect(parseGroupSettledDetail("settled_settlements=2 expenses=4 settlements=3")).toEqual({
+      settledSettlements: 2,
+      expenses: 4,
+      settlements: 3,
+    });
+  });
+
+  it("does not accept the other refusal's detail", () => {
+    // A P0252 detail fed to this parser is unreadable, not half-read: the callers branch on SQLSTATE
+    // first, and a detail that does not match its code should fall through to the no-counts sentence.
+    expect(parseGroupSettledDetail("expenses=9 settlements=3")).toBeNull();
+  });
+
+  it("refuses any detail missing one of the three counts", () => {
+    expect(parseGroupSettledDetail("settled_settlements=2 expenses=4")).toBeNull();
+    expect(parseGroupSettledDetail("settled_settlements=2 settlements=3")).toBeNull();
+    expect(parseGroupSettledDetail("")).toBeNull();
+  });
+
+  it("refuses a count that is not a plain number", () => {
+    expect(parseGroupSettledDetail("settled_settlements=two expenses=4 settlements=3")).toBeNull();
+    expect(parseGroupSettledDetail("settled_settlements=2 expenses=4 settlements=3x")).toBeNull();
+  });
+
+  it("keeps the two SQLSTATEs distinct", () => {
+    // Both refusals come from the same trigger, so a copy-paste that made these equal would send a
+    // settled group down the "empty it first" route, which cannot work.
+    expect(GROUP_HOLDS_MONEY_CODE).toBe("P0252");
+    expect(GROUP_SETTLED_MONEY_CODE).toBe("P0254");
+    expect(GROUP_SETTLED_MONEY_CODE).not.toBe(GROUP_HOLDS_MONEY_CODE);
   });
 });

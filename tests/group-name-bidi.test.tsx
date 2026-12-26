@@ -169,7 +169,7 @@ describe("#475 a group name keeps its own direction inside the Arabic UI", () =>
   });
 
   it("renders the confirm sentence with the name isolated", () => {
-    render(<SettingsModal {...modalProps} />);
+    render(<SettingsModal archiving={false} onArchiveGroup={() => {}} {...modalProps} />);
 
     const field = screen.getByLabelText(`typeToConfirm:${FSI}${NAME}${PDI}`) as HTMLInputElement;
     // The whole rendered label: the instruction, and the name wrapped once, bracket inside.
@@ -180,7 +180,7 @@ describe("#475 a group name keeps its own direction inside the Arabic UI", () =>
   // #537: the two name sites this modal renders outside the confirm sentence. Both are the same
   // defect as the header, in the same file, and both are asserted on what renders.
   it("renders the Group Info name inside a bdi", () => {
-    render(<SettingsModal {...modalProps} />);
+    render(<SettingsModal archiving={false} onArchiveGroup={() => {}} {...modalProps} />);
 
     const label = screen.getByText("groupNameLabel");
     const value = label.nextElementSibling;
@@ -190,7 +190,7 @@ describe("#475 a group name keeps its own direction inside the Arabic UI", () =>
   });
 
   it("isolates the name in the delete-confirm placeholder", () => {
-    render(<SettingsModal {...modalProps} />);
+    render(<SettingsModal archiving={false} onArchiveGroup={() => {}} {...modalProps} />);
 
     const field = screen.getByLabelText(`typeToConfirm:${FSI}${NAME}${PDI}`) as HTMLInputElement;
     // A placeholder is an attribute value, so it carries the characters rather than an element.

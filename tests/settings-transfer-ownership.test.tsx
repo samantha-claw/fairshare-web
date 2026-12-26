@@ -98,7 +98,7 @@ function pickAndConfirm(targetId: string) {
 
 describe("#478 the transfer control is the owner's, and it offers only other active members", () => {
     it("is not rendered for a member who is not the owner", () => {
-        render(<SettingsModal {...baseProps} isOwner={false} onTransferOwnership={vi.fn()} />);
+        render(<SettingsModal archiving={false} onArchiveGroup={() => {}} {...baseProps} isOwner={false} onTransferOwnership={vi.fn()} />);
 
         // The leave card is the non-owner's surface; nothing here offers a transfer they cannot make,
         // and the RPC would refuse it as NOT_GROUP_OWNER anyway.
@@ -108,7 +108,7 @@ describe("#478 the transfer control is the owner's, and it offers only other act
     });
 
     it("lists the other members and not the owner, by display name with the handle beside it", () => {
-        render(<SettingsModal {...baseProps} onTransferOwnership={vi.fn()} />);
+        render(<SettingsModal archiving={false} onArchiveGroup={() => {}} {...baseProps} onTransferOwnership={vi.fn()} />);
 
         const picker = screen.getByLabelText("transferPickLabel") as HTMLSelectElement;
         const options = Array.from(picker.options).map((option) => ({
@@ -137,6 +137,8 @@ describe("#478 the transfer control is the owner's, and it offers only other act
     it("says there is nobody to transfer to rather than offering an empty picker", () => {
         render(
             <SettingsModal
+                archiving={false}
+                onArchiveGroup={() => {}}
                 {...baseProps}
                 members={[member(OWNER, "Owner Person", "Owner Person", "owner")] as never[]}
                 onTransferOwnership={vi.fn()}
@@ -151,7 +153,7 @@ describe("#478 the transfer control is the owner's, and it offers only other act
 
 describe("#478 nothing transfers until the confirm sentence has been read", () => {
     it("keeps the action disabled until a member is chosen", () => {
-        render(<SettingsModal {...baseProps} onTransferOwnership={vi.fn()} />);
+        render(<SettingsModal archiving={false} onArchiveGroup={() => {}} {...baseProps} onTransferOwnership={vi.fn()} />);
 
         const action = screen.getByRole("button", { name: "transferAction" }) as HTMLButtonElement;
         expect(action.disabled).toBe(true);
@@ -162,7 +164,7 @@ describe("#478 nothing transfers until the confirm sentence has been read", () =
 
     it("names the chosen member in the sentence and does not act until it is confirmed", async () => {
         const onTransfer = vi.fn(async () => null);
-        render(<SettingsModal {...baseProps} onTransferOwnership={onTransfer} />);
+        render(<SettingsModal archiving={false} onArchiveGroup={() => {}} {...baseProps} onTransferOwnership={onTransfer} />);
 
         pickAndConfirm(SAM);
 
@@ -178,7 +180,7 @@ describe("#478 nothing transfers until the confirm sentence has been read", () =
 
     it("backs out of the sentence without acting when it is cancelled", () => {
         const onTransfer = vi.fn(async () => null);
-        render(<SettingsModal {...baseProps} onTransferOwnership={onTransfer} />);
+        render(<SettingsModal archiving={false} onArchiveGroup={() => {}} {...baseProps} onTransferOwnership={onTransfer} />);
 
         pickAndConfirm(SAM);
         fireEvent.click(screen.getByRole("button", { name: "transferCancel" }));
@@ -196,6 +198,8 @@ describe("#478 a refusal is a sentence beside the control, and the modal stays o
         const onTransferred = vi.fn();
         const { rerender } = render(
             <SettingsModal
+                archiving={false}
+                onArchiveGroup={() => {}}
                 {...baseProps}
                 onClose={onClose}
                 onTransferred={onTransferred}
@@ -211,6 +215,8 @@ describe("#478 a refusal is a sentence beside the control, and the modal stays o
         // delete (#473) and leave (#485) refusals use.
         rerender(
             <SettingsModal
+                archiving={false}
+                onArchiveGroup={() => {}}
                 {...baseProps}
                 onClose={onClose}
                 onTransferred={onTransferred}
@@ -228,7 +234,7 @@ describe("#478 a refusal is a sentence beside the control, and the modal stays o
 
     it("clears the refusal once a different member is chosen, because it described the old pick", () => {
         const { rerender } = render(
-            <SettingsModal {...baseProps} transferError="transferToSelf" onTransferOwnership={vi.fn()} />
+            <SettingsModal archiving={false} onArchiveGroup={() => {}} {...baseProps} transferError="transferToSelf" onTransferOwnership={vi.fn()} />
         );
         expect(screen.getByRole("alert").textContent).toBe("transferToSelf");
 
@@ -241,7 +247,7 @@ describe("#478 a refusal is a sentence beside the control, and the modal stays o
         // And a fresh attempt puts the control back in charge of the outcome.
         fireEvent.click(screen.getByRole("button", { name: "transferAction" }));
         rerender(
-            <SettingsModal {...baseProps} transferError="transferToSelf" onTransferOwnership={vi.fn()} />
+            <SettingsModal archiving={false} onArchiveGroup={() => {}} {...baseProps} transferError="transferToSelf" onTransferOwnership={vi.fn()} />
         );
         expect(screen.queryByRole("alert")).toBeNull();
     });
@@ -261,6 +267,8 @@ describe("#478 on success the modal closes, the page refetches, and the row name
         const onTransferred = vi.fn();
         render(
             <SettingsModal
+                archiving={false}
+                onArchiveGroup={() => {}}
                 {...baseProps}
                 onClose={onClose}
                 onTransferred={onTransferred}
@@ -287,7 +295,7 @@ describe("#478 on success the modal closes, the page refetches, and the row name
     it("falls back to the returned handle when the returned display name is null", async () => {
         const onTransfer = vi.fn(async () => ({ ...row, new_owner_display_name: null }));
         render(
-            <SettingsModal {...baseProps} onClose={vi.fn()} onTransferred={vi.fn()} onTransferOwnership={onTransfer} />
+            <SettingsModal archiving={false} onArchiveGroup={() => {}} {...baseProps} onClose={vi.fn()} onTransferred={vi.fn()} onTransferOwnership={onTransfer} />
         );
 
         pickAndConfirm(SAM);
@@ -308,6 +316,8 @@ describe("#478 on success the modal closes, the page refetches, and the row name
         const onClose = vi.fn();
         render(
             <SettingsModal
+                archiving={false}
+                onArchiveGroup={() => {}}
                 {...baseProps}
                 deleteConfirmText="Riyadh"
                 onDeleteConfirmTextChange={onDeleteConfirmTextChange}
@@ -328,7 +338,7 @@ describe("#478 on success the modal closes, the page refetches, and the row name
 
 describe("#478 the control is disabled while the transfer is in flight", () => {
     it("disables the picker and the action, so a second attempt cannot be started", () => {
-        render(<SettingsModal {...baseProps} transferring onTransferOwnership={vi.fn()} />);
+        render(<SettingsModal archiving={false} onArchiveGroup={() => {}} {...baseProps} transferring onTransferOwnership={vi.fn()} />);
 
         const picker = screen.getByLabelText("transferPickLabel") as HTMLSelectElement;
         const action = screen.getByRole("button", { name: "transferAction" }) as HTMLButtonElement;
@@ -339,10 +349,10 @@ describe("#478 the control is disabled while the transfer is in flight", () => {
 
     it("disables the confirm and the cancel once the request is running", () => {
         const onTransfer = vi.fn(async () => null);
-        const { rerender } = render(<SettingsModal {...baseProps} onTransferOwnership={onTransfer} />);
+        const { rerender } = render(<SettingsModal archiving={false} onArchiveGroup={() => {}} {...baseProps} onTransferOwnership={onTransfer} />);
 
         pickAndConfirm(SAM);
-        rerender(<SettingsModal {...baseProps} transferring onTransferOwnership={onTransfer} />);
+        rerender(<SettingsModal archiving={false} onArchiveGroup={() => {}} {...baseProps} transferring onTransferOwnership={onTransfer} />);
 
         const confirm = screen.getByRole("button", { name: "transferring" }) as HTMLButtonElement;
         const cancel = screen.getByRole("button", { name: "transferCancel" }) as HTMLButtonElement;
@@ -362,7 +372,7 @@ describe("#602 the confirm names the member the way the picker does", () => {
     ] as never[];
 
     const sentenceFor = (targetId: string) => {
-        render(<SettingsModal {...baseProps} members={twoSams} onTransferOwnership={vi.fn()} />);
+        render(<SettingsModal archiving={false} onArchiveGroup={() => {}} {...baseProps} members={twoSams} onTransferOwnership={vi.fn()} />);
         pickAndConfirm(targetId);
         const sentence = screen.getByText(/^transferConfirm:/).textContent;
         cleanup();
@@ -399,6 +409,8 @@ describe("#606 the success toast names the owner the way the rest of the flow do
         );
         render(
             <SettingsModal
+                archiving={false}
+                onArchiveGroup={() => {}}
                 {...baseProps}
                 members={twoSams}
                 onClose={vi.fn()}

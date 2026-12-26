@@ -10,6 +10,7 @@ import { useTranslations, useLocale } from "next-intl";
 import type { Group, Member } from "@/types/group";
 import { CurrencySetting } from "./currency-setting";
 import { DescriptionSetting } from "./description-setting";
+import type { ArchiveGroupFailure } from "@/hooks/group/use-group-archive";
 
 /**
  * #478 part 2: the row `transfer_group_ownership` returns for the new owner. Part 1's hook passes it
@@ -46,6 +47,12 @@ interface SettingsModalProps {
   /** #478: part 1's action. Resolves to the new owner's row, or null when the function refused. */
   onTransferOwnership: (newOwnerId: string) => Promise<TransferOwnershipRow | null>;
   onDeleteGroup: () => void;
+  /** #477: the archive action is in flight; the control is disabled while it runs. */
+  archiving: boolean;
+  /** #477: the sentence the last archive attempt was refused with, shown beside the control. */
+  archiveError?: ArchiveGroupFailure | null;
+  /** #477: the owner's archive action; the group leaves the active list on success. */
+  onArchiveGroup: () => void;
   onLeaveGroup: () => void;
   /** #478: after a transfer this person is no longer the owner, so the page re-reads the group. */
   onTransferred?: () => void;
@@ -73,6 +80,9 @@ export function SettingsModal({
   transferError,
   onTransferOwnership,
   onDeleteGroup,
+  archiving,
+  archiveError,
+  onArchiveGroup,
   onLeaveGroup,
   onTransferred,
   onCurrencyChanged,
@@ -405,6 +415,41 @@ export function SettingsModal({
                 t("deletePermanently")
               )}
             </Button>
+            {/* #477: archiving is the route out of a group that holds settled money, so it sits under
+                the delete control rather than in a menu of its own. No name to type: nothing is
+                destroyed - the history stays readable and the group stays viewable - and the delete
+                confirm above already covers the destructive case. */}
+            <Button
+              variant="secondary"
+              onClick={onArchiveGroup}
+              disabled={archiving}
+              loading={archiving}
+              className="mt-2 w-full"
+            >
+              {archiving ? (
+                <span className="inline-flex items-center gap-2">
+                  <Spinner className="h-4 w-4" /> {t("archiving")}
+                </span>
+              ) : (
+                t("archiveGroup")
+              )}
+            </Button>
+            {archiveError ? (
+              <p
+                role="alert"
+                className="mt-2 rounded-lg border border-negative/40 bg-negative/10 p-2.5 text-xs font-medium text-negative"
+              >
+                {/* Each sentence is a literal `t()` call rather than a key looked up from a map:
+                    the catalogue scan in tests/translation-keys.test.ts resolves literals and cannot
+                    resolve a computed key, so a map would move this into the pinned list of
+                    unresolvable keys for no gain. */}
+                {archiveError === "notOwner"
+                  ? t("archiveFailedNotOwner")
+                  : archiveError === "notFound"
+                    ? t("archiveFailedNotFound")
+                    : t("archiveFailed")}
+              </p>
+            ) : null}
           </div>
         ) : (
           <div className="rounded-xl border border-border bg-surface-2/50 p-5">
