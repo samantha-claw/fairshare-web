@@ -24,6 +24,10 @@ insert into public."activity_log" (id, group_id, user_id, action, metadata, crea
    -- `approved · \d+h ago` assertion, which is a real assertion about the row's time. This row's age
    -- is not asserted, so it can carry the clamp: midnight today, or five hours back once that is
    -- later. Never in the future, and always on today.
+   --
+   -- The clamp is computed in the DB session's zone and the feed groups days in the browser's zone.
+   -- CI runs both in UTC, which is where this is gated. A browser zone behind the database's would put
+   -- the clamped row back on yesterday, so a local E2E run can still hit the original bug.
    greatest(date_trunc('day', now()), now() - interval '5 hours')),
   ('33333333-3333-4333-8333-333333333333', '22222222-2222-4222-8222-222222222222', :'uid'::uuid,
    'ownership_transferred', '{}'::jsonb, now() - interval '26 hours')
