@@ -295,12 +295,15 @@ test.describe("#379 the focus indicator inside a clipping ancestor", () => {
     test.info().annotations.push({ type: "select focus model", description: JSON.stringify(model) });
 
     if (!model.optionIsActive) {
-      // Nothing to clip: the options are highlighted, not focused, so no ring is painted on them.
+      // Nothing to clip: the options are highlighted, not focused, so no ring is painted on them. But a
+      // `return` here reported the case as passed, which is a green tick for a measurement that never
+      // ran - so this skips with the reason instead. The focus model is already in the log line above,
+      // and the assertion below still catches the different defect of nothing holding focus at all.
       expect(
         model.activeRole,
         `neither an option nor the listbox holds focus (active: ${model.activeTag}[${model.activeRole}]), which is a different defect`
       ).toContain("listbox");
-      return;
+      test.skip(true, "no option took focus, so there is no ring to measure; the focus model is logged above");
     }
 
     const reading = await readIndicator(page);
