@@ -179,7 +179,13 @@ test.describe("#282 the stylesheet rule hides what the attribute says to hide", 
     // prefix, so the unfiltered selector followed it and the precondition below caught it - the log
     // said "the group page did not mount its tabs ... /en/dashboard/groups/archived", which is the
     // precondition doing its job rather than a mystery timeout.
-    const groupLink = page.locator('a[href*="/dashboard/groups/"]:not([href$="/archived"])').first();
+    // The two fixed children of that path are pages, not groups: `/dashboard/groups/archived` and
+    // `/dashboard/groups/new`. Both share the prefix, and an earlier version of this selector followed
+    // each in turn - the precondition named both. The exclusions are the ones
+    // `settings-modal-scroll.spec.ts` already carries.
+    const groupLink = page
+      .locator('a[href*="/dashboard/groups/"]:not([href$="/archived"]):not([href$="/new"])')
+      .first();
     await groupLink.waitFor({ state: "attached", timeout: 45_000 });
     const href = await groupLink.getAttribute("href");
     await page.goto(href ?? "/en/dashboard");
