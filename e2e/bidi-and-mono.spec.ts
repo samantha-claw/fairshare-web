@@ -102,7 +102,12 @@ async function monoEvidence(page: Page, selector: string) {
       probe.remove();
       return width;
     };
-    return { family: style.fontFamily, ones: measure("1111"), zeros: measure("0000") };
+    return {
+      family: style.fontFamily,
+      bodyFamily: getComputedStyle(document.body).fontFamily,
+      ones: measure("1111"),
+      zeros: measure("0000"),
+    };
   }, selector);
 }
 
@@ -219,6 +224,13 @@ test.describe("#664 a money face resolves to monospace, in both locales", () => 
         ["the expense amount input", field],
       ] as const) {
         expect(evidence.family, `${where} painted with no font-family at all`).toBeTruthy();
+        // A class that resolves to nothing looks exactly like a class that is absent: the declaration is
+        // dropped and the element inherits the page's text family. So the resolved family has to differ
+        // from the body's own - that is the cheapest check that the utility did anything at all.
+        expect(
+          evidence.family,
+          `${where} resolved to the page's text family (${evidence.bodyFamily}), which is what a dropped declaration looks like`
+        ).not.toBe(evidence.bodyFamily);
         expect(
           Math.abs(evidence.ones - evidence.zeros),
           `${where} painted "1111" at ${evidence.ones.toFixed(2)}px and "0000" at ${evidence.zeros.toFixed(2)}px in ${evidence.family} - a proportional face, so font-mono did not resolve`
