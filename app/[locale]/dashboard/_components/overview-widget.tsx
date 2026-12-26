@@ -11,6 +11,7 @@ import type { BalanceTotals, CurrencyMinor } from "@/lib/currency-totals";
 import { CATEGORY_COLORS, CategoryIcon } from "@/components/ui/category-icon";
 import { getCategoryInfo } from "@/types/group";
 import type { GroupBalance, RecentExpense } from "@/types/dashboard";
+import { groupBadgeLetter } from "@/lib/group-badge";
 
 interface OverviewWidgetProps {
   /**
@@ -518,7 +519,7 @@ function ActiveGroupsRow({ groups }: { groups: GroupBalance[] }) {
                     : "bg-surface text-text-secondary"
                 }`}
               >
-                {group.group_name.charAt(0).toUpperCase()}
+                {groupBadgeLetter(group.group_name)}
               </div>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium text-text-primary">

@@ -91,7 +91,11 @@ export function SettleModal({
                     />
                     <Avatar src={m.avatar_url} name={m.display_name || m.username} size="sm" />
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-medium text-text-primary">{m.display_name || m.full_name || m.username}</p>
+                      {/* #660: a member's name is user-entered, and this one is a fallback chain rather
+                          than a bare `{x.name}` - the shape the first sweep could not see. */}
+                      <p className="truncate text-sm font-medium text-text-primary">
+                        <bdi>{m.display_name || m.full_name || m.username}</bdi>
+                      </p>
                       <p className="truncate text-xs text-text-secondary"><bdi dir="ltr">@{m.username}</bdi></p>
                     </div>
                   </label>

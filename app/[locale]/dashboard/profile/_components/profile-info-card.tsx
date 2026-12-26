@@ -48,7 +48,8 @@ export function ProfileInfoCard({ profile }: ProfileInfoCardProps) {
               {t("fullName")}
             </p>
             <p className="text-sm font-medium text-text-primary">
-              {profile.full_name || t("notProvided")}
+              {/* #660: user-entered, and a fallback expression - see the re-sweep note in the PR. */}
+              <bdi>{profile.full_name || t("notProvided")}</bdi>
             </p>
           </div>
         </div>

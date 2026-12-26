@@ -175,11 +175,19 @@ test.describe("#664 a money face resolves to monospace, in both locales", () => 
       // The face has to be the loaded one, not a fallback that has not swapped in yet.
       await page.evaluate(() => document.fonts.ready.then(() => undefined));
 
-      // Surface one: the activity feed's amount, which carries the utility itself.
-      await page.goto(`/${locale}/dashboard/activity`);
-      const rowAmount = page.locator("span.font-mono").first();
-      await rowAmount.waitFor({ timeout: 45_000 });
-      const row = await monoEvidence(page, "span.font-mono");
+      // Surface one: the utility itself, on an element this check creates. It is deliberately not a
+      // rendered money row - a row only appears when the seed's data carries an amount, which would
+      // make this case fail for the fixture's reason rather than for the face's.
+      await page.goto(`/${locale}/dashboard`);
+      await page.evaluate(() => {
+        const probe = document.createElement("span");
+        probe.id = "mono-probe";
+        probe.className = "font-mono";
+        probe.textContent = "0";
+        document.body.appendChild(probe);
+      });
+      const utility = await monoEvidence(page, "#mono-probe");
+      await page.evaluate(() => document.getElementById("mono-probe")?.remove());
 
       // Surface two: the expense amount input, which is the element the RTL rule exists for.
       await page.goto(`/${locale}/dashboard`);
@@ -207,7 +215,7 @@ test.describe("#664 a money face resolves to monospace, in both locales", () => 
       // inherit the text face and the digits differ, which is what the live build did. Comparing the
       // two elements to each other cannot see that, because the same fault moves both.
       for (const [where, evidence] of [
-        ["the activity row's amount", row],
+        ["the font-mono utility", utility],
         ["the expense amount input", field],
       ] as const) {
         expect(evidence.family, `${where} painted with no font-family at all`).toBeTruthy();
