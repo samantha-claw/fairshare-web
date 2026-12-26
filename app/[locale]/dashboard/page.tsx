@@ -8,21 +8,10 @@ import { spendingSplit } from "@/lib/spending-split";
 import { hasMixedCurrencies } from "@/lib/currency-totals";
 import { formatMoney, formatStoredAmount } from "@/lib/money";
 import { otherCurrencyBuckets } from "@/lib/other-currency";
+import { getGroupsInRange } from "@/lib/dashboard-range";
 import { useState } from "react";
 import { useTranslations, useLocale } from "next-intl";
 import { groupBadgeLetter } from "@/lib/group-badge";
-
-function parseGroupDate(value?: string): number {
-  if (!value) return 0;
-  const parsed = Date.parse(value);
-  return Number.isFinite(parsed) ? parsed : 0;
-}
-
-function getGroupsInRange<T extends { created_at?: string }>(range: string, groups: T[]): T[] {
-  const days = range === "30" ? 30 : 7;
-  const startDate = Date.now() - days * 24 * 60 * 60 * 1000;
-  return groups.filter((group) => parseGroupDate(group.created_at) >= startDate);
-}
 
 function DashboardSkeleton() {
   return (
@@ -132,6 +121,15 @@ export default function DashboardPage() {
                   </select>
                 </div>
               </div>
+
+              {/* #171: the selector scopes the bars, not the money. The caption names the window
+                  beside the group count, so the strip reads as "these groups, used in this window"
+                  while the figure at the bottom keeps its own label and stays all-time. */}
+              <p className="mt-4 text-xs text-text-tertiary" data-testid="chart-range-caption">
+                {t('dashboard.groups', { count: displayedGroups.length })}
+                {" · "}
+                {selectedRange === "30" ? t('dashboard.last30Days') : t('dashboard.last7Days')}
+              </p>
 
               {/* Bar Chart */}
               <div className="mt-4 flex-1 overflow-x-auto pb-2" style={{ WebkitOverflowScrolling: "touch" }}>

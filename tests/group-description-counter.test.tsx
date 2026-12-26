@@ -68,7 +68,9 @@ async function renderForm() {
   // The page renders its skeleton until the session effect resolves.
   await waitFor(() => expect(container.querySelector("#group-description")).not.toBeNull());
   const field = container.querySelector("#group-description") as HTMLTextAreaElement;
-  const counter = container.querySelector('label[for="group-description"] span:last-of-type');
+  // #633: the counter is a sibling of the label, not a child of it - inside the label it became part
+  // of the field's accessible name. Its id is the contract now.
+  const counter = container.querySelector("#group-description-count");
   if (!counter) throw new Error("no counter beside the description field");
   return { field, counter };
 }

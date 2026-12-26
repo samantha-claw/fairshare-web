@@ -378,6 +378,15 @@ export default function CreateGroupPage() {
     ? createGroupErrorLabel(g.errors.general, t)
     : undefined;
 
+  // #633: the over-length state, stated before Save rather than after it. The bound and the count are
+  // the schema's own - `createGroupSchema` trims and then `.max()`, and `countCharacters` counts code
+  // points the way `char_length` does - so this agrees with the message Save would produce, and says it
+  // while the reader is still typing. `describedBy` keeps the field's description list in one place, so
+  // the counter is always announced and an error joins it only when there is one.
+  const nameTooLong = countCharacters(g.name.trim()) > GROUP_NAME_MAX_LENGTH;
+  const descriptionTooLong = countCharacters(g.description.trim()) > GROUP_DESCRIPTION_MAX_LENGTH;
+  const describedBy = (ids: (string | null)[]) => ids.filter(Boolean).join(" ") || undefined;
+
   if (g.loading) return <CreateGroupSkeleton />;
 
   return (
@@ -432,11 +441,19 @@ export default function CreateGroupPage() {
             <div className="space-y-5">
               {/* ── Group Name ────────────────────── */}
               <div>
-                <label htmlFor="group-name" className="mb-2 flex items-center justify-between">
-                  <span className="flex items-center gap-1.5 text-sm font-semibold text-text-primary">
+                {/* #633: the counter is a sibling of the label, not a child of it. Inside the label it
+                    became part of the field's accessible name - "Group Name 12/80" - which a screen reader
+                    reads out and which changes on every keystroke. As a sibling wired through
+                    `aria-describedby` it is still announced, once, as a description; the settings modal's
+                    description field already did it that way. */}
+                <div className="mb-2 flex items-center justify-between">
+                  <label htmlFor="group-name" className="flex items-center gap-1.5 text-sm font-semibold text-text-primary">
                     {t('groups.groupNameLabel')}
-                    <span className="text-text-secondary">*</span>
-                  </span>
+                    {/* #633: the marker is decoration, and a marker inside the label becomes part of the
+                        field's accessible name - "Group Name *". The requirement it stands for is carried
+                        by `aria-required` on the field instead, which is what a screen reader reads. */}
+                    <span className="text-text-secondary" aria-hidden="true">*</span>
+                  </label>
                   {/* #297: the counter has no warning colour. It compared `length > maxLength` under a
                       `maxLength`, so the state could never fire from the keyboard, and the form's danger
                       colour already means "this field is in error" - it comes with `aria-invalid` and a
@@ -444,14 +461,17 @@ export default function CreateGroupPage() {
                       #553: tertiary, not secondary - the profile page's counter is the same element and
                       sits beside a hint that is already tertiary, so this is the token the element uses
                       wherever it appears. */}
-                  <span className="text-[10px] font-medium text-text-tertiary">
+                  <span id="group-name-count" className="text-[10px] font-medium text-text-tertiary">
                     {/* #649: the count is of the trimmed value, because that is what `createGroupSchema`
                         measures (`.trim()` runs before `.max`) and what `create_group` stores
                         (`btrim`). Counting the raw state made three trailing spaces read `83/80` on a
                         name the schema accepts. */}
                     {countCharacters(g.name.trim())}/{GROUP_NAME_MAX_LENGTH}
                   </span>
-                </label>
+                </div>
+                <p id="group-name-hint" className="mb-2 text-xs text-text-secondary">
+                  {t('groups.nameHint')}
+                </p>
                 <div className="relative">
                   <div className="pointer-events-none absolute start-4 top-1/2 -translate-y-1/2">
                     <Type
@@ -474,8 +494,14 @@ export default function CreateGroupPage() {
                     // the bound and both count code points.
                     maxLength={pasteGuard(GROUP_NAME_MAX_LENGTH)}
                     disabled={g.saving}
-                    aria-invalid={g.errors.name ? true : undefined}
-                    aria-describedby={g.errors.name ? "group-name-error" : undefined}
+                    aria-required="true"
+                    aria-invalid={g.errors.name || nameTooLong ? true : undefined}
+                    aria-describedby={describedBy([
+                      "group-name-hint",
+                      g.errors.name ? "group-name-error" : null,
+                      nameTooLong ? "group-name-toolong" : null,
+                      "group-name-count",
+                    ])}
                     className={`block w-full rounded-2xl border bg-surface-2/50 py-3 ps-11 pe-4 text-sm text-text-primary placeholder:text-text-secondary transition-all duration-200 focus:bg-surface focus:outline-none focus:ring-2 disabled:cursor-not-allowed disabled:opacity-50 ${
                       g.errors.name
                         ? "border-negative focus:border-negative focus:ring-negative"
@@ -493,28 +519,43 @@ export default function CreateGroupPage() {
                     {g.errors.name}
                   </p>
                 )}
-                {!g.errors.name && (
-                  <p className="mt-1.5 text-xs text-text-secondary">
-                    {t('groups.nameHint')}
+                {/* #633: the over-length state used to be invisible until Save. The counter keeps its
+                    plain colour (#297 ruled that the count is information), and the state is stated the
+                    way this form states every field error: `aria-invalid`, a message under the field,
+                    and a submit button that does not pretend the form is ready. */}
+                {nameTooLong && (
+                  <p
+                    id="group-name-toolong"
+                    className="mt-1.5 flex items-center gap-1 text-xs font-medium text-negative"
+                  >
+                    <AlertCircle className="h-3 w-3" />
+                    {t('groups.nameTooLong', { max: GROUP_NAME_MAX_LENGTH })}
                   </p>
                 )}
+
               </div>
 
               {/* ── Description ───────────────────── */}
               <div>
-                <label htmlFor="group-description" className="mb-2 flex items-center justify-between">
-                  <span className="flex items-center gap-1.5 text-sm font-semibold text-text-primary">
+                {/* #633: same as the name counter above - a sibling of the label, described by the field,
+                    so the accessible name is "Description" and not "Description 519/500". */}
+                <div className="mb-2 flex items-center justify-between">
+                  <label htmlFor="group-description" className="flex items-center gap-1.5 text-sm font-semibold text-text-primary">
                     {t('groups.descriptionLabel')}
-                  </span>
+                  </label>
                   {/* #297: same as the name counter above - no warning colour, for the same reason.
                       #553: and tertiary, for the same reason as well. */}
-                  <span className="text-[10px] font-medium text-text-tertiary">
+                  <span id="group-description-count" className="text-[10px] font-medium text-text-tertiary">
                     {/* #649: trimmed, like the name counter and like the function, which stores
                         `nullif(btrim(...), '')`. Counting the raw value made 500 characters plus a
                         trailing space read `501/500` while the schema - now trimming too - accepts it. */}
                     {countCharacters(g.description.trim())}/{GROUP_DESCRIPTION_MAX_LENGTH}
                   </span>
-                </label>
+                </div>
+                {/* #633: above the field, like the name hint and like the settings modal. */}
+                <p id="group-description-hint" className="mb-2 text-xs text-text-secondary">
+                  {t('groups.descriptionHint')}
+                </p>
                 <div className="relative">
                   <div className="pointer-events-none absolute start-4 top-3.5">
                     <FileText
@@ -541,10 +582,13 @@ export default function CreateGroupPage() {
                     maxLength={pasteGuard(GROUP_DESCRIPTION_MAX_LENGTH)}
 
                     disabled={g.saving}
-                    aria-invalid={g.errors.description ? true : undefined}
-                    aria-describedby={
-                      g.errors.description ? "group-description-error" : undefined
-                    }
+                    aria-invalid={g.errors.description || descriptionTooLong ? true : undefined}
+                    aria-describedby={describedBy([
+                      "group-description-hint",
+                      g.errors.description ? "group-description-error" : null,
+                      descriptionTooLong ? "group-description-toolong" : null,
+                      "group-description-count",
+                    ])}
                     className={`block w-full resize-none rounded-2xl border bg-surface-2/50 py-3 ps-11 pe-4 text-sm text-text-primary placeholder:text-text-secondary transition-all duration-200 focus:bg-surface focus:outline-none focus:ring-2 disabled:cursor-not-allowed disabled:opacity-50 ${
                       g.errors.description
                         ? "border-negative focus:border-negative focus:ring-negative"
@@ -562,11 +606,16 @@ export default function CreateGroupPage() {
                     {g.errors.description}
                   </p>
                 )}
-                {!g.errors.description && (
-                  <p className="mt-1.5 text-xs text-text-secondary">
-                    {t('groups.descriptionHint')}
+                {descriptionTooLong && (
+                  <p
+                    id="group-description-toolong"
+                    className="mt-1.5 flex items-center gap-1 text-xs font-medium text-negative"
+                  >
+                    <AlertCircle className="h-3 w-3" />
+                    {t('groups.descriptionTooLong', { max: GROUP_DESCRIPTION_MAX_LENGTH })}
                   </p>
                 )}
+
               </div>
 
               {/* ── Currency Selector ─────────────── */}
@@ -741,7 +790,12 @@ export default function CreateGroupPage() {
               </Button>
 
               {/* Right: Create */}
-              <Button variant="primary" type="submit" loading={g.saving} disabled={g.saving}>
+              <Button
+                variant="primary"
+                type="submit"
+                loading={g.saving}
+                disabled={g.saving || nameTooLong || descriptionTooLong}
+              >
                 {g.saving ? (
                   <>
                     <Spinner className="h-4 w-4" />

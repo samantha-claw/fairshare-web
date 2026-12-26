@@ -67,6 +67,12 @@ export function DescriptionSetting({ groupId, description, onChanged }: Descript
     const [error, setError] = useState<string | null>(null);
     const [saved, setSaved] = useState(false);
 
+    // #633: the over-length state, before Save rather than after it. `countCharacters` counts code
+    // points and the draft is trimmed first, because `update_group_description` stores
+    // `nullif(btrim(...), '')` - so this agrees with the refusal the function would return, and says it
+    // while the reader is still typing instead of after they press the button.
+    const tooLong = countCharacters(draft.trim()) > GROUP_DESCRIPTION_MAX_LENGTH;
+
     // The save is an await, so it can resolve after the modal has closed - and then a setState here
     // writes into a torn-down tree, which React 18 makes silent rather than loud (#471: a test that
     // only asserts "does not throw" proves nothing about this). The flag lives on the component
@@ -88,7 +94,7 @@ export function DescriptionSetting({ groupId, description, onChanged }: Descript
     const sentenceFor = (message: string | undefined): string => {
         const text = (message ?? "").toLowerCase();
         if (text.includes(TOO_LONG_MESSAGE)) {
-            return t("descriptionTooLong", { max: GROUP_DESCRIPTION_MAX_LENGTH });
+            return tGroups("descriptionTooLong", { max: GROUP_DESCRIPTION_MAX_LENGTH });
         }
         if (text.includes(OWNER_ONLY_MESSAGE)) return t("descriptionOwnerOnly");
         return t("descriptionError");
@@ -185,16 +191,33 @@ export function DescriptionSetting({ groupId, description, onChanged }: Descript
                 // accepts a string of any length and the refusal only arrives at save time.
                 maxLength={pasteGuard(GROUP_DESCRIPTION_MAX_LENGTH)}
                 disabled={saving}
-                aria-describedby="group-description-edit-help group-description-edit-count"
+                aria-invalid={tooLong || error ? true : undefined}
+                aria-describedby={
+                    tooLong
+                        ? "group-description-edit-help group-description-edit-count group-description-edit-toolong"
+                        : "group-description-edit-help group-description-edit-count"
+                }
                 className="block w-full resize-none rounded-lg border border-border bg-surface p-2.5 text-sm text-text-primary placeholder:text-text-tertiary focus:border-text-primary focus:outline-none focus:ring-1 focus:ring-text-primary disabled:cursor-not-allowed disabled:opacity-60"
             />
+            {/* #633: the same sentence the create form shows, from the same key, and the same treatment
+                the form gives every field error - `aria-invalid` above, a message here, and a button that
+                stays disabled until the value is inside the bound. The counter keeps its plain colour:
+                #297 ruled that the count is information, and the error is stated once, here. */}
+            {tooLong && (
+                <p
+                    id="group-description-edit-toolong"
+                    className="mt-2 text-xs font-medium text-negative"
+                >
+                    {tGroups("descriptionTooLong", { max: GROUP_DESCRIPTION_MAX_LENGTH })}
+                </p>
+            )}
             <Button
                 variant="primary"
                 size="sm"
                 className="mt-3 w-full"
                 onClick={() => void handleSave()}
                 loading={saving}
-                disabled={saving}
+                disabled={saving || tooLong}
             >
                 {saving ? t("descriptionSaving") : t("descriptionSave")}
             </Button>
