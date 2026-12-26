@@ -466,6 +466,9 @@ export default function CreateGroupPage() {
                     {countCharacters(g.name.trim())}/{GROUP_NAME_MAX_LENGTH}
                   </span>
                 </div>
+                <p id="group-name-hint" className="mb-2 text-xs text-text-secondary">
+                  {t('groups.nameHint')}
+                </p>
                 <div className="relative">
                   <div className="pointer-events-none absolute start-4 top-1/2 -translate-y-1/2">
                     <Type
@@ -490,6 +493,7 @@ export default function CreateGroupPage() {
                     disabled={g.saving}
                     aria-invalid={g.errors.name || nameTooLong ? true : undefined}
                     aria-describedby={describedBy([
+                      "group-name-hint",
                       g.errors.name ? "group-name-error" : null,
                       nameTooLong ? "group-name-toolong" : null,
                       "group-name-count",
@@ -524,11 +528,7 @@ export default function CreateGroupPage() {
                     {t('groups.nameTooLong', { max: GROUP_NAME_MAX_LENGTH })}
                   </p>
                 )}
-                {!g.errors.name && !nameTooLong && (
-                  <p className="mt-1.5 text-xs text-text-secondary">
-                    {t('groups.nameHint')}
-                  </p>
-                )}
+
               </div>
 
               {/* ── Description ───────────────────── */}
@@ -548,6 +548,10 @@ export default function CreateGroupPage() {
                     {countCharacters(g.description.trim())}/{GROUP_DESCRIPTION_MAX_LENGTH}
                   </span>
                 </div>
+                {/* #633: above the field, like the name hint and like the settings modal. */}
+                <p id="group-description-hint" className="mb-2 text-xs text-text-secondary">
+                  {t('groups.descriptionHint')}
+                </p>
                 <div className="relative">
                   <div className="pointer-events-none absolute start-4 top-3.5">
                     <FileText
@@ -576,6 +580,7 @@ export default function CreateGroupPage() {
                     disabled={g.saving}
                     aria-invalid={g.errors.description || descriptionTooLong ? true : undefined}
                     aria-describedby={describedBy([
+                      "group-description-hint",
                       g.errors.description ? "group-description-error" : null,
                       descriptionTooLong ? "group-description-toolong" : null,
                       "group-description-count",
@@ -606,11 +611,7 @@ export default function CreateGroupPage() {
                     {t('groups.descriptionTooLong', { max: GROUP_DESCRIPTION_MAX_LENGTH })}
                   </p>
                 )}
-                {!g.errors.description && !descriptionTooLong && (
-                  <p className="mt-1.5 text-xs text-text-secondary">
-                    {t('groups.descriptionHint')}
-                  </p>
-                )}
+
               </div>
 
               {/* ── Currency Selector ─────────────── */}
