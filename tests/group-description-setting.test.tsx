@@ -251,14 +251,33 @@ describe("#576 the owner edits the description from the settings modal", () => {
             };
         });
 
+        // #633: the value is inside the client's bound, because an over-bound one never reaches the
+        // function any more - Save is disabled and the sentence is already on screen. What this case
+        // holds is the server's own refusal: when it arrives, it still reads as the rule it broke.
         renderModal({ description: "Old text" });
-        fireEvent.change(field(), { target: { value: "x".repeat(612) } });
+        fireEvent.change(field(), { target: { value: "x".repeat(500) } });
         fireEvent.click(saveButton());
 
         const alert = await screen.findByRole("alert");
         expect(alert.textContent).toBe("The description is too long. The limit is 500 characters.");
         expect(alert.textContent).not.toBe("The description could not be saved. Try again.");
         expect(screen.queryByText("Description saved.")).toBeNull();
+    });
+
+    it("states the over-length rule before Save, and does not offer to save past it (#633)", async () => {
+        // The rendered pass on #633 found the state invisible until the button was pressed: the counter
+        // stayed neutral, nothing said what was wrong, and Save was enabled. Now the sentence is on
+        // screen while the reader is typing, the field says it is invalid, and Save is not offered.
+        renderModal({ description: "Old text" });
+        fireEvent.change(field(), { target: { value: "x".repeat(612) } });
+
+        const sentence = await screen.findByText("The description is too long. The limit is 500 characters.");
+        expect(sentence.id).toBe("group-description-edit-toolong");
+        expect(field().getAttribute("aria-invalid")).toBe("true");
+        expect(field().getAttribute("aria-describedby")).toContain("group-description-edit-toolong");
+        expect((saveButton() as HTMLButtonElement).disabled).toBe(true);
+        // Nothing was sent: the point is that the reader learns before, not after.
+        expect(h.rpc).not.toHaveBeenCalledWith("update_group_description", expect.anything());
     });
 
     it("does not read an unrelated 23514 as an over-length description", async () => {
