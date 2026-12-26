@@ -408,7 +408,6 @@ type ScanSource = { path: string; text: string };
 function passedHandleSites(sources: ScanSource[]): PassedHandle[] {
   return sources.flatMap(({ path, text: source }) => {
     const bindings = boundHandles(source);
-    const helpers = isolatingHelpers(source);
     if (bindings.length === 0) return [];
     return source.split("\n").flatMap((text, index) => {
       const trimmed = text.trim();
@@ -722,6 +721,8 @@ function templateHandleOffenders(sources: ScanSource[]): TemplateSite[] {
   for (const { path, text: source } of sources) {
     const lines = stripComments(source).split("\n");
     const bindings = boundHandles(source);
+    // #678: the helpers declared in this file, read once per source rather than per line.
+    const helpers = isolatingHelpers(source);
     lines.forEach((raw, index) => {
       const trimmed = raw.trim();
       if (trimmed.startsWith("//") || trimmed.startsWith("*")) return;
