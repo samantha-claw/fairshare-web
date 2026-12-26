@@ -214,7 +214,9 @@ export function AddMemberModal({
                   />
                   <div className="min-w-0">
                     <p className="truncate text-sm font-medium text-text-primary">
-                      {friend.friend_display_name || friend.friend_full_name}
+                      {/* #660: a fallback chain, like the settle modal's - the first sweep keyed on
+                          `{x.name}` and could not see this shape. */}
+                      <bdi>{friend.friend_display_name || friend.friend_full_name}</bdi>
                     </p>
                     <p className="truncate text-xs text-text-secondary">
                       <bdi dir="ltr">@{friend.friend_username}</bdi>

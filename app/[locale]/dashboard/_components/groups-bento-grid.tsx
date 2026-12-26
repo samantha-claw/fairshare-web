@@ -10,6 +10,7 @@ import { useState } from "react";
 import { Wallet, Users } from "lucide-react";
 import type { GroupBalance } from "@/types/dashboard";
 import { useLocale, useTranslations } from "next-intl";
+import { groupBadgeLetter } from "@/lib/group-badge";
 
 // ==========================================
 // 🧩 TYPES
@@ -160,7 +161,7 @@ function GlassGroupCard({ group, status, isOwner }: GlassGroupCardProps) {
           <div className="flex items-center justify-between border-t border-border/50 pt-4">
             <div className="flex items-center gap-2">
               <div className="h-8 w-8 rounded-full bg-gradient-to-br from-text-primary/80 to-text-primary flex items-center justify-center text-background font-bold text-sm border border-border/50">
-                {group.group_name.charAt(0).toUpperCase()}
+                {groupBadgeLetter(group.group_name)}
               </div>
               <div className="flex flex-col text-xs">
                 <span className="font-medium text-text-primary">

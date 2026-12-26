@@ -9,6 +9,7 @@ import { formatStoredAmount, formatMoney } from "@/lib/money";
 import type { CurrencyMinor } from "@/lib/currency-totals";
 import { ArrowUpRight } from "lucide-react";
 import type { ProfileStats, ProfileGroup } from "@/types/profile";
+import { groupBadgeLetter } from "@/lib/group-badge";
 
 // ==========================================
 // 🧩 TYPES
@@ -206,7 +207,7 @@ export function StatsWidgets({
               >
                 <div className="flex items-center gap-3">
                   <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-purple-600 text-sm font-bold text-white shadow-sm">
-                    {group.group_name.charAt(0).toUpperCase()}
+                    {groupBadgeLetter(group.group_name)}
                   </div>
                   <div>
                     <p className="text-sm font-semibold text-text-primary transition-colors group-hover:text-text-primary">

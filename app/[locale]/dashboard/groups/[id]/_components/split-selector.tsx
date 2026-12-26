@@ -472,7 +472,8 @@ export function SplitTypeSelector({
               {/* Name + computed amount */}
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium text-text-primary">
-                  {name}
+                  {/* #660: a member's name, rendered as the whole text of a line. */}
+                  <bdi>{name}</bdi>
                 </p>
                 {(memberAmount > 0 || (splitType === "shares" && computed.has(m.id))) && totalAmount > 0 && (
                   <p className="text-xs text-text-tertiary">

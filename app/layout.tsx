@@ -1,4 +1,4 @@
-import { Inter, IBM_Plex_Sans_Arabic } from "next/font/google";
+import { Inter, IBM_Plex_Sans_Arabic, IBM_Plex_Mono } from "next/font/google";
 import { headers } from "next/headers";
 import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getMessages } from "next-intl/server";
@@ -14,6 +14,18 @@ const ibmPlexArabic = IBM_Plex_Sans_Arabic({
   weight: ["400", "500", "600", "700"],
   subsets: ["arabic"],
   variable: "--font-arabic",
+});
+// #664: the theme's `--font-mono` read `var(--font-geist-mono)`, and nothing ever defined that
+// variable - this file loaded Inter and IBM Plex Sans Arabic only. An undefined variable makes the
+// declaration invalid at computed-value time, so `font-mono` was dropped in both locales: every money
+// figure painted the text face, and the rule that was supposed to keep the amount input monospace in
+// Arabic had nothing to point at. A real mono face, loaded here and named by the theme's own token.
+// IBM Plex Mono rather than a Geist face because this Next version's font data carries IBM Plex Mono
+// and the app already ships IBM Plex Sans Arabic, so the two come from the same family.
+const ibmPlexMono = IBM_Plex_Mono({
+  weight: ["400", "500", "600", "700"],
+  subsets: ["latin"],
+  variable: "--font-plex-mono",
 });
 
 export default async function RootLayout({
@@ -37,7 +49,7 @@ export default async function RootLayout({
       lang={locale}
       dir={dir}
       suppressHydrationWarning
-      className={`${inter.variable} ${ibmPlexArabic.variable} ${isRtl ? "font-arabic" : ""}`}
+      className={`${inter.variable} ${ibmPlexArabic.variable} ${ibmPlexMono.variable} ${isRtl ? "font-arabic" : ""}`}
     >
       <head>
         <script

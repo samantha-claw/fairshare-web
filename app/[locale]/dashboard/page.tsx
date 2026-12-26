@@ -11,6 +11,7 @@ import { otherCurrencyBuckets } from "@/lib/other-currency";
 import { getGroupsInRange } from "@/lib/dashboard-range";
 import { useState } from "react";
 import { useTranslations, useLocale } from "next-intl";
+import { groupBadgeLetter } from "@/lib/group-badge";
 
 function DashboardSkeleton() {
   return (
@@ -322,7 +323,7 @@ export default function DashboardPage() {
                     <div className="flex items-center gap-3">
                       <div className="w-10 h-10 rounded-xl bg-surface-2 flex items-center justify-center flex-shrink-0">
                         <span className="text-sm font-bold text-text-primary">
-                          {group.group_name.charAt(0).toUpperCase()}
+                          {groupBadgeLetter(group.group_name)}
                         </span>
                       </div>
                       <span className="font-medium text-sm group-hover:text-text-primary text-text-primary">
