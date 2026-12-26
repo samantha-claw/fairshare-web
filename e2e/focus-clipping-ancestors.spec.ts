@@ -15,8 +15,8 @@ import { test, expect, type Page } from "@playwright/test";
 const EMAIL = process.env.E2E_EMAIL ?? "e2e@fairshare.test";
 const PASSWORD = process.env.SEED_PASSWORD ?? "";
 
-async function signIn(page: Page) {
-  await page.goto("/en/login");
+async function signIn(page: Page, locale: "en" | "ar" = "en") {
+  await page.goto(`/${locale}/login`);
   await page.fill("#email", EMAIL);
   await page.fill("#password", PASSWORD);
   await page.click('button[type="submit"]');
@@ -29,8 +29,8 @@ async function signIn(page: Page) {
 // the first version anchored on the end of the string and found nothing - the links render absolute.
 const GROUP_HREF = /\/dashboard\/groups\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:[/?#]|$)/;
 
-async function openFirstGroup(page: Page) {
-  await page.goto("/en/dashboard");
+async function openFirstGroup(page: Page, locale: "en" | "ar" = "en") {
+  await page.goto(`/${locale}/dashboard`);
   await page.waitForSelector('a[href*="/dashboard/groups/"]', { timeout: 45_000 });
   const links = page.locator('a[href*="/dashboard/groups/"]');
   const count = await links.count();
@@ -711,6 +711,125 @@ test.describe("#379 the focus indicator inside a clipping ancestor", () => {
         : `the ring on <${atLeft.tag}> "${atLeft.label}" is painted outside <${clipper.tag} class="${clipper.classes}"> (overflow ${clipper.overflow.overflow}, overflow-x ${clipper.overflow.x}, overflow-y ${clipper.overflow.y}) at the container's left edge: band left ${reading.band.left.toFixed(1)} against the ancestor's ${clipper.box.left.toFixed(1)}`
     ).toBeNull();
   });
+
+  // The split-type row inside the expense modal: `split-selector.tsx:371` is
+  // `flex gap-1 rounded-xl bg-surface-2 p-1 overflow-x-auto` with full-width buttons inside it. Two reasons
+  // it is the likeliest of the four remaining sites to actually clip rather than confirm a premise:
+  //
+  //   1. `p-1` is 4px and the ring is 4px (2px at a 2px offset), so the slack is exactly zero - the same
+  //      arithmetic that found the live defect in the sidebar at #716.
+  //   2. it is `overflow-x-auto`, so at a narrow viewport it can scroll, and a button parked against the
+  //      scrolled edge has the padding scrolled away entirely.
+  //
+  // The row is found by walking up from each button to its nearest clipping ancestor rather than by a
+  // class selector, so the case does not depend on a class name that may change under it.
+  for (const locale of ["en", "ar"] as const) {
+    test(`a split-type button's ring is not cut by the row it sits in (${locale})`, async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await signIn(page, locale);
+      await openFirstGroup(page, locale);
+      await page.getByRole("button", { name: /add expense|إضافة مصروف/i }).first().click();
+      const dialog = page.locator('[role="dialog"]');
+      await dialog.waitFor({ state: "visible", timeout: 45_000 });
+      await page.locator("#expense-amount").waitFor({ state: "visible", timeout: 45_000 });
+
+      // Every button in the dialog that sits inside a clipping ancestor, grouped by that ancestor; the
+      // row with the most of them is the split-type row.
+      const row = await page.evaluate(() => {
+        const dialog = document.querySelector('[role="dialog"]');
+        if (dialog === null) return null;
+        const grouped = new Map<HTMLElement, HTMLElement[]>();
+        for (const button of dialog.querySelectorAll<HTMLElement>('button[type="button"]')) {
+          let ancestor: HTMLElement | null = button.parentElement;
+          while (ancestor !== null && ancestor !== dialog) {
+            const style = getComputedStyle(ancestor);
+            if (style.overflowX !== "visible" || style.overflowY !== "visible") break;
+            ancestor = ancestor.parentElement;
+          }
+          if (ancestor === null || ancestor === dialog) continue;
+          const members = grouped.get(ancestor) ?? [];
+          members.push(button);
+          grouped.set(ancestor, members);
+        }
+        const best = [...grouped.entries()].sort((a, b) => b[1].length - a[1].length)[0];
+        if (best === undefined) return null;
+        const [container, members] = best;
+        const style = getComputedStyle(container);
+        const box = container.getBoundingClientRect();
+        members.forEach((button, index) => button.setAttribute("data-row-button", String(index)));
+        return {
+          buttons: members.length,
+          labels: members.map((button) => (button.textContent ?? "").trim().slice(0, 20)),
+          container: `<${container.tagName.toLowerCase()} class="${container.className.slice(0, 80)}">`,
+          overflowX: style.overflowX,
+          scrollWidth: container.scrollWidth,
+          clientWidth: container.clientWidth,
+          paddingLeft: parseFloat(style.paddingLeft) || 0,
+          box: { left: box.left, right: box.right, top: box.top, bottom: box.bottom },
+        };
+      });
+      expect(row, "no row of buttons inside a clipping ancestor in the expense modal").not.toBeNull();
+      // The premise: this is the scrollable split-type row, not some other grouped control.
+      expect(row!.overflowX, `the row with the most buttons is not a horizontal scroll box (overflow-x ${row!.overflowX})`).not.toBe(
+        "visible"
+      );
+      expect(row!.buttons, "the row holds fewer than the two buttons a split-type row has").toBeGreaterThanOrEqual(2);
+
+      const slack: { index: number; label: string; slack: number; clipper: Clipping | null }[] = [];
+      for (let index = 0; index < row!.buttons; index += 1) {
+        await page.evaluate((i) => {
+          (document.querySelector(`[data-row-button="${i}"]`) as HTMLElement | null)?.focus();
+        }, index);
+        const reading = await readIndicator(page);
+        expect(
+          indicatorIsPainted(reading),
+          `split-type button ${index} paints no indicator (outline ${reading.outline.style} ${reading.outline.width}px offset ${reading.outline.offset}px)`
+        ).toBe(true);
+        const nearest = reading.clippers[0];
+        expect(
+          reading.clippers.length,
+          `split-type button ${index} has no clipping ancestor, so this case is measuring the wrong element`
+        ).toBeGreaterThan(0);
+        // Room left between the ring's paint and the ancestor's box, on the tightest side.
+        const room = Math.min(
+          reading.band.left - nearest!.box.left,
+          nearest!.box.right - reading.band.right,
+          reading.band.top - nearest!.box.top,
+          nearest!.box.bottom - reading.band.bottom
+        );
+        slack.push({
+          index,
+          label: row!.labels[index] ?? `button ${index}`,
+          slack: room,
+          clipper: clippedBy(reading),
+        });
+      }
+
+      console.log(
+        "split row",
+        JSON.stringify({
+          locale,
+          container: row!.container,
+          buttons: row!.buttons,
+          overflowX: row!.overflowX,
+          scrollWidth: row!.scrollWidth,
+          clientWidth: row!.clientWidth,
+          paddingLeft: row!.paddingLeft,
+          tightestRoom: Number(Math.min(...slack.map((entry) => entry.slack)).toFixed(1)),
+          perButton: slack.map((entry) => ({ label: entry.label, room: Number(entry.slack.toFixed(1)) })),
+        })
+      );
+
+      const clipped = slack.filter((entry) => entry.clipper !== null);
+      expect(
+        clipped.map(
+          (entry) =>
+            `${entry.label} outside <${entry.clipper!.tag} class="${entry.clipper!.classes}"> (overflow-x ${entry.clipper!.overflow.x}) with ${entry.slack.toFixed(1)}px of room`
+        ),
+        `a split-type button's ring is painted outside its row at 390px in ${locale}`
+      ).toEqual([]);
+    });
+  }
 
   test("where the sidebar starts to clip: the room left at each viewport height", async ({ page }) => {
     await signIn(page);
