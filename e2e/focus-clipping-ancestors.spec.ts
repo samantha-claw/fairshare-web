@@ -326,7 +326,7 @@ test.describe("#379 the focus indicator inside a clipping ancestor", () => {
   // scrolls, and a link against the scroll box's edge has its ring cut. A case at the default viewport
   // would never scroll and would come back green while measuring nothing, which is why this shrinks the
   // window first and asserts that the container really overflows before it measures anything.
-  test("a sidebar link's ring is not cut by the scroll container, at the top, the middle and the bottom", async ({
+  test("a sidebar link's ring is not cut by the scroll container, at three scroll positions and after scroll-into-view", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 520 });
@@ -347,6 +347,9 @@ test.describe("#379 the focus indicator inside a clipping ancestor", () => {
       };
     });
     expect(box, "no aside on the dashboard").not.toBeNull();
+    // The premise of the case: the aside is the scroll box. `visible` here would mean the ring has no
+    // edge to be cut on, whatever the heights say.
+    expect(box!.overflowY, "the aside is not a scroll container, so there is no scroll box to measure").not.toBe("visible");
     // The precondition, and a skip rather than a pass when it fails: without overflow there is no
     // scroll box edge for a ring to be cut on, so a green result would be a measurement of nothing.
     test.skip(
@@ -365,26 +368,39 @@ test.describe("#379 the focus indicator inside a clipping ancestor", () => {
         document.querySelector("aside")!.scrollTop = top;
       }, position);
 
-      // The link nearest the scroll box's top edge: that is the one whose ring can be cut, and the
-      // middle position is what tells a real defect from a case tuned to one scroll offset.
+      // The link nearest the scroll box's top edge that is still fully inside it: a link half scrolled
+      // out is legitimately cut by the scroll box, and calling that a defect would be wrong. The
+      // interesting one is the link whose whole box is visible and whose ring still reaches past the
+      // edge, which happens once the container's own padding has scrolled away.
+      //
+      // `nav a`, not `a[href^="/dashboard"]`: the links render locale-prefixed (`/en/dashboard`), so the
+      // prefix selector matched nothing and the first version of this case failed on its own selection
+      // at scroll position 0. The sidebar file already warns about this shape for the group links.
       const target = await page.evaluate(() => {
         const element = document.querySelector("aside")!;
         const bounds = element.getBoundingClientRect();
-        const links = [...element.querySelectorAll('a[href^="/dashboard"]')];
-        const visible = links.filter((link) => {
+        const links = [...element.querySelectorAll("nav a")];
+        const inside = links.filter((link) => {
           const rect = link.getBoundingClientRect();
-          return rect.bottom > bounds.top && rect.top < bounds.bottom;
+          return rect.top >= bounds.top - 0.5 && rect.bottom <= bounds.bottom + 0.5;
         });
-        if (visible.length === 0) return null;
-        const nearestTop = visible.reduce((best, link) =>
-          Math.abs(link.getBoundingClientRect().top - bounds.top) < Math.abs(best.getBoundingClientRect().top - bounds.top)
-            ? link
-            : best
+        if (inside.length === 0) return null;
+        const nearestTop = inside.reduce((best, link) =>
+          link.getBoundingClientRect().top < best.getBoundingClientRect().top ? link : best
         );
         nearestTop.setAttribute("data-ring-target", "");
-        return { text: (nearestTop.textContent ?? "").trim().slice(0, 30), count: visible.length };
+        const rect = nearestTop.getBoundingClientRect();
+        return {
+          text: (nearestTop.textContent ?? "").trim().slice(0, 30),
+          inside: inside.length,
+          total: links.length,
+          gap: rect.top - bounds.top,
+        };
       });
-      expect(target, `no visible nav link at scroll position ${position}`).not.toBeNull();
+      expect(
+        target,
+        `no nav link fully inside the scroll box at scroll position ${position} (${positions.length} positions tried)`
+      ).not.toBeNull();
 
       // Programmatic focus is enough here: an anchor matches `:focus-visible` in Chromium however it is
       // focused, unlike a button after a click.
@@ -398,7 +414,29 @@ test.describe("#379 the focus indicator inside a clipping ancestor", () => {
         indicatorIsPainted(reading),
         `the sidebar link "${target!.text}" paints no indicator at scroll position ${position} (outline ${reading.outline.style} ${reading.outline.width}px offset ${reading.outline.offset}px)`
       ).toBe(true);
+      // The case is about the aside's scroll box, so the nearest clipping ancestor has to be the aside.
+      // If it is something else, the numbers below would describe a different box than the one this
+      // test is named for, and that is worth failing on rather than logging.
+      const nearest = reading.clippers[0];
+      expect(
+        nearest?.tag,
+        `the nearest clipping ancestor of the sidebar link is <${nearest?.tag ?? "none"}>, not the aside this case measures`
+      ).toBe("aside");
       const clipper = clippedBy(reading);
+      // The numbers, on every run and not only on a failure: a clean result here has to say how much
+      // room there was, or the next reader cannot tell a measurement from a green tick.
+      console.log(
+        "sidebar ring",
+        JSON.stringify({
+          position,
+          link: target!.text,
+          insideLinks: target!.inside,
+          navLinks: target!.total,
+          gapFromBoxTop: Number(target!.gap.toFixed(1)),
+          bandAboveBoxTop: Number((reading.band.top - nearest!.box.top).toFixed(1)),
+          clipper: clipper === null ? null : clipper.tag,
+        })
+      );
       expect(
         clipper,
         clipper === null
@@ -408,5 +446,71 @@ test.describe("#379 the focus indicator inside a clipping ancestor", () => {
 
       await page.evaluate(() => document.querySelector("[data-ring-target]")?.removeAttribute("data-ring-target"));
     }
+
+    // The state a keyboard user actually reaches: focus scrolls an element into view by the smallest
+    // amount that shows its border box, so the browser parks the link flush against the scroll box's
+    // edge - the one offset where a ring painted outside the box has nowhere to go. The three positions
+    // above only hit it by luck, so this one forces it: scroll to the bottom, where the first nav link
+    // is above the box, then let focus do the scrolling.
+    const parked = await page.evaluate(() => {
+      const element = document.querySelector("aside")!;
+      element.scrollTop = element.scrollHeight - element.clientHeight;
+      const first = element.querySelector("nav a");
+      if (first === null) return null;
+      first.setAttribute("data-ring-target", "");
+      return {
+        text: (first.textContent ?? "").trim().slice(0, 30),
+        scrollTopBefore: element.scrollTop,
+        wasVisible: first.getBoundingClientRect().top >= element.getBoundingClientRect().top - 0.5,
+      };
+    });
+    expect(parked, "no nav link to focus for the scroll-into-view measurement").not.toBeNull();
+    // If the link was already visible at the bottom of the scroll, focus scrolls nothing and this
+    // measurement would silently be a second reading of a state the loop already covered.
+    expect(
+      parked!.wasVisible,
+      `the first nav link was already inside the box at the bottom of the scroll (scrollTop ${parked!.scrollTopBefore}), so focus has nothing to scroll and this measurement would measure nothing`
+    ).toBe(false);
+
+    await page.evaluate(() => {
+      (document.querySelector("[data-ring-target]") as HTMLElement | null)?.focus();
+    });
+
+    const after = await page.evaluate(() => {
+      const element = document.querySelector("aside")!;
+      const link = document.querySelector("[data-ring-target]")!;
+      const bounds = element.getBoundingClientRect();
+      const rect = link.getBoundingClientRect();
+      return { scrollTop: element.scrollTop, gap: rect.top - bounds.top };
+    });
+    expect(
+      after.scrollTop,
+      `focus did not scroll the sidebar at all (scrollTop ${after.scrollTop} after focusing a link that was above the box at ${parked!.scrollTopBefore})`
+    ).toBeLessThan(parked!.scrollTopBefore);
+
+    const parkedReading = await readIndicator(page);
+    const parkedNearest = parkedReading.clippers[0];
+    expect(
+      parkedNearest?.tag,
+      `the nearest clipping ancestor after scroll-into-view is <${parkedNearest?.tag ?? "none"}>, not the aside this case measures`
+    ).toBe("aside");
+    const parkedClipper = clippedBy(parkedReading);
+    console.log(
+      "sidebar ring scroll-into-view",
+      JSON.stringify({
+        link: parked!.text,
+        scrollTopBefore: Number(parked!.scrollTopBefore.toFixed(1)),
+        scrollTopAfter: Number(after.scrollTop.toFixed(1)),
+        gapFromBoxTop: Number(after.gap.toFixed(1)),
+        bandAboveBoxTop: Number((parkedReading.band.top - parkedNearest!.box.top).toFixed(1)),
+        clipper: parkedClipper === null ? null : parkedClipper.tag,
+      })
+    );
+    expect(
+      parkedClipper,
+      parkedClipper === null
+        ? ""
+        : `after focus scrolled the sidebar link "${parked!.text}" into view, its ring is painted outside <${parkedClipper.tag} class="${parkedClipper.classes}"> (overflow ${parkedClipper.overflow.overflow}, overflow-x ${parkedClipper.overflow.x}, overflow-y ${parkedClipper.overflow.y}): band [${parkedReading.band.top.toFixed(1)}, ${parkedReading.band.bottom.toFixed(1)}] against the ancestor's [${parkedClipper.box.top.toFixed(1)}, ${parkedClipper.box.bottom.toFixed(1)}], link top ${after.gap.toFixed(1)}px below the box top`
+    ).toBeNull();
   });
 });
