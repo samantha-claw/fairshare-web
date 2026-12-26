@@ -447,30 +447,35 @@ test.describe("#379 the focus indicator inside a clipping ancestor", () => {
       await page.evaluate(() => document.querySelector("[data-ring-target]")?.removeAttribute("data-ring-target"));
     }
 
-    // The state a keyboard user actually reaches: focus scrolls an element into view by the smallest
-    // amount that shows its border box, so the browser parks the link flush against the scroll box's
-    // edge - the one offset where a ring painted outside the box has nowhere to go. The three positions
-    // above only hit it by luck, so this one forces it: scroll to the bottom, where the first nav link
-    // is above the box, then let focus do the scrolling.
+    // The state a keyboard user actually reaches, and the loop above cannot: focus scrolls an element
+    // into view by the smallest amount that shows its border box, so the browser parks it flush against
+    // the scroll box's edge - the one offset where a ring painted outside the box has nowhere to go.
+    //
+    // The first run of this case used the first nav link for this and failed its own precondition: at
+    // 1280x520 the aside overflows by 78px and all seven nav links stay fully inside at every scroll
+    // offset, so the nav never reaches the edge (the loop logs the closest approach). The link that
+    // does is the logo, which sits above the box once the aside is scrolled to its end.
     const parked = await page.evaluate(() => {
       const element = document.querySelector("aside")!;
       element.scrollTop = element.scrollHeight - element.clientHeight;
-      const first = element.querySelector("nav a");
-      if (first === null) return null;
-      first.setAttribute("data-ring-target", "");
+      const logo = element.querySelector("a");
+      if (logo === null) return null;
+      logo.setAttribute("data-ring-target", "");
+      const bounds = element.getBoundingClientRect();
+      const rect = logo.getBoundingClientRect();
       return {
-        text: (first.textContent ?? "").trim().slice(0, 30),
+        text: (logo.textContent ?? "").trim().slice(0, 30),
         scrollTopBefore: element.scrollTop,
-        wasVisible: first.getBoundingClientRect().top >= element.getBoundingClientRect().top - 0.5,
+        aboveTheBox: rect.bottom <= bounds.top,
       };
     });
-    expect(parked, "no nav link to focus for the scroll-into-view measurement").not.toBeNull();
-    // If the link was already visible at the bottom of the scroll, focus scrolls nothing and this
-    // measurement would silently be a second reading of a state the loop already covered.
+    expect(parked, "no anchor in the aside to focus for the scroll-into-view measurement").not.toBeNull();
+    // If it is not above the box, focus scrolls nothing and this would be a second reading of a state
+    // the loop already covered - a pass that measures nothing.
     expect(
-      parked!.wasVisible,
-      `the first nav link was already inside the box at the bottom of the scroll (scrollTop ${parked!.scrollTopBefore}), so focus has nothing to scroll and this measurement would measure nothing`
-    ).toBe(false);
+      parked!.aboveTheBox,
+      `the aside's first link is still inside the box at the bottom of the scroll (scrollTop ${parked!.scrollTopBefore}), so focus has nothing to scroll and this measurement would measure nothing`
+    ).toBe(true);
 
     await page.evaluate(() => {
       (document.querySelector("[data-ring-target]") as HTMLElement | null)?.focus();
