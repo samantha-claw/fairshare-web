@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 export default function AuthLayout({ children }: { children: ReactNode }) {
   return (
-    <div className="relative min-h-screen w-full overflow-hidden bg-background">
+    <div className="relative min-h-screen w-full overflow-hidden bg-background pt-[env(safe-area-inset-top)]">
       {/* ── Subtle Background Pattern ── */}
       <div className="pointer-events-none absolute inset-0">
         {/* Primary gradient */}

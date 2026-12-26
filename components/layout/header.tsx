@@ -133,7 +133,10 @@ export function Header({ displayName, avatarUrl, userId, onMobileMenuToggle }: H
 
   return (
     <>
-      <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-border bg-surface/80 backdrop-blur-xl px-4 sm:px-5 transition-colors duration-200">
+      {/* #170: an installed iOS PWA draws under the status bar, so the shell reserves the top inset
+          itself. The height grows by the inset rather than the content shrinking inside it, so the
+          header is still 3.5rem of controls on a device with no inset and on one with a notch. */}
+      <header className="sticky top-0 z-30 flex h-[calc(3.5rem+env(safe-area-inset-top))] items-center gap-3 border-b border-border bg-surface/80 pt-[env(safe-area-inset-top)] backdrop-blur-xl px-4 sm:px-5 transition-colors duration-200">
         {/* Mobile Menu */}
         <button
           onClick={onMobileMenuToggle}
