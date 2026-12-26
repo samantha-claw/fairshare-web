@@ -124,11 +124,25 @@ export function ageDayKeys(age: string, now: number, timeZone: string): string[]
   return [...new Set([dayKeyOf(new Date(low), timeZone), dayKeyOf(new Date(high), timeZone)])];
 }
 
+/**
+ * The calendar day before a day key, stepped in UTC.
+ *
+ * Not `now - 86_400_000`: a local day is 23 or 25 hours long twice a year, so subtracting a fixed
+ * 24 hours from the instant lands on the day before the one the page means - or on the same day -
+ * exactly when a DST change falls in between. Stepping the date itself cannot be off by an hour.
+ */
+export function previousDayKey(dayKey: string): string {
+  const [year, month, day] = dayKey.split("-").map(Number);
+  const previous = new Date(Date.UTC(year, month - 1, day));
+  previous.setUTCDate(previous.getUTCDate() - 1);
+  return previous.toISOString().slice(0, 10);
+}
+
 /** The day key a header names: `Today`, `Yesterday`, or the date the page printed itself. */
 export function headerDayKey(header: string, now: number, timeZone: string): string | null {
   const text = header.trim().toLowerCase();
   if (text === "today") return dayKeyOf(new Date(now), timeZone);
-  if (text === "yesterday") return dayKeyOf(new Date(now - 86_400_000), timeZone);
+  if (text === "yesterday") return previousDayKey(dayKeyOf(new Date(now), timeZone));
   const dated = /^(\d{1,2})\s+([a-z]{3})[a-z]*\.?\s+(\d{4})$/.exec(text);
   if (!dated) return null;
   const month = MONTHS.indexOf(dated[2]);
@@ -165,12 +179,32 @@ export function misgroupedRows(blocks: DayBlock[], now: number, timeZone: string
 }
 // #680-CHECK-END
 
-/** The page's day headers, each with the relative times of the rows beneath it. */
-async function dayBlocks(page: Page): Promise<DayBlock[]> {
+/** The page as the check needs it: the day headers, the ages beneath them, and one clock for both. */
+interface FeedSnapshot {
+  blocks: DayBlock[];
+  now: number;
+  timeZone: string;
+}
+
+/**
+ * One `page.evaluate`, so the headers, the ages, the clock and the zone all come from the same moment
+ * in the same context. Sampling the clock in a second round trip would let the two disagree - and a
+ * check that spans two clocks can be wrong in a way neither of them shows.
+ */
+async function feedSnapshot(page: Page): Promise<FeedSnapshot> {
   return page.evaluate(() => {
+    let timeZone = "UTC";
+    try {
+      timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+    } catch {
+      // keep UTC
+    }
+    const now = Date.now();
+
     const first = document.querySelector("h2");
     const container = first?.parentElement?.parentElement;
-    if (!container) return [];
+    if (!container) return { blocks: [], now, timeZone };
+
     const blocks: { header: string; ages: string[] }[] = [];
     let current: { header: string; ages: string[] } | null = null;
     for (const child of Array.from(container.children)) {
@@ -183,7 +217,7 @@ async function dayBlocks(page: Page): Promise<DayBlock[]> {
       const body = (child.textContent ?? "").split(heading?.textContent ?? "\u0000").join(" ");
       for (const match of body.matchAll(/\b(just now|\d+[mhd] ago)\b/gi)) current.ages.push(match[0]);
     }
-    return blocks;
+    return { blocks, now, timeZone };
   });
 }
 
@@ -204,21 +238,25 @@ test("a real session renders the feed, with the collapsed settlement and headers
 
   // The fixture spans three days, so the page has to draw a header for more than one of them. Which
   // labels those are depends on the clock the run happens at, and nothing below cares.
-  const blocks = await dayBlocks(page);
+  const { blocks, now, timeZone } = await feedSnapshot(page);
   expect(blocks.length, "the feed drew a header for more than one day").toBeGreaterThan(1);
-
-  const now = await page.evaluate(() => Date.now());
-  const timeZone = await page.evaluate(() => {
-    try {
-      return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
-    } catch {
-      return "UTC";
-    }
-  });
   expect(
     misgroupedRows(blocks, now, timeZone),
     `every row sits under the header for its own day, in ${timeZone}`
   ).toEqual([]);
+});
+
+// A pure case rather than a page one: no browser, no fixture, just the functions the page check uses.
+// It sits here because this file is the only place they live, and it runs as part of the same E2E job.
+test("yesterday is the previous local day across a DST change", () => {
+  // London, the night the clocks go forward: 29 March 2026 is 23 hours long. At 00:30 local on the
+  // 30th, subtracting 24 hours from the instant lands on 28 March, not on the 29th.
+  const now = Date.parse("2026-03-29T23:30:00Z");
+  expect(dayKeyOf(new Date(now), "Europe/London"), "the clock is just past local midnight").toBe("2026-03-30");
+  expect(dayKeyOf(new Date(now - 86_400_000), "Europe/London"), "which is what a fixed 24 hours gets wrong").toBe("2026-03-28");
+  expect(headerDayKey("Yesterday", now, "Europe/London"), "yesterday is the 29th").toBe("2026-03-29");
+  // And the check agrees: a row an hour old is on the 29th, under the header that says Yesterday.
+  expect(misgroupedRows([{ header: "Yesterday", ages: ["1h ago"] }], now, "Europe/London")).toEqual([]);
 });
 
 test("a 45-character unbroken title does not push the page wide", async ({ page }) => {
