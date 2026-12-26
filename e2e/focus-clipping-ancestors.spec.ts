@@ -210,4 +210,32 @@ test.describe("#379 the focus indicator inside a clipping ancestor", () => {
       "the old composed-string check would have called this control painted"
     ).not.toBe("outline none 0px offset 0px");
   });
+
+  // The two halves together pin both failure directions, and they are the reason the guard is split into
+  // "is it painted" and "where does it reach". A guard about painting has to ask about painting, not
+  // about geometry.
+  test("an inset outline is painted even though it reaches nothing outside the box", async ({ page }) => {
+    await signIn(page);
+    await openFirstGroup(page);
+    await page.getByRole("button", { name: "Export" }).first().focus();
+    await page.keyboard.press("Enter");
+    await expect(page.locator('[role="menuitem"]').first(), "the export menu did not open").toBeVisible({
+      timeout: 15_000,
+    });
+    await page.keyboard.press("Tab");
+    // The real shape the fix uses, forced on rather than inherited, so this stays true if the rule moves.
+    await page.addStyleTag({
+      content:
+        '[role="menuitem"]:focus-visible { outline: 2px solid var(--focus-ring) !important; outline-offset: -2px !important; box-shadow: none !important; }',
+    });
+
+    const reading = await readIndicator(page);
+    expect(
+      indicatorIsPainted(reading),
+      `an inset outline (${reading.outline.style} ${reading.outline.width}px offset ${reading.outline.offset}px) was reported as not painted`
+    ).toBe(true);
+    // And it reaches nothing outside the box, which is what makes the geometry-only question wrong.
+    expect(reading.band.left, "an inset outline reported paint outside the box on the left").toBeCloseTo(reading.box.left, 1);
+    expect(reading.band.right, "an inset outline reported paint outside the box on the right").toBeCloseTo(reading.box.right, 1);
+  });
 });
