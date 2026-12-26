@@ -3,6 +3,7 @@
 // the two ways that can go wrong quietly: an unknown action reaching the screen as raw enum text, and
 // a transfer row that cannot name the people it is about. The copy comes from the real English
 // catalog, so a missing key fails here rather than shipping as a bare key on the page.
+import { Fragment } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, renderHook, waitFor } from "@testing-library/react";
 import type { ActivityLogRow, Member } from "@/types/group";
@@ -26,19 +27,47 @@ vi.mock("next-intl", async () => {
     string,
     Record<string, string>
   >;
+  const interpolate = (raw: string, values: Record<string, unknown>) =>
+    raw.replace(/\{(\w+)\}/g, (whole, name: string) => (name in values ? String(values[name]) : whole));
+
+  // #660: the catalogue's sentences carry `<expense>`/`<from>` tags, so the mock renders them the way
+  // next-intl does - the tag function receives the run inside the tags. Without this the rich
+  // sentences would render as markup and the isolation assertions below would be testing this file.
+  const renderRich = (raw: string, values: Record<string, unknown>): React.ReactNode => {
+    const parts: React.ReactNode[] = [];
+    const pattern = /<(\w+)>([\s\S]*?)<\/\1>/g;
+    let cursor = 0;
+    let match: RegExpExecArray | null;
+    while ((match = pattern.exec(raw))) {
+      if (match.index > cursor) parts.push(interpolate(raw.slice(cursor, match.index), values));
+      const tag = values[match[1]];
+      const inner = interpolate(match[2], values);
+      const rendered =
+        typeof tag === "function" ? (tag as (chunks: React.ReactNode) => React.ReactNode)(inner) : inner;
+      parts.push(<Fragment key={match.index}>{rendered}</Fragment>);
+      cursor = match.index + match[0].length;
+    }
+    if (cursor < raw.length) parts.push(interpolate(raw.slice(cursor), values));
+    return <>{parts}</>;
+  };
+
   return {
     useLocale: () => h.locale,
     useTranslations: (namespace?: string) => {
       const catalog = h.locale === "ar" ? arabic : messages;
       const table = namespace ? catalog[namespace] : catalog;
-      return (key: string, values?: Record<string, string>) => {
+      const t = (key: string, values?: Record<string, unknown>) => {
         const raw = table?.[key];
         // A missing key is a bug in the catalog, not a rendering detail.
         if (typeof raw !== "string") throw new Error(`missing message ${namespace}.${key}`);
-        return values
-          ? raw.replace(/\{(\w+)\}/g, (whole, name: string) => values[name] ?? whole)
-          : raw;
+        return values ? interpolate(raw, values) : raw;
       };
+      t.rich = (key: string, values: Record<string, unknown> = {}) => {
+        const raw = table?.[key];
+        if (typeof raw !== "string") throw new Error(`missing message ${namespace}.${key}`);
+        return renderRich(raw, values);
+      };
+      return t;
     },
   };
 });
@@ -312,5 +341,75 @@ describe("#265 the read itself", () => {
 
     expect(result.current.failed).toBe(true);
     expect(result.current.rows).toEqual([]);
+  });
+});
+
+// #660: a name carrying a neutral character - `[AUDIT] Dinner` - reaches the layout inside a `<bdi>`, or
+// the sentence's own direction decides where the bracket lands. jsdom has no bidi engine, so this holds
+// the half a unit test can hold: the element is there, around the user-entered run and nothing else. The
+// glyph order is measured in Chromium at this list's width, and the numbers are recorded in the component.
+describe("#660 the feed isolates the names it interpolates", () => {
+  it("wraps the expense name in a bdi", () => {
+    const { container } = renderFeed([
+      row("expense_added", { expense_name: "[AUDIT] Dinner", amount: 42.5, currency: "USD" }),
+    ]);
+
+    const isolated = [...container.querySelectorAll("bdi")].map((el) => el.textContent);
+    expect(isolated).toContain("[AUDIT] Dinner");
+    // And the sentence still reads as the catalogue writes it - the tags add an element, not a word.
+    expect(container.textContent).toContain('Added "[AUDIT] Dinner" for $42.50');
+  });
+
+  it("wraps both names on an ownership transfer", () => {
+    const { container } = renderFeed([
+      row("ownership_transferred", {
+        old_owner_display_name: "[AUDIT] Dinner",
+        new_owner_display_name: "Sushi",
+      }),
+    ]);
+
+    const isolated = [...container.querySelectorAll("bdi")].map((el) => el.textContent);
+    expect(isolated).toEqual(["[AUDIT] Dinner", "Sushi"]);
+  });
+
+  it("leaves the amount alone, because Intl already isolates it", () => {
+    // Measured, not assumed: `formatStoredAmount` goes through `Intl.NumberFormat`, whose output carries
+    // its own RLM marks, and the digits and the currency symbol sat in identical positions with and
+    // without a `<bdi>` around them. Wrapping it would be an element that buys nothing.
+    const { container } = renderFeed([
+      row("expense_added", { expense_name: "Dinner", amount: 42.5, currency: "USD" }),
+    ]);
+
+    const isolated = [...container.querySelectorAll("bdi")].map((el) => el.textContent);
+    expect(isolated).toEqual(["Dinner"]);
+    expect(container.textContent).toContain("$42.50");
+  });
+});
+
+// #112: the figure a row prints is the row's own currency, not the app's default, and a currency with no
+// minor unit prints no decimals. The profile log pins the same rule against the same formatter; this is
+// the feed's own copy, because the feed is the surface that outlives that page.
+describe("#112 the amount is the row's own currency", () => {
+  it("prints a yen amount with no decimals and a dinar amount with three", () => {
+    const { container } = renderFeed([
+      row("expense_added", { expense_name: "Sushi", amount: 1234, currency: "JPY" }, "j"),
+      row("expense_added", { expense_name: "Fuel", amount: 1.234, currency: "KWD" }, "k"),
+    ]);
+
+    const lines = [...container.querySelectorAll("li p:first-child")].map((el) => el.textContent);
+    expect(lines[0]).toContain("¥1,234");
+    expect(lines[0]).not.toContain(".00");
+    expect(lines[1]).toContain("1.234");
+  });
+
+  it("keeps the plain label when the amount cannot be read in its own currency", () => {
+    // 12.5 yen is not an amount of yen. The row falls back to the label rather than printing a dash or
+    // quietly rounding someone's money.
+    const { container } = renderFeed([
+      row("expense_added", { expense_name: "Odd", amount: 12.5, currency: "JPY" }),
+    ]);
+
+    expect(container.textContent).toContain("An expense was added");
+    expect(container.textContent).not.toContain("Odd");
   });
 });
