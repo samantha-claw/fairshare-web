@@ -132,6 +132,24 @@ describe("#494 the reader tells a translator from a name that only looks like on
     ]);
   });
 
+  it("reads a rich call, whose key is asked for just as plainly", () => {
+    // #660: the catalogue carries `<expense>`/`<from>` tags now, so the feed asks for those sentences
+    // through `t.rich`. A reader that only understood `t("...")` would stop covering them silently -
+    // no red run, just a key nobody checks any more.
+    const { calls } = read(
+      "app/example.tsx",
+      [
+        'const t = useTranslations("groupActivity");',
+        'const a = t.rich("expenseAddedNamed", { expense: (c) => c, name, amount });',
+        'const b = t.markup("ownershipTransferred", { from: (c) => c, to: (c) => c });',
+      ].join("\n")
+    );
+    expect(calls.map(({ namespace, key }) => `${namespace}.${key}`)).toEqual([
+      "groupActivity.expenseAddedNamed",
+      "groupActivity.ownershipTransferred",
+    ]);
+  });
+
   it("skips a translator handed in as a parameter, which belongs to another namespace", () => {
     // `all-expenses-modal` takes `t` typed as `expensesTab`'s translator; attributing its keys to the
     // file's own `allExpensesModal` binding invented four missing keys.

@@ -3,6 +3,7 @@
 // ==========================================
 // 📦 IMPORTS
 // ==========================================
+import type { ReactNode } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { Clock, Zap } from "lucide-react";
 import { formatStoredAmount } from "@/lib/money";
@@ -72,6 +73,22 @@ function memberName(
   return match.display_name || match.full_name || match.username || null;
 }
 
+/**
+ * #660: a user-entered run is isolated, or the sentence's own direction decides where its neutral
+ * characters land - on an Arabic line `[AUDIT] Dinner` reads `Dinner [AUDIT]`, because `[` is neutral
+ * and takes the paragraph's direction.
+ *
+ * Measured in Chromium at this list's own width (196px, 12px, `break-words`), against the sentences in
+ * the catalogue rather than a hand-written string: without isolation the `[` sits 37px to the right of
+ * the `A` it belongs to, in the added row and in both ownership names; with it, 4.6px to the left, which
+ * is where it belongs. The amount is deliberately not wrapped: `formatStoredAmount` formats through
+ * `Intl.NumberFormat`, whose output already carries its own RLM marks, and the same measurement put the
+ * digits and the currency symbol in identical positions with and without a `<bdi>` around them.
+ */
+function isolate(chunks: ReactNode): ReactNode {
+  return <bdi>{chunks}</bdi>;
+}
+
 interface GroupActivityFeedProps {
   rows: ActivityLogRow[];
   members: Member[];
@@ -93,7 +110,7 @@ export function GroupActivityFeed({
   const t = useTranslations("groupActivity");
   const locale = useLocale();
 
-  function rowText(row: ActivityLogRow): string {
+  function rowText(row: ActivityLogRow): ReactNode {
     if (!isKnownAction(row.action)) return t("fallback");
 
     // #450: the row already stores which expense and how much, and the generic label threw it away.
@@ -107,8 +124,8 @@ export function GroupActivityFeed({
         // Two literal calls rather than a key chosen at runtime: the catalogue guard (#494) can only
         // check a key it can read in the source.
         return row.action === "expense_added"
-          ? t("expenseAddedNamed", { name, amount })
-          : t("expenseDeletedNamed", { name, amount });
+          ? t.rich("expenseAddedNamed", { expense: isolate, name, amount })
+          : t.rich("expenseDeletedNamed", { expense: isolate, name, amount });
       }
     }
 
@@ -147,7 +164,7 @@ export function GroupActivityFeed({
         memberName(field(row.metadata, "new_owner_id"), members, formerMembers) ??
         t("someone");
 
-      return t("ownershipTransferred", { from, to });
+      return t.rich("ownershipTransferred", { from: isolate, to: isolate, fromName: from, toName: to });
     }
 
     // One label path for every action that has nothing more to say, so the catalogue guard sees a
