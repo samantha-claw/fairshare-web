@@ -122,7 +122,7 @@ export function PendingRequests({
                             href={`/dashboard/profile/${req.sender_id}`}
                             className="block truncate text-sm font-semibold text-text-primary hover:text-text-primary"
                           >
-                            {name}
+                            <bdi>{name}</bdi>
                           </Link>
                           <p className="truncate text-xs text-text-secondary">
                             <bdi dir="ltr">@{req.sender_username}</bdi> · {timeAgo(req.created_at, (k, v) => t(k, v as Record<string, number>), locale)}
@@ -188,7 +188,7 @@ export function PendingRequests({
                             href={`/dashboard/profile/${req.receiver_id}`}
                             className="block truncate text-sm font-semibold text-text-primary hover:text-text-primary"
                           >
-                            {name}
+                            <bdi>{name}</bdi>
                           </Link>
                           <div className="flex items-center gap-1 text-xs text-text-secondary">
                             <Send className="h-2.5 w-2.5" />
