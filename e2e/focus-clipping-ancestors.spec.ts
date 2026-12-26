@@ -50,6 +50,8 @@ async function openFirstGroup(page: Page) {
 interface Clipping {
   tag: string;
   classes: string;
+  /** The reason this ancestor clips: the computed values, not a class name that may or may not set them. */
+  overflow: { overflow: string; x: string; y: string };
   box: { left: number; right: number; top: number; bottom: number };
 }
 
@@ -57,8 +59,20 @@ interface IndicatorReading {
   label: string;
   box: { left: number; right: number; top: number; bottom: number };
   band: { left: number; right: number; top: number; bottom: number };
-  indicator: string;
+  outline: { style: string; width: number; offset: number };
+  insetShadow: boolean;
   clippers: Clipping[];
+}
+
+/**
+ * Whether the control paints any indicator at all, judged on the properties rather than on a composed
+ * string. A string comparison against one known-empty reading passes on a control whose `outline-style`
+ * is `none` but whose width or offset is non-zero - and then the clip check passes silently on a control
+ * with no indicator, which is the outcome this file exists to catch.
+ */
+function indicatorIsPainted(reading: IndicatorReading): boolean {
+  if (reading.insetShadow) return true;
+  return reading.outline.style !== "none" && reading.outline.width + reading.outline.offset > 0;
 }
 
 /**
@@ -87,6 +101,7 @@ async function readIndicator(page: Page): Promise<IndicatorReading> {
       clippers.push({
         tag: ancestor.tagName.toLowerCase(),
         classes: typeof ancestor.className === "string" ? ancestor.className.slice(0, 120) : "",
+        overflow: { overflow: computed.overflow, x: computed.overflowX, y: computed.overflowY },
         box: { left: box.left, right: box.right, top: box.top, bottom: box.bottom },
       });
     }
@@ -105,7 +120,8 @@ async function readIndicator(page: Page): Promise<IndicatorReading> {
         top: rect.top - outside,
         bottom: rect.bottom + outside,
       },
-      indicator: `outline ${style.outlineStyle} ${width}px offset ${offset}px${inset ? ", inset shadow" : ""}`,
+      outline: { style: style.outlineStyle, width, offset },
+      insetShadow: inset,
       clippers,
     };
   });
@@ -148,16 +164,45 @@ test.describe("#379 the focus indicator inside a clipping ancestor", () => {
     const reading = await readIndicator(page);
     expect(reading.clippers.length, "no clipping ancestor found above the menu item, so the case is measuring nothing").toBeGreaterThan(0);
     expect(
-      reading.indicator,
-      "the menu item has no indicator at all, so clipping is not what is wrong with it"
-    ).not.toBe("outline none 0px offset 0px");
+      indicatorIsPainted(reading),
+      `the menu item has no indicator at all, so clipping is not what is wrong with it (outline ${reading.outline.style} ${reading.outline.width}px offset ${reading.outline.offset}px, inset shadow ${reading.insetShadow})`
+    ).toBe(true);
 
     const clipper = clippedBy(reading);
     expect(
       clipper,
       clipper === null
         ? ""
-        : `the ring on <${reading.label}> is painted outside <${clipper.tag} class="${clipper.classes}">, which clips it: band [${reading.band.left.toFixed(1)}, ${reading.band.right.toFixed(1)}] x [${reading.band.top.toFixed(1)}, ${reading.band.bottom.toFixed(1)}] against the ancestor's [${clipper.box.left.toFixed(1)}, ${clipper.box.right.toFixed(1)}] x [${clipper.box.top.toFixed(1)}, ${clipper.box.bottom.toFixed(1)}]`
+        : `the ring on <${reading.label}> is painted outside <${clipper.tag} class="${clipper.classes}"> (overflow ${clipper.overflow.overflow}, overflow-x ${clipper.overflow.x}, overflow-y ${clipper.overflow.y}), which clips it: band [${reading.band.left.toFixed(1)}, ${reading.band.right.toFixed(1)}] x [${reading.band.top.toFixed(1)}, ${reading.band.bottom.toFixed(1)}] against the ancestor's [${clipper.box.left.toFixed(1)}, ${clipper.box.right.toFixed(1)}] x [${clipper.box.top.toFixed(1)}, ${clipper.box.bottom.toFixed(1)}]`
     ).toBeNull();
+  });
+
+  // A guard about a guard. The first version compared the reading against one known-empty string -
+  // "outline none 0px offset 0px" - so a control with `outline-style: none` and a non-zero width read as
+  // having an indicator, and the clip check then passed silently on a control with none at all. This
+  // case builds exactly that control and requires the corrected assertion to say "no indicator".
+  test("a control with no outline style and a non-zero width counts as having no indicator", async ({ page }) => {
+    await signIn(page);
+    await openFirstGroup(page);
+    await page.getByRole("button", { name: "Export" }).first().focus();
+    await page.keyboard.press("Enter");
+    await expect(page.locator('[role="menuitem"]').first(), "the export menu did not open").toBeVisible({
+      timeout: 15_000,
+    });
+    await page.keyboard.press("Tab");
+    await page.addStyleTag({
+      content:
+        '[role="menuitem"]:focus-visible { outline-style: none !important; outline-width: 4px !important; box-shadow: none !important; }',
+    });
+
+    const reading = await readIndicator(page);
+    expect(
+      indicatorIsPainted(reading),
+      `a control with outline-style ${reading.outline.style} and width ${reading.outline.width}px was reported as having an indicator`
+    ).toBe(false);
+    expect(
+      `outline ${reading.outline.style} ${reading.outline.width}px offset ${reading.outline.offset}px`,
+      "the old composed-string check would have called this control painted"
+    ).not.toBe("outline none 0px offset 0px");
   });
 });
