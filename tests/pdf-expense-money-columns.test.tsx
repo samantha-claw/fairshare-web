@@ -6,37 +6,59 @@
 // a downloaded page read `EGP 411.33EGP 1,234.00`, two figures with no separator, which reads as one
 // number. A clipped figure looks wrong; a concatenated one looks right and is wrong.
 //
-// The case below reads the two runs out of the document the report actually renders, decodes them
-// through the file's own ToUnicode maps, and measures each one with the face the run names - so the
-// clearance it asserts is drawn geometry, not this file's arithmetic about column percentages.
+// The cases below read the two runs out of the document the report actually renders, decode them
+// through the file's own ToUnicode maps, and measure each one with the face the run names - so the
+// clearance they assert is drawn geometry, not this file's arithmetic about column percentages.
 import { describe, expect, it } from "vitest";
 import { advanceWidth, decodedRuns, renderReport, reportProps } from "./pdf-document-streams";
 
 const DATE = "2026-12-12T12:00:00Z";
 const PROFILE = { full_name: "Sample Member", username: "sample", display_name: "Sample", avatar_url: "" };
 
-/** The figures from the downloaded page in the issue: one expense, one share, both wide. */
-const expenses = [
+interface Fixture {
+  /** What the pair is for, in the words the test report will show. */
+  label: string;
+  amount: number;
+  share: number;
+  /** The two strings the row must draw, whichever order the locale lays them in. */
+  texts: string[];
+}
+
+/**
+ * The figures to hold the columns to.
+ *
+ * The first pair is the downloaded page from the issue. The second is the boundary: at the shipped
+ * 17% the amount column clears it by 3.87pt, and at 16% it draws `EGP 1,234,567.89` starting exactly
+ * where `EGP 987,654.32` ends, a gap of 0.00pt. 16% still clears the issue's own figures by 18.10pt,
+ * so without this pair a later narrowing of the column would pass here and still put two figures back
+ * together at the amounts a real report reaches.
+ */
+const FIXTURES: Fixture[] = [
+  { label: "the issue's figures", amount: 1234.0, share: 411.33, texts: ["EGP 1,234.00", "EGP 411.33"] },
+  { label: "seven figures on both sides", amount: 1234567.89, share: 987654.32, texts: ["EGP 1,234,567.89", "EGP 987,654.32"] },
+];
+
+const expensesFor = (fixture: Fixture) => [
   {
     id: "expense-0",
     name: "Dinner",
-    amount: 1234.0,
+    amount: fixture.amount,
     created_at: DATE,
     paid_by: "b",
     category: "food" as const,
     profiles: PROFILE,
-    expense_splits: [{ user_id: "a", amount: 411.33 }],
+    expense_splits: [{ user_id: "a", amount: fixture.share }],
   },
 ];
 
-const props = (locale: string) => {
+const props = (locale: string, fixture: Fixture) => {
   const base = reportProps(locale);
   return {
     ...base,
     group: { ...base.group, currency: "EGP" },
-    expenses,
+    expenses: expensesFor(fixture),
     currentUserId: "a",
-    totalGroupExpensesMinor: 123400,
+    totalGroupExpensesMinor: Math.round(fixture.amount * 100),
   };
 };
 
@@ -58,8 +80,8 @@ interface Placed {
  * run's own face, because the Arabic table draws them in IBM Plex Sans Arabic and the English one in
  * Helvetica, and the two faces do not agree on how wide the same string is.
  */
-async function moneyCells(locale: string): Promise<Placed[]> {
-  const document = decodedRuns(await renderReport(locale, props(locale)));
+async function moneyCells(locale: string, fixture: Fixture): Promise<Placed[]> {
+  const document = decodedRuns(await renderReport(locale, props(locale, fixture)));
   const money = document.filter((run) => run.size === 9 && /^EGP\s/.test(norm(run.text)));
   const byBaseline = new Map<number, typeof money>();
   for (const run of money) {
@@ -79,19 +101,21 @@ async function moneyCells(locale: string): Promise<Placed[]> {
 
 describe("#687 the two money columns are two strings", () => {
   for (const locale of ["ar", "en"]) {
-    it(`draws the amount and the share apart with a gap between them (${locale})`, async () => {
-      const cells = await moneyCells(locale);
-      const texts = cells.map((cell) => cell.text).sort();
-      expect(texts, "the row did not draw the amount and the share").toEqual(["EGP 1,234.00", "EGP 411.33"]);
+    for (const fixture of FIXTURES) {
+      it(`draws the amount and the share apart with a gap between them (${locale}, ${fixture.label})`, async () => {
+        const cells = await moneyCells(locale, fixture);
+        const texts = cells.map((cell) => cell.text).sort();
+        expect(texts, "the row did not draw the amount and the share").toEqual([...fixture.texts].sort());
 
-      const [left, right] = cells;
-      // A gap of zero is the defect, not a near miss: two money strings drawn edge to edge read as a
-      // single figure, which is what the downloaded page showed. Two points is the smallest clearance
-      // that still reads as two cells at 9pt, and it is the margin this case holds the layout to.
-      expect(
-        right.x - left.end,
-        `${left.text} ends at ${left.end.toFixed(2)} and ${right.text} starts at ${right.x.toFixed(2)}`
-      ).toBeGreaterThanOrEqual(2);
-    });
+        const [left, right] = cells;
+        // A gap of zero is the defect, not a near miss: two money strings drawn edge to edge read as a
+        // single figure, which is what the downloaded page showed. Two points is the smallest clearance
+        // that still reads as two cells at 9pt, and it is the margin these cases hold the layout to.
+        expect(
+          right.x - left.end,
+          `${left.text} ends at ${left.end.toFixed(2)} and ${right.text} starts at ${right.x.toFixed(2)}`
+        ).toBeGreaterThanOrEqual(2);
+      });
+    }
   }
 });
