@@ -214,7 +214,13 @@ async function feedSnapshot(page: Page): Promise<FeedSnapshot> {
         blocks.push(current);
       }
       if (!current) continue;
-      const body = (child.textContent ?? "").split(heading?.textContent ?? "\u0000").join(" ");
+      // `innerText`, not `textContent`: textContent concatenates adjacent elements with nothing
+      // between them, so an amount and the age beside it arrive as "123,4005h ago" - the regex then
+      // reads a 4005-hour age - and a name and its age arrive as "Maadijust now", where the word
+      // boundary the pattern needs is gone. innerText keeps the line breaks the reader sees.
+      const rendered = (child as HTMLElement).innerText || child.textContent || "";
+      const headingText = heading ? ((heading as HTMLElement).innerText || heading.textContent || "").trim() : "";
+      const body = headingText ? rendered.split(headingText).join(" ") : rendered;
       for (const match of body.matchAll(/\b(just now|\d+[mhd] ago)\b/gi)) current.ages.push(match[0]);
     }
     return { blocks, now, timeZone };
@@ -242,7 +248,7 @@ test("a real session renders the feed, with the collapsed settlement and headers
   expect(blocks.length, "the feed drew a header for more than one day").toBeGreaterThan(1);
   expect(
     misgroupedRows(blocks, now, timeZone),
-    `every row sits under the header for its own day, in ${timeZone}`
+    `every row sits under the header for its own day, in ${timeZone}. The page gave ${JSON.stringify(blocks)}`
   ).toEqual([]);
 });
 
