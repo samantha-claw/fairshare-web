@@ -1493,5 +1493,12 @@
     "deniedHint": "To enable, click the lock icon in your address bar and allow notifications",
     "enableAria": "Enable push notifications",
     "disableAria": "Disable push notifications"
+  },
+  "strangerProfile": {
+    "notFoundTitle": "Profile unavailable",
+    "notFoundBody": "We could not find a profile for that username.",
+    "addFriend": "Add friend",
+    "sending": "Sending",
+    "requestSent": "Request sent"
   }
 }

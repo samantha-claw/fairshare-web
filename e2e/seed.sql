@@ -2,6 +2,7 @@
 -- The password is generated inside the CI job and passed as SEED_PASSWORD; \getenv keeps it off every
 -- command line, and nothing here writes it to a file.
 \getenv uid E2E_USER_ID
+\getenv peer_uid E2E_PEER_ID
 set search_path = public, extensions;
 
 insert into public."groups" (id, name, owner_id, currency) values
@@ -41,3 +42,9 @@ insert into public."activity_log" (id, group_id, user_id, action, metadata, crea
   ('33333333-3333-4333-8333-333333333341', '22222222-2222-4222-8222-222222222223', :'uid'::uuid,
    'expense_added', '{"expense_name":"[AUDIT] Dinner","amount":1234,"currency":"EGP"}'::jsonb, now() - interval '1 hours')
 on conflict (id) do nothing;
+
+-- #193: the peer the stranger view is measured against. A username nothing else asserts on, no group and
+-- no activity, so every existing single-user assumption in the suite is untouched.
+insert into public."profiles" (id, username, display_name)
+values (:'peer_uid'::uuid, 'e2epeer', 'E2E Peer')
+on conflict (id) do update set username = excluded.username, display_name = excluded.display_name;
