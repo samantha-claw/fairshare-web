@@ -1,5 +1,13 @@
 /* FairShare's offline cache contains only the two public, static fallback documents. */
-const CACHE = "fairshare-offline-v1";
+// The cache name is the migration, not a label. A browser re-installs a worker only when this
+// script's bytes change, and the two fallback documents are cached once in `install`; `activate`
+// then deletes every `fairshare-offline-*` cache that is not CACHE and `install` refills the new
+// one. So a change to `offline-en.html` or `offline-ar.html` reaches an installed client only if
+// this string changes with it - otherwise the old document stays in the old cache and the fix
+// arrives for new visitors only. Bump the version whenever either document changes;
+// `tests/pwa-worker.test.ts` pins it against a digest of both, so a copy change without a bump
+// fails there rather than shipping late.
+const CACHE = "fairshare-offline-v2";
 const PREFIX = "fairshare-offline-";
 const OFFLINE = { en: "/pwa/offline-en.html", ar: "/pwa/offline-ar.html" };
 // #139 — "/" carries no locale, and the middleware that normally picks one needs a network. The

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { expect, it, vi } from "vitest";
@@ -5,6 +6,9 @@ import { expect, it, vi } from "vitest";
 const origin = "https://fairshare.invalid";
 const get = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 const key = (value: string | Request) => (typeof value === "string" ? value : value.url);
+// Read from the worker rather than written here: this file pins the version in one place, and a
+// second copy of it in a setup helper is the kind of duplicate that drifts.
+const CACHE_NAME = /const CACHE = "([^"]+)";/.exec(get("../public/pwa-worker.js"))?.[1] ?? "";
 
 function setup(seed: Record<string, string> = {}) {
   const events = new Map<string, (event: unknown) => void>();
@@ -18,7 +22,7 @@ function setup(seed: Record<string, string> = {}) {
     }),
     put: vi.fn(async (value: string | Request, response: Response) => { store.set(key(value), await response.text()); }),
   };
-  const caches = { open: vi.fn(async () => cache), keys: vi.fn(async () => ["other-app", "fairshare-offline-v0", "fairshare-offline-v1"]), delete: vi.fn(async () => true) };
+  const caches = { open: vi.fn(async () => cache), keys: vi.fn(async () => ["other-app", "fairshare-offline-v0", "fairshare-offline-v1", CACHE_NAME]), delete: vi.fn(async () => true) };
   const fetch = vi.fn(async () => new Response("online", { status: 200 }));
   runInNewContext(get("../public/pwa-worker.js"), {
     self: { location: { origin }, addEventListener: events.set.bind(events), skipWaiting: vi.fn(), clients: { claim: vi.fn() } },
@@ -41,7 +45,9 @@ it("installs only public EN and AR fixtures without cookies, following a redirec
   ]);
   events.get("activate")?.({ waitUntil });
   await done;
-  expect(caches.delete.mock.calls).toEqual([["fairshare-offline-v0"]]);
+  // Every older version of its own cache goes, and the one it just filled stays: that is the
+  // migration a bumped CACHE performs on an installed client.
+  expect(caches.delete.mock.calls).toEqual([["fairshare-offline-v0"], ["fairshare-offline-v1"]]);
 });
 
 it("only handles same-origin GET navigation and preserves online responses", async () => {
@@ -195,4 +201,22 @@ it("does not consult the browser's connectivity state, which does not describe t
   // the case the issue reports, and the case above would still pass if the gate returned the same
   // document - so the source is asserted directly.
   expect(get("../public/pwa-worker.js")).not.toMatch(/navigator\s*\.\s*onLine/);
+});
+
+it("bumps the cache when a fallback document changes, so an installed worker re-installs", () => {
+  // #740 follow-up: the browser re-installs a worker only when this script's bytes change, and the
+  // two documents are cached once in `install`. A copy change that leaves the cache name alone
+  // therefore reaches new visitors only - installed clients keep the old document, which is what
+  // happened when #741 changed both documents and not the worker. The version is pinned against a
+  // digest of both documents, so the next copy change has to confront the bump instead of shipping
+  // late to the people who already installed the app.
+  const worker = get("../public/pwa-worker.js");
+  expect(/const CACHE = "([^"]+)";/.exec(worker)?.[1], "the cache name the worker migrates with").toBe("fairshare-offline-v2");
+
+  const digest = createHash("sha256")
+    .update(get("../public/pwa/offline-en.html"))
+    .update(get("../public/pwa/offline-ar.html"))
+    .digest("hex")
+    .slice(0, 16);
+  expect(digest, "the fallback documents changed: bump CACHE in public/pwa-worker.js, then update this digest").toBe("8295ccb27448efed");
 });
