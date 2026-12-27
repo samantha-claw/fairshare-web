@@ -19,10 +19,19 @@ async function signIn(page: Page, locale: "en" | "ar" = "en") {
   await page.waitForFunction(() => !window.location.pathname.endsWith("/login"), undefined, { timeout: 45_000 });
 }
 
+// Two widths, both locales: the card at desktop, and the same card at 390 - the width the tab-strip
+// checks use, so "narrow" means one number across this lane. The card's row list and its action row
+// reflow below `sm`, which a desktop frame cannot show.
+const VIEWPORTS = [
+  { name: "desktop", width: 1440, height: 900 },
+  { name: "narrow", width: 390, height: 844 },
+] as const;
+
 test.describe("#661 profile captures", () => {
   for (const locale of ["en", "ar"] as const) {
-    test(`the one-card profile as the seeded app renders it (${locale})`, async ({ page }) => {
-      await page.setViewportSize({ width: 1440, height: 900 });
+  for (const viewport of VIEWPORTS) {
+    test(`the profile as the seeded app renders it (${locale}, ${viewport.name})`, async ({ page }) => {
+      await page.setViewportSize({ width: viewport.width, height: viewport.height });
       await signIn(page, locale);
       await page.goto(`/${locale}/dashboard/profile`);
 
@@ -42,7 +51,8 @@ test.describe("#661 profile captures", () => {
       await page.evaluate(() => document.fonts.ready);
       await page.waitForTimeout(400);
 
-      await page.screenshot({ path: `test-results/captures/profile-${locale}.png`, fullPage: true });
+      await page.screenshot({ path: `test-results/captures/profile-${locale}-${viewport.name}.png`, fullPage: true });
     });
+  }
   }
 });
