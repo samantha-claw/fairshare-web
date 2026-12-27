@@ -34,8 +34,8 @@ const FILTERS: ActivityFilter[] = ["all", "expenses", "settlements", "group"];
  * accent, and no motion beyond the app's existing 200ms hover - so there is nothing here that needs a
  * reduced-motion guard it does not already inherit.
  *
- * Digits are Western in both locales (LEAD's ruling on #181 Option A). The group feed still prints
- * Arabic-Indic under `ar-SA`; bringing it into line is a follow-up, not this page.
+ * Digits are Western in both locales (LEAD's ruling on #181), and since #181 the whole app is: no
+ * surface asks for Arabic-Indic digits, which `tests/digits-latin-ar.test.ts` scans for.
  */
 export default function ActivityPage() {
   const t = useTranslations("activity");

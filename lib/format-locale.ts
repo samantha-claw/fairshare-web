@@ -8,16 +8,6 @@
 // and prints `5 مارس 2026` rather than `٥ مارس ٢٠٢٦`, which is what a bare `ar` already did for the
 // surfaces that happened to use it.
 //
-// Use this rather than a literal. A literal is what produced three conventions in the first place.
+// Use this constant rather than a literal `ar-SA`: a literal at each site is what produced three
+// conventions in the first place.
 export const ARABIC_LATIN_DIGITS = "ar-u-nu-latn";
-
-/**
- * The locale to format a number or a date with, for an app locale.
- *
- * `english` is the caller's English convention, because the app is not uniform there either: most
- * surfaces format English dates as `en-US`, and the activity page uses `en-GB`. Passing it in keeps this
- * change to the Arabic side instead of quietly reordering English dates.
- */
-export function digitLocale(locale: string, english = "en-US"): string {
-  return locale === "ar" ? ARABIC_LATIN_DIGITS : english;
-}

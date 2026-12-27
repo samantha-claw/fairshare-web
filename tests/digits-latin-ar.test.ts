@@ -3,27 +3,28 @@
 import { describe, expect, it } from "vitest";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { ARABIC_LATIN_DIGITS, digitLocale } from "@/lib/format-locale";
+import { ARABIC_LATIN_DIGITS } from "@/lib/format-locale";
 
 const ARABIC_INDIC = /[\u0660-\u0669\u06F0-\u06F9]/;
 
 describe("#181 Arabic text keeps Latin digits", () => {
-  it("maps the app's Arabic locale to the Latin numbering system", () => {
-    expect(digitLocale("ar")).toBe(ARABIC_LATIN_DIGITS);
-    expect(digitLocale("en")).toBe("en-US");
-    expect(digitLocale("en", "en-GB")).toBe("en-GB");
+  it("names the Latin numbering system for Arabic", () => {
+    // The constant is the whole API: every call site keeps its own English locale and swaps only the
+    // Arabic one, so there is nothing to route through a function.
+    expect(ARABIC_LATIN_DIGITS).toBe("ar-u-nu-latn");
+    expect(new Intl.NumberFormat(ARABIC_LATIN_DIGITS).resolvedOptions().numberingSystem).toBe("latn");
   });
 
   it("formats an Arabic date with Arabic words and Latin digits", () => {
     const date = new Date("2026-03-05T12:00:00Z");
-    const formatted = date.toLocaleDateString(digitLocale("ar"), { year: "numeric", month: "long", day: "numeric" });
+    const formatted = date.toLocaleDateString(ARABIC_LATIN_DIGITS, { year: "numeric", month: "long", day: "numeric" });
     expect(formatted).not.toMatch(ARABIC_INDIC);
     expect(formatted).toMatch(/[\u0600-\u06FF]/); // the month name is still Arabic
     expect(formatted).toContain("2026");
   });
 
   it("formats an Arabic number with Latin digits and an Arabic separator", () => {
-    const formatted = (12345.6).toLocaleString(digitLocale("ar"));
+    const formatted = (12345.6).toLocaleString(ARABIC_LATIN_DIGITS);
     expect(formatted).not.toMatch(ARABIC_INDIC);
     expect(formatted).toContain("12");
     expect(formatted).toContain("345");
