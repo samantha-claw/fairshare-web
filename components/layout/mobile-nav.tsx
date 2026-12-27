@@ -32,8 +32,12 @@ export function MobileNav() {
     { label: t('mobileNav.profile'), href: "/dashboard/profile", icon: UserCircle },
   ], [t]);
 
+  // #170: the bar clears the home indicator rather than sitting under it. `env()` falls back to 0px where
+  // there is no inset - every desktop and every browser without a cutout - so the bar lands exactly where
+  // it did before on those, and 1rem higher where the inset exists. The shell's own reservation carries
+  // the same inset, so the scroll area still clears the bar.
   return (
-    <nav className="fixed bottom-4 start-4 end-4 z-50 md:hidden">
+    <nav className="fixed bottom-[calc(1rem_+_env(safe-area-inset-bottom,0px))] start-4 end-4 z-50 md:hidden">
       <motion.div
         initial={{ y: 100, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
