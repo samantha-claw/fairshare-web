@@ -16,9 +16,12 @@
 --
 -- THE COST OF ADDING IT, MEASURED. The constraint validates, so it scans `expenses` once: on Dev that
 -- is **525 rows**, and the largest stored amount is **3,000.0000**, so nothing existing is anywhere near
--- the bound and no row is refused. (Settlements are deliberately not capped: `create_settlement` already
--- refuses an amount above the caller's own debt, which is a tighter and better-aimed bound than a
--- constant, and the split table is bounded by the expense it belongs to - no split-specific check.)
+-- the bound and no row is refused. (Settlements carry their own ceiling in
+-- `20261226060000_settlement_amount_cap.sql`, 10,000,000 at the column and in `create_settlement` by the
+-- owner's ruling. The debt bound inside `create_settlement` stays the tighter, better-aimed bound for
+-- ordinary amounts; the constant is the backstop for high-nominal currencies, where a debt can exceed
+-- ten million while the expense cap above stays at 1,000,000. The split table is bounded by the expense
+-- it belongs to - no split-specific check.)
 --
 -- THE RPC HALF. `add_expense_custom_split` and `edit_expense_custom_split` now refuse above the bound
 -- before the insert or the update, so the caller gets a sentence instead of a `23514` arriving through a
