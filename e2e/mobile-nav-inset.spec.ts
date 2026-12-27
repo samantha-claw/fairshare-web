@@ -67,6 +67,11 @@ test.describe("#170 the mobile bar clears the home indicator", () => {
       expect(reading!.insetSupport, "this browser does not parse env() at all").toBe(true);
       // The shell's claim, as geometry: the scroll area's bottom padding has to cover everything below
       // the bar's top edge, or the last row of a page ends up underneath the bar.
+      //
+      // The limit, in the case rather than in a reviewer's head: this measures the reservation, and the
+      // padding and the bar's top edge are real numbers whether or not the page scrolls. The overlap
+      // itself - a last row actually sitting under the bar - is only observable on a page tall enough to
+      // overflow, which the dashboard at 390 is not.
       expect(reading!.scrollPaddingBottom, "no scrollable page region to measure the reservation against").not.toBeNull();
       expect(
         reading!.scrollPaddingBottom!.clearsBar,
