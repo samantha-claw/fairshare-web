@@ -22,7 +22,7 @@ function setup(seed: Record<string, string> = {}) {
   const fetch = vi.fn(async () => new Response("online", { status: 200 }));
   runInNewContext(get("../public/pwa-worker.js"), {
     self: { location: { origin }, addEventListener: events.set.bind(events), skipWaiting: vi.fn(), clients: { claim: vi.fn() } },
-    URL, Request, Response, caches, fetch, console,
+    URL, Request, Response, caches, fetch, console, navigator: { onLine: true },
   });
   return { events, cache, caches, fetch, store };
 }
@@ -134,4 +134,65 @@ it("declares an installable start path, both icon sizes and a maskable icon", ()
       expect.objectContaining({ sizes: "512x512", purpose: "maskable" }),
     ],
   });
+});
+
+it("states a page that could not be loaded rather than asserting the reader is offline", () => {
+  // #740: the worker's `catch` cannot tell a navigation the origin aborted from one made with the
+  // network down - both are a rejected `fetch` - so the fallback must not claim to know which
+  // happened. It says what it does know and names both causes. The false claim lived in the title
+  // and the heading, which is what a reader sees first.
+  const documents = [
+    {
+      path: "../public/pwa/offline-en.html",
+      heading: "This page didn\u2019t load",
+      address: "check the address",
+      privacy: "No account data is stored for offline use.",
+      offlineClaim: /offline/i,
+    },
+    {
+      path: "../public/pwa/offline-ar.html",
+      heading: "\u062a\u0639\u0630\u0651\u0631 \u062a\u062d\u0645\u064a\u0644 \u0647\u0630\u0647 \u0627\u0644\u0635\u0641\u062d\u0629",
+      address: "\u062a\u062d\u0642\u0651\u0642 \u0645\u0646 \u0627\u0644\u0639\u0646\u0648\u0627\u0646",
+      privacy: "\u0644\u0627 \u062a\u064f\u062e\u0632\u064e\u0651\u0646 \u0628\u064a\u0627\u0646\u0627\u062a \u062d\u0633\u0627\u0628\u0643 \u0644\u0644\u0627\u0633\u062a\u062e\u062f\u0627\u0645 \u062f\u0648\u0646 \u0627\u062a\u0635\u0627\u0644.",
+      offlineClaim: /\u063a\u064a\u0631 \u0645\u062a\u0635\u0644/,
+    },
+  ];
+
+  for (const { path, heading, address, privacy, offlineClaim } of documents) {
+    const html = get(path);
+    const title = /<title>([^<]*)<\/title>/.exec(html)?.[1] ?? "";
+    const h1 = /<h1>([^<]*)<\/h1>/.exec(html)?.[1] ?? "";
+
+    expect(h1, `${path}: the heading`).toBe(heading);
+    expect(title, `${path}: the title must not assert the reader is offline`).not.toMatch(offlineClaim);
+    expect(html, `${path}: names the other cause`).toContain(address);
+    // The privacy statement is true in both states and is why the fallback can be honest at all.
+    expect(html, `${path}: keeps the privacy statement`).toContain(privacy);
+  }
+});
+
+it("serves a document that does not claim offline when the fetch is rejected while the browser is online", async () => {
+  // #740: the deployed origin aborts the stream for a malformed percent segment, and the browser is
+  // online while it does. The catch holds one fact - the fetch failed - so the fallback must not
+  // consult connectivity first: the failure and the network state are independent.
+  //
+  // The cache is seeded with the real document rather than a fixture, so this is the join the issue
+  // is about in one place: online, aborted, and the text the reader gets is not the offline text.
+  const { events, fetch } = setup({ "/pwa/offline-en.html": get("../public/pwa/offline-en.html") });
+  const respondWith = vi.fn<(value: Promise<Response>) => void>();
+  fetch.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+  events.get("fetch")?.({ request: { url: `${origin}/en/dashboard/u/%E0%A4%A`, method: "GET", mode: "navigate" }, respondWith });
+
+  const fallback = await respondWith.mock.lastCall?.[0];
+  const html = await fallback?.text();
+  expect(fallback?.status).toBe(503);
+  expect(/<h1>([^<]*)<\/h1>/.exec(html ?? "")?.[1], "the reader is told they are offline").toBe("This page didn\u2019t load");
+});
+
+it("does not consult the browser's connectivity state, which does not describe the failure", () => {
+  // The trigger is a rejected fetch, and an origin can reject one while the browser is online
+  // (#740). Reading `navigator.onLine` to choose the document would make the copy wrong in exactly
+  // the case the issue reports, and the case above would still pass if the gate returned the same
+  // document - so the source is asserted directly.
+  expect(get("../public/pwa-worker.js")).not.toMatch(/navigator\s*\.\s*onLine/);
 });
