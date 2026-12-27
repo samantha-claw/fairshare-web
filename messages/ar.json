@@ -35,6 +35,7 @@
     "description": "هذه الصفحة غير موجودة أو تم نقلها.",
     "backHome": "العودة إلى الصفحة الرئيسية"
   },
+
   "joinPage": {
     "title": "الانضمام إلى مجموعة",
     "checking": "جاري التحقق من رابط الدعوة…",
@@ -45,9 +46,7 @@
     "invalidBody": "معرّف المجموعة أو الرمز في هذا الرابط بصيغة غير صحيحة. قد يكون الرابط قد اقتُطع عند نسخه. اطلب من مالك المجموعة رابطًا جديدًا.",
     "backToGroups": "الذهاب إلى مجموعاتي"
   },
-  "pwa": {
-    "install": "تثبيت فير شير"
-  },
+  "pwa": { "install": "تثبيت فير شير" },
   "addFriendSearch": {
     "title": "ابحث عن أصدقاء",
     "subtitle": "ابحث باسم المستخدم للتواصل",
@@ -553,7 +552,7 @@
     "descriptionSaving": "جارٍ الحفظ…",
     "descriptionSaved": "حُفظ الوصف.",
     "descriptionError": "تعذّر حفظ الوصف. حاول مرة أخرى.",
-    "descriptionOwnerOnly": "لا يمكن تغيير الوصف إلا من مالك المجموعة.",
+        "descriptionOwnerOnly": "لا يمكن تغيير الوصف إلا من مالك المجموعة.",
     "deleteWarning": "حذف هذه المجموعة يزيل نهائياً المجموعة ومصاريفها وتسوياتها وبيانات أعضائها، ولا يمكن التراجع عن ذلك. ولا يمكن حذف مجموعة لا تزال تحتوي على مصاريف أو تسويات. يمكنك حذف مصاريفها. ولا يمكن إلغاء التسوية إلا من العضو الذي أرسلها وما دامت معلّقة، فإن أرسلها غيرك فعليه هو أن يلغيها. ولا يمكن إزالة تسوية مكتملة أو مرفوضة، لذلك لا يمكن حذف مجموعة لديها واحدة منهما. أرشف المجموعة بدلاً من ذلك: تبقى للقراءة فقط وتحتفظ بسجلاتها.",
     "archiveGroup": "أرشفة المجموعة",
     "archiving": "جارٍ الأرشفة…",
@@ -916,13 +915,13 @@
     "friends": "الأصدقاء",
     "profile": "الملف الشخصي"
   },
-  "usernameNotice": {
-    "title": "اسم المستخدم الخاص بك هو ⁦@{assigned}⁩",
+    "usernameNotice": {
+    "title": "اسم المستخدم الخاص بك هو \u2066@{assigned}\u2069",
     "body": "كان «{typed}» محجوزًا بالفعل، لذلك تم تعيين هذا الاسم عند إنشاء حسابك. يمكنك تغييره من ملفك الشخصي.",
     "change": "تغيير اسم المستخدم",
     "dismiss": "إغلاق"
   },
-  "confirm": {
+"confirm": {
     "cancel": "إلغاء",
     "delete": "حذف",
     "remove": "إزالة",
@@ -930,8 +929,8 @@
     "cancelRequest": "إلغاء الطلب",
     "keep": "إبقاء",
     "deleteExpenseTitle": "حذف «{name}» ({amount})؟ سيُعاد حساب جميع الأرصدة.",
-    "removeMemberTitle": "إزالة {name} (⁦@{handle}⁩) من المجموعة؟",
-    "removeMemberTitleHandleOnly": "إزالة ⁦@{handle}⁩ من المجموعة؟",
+    "removeMemberTitle": "إزالة {name} (\u2066@{handle}\u2069) من المجموعة؟",
+    "removeMemberTitleHandleOnly": "إزالة \u2066@{handle}\u2069 من المجموعة؟",
     "rejectSettlementTitle": "رفض تسوية {amount} من {from} إلى {to}؟",
     "cancelSettlementTitle": "إلغاء طلب تسوية {amount} من {from} إلى {to}؟"
   },
@@ -1031,54 +1030,54 @@
     "pendingLabel": "معلق"
   },
   "activity": {
-    "title": "النشاط",
-    "count": "{count, plural, =0 {لا سجلات} =1 {سجل واحد} other {# سجلات}}",
-    "filterLabel": "تصفية النشاط",
-    "filter": {
-      "all": "الكل",
-      "expenses": "المصروفات",
-      "settlements": "التسويات",
-      "group": "المجموعة"
-    },
-    "loading": "جارٍ تحميل النشاط…",
-    "failed": "تعذّر تحميل النشاط.",
-    "retry": "حاول مرة أخرى",
-    "emptyTitle": "لا نشاط بعد",
-    "emptyBody": "ستظهر هنا المصروفات والتسويات وتغييرات المجموعة.",
-    "loadMore": "تحميل المزيد",
-    "today": "اليوم",
-    "yesterday": "أمس",
-    "justNow": "الآن",
-    "minutesAgo": "قبل {minutes} د",
-    "hoursAgo": "قبل {hours} س",
-    "daysAgo": "قبل {days} ي",
-    "tag": {
-      "expense": "مصروف",
-      "settlement": "تسوية",
-      "group": "مجموعة"
-    },
-    "step": {
-      "recorded": "سُجّلت",
-      "initiated": "طُلبت",
-      "approved": "تمت الموافقة",
-      "rejected": "رُفضت",
-      "cancelled": "أُلغيت"
-    },
-    "action": {
-      "expenseAdded": "أُضيف مصروف",
-      "expenseDeleted": "حُذف مصروف",
-      "settlementRecorded": "سُجّلت تسوية",
-      "settlementInitiated": "طُلبت تسوية",
-      "settlementApproved": "تمت الموافقة على تسوية",
-      "settlementRejected": "رُفضت تسوية",
-      "settlementDeleted": "أُلغيت تسوية",
-      "memberAdded": "انضم عضو",
-      "memberRemoved": "غادر عضو",
-      "groupCreated": "أُنشئت المجموعة",
-      "groupUpdated": "حُدّثت المجموعة",
-      "ownershipTransferred": "نُقلت الملكية",
-      "fallback": "نشاط المجموعة"
-    }
+      "title": "النشاط",
+      "count": "{count, plural, =0 {لا سجلات} =1 {سجل واحد} other {# سجلات}}",
+      "filterLabel": "تصفية النشاط",
+      "filter": {
+        "all": "الكل",
+        "expenses": "المصروفات",
+        "settlements": "التسويات",
+        "group": "المجموعة"
+      },
+      "loading": "جارٍ تحميل النشاط…",
+      "failed": "تعذّر تحميل النشاط.",
+      "retry": "حاول مرة أخرى",
+      "emptyTitle": "لا نشاط بعد",
+      "emptyBody": "ستظهر هنا المصروفات والتسويات وتغييرات المجموعة.",
+      "loadMore": "تحميل المزيد",
+      "today": "اليوم",
+      "yesterday": "أمس",
+      "justNow": "الآن",
+      "minutesAgo": "قبل {minutes} د",
+      "hoursAgo": "قبل {hours} س",
+      "daysAgo": "قبل {days} ي",
+      "tag": {
+        "expense": "مصروف",
+        "settlement": "تسوية",
+        "group": "مجموعة"
+      },
+      "step": {
+        "recorded": "سُجّلت",
+        "initiated": "طُلبت",
+        "approved": "تمت الموافقة",
+        "rejected": "رُفضت",
+        "cancelled": "أُلغيت"
+      },
+      "action": {
+        "expenseAdded": "أُضيف مصروف",
+        "expenseDeleted": "حُذف مصروف",
+        "settlementRecorded": "سُجّلت تسوية",
+        "settlementInitiated": "طُلبت تسوية",
+        "settlementApproved": "تمت الموافقة على تسوية",
+        "settlementRejected": "رُفضت تسوية",
+        "settlementDeleted": "أُلغيت تسوية",
+        "memberAdded": "انضم عضو",
+        "memberRemoved": "غادر عضو",
+        "groupCreated": "أُنشئت المجموعة",
+        "groupUpdated": "حُدّثت المجموعة",
+        "ownershipTransferred": "نُقلت الملكية",
+        "fallback": "نشاط المجموعة"
+      }
   },
   "profile": {
     "title": "ملفي الشخصي",
@@ -1131,8 +1130,8 @@
     "avatarInvalidType": "اختر ملف صورة صالحًا.",
     "avatarTooLarge": "يجب أن تكون الصورة أقل من 5 ميجابايت.",
     "profileUpdateFailed": "لم يتم حفظ تغييراتك: تعذّر العثور على الملف الشخصي. لم يُحذف أي شيء.",
-    "profileLoadFailed": "تعذّر تحميل ملفك الشخصي. أعد تحميل الصفحة وحاول مرة أخرى.",
-    "profileSaveFailed": "لم يتم حفظ التغييرات. حاول مرة أخرى.",
+"profileLoadFailed": "تعذّر تحميل ملفك الشخصي. أعد تحميل الصفحة وحاول مرة أخرى.",
+"profileSaveFailed": "لم يتم حفظ التغييرات. حاول مرة أخرى.",
     "displayName": "اسم العرض",
     "displayNameHint": "هذا هو اسمك العام الذي يراه الجميع.",
     "displayNamePlaceholder": "كيف يراك الآخرون",
@@ -1289,7 +1288,7 @@
     "copyFailed": "تعذّر النسخ. الرابط معروض أعلاه.",
     "share": "مشاركة",
     "shareTitle": "{name} على FairShare",
-    "shareText": "تحقق من ملف ⁦@{username}⁩ على FairShare"
+    "shareText": "تحقق من ملف \u2066@{username}\u2069 على FairShare"
   },
   "sidebar": {
     "activity": "النشاط",
@@ -1373,7 +1372,7 @@
     },
     "friends": {
       "usernameRequired": "اسم المستخدم مطلوب لإرسال طلب.",
-      "requestSent": "تم إرسال الطلب إلى ⁦@{username}⁩",
+      "requestSent": "تم إرسال الطلب إلى \u2066@{username}\u2069",
       "failedToSend": "فشل إرسال الطلب.",
       "unexpectedError": "حدث خطأ غير متوقع.",
       "cancelFailed": "فشل إلغاء الطلب.",
@@ -1399,11 +1398,11 @@
     "groupSettings": {
       "nameMismatch": "يرجى كتابة اسم المجموعة بالضبط للتأكيد.",
       "deleteFailed": "فشل حذف المجموعة.",
-      "deleteRefused": "تعذّر حذف المجموعة. حدّث الصفحة لمعرفة حالتها الحالية.",
-      "deleteBlockedByMoney": "هذه المجموعة لا تزال تحمل أموالاً، لذلك لا يمكن حذفها: {expenses, plural, zero {لا مصروفات} one {مصروف واحد} two {مصروفان} few {# مصروفات} many {# مصروفًا} other {# مصروف}} و{settlements, plural, zero {لا تسويات} one {تسوية واحدة} two {تسويتان} few {# تسويات} many {# تسوية} other {# تسوية}}. احذف المصاريف أولاً. ولا يمكن إلغاء التسوية إلا من العضو الذي أرسلها وما دامت معلّقة.",
-      "deleteBlockedByMoneyNoCounts": "هذه المجموعة لا تزال تحمل أموالاً، لذلك لا يمكن حذفها. احذف المصاريف أولاً. ولا يمكن إلغاء التسوية إلا من العضو الذي أرسلها وما دامت معلّقة.",
-      "deleteBlockedBySettled": "هذه المجموعة تحتوي على تسوية مكتملة أو مرفوضة، لذلك لا يمكن حذفها: {settled, plural, zero {لا تسويات مسوّاة} one {تسوية مسوّاة واحدة} two {تسويتان مسوّاتان} few {# تسويات مسوّاة} many {# تسوية مسوّاة} other {# تسوية مسوّاة}}. أرشفها بدلاً من ذلك: تبقى بياناتها للقراءة، ولا توجد طريقة لإلغاء الأرشفة.",
-      "deleteBlockedBySettledNoCounts": "هذه المجموعة تحتوي على تسوية مكتملة أو مرفوضة، لذلك لا يمكن حذفها. أرشفها بدلاً من ذلك: تبقى بياناتها للقراءة، ولا توجد طريقة لإلغاء الأرشفة.",
+    "deleteRefused": "تعذّر حذف المجموعة. حدّث الصفحة لمعرفة حالتها الحالية.",
+    "deleteBlockedByMoney": "هذه المجموعة لا تزال تحمل أموالاً، لذلك لا يمكن حذفها: {expenses, plural, zero {لا مصروفات} one {مصروف واحد} two {مصروفان} few {# مصروفات} many {# مصروفًا} other {# مصروف}} و{settlements, plural, zero {لا تسويات} one {تسوية واحدة} two {تسويتان} few {# تسويات} many {# تسوية} other {# تسوية}}. احذف المصاريف أولاً. ولا يمكن إلغاء التسوية إلا من العضو الذي أرسلها وما دامت معلّقة.",
+    "deleteBlockedByMoneyNoCounts": "هذه المجموعة لا تزال تحمل أموالاً، لذلك لا يمكن حذفها. احذف المصاريف أولاً. ولا يمكن إلغاء التسوية إلا من العضو الذي أرسلها وما دامت معلّقة.",
+    "deleteBlockedBySettled": "هذه المجموعة تحتوي على تسوية مكتملة أو مرفوضة، لذلك لا يمكن حذفها: {settled, plural, zero {لا تسويات مسوّاة} one {تسوية مسوّاة واحدة} two {تسويتان مسوّاتان} few {# تسويات مسوّاة} many {# تسوية مسوّاة} other {# تسوية مسوّاة}}. أرشفها بدلاً من ذلك: تبقى بياناتها للقراءة، ولا توجد طريقة لإلغاء الأرشفة.",
+    "deleteBlockedBySettledNoCounts": "هذه المجموعة تحتوي على تسوية مكتملة أو مرفوضة، لذلك لا يمكن حذفها. أرشفها بدلاً من ذلك: تبقى بياناتها للقراءة، ولا توجد طريقة لإلغاء الأرشفة.",
       "leaveFailed": "فشل مغادرة المجموعة.",
       "mustSettle": "يجب تسوية أرصدتك قبل مغادرة المجموعة.",
       "stillOwed": "لا يزال لك {amount}.",

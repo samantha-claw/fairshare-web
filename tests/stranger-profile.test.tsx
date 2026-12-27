@@ -84,6 +84,27 @@ describe("#193 a missing row and a failed lookup render the same view", () => {
   });
 });
 
+describe("#193 a refused request is not reported as sent", () => {
+  it("keeps the button offering to send when the server refuses", async () => {
+    // The view has no pending state to show: the RPC returns four fields and nothing about the
+    // relationship, and condition 1 forbids a second read. So the honest behaviour on a duplicate is the
+    // server's refusal, and the view must not claim a success it did not get.
+    rpc.mockImplementation(async (fn: string) => {
+      if (fn === "find_user_by_exact_username") {
+        return { data: [{ id: "u1", username: "khaled", display_name: "Khaled", avatar_url: null }], error: null };
+      }
+      return { data: null, error: { message: "a pending request already exists" } };
+    });
+    const { container } = renderView("en");
+    const button = await screen.findByRole("button", { name: /add friend/i });
+    button.click();
+    await waitFor(() => expect(rpc).toHaveBeenCalledWith("send_friend_request", { target_username: "khaled" }));
+    await waitFor(() => expect(container.textContent ?? "").not.toContain("Sending"));
+    expect(container.textContent ?? "").not.toContain("Request sent");
+    expect(screen.getByRole("button", { name: /add friend/i })).toBeTruthy();
+  });
+});
+
 describe("#193 the route is not indexable", () => {
   it("declares robots noindex", async () => {
     const page = await import("@/app/[locale]/dashboard/u/[username]/page");
