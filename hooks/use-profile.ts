@@ -5,16 +5,8 @@ import { useRouter } from "@/i18n/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { useLocale, useTranslations } from "next-intl";
-import type {
-  UserProfile,
-  FriendStatus,
-  ProfileGroup,
-  ProfileActivity,
-  ProfileStats,
-} from "@/types/profile";
-import { profileBalances, readProfileGroups } from "@/lib/profile/balances";
+import type { UserProfile, FriendStatus } from "@/types/profile";
 import { cancelOutgoingRequest } from "@/lib/friend-requests";
-import { balanceTotalsByCurrency } from "@/lib/currency-totals";
 
 // ==========================================
 // 🧩 TYPES
@@ -26,26 +18,11 @@ interface UseProfileOptions {
 
 type FriendshipDirection = "incoming" | "outgoing" | null;
 
-// The one row shape still read straight from a table: the profile's recent activity.
-interface RecentExpenseRow {
-  id: string;
-  name: string;
-  amount: number | string;
-  created_at: string;
-  group_id: string;
-  groups: {
-    name: string;
-    // #112: the activity row formats its amount in the group's own currency.
-    currency: string | null;
-  } | null;
-}
-
-const createDefaultStats = (): ProfileStats => ({
-  totalGroups: 0,
-  totalExpensesPaid: 0,
-  balanceTotals: balanceTotalsByCurrency([]),
-});
-
+// #661: this hook used to carry the page's money - a server RPC for the group balances, a second
+// count for the active groups, a sum over every expense the user ever paid, and a join for the last
+// ten. The page stopped rendering all of it when the money cards left (#661), so the reads are gone
+// rather than kept warm: four queries per profile view that fed nothing. The figures live on the
+// dashboard and on each group page, which own them.
 export function useProfile(options: UseProfileOptions = {}) {
   const { userId: targetUserId } = options;
   const router = useRouter();
@@ -73,11 +50,6 @@ export function useProfile(options: UseProfileOptions = {}) {
   const [friendshipDirection, setFriendshipDirection] =
     useState<FriendshipDirection>(null);
   const [isProcessing, setIsProcessing] = useState(false);
-
-  /* ── Financial State ─────────────────────────────── */
-  const [groups, setGroups] = useState<ProfileGroup[]>([]);
-  const [activities, setActivities] = useState<ProfileActivity[]>([]);
-  const [stats, setStats] = useState<ProfileStats>(createDefaultStats);
 
   /* ── Share Modal State ───────────────────────────── */
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
@@ -192,85 +164,6 @@ export function useProfile(options: UseProfileOptions = {}) {
         }
       }
 
-      const shouldFetchFinancials =
-        !targetUserId || targetUserId === user.id;
-
-      const resetFinancialState = () => {
-        setGroups([]);
-        setActivities([]);
-        setStats(createDefaultStats());
-      };
-
-      if (shouldFetchFinancials) {
-        const uid = user.id;
-
-        // One server reader (#36). The arithmetic that used to live here
-        // (paidExp + paidSet - (owedExp + owedSet) over raw expenses, splits and completed
-        // settlements) had no currency, so a group holding more than one was summed into one mixed
-        // number, and it summed floats in the browser where the server sums numeric. get_dashboard_data
-        // computes the number through group_balances, in the group's own currency, and filters
-        // group_members.left_at itself, which is also the use-profile half of #122.
-        const { data: dashboard, error: dashboardError } = await supabase.rpc("get_dashboard_data");
-        if (dashboardError) throw dashboardError;
-
-        const profileGroups = readProfileGroups(
-          (dashboard as { groups?: unknown } | null)?.groups
-        );
-
-        if (profileGroups.length === 0) {
-          resetFinancialState();
-        } else {
-          // The card is labelled "active groups", and get_dashboard_data also lists a group the user
-          // has left while it still holds money for them, so the count is asked for separately.
-          const { count: activeGroups } = await supabase
-            .from("group_members")
-            .select("group_id", { count: "exact", head: true })
-            .eq("user_id", uid)
-            .is("left_at", null);
-
-          // Not a balance: how much this user has paid in total. Kept as the plain sum it always was.
-          const { data: expensesPaid } = await supabase
-            .from("expenses")
-            .select("amount")
-            .eq("paid_by", uid);
-          const totalPaid = ((expensesPaid || []) as { amount: number | string }[]).reduce(
-            (sum, row) => sum + Number(row.amount),
-            0
-          );
-
-          setGroups(profileGroups);
-          setStats({
-            totalGroups: activeGroups ?? profileGroups.length,
-            totalExpensesPaid: totalPaid,
-            balanceTotals: profileBalances(profileGroups),
-          });
-
-          const { data: recentExpenses } = await supabase
-            .from("expenses")
-            .select(
-              "id, name, amount, created_at, group_id, groups:group_id(name, currency)"
-            )
-            .eq("paid_by", uid)
-            .order("created_at", { ascending: false })
-            .limit(10);
-          const typedRecentExpenses = (recentExpenses || []) as RecentExpenseRow[];
-
-          setActivities(
-            typedRecentExpenses.map((e) => ({
-              id: e.id,
-              name: e.name,
-              amount: Number(e.amount),
-              created_at: e.created_at,
-              group_name: e.groups?.name || "Unknown",
-              group_id: e.group_id,
-              currency: e.groups?.currency ?? undefined,
-              type: "expense" as const,
-            }))
-          );
-        }
-      } else {
-        resetFinancialState();
-      }
     } catch (err) {
       console.error(err);
       const code = (err as { profileCode?: string }).profileCode;
@@ -416,9 +309,6 @@ export function useProfile(options: UseProfileOptions = {}) {
     handleAddFriend,
     handleCancelRequest,
     handleAcceptRequest,
-    groups,
-    activities,
-    stats,
     isShareModalOpen,
     openShareModal: () => setIsShareModalOpen(true),
     closeShareModal: () => setIsShareModalOpen(false),

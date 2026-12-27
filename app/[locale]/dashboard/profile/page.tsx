@@ -4,10 +4,7 @@ import { useTranslations } from "next-intl";
 import { useProfile } from "@/hooks/use-profile";
 import { Spinner } from "@/components/ui/spinner";
 import { UserX } from "lucide-react";
-import { ProfileHeader } from "./_components/profile-header";
 import { ShareProfileModal } from "./_components/share-profile-modal";
-import { StatsWidgets } from "./_components/stats-widgets";
-import { ActivityLog } from "./_components/activity-log";
 import { ProfileInfoCard } from "./_components/profile-info-card";
 
 export default function MyProfilePage() {
@@ -83,36 +80,21 @@ export default function MyProfilePage() {
 
   return (
     <div className="mx-auto max-w-4xl px-4 py-6 sm:px-6">
-      <div className="space-y-6">
-        <ProfileHeader
-          profile={p.profile}
-          isOwnProfile={p.isOwnProfile}
-          friendStatus={p.friendStatus}
-          isProcessing={p.isProcessing}
-          onAddFriend={p.handleAddFriend}
-          onCancelRequest={p.handleCancelRequest}
-          onShareProfile={p.openShareModal}
-          onEditProfile={p.navigateToEdit}
-        />
-
-        <StatsWidgets
-          stats={p.stats}
-          groups={p.groups}
-          isOwnProfile={p.isOwnProfile}
-        />
-
-        <div className="grid gap-6 lg:grid-cols-5">
-          <div className="lg:col-span-2">
-            <ProfileInfoCard profile={p.profile} />
-          </div>
-          <div className="lg:col-span-3">
-            <ActivityLog
-              activities={p.activities}
-              isOwnProfile={p.isOwnProfile}
-            />
-          </div>
-        </div>
-      </div>
+      {/* #661: one card. The identity, the fields, the settings row and the actions are one surface
+          because they are one subject; the stat cards, the per-group balances and the embedded
+          activity feed left this page, since the dashboard and each group page own those figures. */}
+      <ProfileInfoCard
+        profile={p.profile}
+        isOwnProfile={p.isOwnProfile}
+        friendStatus={p.friendStatus}
+        friendshipDirection={p.friendshipDirection}
+        isProcessing={p.isProcessing}
+        onAddFriend={p.handleAddFriend}
+        onCancelRequest={p.handleCancelRequest}
+        onAcceptRequest={p.handleAcceptRequest}
+        onShareProfile={p.openShareModal}
+        onSaved={p.refetch}
+      />
 
       <ShareProfileModal
         isOpen={p.isShareModalOpen}
