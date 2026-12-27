@@ -235,3 +235,16 @@ jobs:
           path: test-results/
           retention-days: 7
           if-no-files-found: ignore
+
+      # Capture branch only (#661 sign-off): the profile page as the seeded app renders it, both
+      # locales, for the screenshots the review is asked to sign off on. `if: always()`, because a
+      # capture run has nothing to pass or fail - the pictures are the artifact, and a run that goes red
+      # somewhere else should still hand them over.
+      - name: Keep the profile captures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: profile-captures
+          path: test-results/captures/
+          retention-days: 7
+          if-no-files-found: ignore
