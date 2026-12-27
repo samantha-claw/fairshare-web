@@ -135,3 +135,38 @@ it("declares an installable start path, both icon sizes and a maskable icon", ()
     ],
   });
 });
+
+it("states a page that could not be loaded rather than asserting the reader is offline", () => {
+  // #740: the worker's `catch` cannot tell a navigation the origin aborted from one made with the
+  // network down - both are a rejected `fetch` - so the fallback must not claim to know which
+  // happened. It says what it does know and names both causes. The false claim lived in the title
+  // and the heading, which is what a reader sees first.
+  const documents = [
+    {
+      path: "../public/pwa/offline-en.html",
+      heading: "This page didn\u2019t load",
+      address: "check the address",
+      privacy: "No account data is stored for offline use.",
+      offlineClaim: /offline/i,
+    },
+    {
+      path: "../public/pwa/offline-ar.html",
+      heading: "\u062a\u0639\u0630\u0651\u0631 \u062a\u062d\u0645\u064a\u0644 \u0647\u0630\u0647 \u0627\u0644\u0635\u0641\u062d\u0629",
+      address: "\u062a\u062d\u0642\u0651\u0642 \u0645\u0646 \u0627\u0644\u0639\u0646\u0648\u0627\u0646",
+      privacy: "\u0644\u0627 \u062a\u064f\u062e\u0632\u064e\u0651\u0646 \u0628\u064a\u0627\u0646\u0627\u062a \u062d\u0633\u0627\u0628\u0643 \u0644\u0644\u0627\u0633\u062a\u062e\u062f\u0627\u0645 \u062f\u0648\u0646 \u0627\u062a\u0635\u0627\u0644.",
+      offlineClaim: /\u063a\u064a\u0631 \u0645\u062a\u0635\u0644/,
+    },
+  ];
+
+  for (const { path, heading, address, privacy, offlineClaim } of documents) {
+    const html = get(path);
+    const title = /<title>([^<]*)<\/title>/.exec(html)?.[1] ?? "";
+    const h1 = /<h1>([^<]*)<\/h1>/.exec(html)?.[1] ?? "";
+
+    expect(h1, `${path}: the heading`).toBe(heading);
+    expect(title, `${path}: the title must not assert the reader is offline`).not.toMatch(offlineClaim);
+    expect(html, `${path}: names the other cause`).toContain(address);
+    // The privacy statement is true in both states and is why the fallback can be honest at all.
+    expect(html, `${path}: keeps the privacy statement`).toContain(privacy);
+  }
+});
