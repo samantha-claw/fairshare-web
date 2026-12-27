@@ -25,7 +25,7 @@ export E2E_USER_ID
 # seed touches it - it exists so a signed-in reader has a real second person to look at and to send a
 # request to. Created through GoTrue for the same reason as the first.
 PEER_JSON="$(printf '{"email":"%s","password":"%s","email_confirm":true}' "peer.$E2E_EMAIL" "$SEED_PASSWORD" \
-  | curl -sS -X POST "$API_URL/auth/v1/users" \
+  | curl -sS -X POST "$API_URL/auth/v1/admin/users" \
       -H "apikey: $SERVICE_ROLE_KEY" -H "Authorization: Bearer $SERVICE_ROLE_KEY" \
       -H "Content-Type: application/json" --data-binary @-)"
 E2E_PEER_ID="$(printf '%s' "$PEER_JSON" | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')"
