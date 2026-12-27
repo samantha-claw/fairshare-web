@@ -113,7 +113,7 @@ async function monoEvidence(page: Page, selector: string) {
 
 test.describe("#660 a bracket at the start of a name stays with the name", () => {
   for (const locale of ["ar", "en"] as const) {
-    test(`dashboard card, activity row and profile (${locale})`, async ({ page }) => {
+    test(`dashboard card and activity row (${locale})`, async ({ page }) => {
       await signIn(page, locale);
 
       // The dashboard's group card is a surface #475 did not sweep.
@@ -163,12 +163,10 @@ test.describe("#660 a bracket at the start of a name stays with the name", () =>
       expect(row.found, `the activity feed did not render "${BRACKET_EXPENSE}"`).toBe(true);
       expect(row.before, `the bracket landed after the expense name in the activity feed: ${JSON.stringify(row)}`).toBe(true);
 
-      // The profile page's group list, which is where the deployed pass found it.
-      await page.goto(`/${locale}/dashboard/profile`);
-      await page.getByText(BRACKET_GROUP, { exact: false }).first().waitFor({ timeout: 45_000 });
-      const profile = await bracketPosition(page, BRACKET_GROUP);
-      expect(profile.found, `the profile page did not render "${BRACKET_GROUP}"`).toBe(true);
-      expect(profile.before, `the bracket landed after the name on the profile page: ${JSON.stringify(profile)}`).toBe(true);
+      // The profile page's group list, where the deployed pass found this, went with the profile's
+      // activity log: the one-card profile lists no groups, so there is nothing there to measure. The
+      // name is still asserted on every surface that renders it - the dashboard card, the overview
+      // widget's row and the activity feed above - which is where a regression would now show.
     });
   }
 });
