@@ -171,19 +171,22 @@ it("states a page that could not be loaded rather than asserting the reader is o
   }
 });
 
-it("serves the fallback when the fetch is rejected while the browser reports it is online", async () => {
+it("serves a document that does not claim offline when the fetch is rejected while the browser is online", async () => {
   // #740: the deployed origin aborts the stream for a malformed percent segment, and the browser is
   // online while it does. The catch holds one fact - the fetch failed - so the fallback must not
-  // consult connectivity first: the failure and the network state are independent. The sandbox's
-  // `navigator.onLine` is true here, so a worker that gated on it would answer something else.
-  const { events, fetch } = setup({ "/pwa/offline-en.html": "EN", "/pwa/offline-ar.html": "AR" });
+  // consult connectivity first: the failure and the network state are independent.
+  //
+  // The cache is seeded with the real document rather than a fixture, so this is the join the issue
+  // is about in one place: online, aborted, and the text the reader gets is not the offline text.
+  const { events, fetch } = setup({ "/pwa/offline-en.html": get("../public/pwa/offline-en.html") });
   const respondWith = vi.fn<(value: Promise<Response>) => void>();
   fetch.mockRejectedValueOnce(new TypeError("Failed to fetch"));
   events.get("fetch")?.({ request: { url: `${origin}/en/dashboard/u/%E0%A4%A`, method: "GET", mode: "navigate" }, respondWith });
 
   const fallback = await respondWith.mock.lastCall?.[0];
+  const html = await fallback?.text();
   expect(fallback?.status).toBe(503);
-  expect(await fallback?.text()).toBe("EN");
+  expect(/<h1>([^<]*)<\/h1>/.exec(html ?? "")?.[1], "the reader is told they are offline").toBe("This page didn\u2019t load");
 });
 
 it("does not consult the browser's connectivity state, which does not describe the failure", () => {
