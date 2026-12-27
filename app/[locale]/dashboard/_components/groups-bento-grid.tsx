@@ -3,6 +3,7 @@
 // ==========================================
 // 📦 IMPORTS
 // ==========================================
+import { ARABIC_LATIN_DIGITS } from "@/lib/format-locale";
 import { Link } from "@/i18n/navigation";
 import { formatStoredAmount } from "@/lib/money";
 import { motion } from "framer-motion";
@@ -168,7 +169,7 @@ function GlassGroupCard({ group, status, isOwner }: GlassGroupCardProps) {
                   {t("group")}
                 </span>
                 <span className="text-text-secondary">
-                  {new Date(group.created_at).toLocaleDateString(locale === "ar" ? "ar-SA" : "en-US", {
+                  {new Date(group.created_at).toLocaleDateString(locale === "ar" ? ARABIC_LATIN_DIGITS : "en-US", {
                     month: "short",
                     day: "numeric",
                   })}

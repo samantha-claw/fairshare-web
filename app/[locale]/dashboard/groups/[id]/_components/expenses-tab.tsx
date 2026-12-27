@@ -1,5 +1,6 @@
 "use client";
 
+import { ARABIC_LATIN_DIGITS } from "@/lib/format-locale";
 import { useEffect, useRef, useState } from "react";
 import { useTranslations, useLocale } from "next-intl";
 import { Link } from "@/i18n/navigation";
@@ -290,7 +291,7 @@ export function ExpensesTab({
                   <div className="flex items-center gap-1">
                     <Calendar className="h-3 w-3" />
                     <span>
-                      {new Date(exp.created_at).toLocaleDateString(locale === "ar" ? "ar-SA" : "en-US", {
+                      {new Date(exp.created_at).toLocaleDateString(locale === "ar" ? ARABIC_LATIN_DIGITS : "en-US", {
                         month: "short",
                         day: "numeric",
                       })}

@@ -1,5 +1,6 @@
 "use client";
 
+import { ARABIC_LATIN_DIGITS } from "@/lib/format-locale";
 import { useMemo } from "react";
 import { Link } from "@/i18n/navigation";
 import { TrendingDown, TrendingUp, Eye, EyeOff, ArrowUpRight, ArrowDownRight, Sparkles, ArrowRight, HandCoins, PieChart as PieIcon, Plus } from "lucide-react";
@@ -423,7 +424,7 @@ export function RecentActivityList({
             relativeTime = t("daysAgo", { days: diffDays });
           } else {
             relativeTime = date.toLocaleDateString(
-              locale === "ar" ? "ar-SA" : "en-US",
+              locale === "ar" ? ARABIC_LATIN_DIGITS : "en-US",
               { month: "short", day: "numeric" }
             );
           }

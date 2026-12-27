@@ -3,6 +3,7 @@
 // ==========================================
 // 📦 IMPORTS
 // ==========================================
+import { ARABIC_LATIN_DIGITS } from "@/lib/format-locale";
 import { Link } from "@/i18n/navigation";
 import { Avatar } from "@/components/ui/avatar";
 import { Spinner } from "@/components/ui/spinner";
@@ -27,7 +28,7 @@ function timeAgo(dateString: string, t: TimeAgoT, locale: string): string {
   if (days < 30) return t("daysAgo", { d: days });
   // #224 — the fallback formats a raw date, so it takes the page locale rather than the runtime
   // default, which would show English order and Latin digits inside an Arabic card.
-  return new Date(dateString).toLocaleDateString(locale === "ar" ? "ar-SA" : "en-US", {
+  return new Date(dateString).toLocaleDateString(locale === "ar" ? ARABIC_LATIN_DIGITS : "en-US", {
     year: "numeric",
     month: "short",
     day: "numeric",

@@ -103,9 +103,11 @@ describe("#34 share modal resting state", () => {
     open({ isOwner: true, invite: { active: true, expires_at: "2026-12-21T20:45:00+00:00" } });
 
     const line = screen.getByText(/^activeLinkUntil:/).textContent ?? "";
-    // ar-SA gives Arabic-Indic digits, which is what the rest of the app shows; plain "ar" would
-    // print 2026 next to Arabic month names.
-    expect(line).toContain("٢٠٢٦");
-    expect(line).not.toContain("2026");
+    // #181: the app shows Latin digits in both locales, so the expiry keeps its Arabic month name and
+    // prints the year in Latin digits. This case used to assert the opposite, when ar-SA was what the
+    // rest of the app showed.
+    expect(line).toContain("2026");
+    expect(line).not.toMatch(/[\u0660-\u0669]/);
+    expect(line).toMatch(/[\u0600-\u06FF]/);
   });
 });

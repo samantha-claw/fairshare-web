@@ -1,5 +1,6 @@
 "use client";
 
+import { ARABIC_LATIN_DIGITS } from "@/lib/format-locale";
 import { useState, useEffect } from "react";
 import { Link } from "@/i18n/navigation";
 import { createClient } from "@/lib/supabase/client";
@@ -366,7 +367,7 @@ export function AllExpensesModal({
                             {payerName}
                           </Link>{" "}
                           ·{" "}
-                          {new Date(exp.created_at).toLocaleDateString(locale === "ar" ? "ar-SA" : "en-US")}
+                          {new Date(exp.created_at).toLocaleDateString(locale === "ar" ? ARABIC_LATIN_DIGITS : "en-US")}
                         </p>
                       </div>
 

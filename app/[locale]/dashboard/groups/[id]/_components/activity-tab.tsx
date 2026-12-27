@@ -1,5 +1,6 @@
 "use client";
 
+import { ARABIC_LATIN_DIGITS } from "@/lib/format-locale";
 import { Link } from "@/i18n/navigation";
 import { motion } from "framer-motion";
 import { formatStoredAmount } from "@/lib/money";
@@ -23,7 +24,7 @@ export function ActivityTab({ allActivities, currency }: ActivityTabProps) {
   const locale = useLocale();
   const t = useTranslations("groupTabs");
   const tCommon = useTranslations("common");
-  const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
+  const dateLocale = locale === "ar" ? ARABIC_LATIN_DIGITS : "en-US";
   if (allActivities.length === 0) {
     return (
       <motion.div
