@@ -68,7 +68,7 @@ export function HeroSection() {
       <header>
         <nav
           data-state={menuState && "active"}
-          className="group fixed z-50 w-full pt-2"
+          className="group fixed z-50 w-full pt-[calc(0.5rem+env(safe-area-inset-top))]"
         >
           <div
             className={cn(

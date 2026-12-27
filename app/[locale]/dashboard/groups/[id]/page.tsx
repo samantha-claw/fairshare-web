@@ -302,7 +302,11 @@ export default function GroupDetailsPage() {
           dir={directionFor(locale)}
           className="w-full"
         >
-          <TabsList className="mt-4">
+          {/* #282: at 390px six tabs cannot fit one row, and the strip scrolled with nothing saying so.
+              LEAD ruled the shape: two rows, labels visible in EN and AR, nothing hidden behind overflow.
+              `flex-wrap` at the usage rather than a change to `components/ui/tabs.tsx`, so the primitive
+              keeps its single-row behaviour for any future tablist that wants it. */}
+          <TabsList className="mt-4 flex-wrap">
             <TabsTrigger value="overview">{t('groupTabs.overview')}</TabsTrigger>
             <TabsTrigger value="expenses">
               {t('groupTabs.expenses')}

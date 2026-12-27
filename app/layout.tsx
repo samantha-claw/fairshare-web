@@ -1,3 +1,4 @@
+import type { Viewport } from "next";
 import { Inter, IBM_Plex_Sans_Arabic, IBM_Plex_Mono } from "next/font/google";
 import { headers } from "next/headers";
 import { NextIntlClientProvider } from "next-intl";
@@ -8,6 +9,20 @@ import { PwaInstallRegistrar } from "@/components/pwa/pwa-install";
 import { NONCE_HEADER } from "@/lib/security-headers";
 import "./globals.css";
 import { directionFor } from "@/lib/direction";
+import {
+  MONEY_HIDDEN_ATTRIBUTE,
+  MONEY_VISIBILITY_STORAGE_KEY,
+  moneyHiddenRule,
+} from "@/lib/money-visibility";
+
+// #170, step two. `viewportFit: "cover"` is what makes `env(safe-area-inset-*)` resolve to anything
+// but 0 on iOS, and it is deliberately the second commit: `cover` also lets the page draw into the
+// status bar and the home-indicator area, so it is only safe once every shell that draws at the top
+// reserves the top inset - the previous commit. Adding it first is what puts a header behind the
+// clock. The closing verification is a real install: an iPhone, Add to Home Screen on the preview,
+// open the dashboard, the landing page and an auth screen, and look for a header under the status
+// bar rather than a spacing difference.
+export const viewport: Viewport = { viewportFit: "cover" };
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
 const ibmPlexArabic = IBM_Plex_Sans_Arabic({
@@ -58,6 +73,25 @@ export default async function RootLayout({
             __html: `(function(){try{var t=localStorage.getItem('theme');var d=window.matchMedia('(prefers-color-scheme: dark)').matches;if(t==='dark'||(t===null&&d)){document.documentElement.classList.add('dark');}}catch(e){}})();`,
           }}
         />
+        {/* #282 finding 2: the money-visibility preference is applied before first paint. React reads
+            the same value when it hydrates, but that is a frame too late - a stored "hidden" would paint
+            the balances visible first, which is precisely the leak the control exists to prevent. The
+            attribute is what the stylesheet keys on; the server render stays visible, so a reader who
+            never chose anything is not handed a hidden screen. Same nonce as the scripts beside it,
+            because the CSP has no 'unsafe-inline'. */}
+        <script
+          nonce={nonce}
+          dangerouslySetInnerHTML={{
+            // The key is interpolated from the same constant the hook reads and writes, so renaming it
+            // changes both or fails to build. A literal here would drift silently: the script would read
+            // a key nothing writes, and the money would paint for a frame with no test failing.
+            __html: `(function(){try{if(localStorage.getItem(${JSON.stringify(MONEY_VISIBILITY_STORAGE_KEY)})==='hidden'){document.documentElement.setAttribute(${JSON.stringify(MONEY_HIDDEN_ATTRIBUTE)},'');}}catch(e){}})();`,
+          }}
+        />
+        {/* The hiding rule, built from the same attribute name the script above sets: a rename moves both
+            or fails to build, where a literal here would leave a selector that matches nothing and money
+            that stays on screen. The style element carries the nonce like the scripts beside it. */}
+        <style nonce={nonce} dangerouslySetInnerHTML={{ __html: moneyHiddenRule() }} />
         <script
           nonce={nonce}
           dangerouslySetInnerHTML={{

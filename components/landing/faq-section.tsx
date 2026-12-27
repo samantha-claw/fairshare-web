@@ -57,7 +57,20 @@ export function FAQSection() {
                 onClick={() => setOpenIndex(openIndex === index ? null : index)}
                 aria-expanded={openIndex === index}
                 aria-controls={`faq-panel-${index}`}
-                className="w-full flex items-center justify-between p-6 text-start"
+                // #170 review: the row lives inside an `overflow-hidden` rounded container, and the
+                // global focus outline is painted 2-4px *outside* the border box - so the container
+                // clipped every pixel of it and the row showed no indicator at all.
+                //
+                // The ring is drawn inside the row instead, as an inset box-shadow rather than an
+                // outline with a negative offset. The outline rule is unlayered CSS and these
+                // utilities live in a layer, so an unlayered rule wins over a layered utility whatever
+                // its specificity: `-outline-offset-2` never applied, which is how the first version of
+                // this fix painted nothing and still looked right in the diff. A box-shadow does not
+                // compete with the outline rule at all. The radius matches the container so the ring
+                // follows the rounded edge instead of cutting a rectangle across it, and the colour is
+                // the same `--focus-ring` token the global rule uses, so this row cannot drift from
+                // the rest of the app.
+                className="w-full flex items-center justify-between p-6 text-start rounded-2xl focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus-ring"
               >
                 <span className="font-medium text-text-primary pe-4">
                   {faq.question}

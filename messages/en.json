@@ -309,6 +309,7 @@
     "financialView": "Financial view",
     "largestBalance": "Largest balance",
     "last7Days": "Last 7 days",
+    "noActivityInRange": "No activity in this window",
     "last30Days": "Last 30 days",
     "netBalance": "net balance",
     "spendingBreakdown": "Spending Breakdown",

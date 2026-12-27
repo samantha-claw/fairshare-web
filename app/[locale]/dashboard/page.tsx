@@ -48,6 +48,12 @@ export default function DashboardPage() {
   if (d.loading) return <DashboardSkeleton />;
 
   const displayedGroups = getGroupsInRange(selectedRange, d.groups);
+  // #171: the label under a bar was three characters wide because the name was cut to three
+  // characters in JavaScript, and the bar it sat under was 40-48px. The bar now takes its width from
+  // how many there are: one or two bars get room to be named, and only a crowded strip falls back to
+  // the narrow bar and an ellipsis.
+  const barWidth =
+    displayedGroups.length <= 2 ? "w-24 sm:w-32" : displayedGroups.length <= 4 ? "w-16 sm:w-20" : "w-10 sm:w-12";
   const maxAbsBalance = Math.max(0, ...displayedGroups.map((g) => Math.abs(g.net_balance)));
   // The same comparison the bar highlight uses, so the caption can never name a different group
   // than the one drawn as active.
@@ -126,7 +132,13 @@ export default function DashboardPage() {
                   beside the group count, so the strip reads as "these groups, used in this window"
                   while the figure at the bottom keeps its own label and stays all-time. */}
               <p className="mt-4 text-xs text-text-tertiary" data-testid="chart-range-caption">
-                {t('dashboard.groups', { count: displayedGroups.length })}
+                {displayedGroups.length > 0
+                  ? t('dashboard.groups', { count: displayedGroups.length })
+                  : d.groups.length > 0
+                    ? // #171: the window is empty but the account is not. "No groups yet" was
+                      // telling a user with two groups that they had none.
+                      t('dashboard.noActivityInRange')
+                    : t('dashboard.groups', { count: 0 })}
                 {" · "}
                 {selectedRange === "30" ? t('dashboard.last30Days') : t('dashboard.last7Days')}
               </p>
@@ -145,13 +157,16 @@ export default function DashboardPage() {
                     return (
                       <div
                         key={group.group_id}
-                        className={`relative w-10 rounded-t-lg transition-all group sm:w-12 ${
+                        className={`relative ${barWidth} rounded-t-lg transition-all group ${
                           isActive ? "bg-text-primary" : "bg-surface-2"
                         }`}
                         style={{ height: `${height}%` }}
                       >
-                        <div className="absolute -bottom-6 w-full truncate px-1 text-center text-xs text-text-secondary">
-                          {group.group_name.slice(0, 3)}
+                        <div
+                          title={group.group_name}
+                          className="absolute -bottom-6 w-full truncate px-1 text-center text-xs text-text-secondary"
+                        >
+                          {group.group_name}
                         </div>
                       </div>
                     );
