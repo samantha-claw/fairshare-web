@@ -1,4 +1,6 @@
--- [DB] Rollback for 20261226060000_settlement_amount_cap.sql.
+-- [DB] Rollback: the settlement ceiling comes out and `create_settlement` goes back to
+-- `20261226050000_expense_amount_cap.sql` verbatim, which is the newest definition before this
+-- migration.
 --
 -- Drops the column bound and restores `create_settlement` to the body this migration found, which is the
 -- one in `20261226050000_expense_amount_cap.sql:293`. The restored body is byte-identical to that file's

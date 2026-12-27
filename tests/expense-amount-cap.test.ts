@@ -170,13 +170,18 @@ describe("the pair, and the baseline it restates", () => {
     // and the restatement above stops being the whole story.
     const dir = resolve(process.cwd(), "supabase/migrations");
     const files = readdirSync(dir).filter((name) => name.endsWith(".sql")).sort();
-    for (const name of ["add_expense_custom_split", "edit_expense_custom_split", "create_settlement"]) {
+    // `create_settlement` is restated once more by the settlement ceiling, which is part of the same PR
+    // and is checked line by line in `tests/settlement-amount-cap.test.ts`. The other two stop here.
+    const newest: Record<string, string> = {
+      add_expense_custom_split: MIGRATION.split("/").pop()!,
+      edit_expense_custom_split: MIGRATION.split("/").pop()!,
+      create_settlement: "20261226060000_settlement_amount_cap.sql",
+    };
+    for (const [name, expected] of Object.entries(newest)) {
       const definers = files.filter((file) =>
         readFileSync(join(dir, file), "utf8").includes(`CREATE OR REPLACE FUNCTION public.${name}(`)
       );
-      expect(definers[definers.length - 1], `${name} is redefined after this migration`).toBe(
-        MIGRATION.split("/").pop()
-      );
+      expect(definers[definers.length - 1], `${name} is redefined after this migration`).toBe(expected);
     }
   });
 
