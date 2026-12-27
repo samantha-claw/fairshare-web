@@ -31,35 +31,37 @@ const NOT_FOUND: StrangerProfileState = { status: "not_found" };
 export function useStrangerProfile(username: string | null) {
   const [state, setState] = useState<StrangerProfileState>({ status: "loading" });
 
-  const load = useCallback(async () => {
+  // `isStale` is checked before every state write, so a lookup that resolves after the component has
+  // gone does not write. The first version put the check in a `.then` after `load()`, which could never
+  // see a stale result: `load` had already written the state by then. A guard that cannot fire is the
+  // same defect as a probe that cannot measure.
+  const load = useCallback(async (isStale: () => boolean = () => false) => {
     const name = (username ?? "").trim();
     if (!name) {
-      setState(NOT_FOUND);
+      if (!isStale()) setState(NOT_FOUND);
       return;
     }
     const supabase = createClient();
     const { data, error } = await supabase.rpc("find_user_by_exact_username", { _username: name });
     if (error || !data) {
       // One state for both: an error must not be distinguishable from an absent row.
-      setState(NOT_FOUND);
+      if (!isStale()) setState(NOT_FOUND);
       return;
     }
     const row = (Array.isArray(data) ? data[0] : data) as StrangerProfileRow | undefined;
     if (!row || typeof row.id !== "string" || typeof row.username !== "string") {
-      setState(NOT_FOUND);
+      if (!isStale()) setState(NOT_FOUND);
       return;
     }
-    setState({ status: "found", profile: row });
+    if (!isStale()) setState({ status: "found", profile: row });
   }, [username]);
 
   useEffect(() => {
-    let live = true;
+    let cancelled = false;
     setState({ status: "loading" });
-    void load().then(() => {
-      if (!live) return;
-    });
+    void load(() => cancelled);
     return () => {
-      live = false;
+      cancelled = true;
     };
   }, [load]);
 
