@@ -26,9 +26,17 @@ test.describe("#661 profile captures", () => {
       await signIn(page, locale);
       await page.goto(`/${locale}/dashboard/profile`);
 
-      // The card's account fields, not the shell: a `dl` on the profile page is the card's row list, so
-      // waiting on it is waiting for the thing being photographed rather than for the sidebar.
-      await page.locator("dl").first().waitFor({ state: "visible", timeout: 45_000 });
+      // The page's own content, not the shell: the two trees this spec runs against render different
+      // components, so the wait is on the main region having text rather than on a control that only one
+      // of them has. Waiting on a `dl` was the first version and it never resolves on the older tree.
+      await page.waitForFunction(
+        () => {
+          const main = document.querySelector("main");
+          return main !== null && (main.textContent ?? "").trim().length > 40;
+        },
+        undefined,
+        { timeout: 45_000 }
+      );
       // #664's money face has to have swapped in before the picture is taken, or the capture shows a
       // fallback and the sign-off argues about the wrong font.
       await page.evaluate(() => document.fonts.ready);
