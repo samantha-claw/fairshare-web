@@ -24,14 +24,15 @@
 -- more than 1,000,000"). Before the pending check because a request that the ceiling refuses anyway
 -- should not first be told how much room its pending rows leave.
 --
--- WHAT THE USER ACTUALLY SEES TODAY, WHICH IS NOT THIS SENTENCE. The RPC raises it, and the client
--- does not show it: `hooks/group/use-group-settlements.ts:141-152` maps P0092, 23514 and 22023 to their
--- own sentences and everything else to the generic `settlements.createFailed`. The expense path is
--- different - `saveExpense` returns the database's own message - and the settlement path never does, so
--- copying the expense raise's shape here does not by itself put this sentence in front of anyone. A
--- caller who hits the ceiling today sees the generic failure sentence. The specific wording is owed to
--- the client half (#730), which is also where the client cap lives; the check is the bound that holds
--- until then, and this migration does not pretend otherwise.
+-- WHY THE RAISE CARRIES NO ERRCODE, AND WHAT THE USER ACTUALLY SEES. The ceiling is unreachable
+-- through the app by design: `lib/validations.ts` caps a settlement at 10,000,000 in `settlementSchema`,
+-- and `hooks/group/use-group-settlements.ts:90-97` validates against that schema and returns before
+-- `supabase.rpc("create_settlement", ...)` is called. So the sentence the app shows for an amount above
+-- the ceiling is the client's own, and this raise is never reached from the client. It is reached by a
+-- direct RPC call - which is the whole reason the constraint and this check exist - and there the
+-- sentence is the one below. Because that caller is not the app's user, the raise needs no ERRCODE for
+-- the client to map: the client's switch would fall through to its generic failure sentence, and that is
+-- the correct outcome for a path the client cannot take.
 --
 -- WHICH MESSAGE A USER SEES WHEN BOTH APPLY. Both applying means the amount is above the debt and above
 -- the ceiling, so the debt message wins: "The amount is more than you owe in this group: N CUR". The
