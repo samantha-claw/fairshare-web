@@ -39,16 +39,24 @@ test.describe("#170 the mobile bar clears the home indicator", () => {
           // The shell's reservation, measured rather than asserted as a class string: the scroll area's
           // computed bottom padding has to clear the bar's top edge, or a page's last row sits under it.
           scrollPaddingBottom: (() => {
-            const scroller = [...document.querySelectorAll("div")].find((el) => {
+            // The shell's scroll region, found by what it is rather than by whether it currently
+            // overflows: a short page does not scroll, and the first version of this only matched
+            // elements whose scrollHeight exceeded their clientHeight, so it found nothing and failed
+            // the case for the fixture's reason instead of the page's.
+            const scrollers = [...document.querySelectorAll<HTMLElement>("div")].filter((el) => {
               const style = getComputedStyle(el);
-              return style.overflowY === "auto" && el.scrollHeight > el.clientHeight + 1;
-            }) as HTMLElement | undefined;
+              return style.overflowY === "auto" || style.overflowY === "scroll";
+            });
+            const scroller = scrollers.sort(
+              (a, b) => (parseFloat(getComputedStyle(b).paddingBottom) || 0) - (parseFloat(getComputedStyle(a).paddingBottom) || 0)
+            )[0];
             if (scroller === undefined) return null;
             const navTop = bar.getBoundingClientRect().top;
+            const paddingBottom = parseFloat(getComputedStyle(scroller).paddingBottom) || 0;
             return {
-              paddingBottom: parseFloat(getComputedStyle(scroller).paddingBottom) || 0,
+              paddingBottom,
               roomBelowBar: +(window.innerHeight - navTop).toFixed(1),
-              clearsBar: (parseFloat(getComputedStyle(scroller).paddingBottom) || 0) >= window.innerHeight - navTop - 0.5,
+              clearsBar: paddingBottom >= window.innerHeight - navTop - 0.5,
             };
           })(),
         };
