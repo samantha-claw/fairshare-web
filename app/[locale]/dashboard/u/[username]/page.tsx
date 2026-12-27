@@ -10,9 +10,18 @@ export const metadata = {
 
 export default async function StrangerProfilePage({ params }: { params: Promise<{ username: string }> }) {
   const { username } = await params;
+  // A malformed percent sequence throws `URIError` and would give a crafted URL an error page instead of
+  // the view every other unresolvable name gets. The raw segment is used then, which resolves to the same
+  // not-found state.
+  let decoded = username;
+  try {
+    decoded = decodeURIComponent(username);
+  } catch {
+    decoded = username;
+  }
   return (
     <div className="px-4 py-6 sm:px-6">
-      <StrangerProfile username={decodeURIComponent(username)} />
+      <StrangerProfile username={decoded} />
     </div>
   );
 }

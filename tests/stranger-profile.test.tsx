@@ -84,6 +84,24 @@ describe("#193 a missing row and a failed lookup render the same view", () => {
   });
 });
 
+describe("#193 a private profile renders, it does not read as not-found", () => {
+  it("shows the four fields for a row the viewer cannot read, with no visibility copy", async () => {
+    // Condition 4 as corrected: missing, failed lookup, empty segment and self share one not-found view;
+    // a private profile is not one of them - it renders the four fields the RPC returns, and says nothing
+    // about visibility while doing it. The RPC cannot distinguish private from public, which is the point.
+    rpc.mockResolvedValue({
+      data: [{ id: "u1", username: "khaled", display_name: "Khaled", avatar_url: null }],
+      error: null,
+    });
+    const { container } = renderView("en");
+    await screen.findByText("Khaled");
+    expect(screen.getByText("@khaled")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /add friend/i })).toBeTruthy();
+    expect(container.textContent ?? "").not.toMatch(/unavailable|private/i);
+    expect(container.querySelector("svg.lucide-lock")).toBeNull();
+  });
+});
+
 describe("#193 a refused request is not reported as sent", () => {
   it("keeps the button offering to send when the server refuses", async () => {
     // The view has no pending state to show: the RPC returns four fields and nothing about the
