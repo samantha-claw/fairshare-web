@@ -38,7 +38,6 @@ test.describe("#193 the stranger view", () => {
           mentionsPrivate: /private|خاص/i.test(text),
           scrollWidth: document.documentElement.scrollWidth,
           clientWidth: document.documentElement.clientWidth,
-          robots: document.querySelector('meta[name="robots"]')?.getAttribute("content") ?? null,
         };
       });
       expect(reading.hasNotFound, "the not-found view did not render").toBe(true);
