@@ -329,12 +329,20 @@ export const expenseSchema = z.object({
 });
 
 // ── Settlements ───────────────────────────────────────────────
+// #707: the settlement ceiling is 10,000,000, ten times the single-expense cap above. A settlement can
+// legitimately clear a balance built from many expenses, so it is not held to one expense's limit; the
+// expense cap stays where it is.
+//
+// This is the only bound on a settlement's amount today. The `settlements` table carries
+// `settlement_positive` (amount > 0) and the currency scale rule, and no upper bound; the database half
+// of #707 caps expenses and leaves settlements alone. So this ceiling is a client guard and nothing
+// else until that half lands - which is why it is written here rather than assumed to be enforced twice.
 export const settlementSchema = z.object({
   to_user: z.string().uuid("Please select who you are paying."),
   amount: z
     .number("Amount must be a number.")
     .positive("Amount must be greater than zero.")
-    .max(1_000_000, "Amount seems too large."),
+    .max(10_000_000, "Amount seems too large."),
   notes: z
     .string()
     .max(500, "Notes must be under 500 characters.")
