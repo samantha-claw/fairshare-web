@@ -95,7 +95,9 @@ describe("#193 a private profile renders, it does not read as not-found", () => 
     });
     const { container } = renderView("en");
     await screen.findByText("Khaled");
-    expect(screen.getByText("@khaled")).toBeTruthy();
+    // The handle is an icon plus an isolated <bdi>, not one text node.
+    const handle = container.querySelector('bdi[dir="ltr"]');
+    expect(handle?.textContent).toBe("khaled");
     expect(screen.getByRole("button", { name: /add friend/i })).toBeTruthy();
     expect(container.textContent ?? "").not.toMatch(/unavailable|private/i);
     expect(container.querySelector("svg.lucide-lock")).toBeNull();
