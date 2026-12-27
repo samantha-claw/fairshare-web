@@ -227,6 +227,10 @@ jobs:
       # Playwright had already written died with the runner. Failure only, and silent when there is
       # nothing to take: a passing run should not cost storage. Seven days is long enough to read
       # this failure while the PR is being fixed, and short enough not to archive it.
+      - name: Keep the probe log
+        if: always()
+        run: echo "the probe prints to the job log; nothing to upload"
+
       - name: Keep what the failure produced
         if: failure()
         uses: actions/upload-artifact@v4
