@@ -3,7 +3,7 @@
 -- migration.
 --
 -- Drops the column bound and restores `create_settlement` to the body this migration found, which is the
--- one in `20261226050000_expense_amount_cap.sql:293`. The restored body is byte-identical to that file's
+-- one in `20261226050000_expense_amount_cap.sql:296`. The restored body is byte-identical to that file's
 -- function, so the decimals rule and every other check keep behaving exactly as they did before the
 -- ceiling was added. Nothing else in the schema is touched.
 

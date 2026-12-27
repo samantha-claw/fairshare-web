@@ -30,7 +30,7 @@
 -- between the ceiling and the debt.
 --
 -- BASELINE, RESOLVED AT THE MOMENT OF WRITING. The newest definition of `create_settlement` in the
--- chain is `20261226050000_expense_amount_cap.sql:293`, which is this PR's own earlier migration - not
+-- chain is `20261226050000_expense_amount_cap.sql:296`, which is this PR's own earlier migration - not
 -- `20261226020000_group_archive.sql`, which the expense-cap migration replaced. The body below is that
 -- definition with one block added and nothing else changed: the ceiling check between the debt check
 -- and the pending check. The rollback restores that body byte-identical.
