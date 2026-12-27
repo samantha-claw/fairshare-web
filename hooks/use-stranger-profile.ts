@@ -36,24 +36,29 @@ export function useStrangerProfile(username: string | null) {
   // see a stale result: `load` had already written the state by then. A guard that cannot fire is the
   // same defect as a probe that cannot measure.
   const load = useCallback(async (isStale: () => boolean = () => false) => {
+    // Every write goes through here, so the staleness check exists once rather than at each write. A
+    // fourth write added later cannot skip it by forgetting to repeat the condition.
+    const apply = (next: StrangerProfileState) => {
+      if (!isStale()) setState(next);
+    };
     const name = (username ?? "").trim();
     if (!name) {
-      if (!isStale()) setState(NOT_FOUND);
+      apply(NOT_FOUND);
       return;
     }
     const supabase = createClient();
     const { data, error } = await supabase.rpc("find_user_by_exact_username", { _username: name });
     if (error || !data) {
       // One state for both: an error must not be distinguishable from an absent row.
-      if (!isStale()) setState(NOT_FOUND);
+      apply(NOT_FOUND);
       return;
     }
     const row = (Array.isArray(data) ? data[0] : data) as StrangerProfileRow | undefined;
     if (!row || typeof row.id !== "string" || typeof row.username !== "string") {
-      if (!isStale()) setState(NOT_FOUND);
+      apply(NOT_FOUND);
       return;
     }
-    if (!isStale()) setState({ status: "found", profile: row });
+    apply({ status: "found", profile: row });
   }, [username]);
 
   useEffect(() => {
