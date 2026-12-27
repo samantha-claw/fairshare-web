@@ -22,7 +22,7 @@ function setup(seed: Record<string, string> = {}) {
   const fetch = vi.fn(async () => new Response("online", { status: 200 }));
   runInNewContext(get("../public/pwa-worker.js"), {
     self: { location: { origin }, addEventListener: events.set.bind(events), skipWaiting: vi.fn(), clients: { claim: vi.fn() } },
-    URL, Request, Response, caches, fetch, console,
+    URL, Request, Response, caches, fetch, console, navigator: { onLine: true },
   });
   return { events, cache, caches, fetch, store };
 }
@@ -169,4 +169,27 @@ it("states a page that could not be loaded rather than asserting the reader is o
     // The privacy statement is true in both states and is why the fallback can be honest at all.
     expect(html, `${path}: keeps the privacy statement`).toContain(privacy);
   }
+});
+
+it("serves the fallback when the fetch is rejected while the browser reports it is online", async () => {
+  // #740: the deployed origin aborts the stream for a malformed percent segment, and the browser is
+  // online while it does. The catch holds one fact - the fetch failed - so the fallback must not
+  // consult connectivity first: the failure and the network state are independent. The sandbox's
+  // `navigator.onLine` is true here, so a worker that gated on it would answer something else.
+  const { events, fetch } = setup({ "/pwa/offline-en.html": "EN", "/pwa/offline-ar.html": "AR" });
+  const respondWith = vi.fn<(value: Promise<Response>) => void>();
+  fetch.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+  events.get("fetch")?.({ request: { url: `${origin}/en/dashboard/u/%E0%A4%A`, method: "GET", mode: "navigate" }, respondWith });
+
+  const fallback = await respondWith.mock.lastCall?.[0];
+  expect(fallback?.status).toBe(503);
+  expect(await fallback?.text()).toBe("EN");
+});
+
+it("does not consult the browser's connectivity state, which does not describe the failure", () => {
+  // The trigger is a rejected fetch, and an origin can reject one while the browser is online
+  // (#740). Reading `navigator.onLine` to choose the document would make the copy wrong in exactly
+  // the case the issue reports, and the case above would still pass if the gate returned the same
+  // document - so the source is asserted directly.
+  expect(get("../public/pwa-worker.js")).not.toMatch(/navigator\s*\.\s*onLine/);
 });
