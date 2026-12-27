@@ -36,15 +36,34 @@ test.describe("#170 the mobile bar clears the home indicator", () => {
           computedBottom: style.bottom,
           gapFromViewportBottom: +(window.innerHeight - rect.bottom).toFixed(1),
           insetSupport: CSS.supports("bottom", "env(safe-area-inset-bottom)"),
-          // What the inset actually resolves to here: 0 everywhere without a cutout, which is why the
-          // fallback is what this case can observe.
-          resolvedInset: getComputedStyle(document.documentElement).getPropertyValue("--probe-inset") || "n/a",
+          // The shell's reservation, measured rather than asserted as a class string: the scroll area's
+          // computed bottom padding has to clear the bar's top edge, or a page's last row sits under it.
+          scrollPaddingBottom: (() => {
+            const scroller = [...document.querySelectorAll("div")].find((el) => {
+              const style = getComputedStyle(el);
+              return style.overflowY === "auto" && el.scrollHeight > el.clientHeight + 1;
+            }) as HTMLElement | undefined;
+            if (scroller === undefined) return null;
+            const navTop = bar.getBoundingClientRect().top;
+            return {
+              paddingBottom: parseFloat(getComputedStyle(scroller).paddingBottom) || 0,
+              roomBelowBar: +(window.innerHeight - navTop).toFixed(1),
+              clearsBar: (parseFloat(getComputedStyle(scroller).paddingBottom) || 0) >= window.innerHeight - navTop - 0.5,
+            };
+          })(),
         };
       });
       expect(reading, "no fixed nav on the dashboard at 390").not.toBeNull();
       expect(reading!.computedBottom, `computed bottom was ${reading!.computedBottom}`).toBe("16px");
       expect(reading!.gapFromViewportBottom, "the bar is not 16px above the bottom edge").toBeCloseTo(16, 0);
       expect(reading!.insetSupport, "this browser does not parse env() at all").toBe(true);
+      // The shell's claim, as geometry: the scroll area's bottom padding has to cover everything below
+      // the bar's top edge, or the last row of a page ends up underneath the bar.
+      expect(reading!.scrollPaddingBottom, "no scrollable page region to measure the reservation against").not.toBeNull();
+      expect(
+        reading!.scrollPaddingBottom!.clearsBar,
+        `the shell reserves ${reading!.scrollPaddingBottom!.paddingBottom}px below the content but the bar's top edge leaves ${reading!.scrollPaddingBottom!.roomBelowBar}px of it`
+      ).toBe(true);
       console.log("nav inset", locale, JSON.stringify(reading));
     });
   }
