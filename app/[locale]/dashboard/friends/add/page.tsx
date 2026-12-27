@@ -128,7 +128,7 @@ function SearchUserCard({
         {/* Action Button */}
         <div className="flex gap-2 pt-2">
           <Link
-            href={`/dashboard/profile/${user.id}`}
+            href={hasValidUsername ? `/dashboard/u/${username}` : `/dashboard/profile/${user.id}`}
             className="flex-1"
           >
             <motion.div

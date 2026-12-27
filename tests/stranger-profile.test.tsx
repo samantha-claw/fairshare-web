@@ -1,0 +1,92 @@
+// @vitest-environment jsdom
+//
+// #193: the stranger view. Each case here is one of API's five conditions, because a condition with no
+// case is a condition that the next refactor is free to break.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
+import { readFileSync } from "node:fs";
+import en from "@/messages/en.json";
+import ar from "@/messages/ar.json";
+
+const rpc = vi.fn();
+vi.mock("@/lib/supabase/client", () => ({
+  createClient: () => ({ rpc }),
+}));
+
+const { StrangerProfile } = await import("@/app/[locale]/dashboard/u/[username]/_components/stranger-profile");
+
+const renderView = (locale: "en" | "ar", username = "khaled") =>
+  render(
+    <NextIntlClientProvider locale={locale} messages={locale === "en" ? en : ar}>
+      <StrangerProfile username={username} />
+    </NextIntlClientProvider>
+  );
+
+beforeEach(() => {
+  rpc.mockReset();
+});
+afterEach(cleanup);
+
+describe("#193 the stranger view reads only through the RPC", () => {
+  it("calls find_user_by_exact_username with the username and nothing else", async () => {
+    rpc.mockResolvedValue({ data: [{ id: "u1", username: "khaled", display_name: "Khaled", avatar_url: null }], error: null });
+    renderView("en");
+    await screen.findByText("Khaled");
+    expect(rpc).toHaveBeenCalledTimes(1);
+    expect(rpc.mock.calls[0][0]).toBe("find_user_by_exact_username");
+    expect(rpc.mock.calls[0][1]).toEqual({ _username: "khaled" });
+  });
+
+  it("has no profiles read anywhere in the route, the view or the hook", () => {
+    const sources = [
+      "app/[locale]/dashboard/u/[username]/page.tsx",
+      "app/[locale]/dashboard/u/[username]/_components/stranger-profile.tsx",
+      "hooks/use-stranger-profile.ts",
+    ].map((file) => readFileSync(file, "utf8"));
+    for (const source of sources) {
+      expect(source).not.toMatch(/from\(\s*["']profiles["']\s*\)/);
+      expect(source).not.toMatch(/from\(\s*["']friendships["']\s*\)/);
+    }
+  });
+});
+
+describe("#193 the view says nothing about visibility", () => {
+  it("renders the name and the handle with no private copy and no lock", async () => {
+    rpc.mockResolvedValue({ data: [{ id: "u1", username: "khaled", display_name: "Khaled", avatar_url: null }], error: null });
+    const { container } = renderView("en");
+    await screen.findByText("Khaled");
+    const text = (container.textContent ?? "").toLowerCase();
+    expect(text).toContain("khaled");
+    expect(text).not.toContain("private");
+    expect(text).not.toContain("locked");
+    expect(container.querySelector("svg.lucide-lock")).toBeNull();
+
+    cleanup();
+    const arabic = renderView("ar");
+    await waitFor(() => expect(arabic.container.textContent ?? "").toContain("khaled"));
+    expect(arabic.container.textContent ?? "").not.toContain("خاص");
+  });
+});
+
+describe("#193 a missing row and a failed lookup render the same view", () => {
+  it("gives the same text for an empty result and for an error", async () => {
+    rpc.mockResolvedValue({ data: [], error: null });
+    const missing = renderView("en");
+    await waitFor(() => expect(missing.container.textContent ?? "").not.toBe(""));
+    const missingText = missing.container.textContent ?? "";
+    cleanup();
+
+    rpc.mockResolvedValue({ data: null, error: { message: "boom" } });
+    const failed = renderView("en");
+    await waitFor(() => expect(failed.container.textContent ?? "").not.toBe(""));
+    expect(failed.container.textContent ?? "").toBe(missingText);
+  });
+});
+
+describe("#193 the route is not indexable", () => {
+  it("declares robots noindex", async () => {
+    const page = await import("@/app/[locale]/dashboard/u/[username]/page");
+    expect(page.metadata.robots).toEqual({ index: false, follow: false });
+  });
+});

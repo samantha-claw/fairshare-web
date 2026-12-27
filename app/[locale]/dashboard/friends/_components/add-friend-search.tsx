@@ -167,7 +167,7 @@ export const AddFriendSearch = forwardRef<AddFriendSearchHandle, AddFriendSearch
                     >
                       {/* Avatar */}
                       <Link
-                        href={`/dashboard/profile/${user.id}`}
+                        href={`/dashboard/u/${username}`}
                         className="relative flex-shrink-0 transition-transform duration-200 group-hover:scale-105"
                       >
                         <Avatar src={user.avatar_url} name={displayName} size="md" />
@@ -176,7 +176,7 @@ export const AddFriendSearch = forwardRef<AddFriendSearchHandle, AddFriendSearch
                       {/* User Info */}
                       <div className="min-w-0 flex-1">
                         <Link
-                          href={`/dashboard/profile/${user.id}`}
+                          href={`/dashboard/u/${username}`}
                           className="block truncate text-sm font-bold text-text-primary transition-colors group-hover:text-text-primary"
                         >
                           {displayName}
