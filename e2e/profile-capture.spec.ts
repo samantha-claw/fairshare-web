@@ -49,7 +49,10 @@ test.describe("#661 profile captures", () => {
       // #664's money face has to have swapped in before the picture is taken, or the capture shows a
       // fallback and the sign-off argues about the wrong font.
       await page.evaluate(() => document.fonts.ready);
-      await page.waitForTimeout(400);
+      // Long enough for the shell's transitions to settle: the first version waited 400ms and the
+      // bottom tab bar was still moving, which showed up as a pixel difference between two runs of the
+      // same tree rather than as anything the change did.
+      await page.waitForTimeout(2000);
 
       await page.screenshot({ path: `test-results/captures/profile-${locale}-${viewport.name}.png`, fullPage: true });
     });
