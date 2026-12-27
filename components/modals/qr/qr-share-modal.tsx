@@ -3,6 +3,7 @@
 // ==========================================
 // 📦 IMPORTS
 // ==========================================
+import { ARABIC_LATIN_DIGITS } from "@/lib/format-locale";
 import { useState, useCallback } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { useRef } from "react";
@@ -197,7 +198,7 @@ export function QRShareModal({
   const canReset = Boolean(isOwner && type === "group" && onResetToken);
   const showResetButton = canReset && hasLink;
   const expiryLabel = invite?.expires_at
-    ? new Date(invite.expires_at).toLocaleDateString(locale === "ar" ? "ar-SA" : "en-US", {
+    ? new Date(invite.expires_at).toLocaleDateString(locale === "ar" ? ARABIC_LATIN_DIGITS : "en-US", {
         month: "long",
         day: "numeric",
         year: "numeric",

@@ -1,3 +1,4 @@
+import { ARABIC_LATIN_DIGITS } from "@/lib/format-locale";
 import React from "react";
 import {
   Document,
@@ -121,13 +122,13 @@ const styles = StyleSheet.create({
 });
 
 function formatDate(dateStr: string, locale: string): string {
-  return new Date(dateStr).toLocaleDateString(locale === "ar" ? "ar-SA" : "en-US", {
+  return new Date(dateStr).toLocaleDateString(locale === "ar" ? ARABIC_LATIN_DIGITS : "en-US", {
     month: "short", day: "numeric", year: "numeric",
   });
 }
 
 function formatDateTime(dateStr: string, locale: string): string {
-  return new Date(dateStr).toLocaleDateString(locale === "ar" ? "ar-SA" : "en-US", {
+  return new Date(dateStr).toLocaleDateString(locale === "ar" ? ARABIC_LATIN_DIGITS : "en-US", {
     month: "long", day: "numeric", year: "numeric",
     hour: "2-digit", minute: "2-digit",
   });

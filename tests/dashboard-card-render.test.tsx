@@ -149,7 +149,13 @@ describe("#224 a pending request older than 30 days", () => {
         <PendingRequests incoming={[request]} outgoing={[]} loadingPending={false} acceptingId={null} decliningId={null} cancellingId={null} onAccept={vi.fn()} onDecline={vi.fn()} onCancel={vi.fn()} />
       </NextIntlClientProvider>
     );
-    expect(ar.container.textContent ?? "").toMatch(/[٠-٩]/);
+    // #181: the app's answer is Latin digits in both locales, so the Arabic date keeps its Arabic words
+    // and loses the Arabic-Indic numerals. Asserting the absence of `[٠-٩]` alone would pass on an empty
+    // render, so the Arabic month word and the year are pinned beside it.
+    const arText = ar.container.textContent ?? "";
+    expect(arText).not.toMatch(/[٠-٩]/);
+    expect(arText).toMatch(/[\u0600-\u06FF]/);
+    expect(arText).toContain("2026");
     cleanup();
 
     const en = render(

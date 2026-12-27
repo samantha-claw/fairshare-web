@@ -3,6 +3,7 @@
 // ==========================================
 // 📦 IMPORTS
 // ==========================================
+import { ARABIC_LATIN_DIGITS } from "@/lib/format-locale";
 import type { ReactNode } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { Clock, Zap } from "lucide-react";
@@ -175,7 +176,7 @@ export function GroupActivityFeed({
   function rowDate(createdAt: string): string {
     const date = new Date(createdAt);
     if (Number.isNaN(date.getTime())) return "";
-    return date.toLocaleDateString(locale === "ar" ? "ar-SA" : "en-US", {
+    return date.toLocaleDateString(locale === "ar" ? ARABIC_LATIN_DIGITS : "en-US", {
       month: "short",
       day: "numeric",
       hour: "2-digit",

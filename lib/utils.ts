@@ -1,6 +1,7 @@
 // ==========================================
 // 📦 IMPORTS
 // ==========================================
+import { ARABIC_LATIN_DIGITS } from "@/lib/format-locale";
 import { clsx, type ClassValue } from "clsx";
 
 // ==========================================
@@ -65,7 +66,7 @@ export function getRelativeTime(dateStr: string, locale = "en"): string {
   if (minutes < 60) return locale === "ar" ? `منذ ${minutes}د` : `${minutes}m ago`;
   if (hours < 24) return locale === "ar" ? `منذ ${hours}س` : `${hours}h ago`;
   if (days < 7) return locale === "ar" ? `منذ ${days}ي` : `${days}d ago`;
-  return new Date(dateStr).toLocaleDateString(locale === "ar" ? "ar-SA" : "en-US", {
+  return new Date(dateStr).toLocaleDateString(locale === "ar" ? ARABIC_LATIN_DIGITS : "en-US", {
     month: "short",
     day: "numeric",
   });

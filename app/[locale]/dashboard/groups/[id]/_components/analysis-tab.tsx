@@ -1,5 +1,6 @@
 "use client";
 
+import { ARABIC_LATIN_DIGITS } from "@/lib/format-locale";
 import { useMemo, useState } from "react";
 import { motion } from "framer-motion";
 import {
@@ -294,7 +295,7 @@ export function AnalysisTab({
   // Replace the ALL_LABEL placeholder with translated text
   const TIME_RANGES_LOCAL = TIME_RANGES.map((r) => (r.value === "all" ? { ...r, label: t("all") } : r));
   const locale = useLocale();
-  const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
+  const dateLocale = locale === "ar" ? ARABIC_LATIN_DIGITS : "en-US";
   const [timeRange, setTimeRange] = useState<TimeRange>("week");
 
   // ── Filtered Expenses by Time Range ──

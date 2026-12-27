@@ -4,6 +4,7 @@
 // 📦 IMPORTS
 // ==========================================
 
+import { ARABIC_LATIN_DIGITS } from "@/lib/format-locale";
 import { Link } from "@/i18n/navigation";
 import { Avatar } from "@/components/ui/avatar";
 import { Spinner } from "@/components/ui/spinner";
@@ -99,7 +100,7 @@ export function PendingSettlements({
                     </Link>
                   </p>
                   <p className="text-xs text-text-tertiary">
-                    {new Date(s.created_at).toLocaleString(locale === "ar" ? "ar-SA" : "en-US", {
+                    {new Date(s.created_at).toLocaleString(locale === "ar" ? ARABIC_LATIN_DIGITS : "en-US", {
                       month: "short",
                       day: "numeric",
                       hour: "2-digit",

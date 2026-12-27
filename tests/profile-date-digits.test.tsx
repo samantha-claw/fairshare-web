@@ -33,12 +33,21 @@ describe("#181 the two dates on the Arabic profile screen", () => {
     expect(card).toContain("toLocaleDateString(locale,");
   });
 
-  it("stays inside that screen: the other ar-SA call sites and money formatting are untouched", () => {
-    // LEAD's ruling was explicit that the app-wide convention stays open and #181 touches no money
-    // formatting. These still format with ar-SA and still do, which is the point.
-    expect(read("app/[locale]/dashboard/_components/groups-bento-grid.tsx")).toContain('"ar-SA"');
-    expect(read("app/[locale]/dashboard/_components/overview-widget.tsx")).toContain('"ar-SA"');
+  it("is now the whole app: no surface asks for Arabic-Indic digits, and money is unchanged", () => {
+    // This case used to pin the opposite - that the other ar-SA call sites were untouched - while the
+    // app-wide convention was still open. The ruling is Latin digits everywhere, so the same two files
+    // are checked for the converted form instead. `tests/digits-latin-ar.test.ts` scans the whole tree;
+    // these two are named here because they are the ones this case originally protected.
+    for (const file of [
+      "app/[locale]/dashboard/_components/groups-bento-grid.tsx",
+      "app/[locale]/dashboard/_components/overview-widget.tsx",
+    ]) {
+      const source = read(file);
+      expect(source, `${file} still asks for Arabic-Indic digits`).not.toContain('"ar-SA"');
+      expect(source, `${file} does not use the shared locale`).toContain("ARABIC_LATIN_DIGITS");
+    }
 
+    // Money never went through ar-SA and still does not: `formatMoney` is Latin digits by construction.
     const money = read("lib/money.ts");
     expect(money).toContain("en-US");
     expect(money).not.toContain("ar-SA");

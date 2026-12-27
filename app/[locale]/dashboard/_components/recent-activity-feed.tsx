@@ -3,6 +3,7 @@
 // ==========================================
 // 📦 IMPORTS
 // ==========================================
+import { ARABIC_LATIN_DIGITS } from "@/lib/format-locale";
 import { Link } from "@/i18n/navigation";
 import { Avatar } from "@/components/ui/avatar";
 import { formatStoredAmount } from "@/lib/money";
@@ -27,7 +28,7 @@ function getRelativeTime(dateStr: string, t: ReturnType<typeof useTranslations>,
   if (hours < 24) return t("hoursAgo", { hours });
   if (days < 7) return t("daysAgo", { days });
   
-  const mappedLocale = locale === "ar" ? "ar-SA" : "en-US";
+  const mappedLocale = locale === "ar" ? ARABIC_LATIN_DIGITS : "en-US";
   return then.toLocaleDateString(mappedLocale, { month: "short", day: "numeric" });
 }
 
