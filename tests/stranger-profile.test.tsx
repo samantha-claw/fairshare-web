@@ -105,6 +105,28 @@ describe("#193 a refused request is not reported as sent", () => {
   });
 });
 
+describe("#193 a successful request is sent with the username", () => {
+  it("calls send_friend_request with the username, not the id, and shows sent only after it resolves", async () => {
+    let resolveSend: ((value: { data: null; error: null }) => void) | null = null;
+    rpc.mockImplementation((fn: string) => {
+      if (fn === "find_user_by_exact_username") {
+        return Promise.resolve({ data: [{ id: "u1", username: "khaled", display_name: "Khaled", avatar_url: null }], error: null });
+      }
+      return new Promise((resolve) => {
+        resolveSend = resolve;
+      });
+    });
+    const { container } = renderView("en");
+    const button = await screen.findByRole("button", { name: /add friend/i });
+    button.click();
+    await waitFor(() => expect(rpc).toHaveBeenCalledWith("send_friend_request", { target_username: "khaled" }));
+    // Still in flight: the view must not have claimed success yet.
+    expect(container.textContent ?? "").not.toContain("Request sent");
+    resolveSend?.({ data: null, error: null });
+    await waitFor(() => expect(container.textContent ?? "").toContain("Request sent"));
+  });
+});
+
 describe("#193 the route is not indexable", () => {
   it("declares robots noindex", async () => {
     const page = await import("@/app/[locale]/dashboard/u/[username]/page");

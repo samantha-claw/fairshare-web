@@ -1,13 +1,13 @@
 import { test, expect, type Page } from "@playwright/test";
 
-// #193, the rendered half. The seed has one account, so this proves the route and the shared not-found
-// view at a narrow width in both locales - the path a reader actually reaches when a name does not
-// resolve. The add-a-real-friend case needs a second seeded account, which is a fixture decision rather
-// than something this spec can conjure.
+// #193, the rendered half: the shared not-found view at a narrow width in both locales, and a real friend
+// request against the peer the seed creates for this case.
 
 const EMAIL = process.env.E2E_EMAIL ?? "e2e@fairshare.test";
 const PASSWORD = process.env.SEED_PASSWORD ?? "";
 const UNKNOWN = "no-such-user-9f3c1a";
+// The peer the seed creates for this case alone: no group, no activity, nothing else asserts on it.
+const PEER = "e2epeer";
 
 async function signIn(page: Page, locale: "en" | "ar" = "en") {
   await page.goto(`/${locale}/login`);
@@ -47,4 +47,27 @@ test.describe("#193 the stranger view", () => {
       console.log("stranger view", locale, JSON.stringify(reading));
     });
   }
+
+  test("sends a real request to the seeded peer, and says so only after the server accepts", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await signIn(page, "en");
+    await page.goto(`/en/dashboard/u/${PEER}`);
+    const button = page.getByRole("button", { name: /add friend/i });
+    await button.waitFor({ timeout: 45_000 });
+
+    // The view is the RPC's four fields: name, handle, and the button. Nothing about visibility.
+    const body = await page.evaluate(() => document.body.innerText);
+    expect(body).toContain(PEER);
+    expect(/private|خاص/i.test(body), "the view says something about visibility").toBe(false);
+
+    await button.click();
+    await page.waitForFunction(
+      () => /request sent|تم إرسال الطلب/i.test(document.body.innerText),
+      undefined,
+      { timeout: 30_000 }
+    );
+    const after = await page.evaluate(() => document.body.innerText);
+    console.log("stranger add", JSON.stringify({ peer: "seeded", sent: /request sent/i.test(after) }));
+    expect(/request sent/i.test(after)).toBe(true);
+  });
 });
