@@ -227,6 +227,15 @@ jobs:
       # Playwright had already written died with the runner. Failure only, and silent when there is
       # nothing to take: a passing run should not cost storage. Seven days is long enough to read
       # this failure while the PR is being fixed, and short enough not to archive it.
+      - name: Keep the digit captures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: digit-captures
+          path: test-results/captures/
+          retention-days: 7
+          if-no-files-found: ignore
+
       - name: Keep what the failure produced
         if: failure()
         uses: actions/upload-artifact@v4
