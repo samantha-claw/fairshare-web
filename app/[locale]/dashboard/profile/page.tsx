@@ -7,7 +7,6 @@ import { UserX } from "lucide-react";
 import { ProfileHeader } from "./_components/profile-header";
 import { ShareProfileModal } from "./_components/share-profile-modal";
 import { StatsWidgets } from "./_components/stats-widgets";
-import { ActivityLog } from "./_components/activity-log";
 import { ProfileInfoCard } from "./_components/profile-info-card";
 
 export default function MyProfilePage() {
@@ -101,17 +100,9 @@ export default function MyProfilePage() {
           isOwnProfile={p.isOwnProfile}
         />
 
-        <div className="grid gap-6 lg:grid-cols-5">
-          <div className="lg:col-span-2">
-            <ProfileInfoCard profile={p.profile} />
-          </div>
-          <div className="lg:col-span-3">
-            <ActivityLog
-              activities={p.activities}
-              isOwnProfile={p.isOwnProfile}
-            />
-          </div>
-        </div>
+        {/* #663: the profile is one card. The activity list moved to its own destination (#662), so the
+            embedded feed that used to sit in this grid is gone with it. */}
+        <ProfileInfoCard profile={p.profile} />
       </div>
 
       <ShareProfileModal

@@ -12,7 +12,6 @@ import { User, QrCode } from "lucide-react";
 import { ProfileHeader } from "../_components/profile-header";
 import { ShareProfileModal } from "../_components/share-profile-modal";
 import { StatsWidgets } from "../_components/stats-widgets";
-import { ActivityLog } from "../_components/activity-log";
 import { ProfileInfoCard } from "../_components/profile-info-card";
 import { QRShareModal } from "@/components/modals/qr/qr-share-modal";
 
@@ -134,20 +133,9 @@ export default function UserProfilePage() {
           isOwnProfile={p.isOwnProfile}
         />
 
-        {/* Info + Activity Grid */}
-        <div className="grid gap-6 lg:grid-cols-5">
-          <div className={p.isOwnProfile ? "lg:col-span-2" : "lg:col-span-5"}>
-            <ProfileInfoCard profile={p.profile} />
-          </div>
-          {p.isOwnProfile && (
-            <div className="lg:col-span-3">
-              <ActivityLog
-                activities={p.activities}
-                isOwnProfile={p.isOwnProfile}
-              />
-            </div>
-          )}
-        </div>
+        {/* #663: the profile is one card. The embedded activity feed is gone with it - the activity
+            destination (#662) is where a reader sees rows now. */}
+        <ProfileInfoCard profile={p.profile} />
       </div>
 
       {/* Share Modal (existing) */}
