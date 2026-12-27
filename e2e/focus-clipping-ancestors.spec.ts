@@ -736,7 +736,13 @@ test.describe("#379 the focus indicator inside a clipping ancestor", () => {
   //      scrolled edge has the padding scrolled away entirely.
   //
   // The row is found by walking up from each button to its nearest clipping ancestor rather than by a
-  // class selector, so the case does not depend on a class name that may change under it.
+  // class selector, so the case does not depend on a class name that may change under it. The first
+  // attempt at that walk took the group with the most buttons, which is the modal's own scroll box -
+  // eleven category chips against the split row's four - so the case measured the body of the dialog
+  // and reported a clip on a control that is not the subject. The discriminator is now a property of
+  // the row rather than a count: the split-type buttons are the ones that stretch to fill it
+  // (`flex-1` computes to `flex-grow: 1`), and among the boxes that hold such buttons the subject is
+  // the tightest one, because that is where a ring meets padding with no slack.
   for (const locale of ["en", "ar"] as const) {
     test(`a split-type button's ring is not cut by the row it sits in (${locale})`, async ({ page }) => {
       await page.setViewportSize({ width: 390, height: 844 });
@@ -779,9 +785,20 @@ test.describe("#379 the focus indicator inside a clipping ancestor", () => {
           members.push(button);
           grouped.set(ancestor, members);
         }
-        const best = [...grouped.entries()].sort((a, b) => b[1].length - a[1].length)[0];
+        // The split-type buttons are the ones that stretch to fill their row. Only boxes holding such
+        // buttons are candidates, and the tightest of those is the row itself rather than the dialog's
+        // scroll box, which also holds stretched buttons but is the whole form.
+        const candidates = [...grouped.entries()].filter(([, members]) =>
+          members.every((button) => getComputedStyle(button).flexGrow === "1")
+        );
+        const best = candidates
+          .map((entry) => {
+            const rect = entry[0].getBoundingClientRect();
+            return { entry, area: rect.width * rect.height };
+          })
+          .sort((a, b) => a.area - b.area)[0];
         if (best === undefined) return null;
-        const [container, members] = best;
+        const [container, members] = best.entry;
         const style = getComputedStyle(container);
         const box = container.getBoundingClientRect();
         members.forEach((button, index) => button.setAttribute("data-row-button", String(index)));
@@ -802,6 +819,13 @@ test.describe("#379 the focus indicator inside a clipping ancestor", () => {
         "visible"
       );
       expect(row!.buttons, "the row holds fewer than the two buttons a split-type row has").toBeGreaterThanOrEqual(2);
+      // The premise, second half: this is the split-type row, not the dialog's own scroll box. The row
+      // stretches its buttons to fill it, so its padding is the only thing between a button's edge and
+      // the clip - which is the arithmetic this site was picked for.
+      expect(
+        row!.paddingLeft,
+        `the tightest box of stretched buttons has no padding of its own, so it is not the split row (${row!.buttons} buttons: ${row!.labels.join(" / ")}, class ${row!.container})`
+      ).toBeGreaterThan(0);
 
       const slack: { index: number; label: string; slack: number; clipper: Clipping | null }[] = [];
       for (let index = 0; index < row!.buttons; index += 1) {
