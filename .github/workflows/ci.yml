@@ -235,3 +235,14 @@ jobs:
           path: test-results/
           retention-days: 7
           if-no-files-found: ignore
+
+      # Capture branch only (#664 sign-off): the money surfaces at 390, both locales. `if: always()`,
+      # because the pictures are the artifact and a red run elsewhere should still hand them over.
+      - name: Keep the money captures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: money-captures
+          path: test-results/captures/
+          retention-days: 7
+          if-no-files-found: ignore
